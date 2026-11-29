@@ -91,10 +91,9 @@ impl<'a, S: Shape, I: Transformation2d> Collider<'a, S, I> {
         crate::relation::penetrates::Penetrates::penetrates(self, other)
     }
 
-    /// Calculates the Time of Impact (TOI) with another object given a relative velocity.
-    ///
-    /// Returns `Some(t)` where `t` is the time (0.0 to infinity) when collision occurs,
-    /// or `None` if they don't collide within the movement.
+    /// The first time from now (`t >= 0`) at which this collider, moving at `vel`, touches
+    /// `other`: 0 if they overlap already, `None` if they never touch from now on. It has
+    /// moved by `t * vel` by then.
     ///
     /// # Examples
     ///
@@ -106,9 +105,9 @@ impl<'a, S: Shape, I: Transformation2d> Collider<'a, S, I> {
     /// let t1 = Vec2::new(0.0, 0.0);
     /// let t2 = Vec2::new(4.0, 0.0);
     ///
-    /// // Moving ball at t1 towards ball at t2
+    /// // Moving the ball at t1 towards the one at t2, they touch once it has moved by 2.
     /// let toi = ball.at(&t1).toi(&ball.at(&t2), Vec2::new(5.0, 0.0));
-    /// assert!(toi.is_some());
+    /// assert_eq!(toi, Some(0.4));
     /// ```
     pub fn toi<T>(&self, other: &T, vel: Vec2) -> Option<f32>
     where
@@ -148,30 +147,32 @@ impl<'a, S: Shape, I: Transformation2d> Collider<'a, S, I> {
         crate::relation::cast::Cast::cast(self, other, vel)
     }
 
-    /// Time Traveling Time of Impact (TTTOI).
-    /// Similar to `toi`, but handles cases where objects might already be overlapping or starting in a collision state differently.
-    pub fn tttoi<T>(&self, other: &T, vel: Vec2) -> Option<f32>
-    where
-        Self: crate::relation::cast::TimeTravelingTimeOfImpact<T>,
-    {
-        crate::relation::cast::TimeTravelingTimeOfImpact::tttoi(self, other, vel)
-    }
-
-    /// Time of Impact and Exit.
-    /// Returns `Some((toi, exit_time))` if collision occurs.
-    pub fn toiae<T>(&self, other: &T, vel: Vec2) -> Option<(f32, f32)>
+    /// When this collider, moving at `vel`, starts and stops overlapping `other` from now on:
+    /// the entry as [`toi`](Self::toi) gives it, 0 if they overlap already, and the exit, when
+    /// it last touches `other` on its way through. `None` if they never touch from now on.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use auburn2d::prelude::*;
+    /// use auburn2d::Vec2;
+    ///
+    /// // A bullet moving right at 10 a step, and a wall 2 thick whose left side is at x = 5.
+    /// let wall = Box2d::new(Vec2::new(1.0, 5.0));
+    /// let wall_at = Vec2::new(6.0, 0.0);
+    /// let vel = Vec2::new(10.0, 0.0);
+    /// let (entry, exit) = Point.at(&Vec2::ZERO).toi_and_exit(&wall.at(&wall_at), vel).unwrap();
+    /// assert_eq!((entry, exit), (0.5, 0.7));
+    ///
+    /// // It is out the other side within the step, at x = 7.
+    /// assert!(exit <= 1.0);
+    /// assert_eq!(exit * vel, Vec2::new(7.0, 0.0));
+    /// ```
+    pub fn toi_and_exit<T>(&self, other: &T, vel: Vec2) -> Option<(f32, f32)>
     where
         Self: crate::relation::cast::TimeOfImpactAndExit<T>,
     {
-        crate::relation::cast::TimeOfImpactAndExit::toiae(self, other, vel)
-    }
-
-    /// Time Traveling Time of Impact and Exit.
-    pub fn tttoiae<T>(&self, other: &T, vel: Vec2) -> Option<(f32, f32)>
-    where
-        Self: crate::relation::cast::TimeTravelingTimeOfImpactAndExit<T>,
-    {
-        crate::relation::cast::TimeTravelingTimeOfImpactAndExit::tttoiae(self, other, vel)
+        crate::relation::cast::TimeOfImpactAndExit::toi_and_exit(self, other, vel)
     }
 }
 

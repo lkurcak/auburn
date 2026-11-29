@@ -77,7 +77,7 @@ fn check(name: &str, what: &str, got_toi: Option<f32>, got: Option<(f32, f32)>, 
     );
 }
 
-/// What `toi` and `toiae` make of the unbounded interval: no time travel.
+/// What `toi` and `toi_and_exit` make of the unbounded interval: no time travel.
 fn forward(exp: Expected) -> Expected {
     exp.and_then(|(enter, exit)| (exit >= 0.0).then_some((enter.max(0.0), exit)))
 }
@@ -87,23 +87,23 @@ fn check_cast(name: &str, what: &str, hit: Option<CastHit>, toi: Option<f32>) {
     assert_eq!(hit.map(|hit| hit.time), toi, "{name}: {what}: {hit:?}");
 }
 
-/// Checks `toi`, `toiae` and `cast`, both ways round (the reverse as the target moving the
+/// Checks `toi`, `toi_and_exit` and `cast`, both ways round (the reverse as the target moving the
 /// other way).
 macro_rules! check_forward {
     ($name:expr, $mover:expr, $target:expr, $vel:expr, $exp:expr) => {{
         let (mover, target, vel, exp): (_, _, Vec2, Expected) = ($mover, $target, $vel, $exp);
         check(
             $name,
-            "toi/toiae",
+            "toi/toi_and_exit",
             mover.toi(&target, vel),
-            mover.toiae(&target, vel),
+            mover.toi_and_exit(&target, vel),
             forward(exp),
         );
         check(
             $name,
-            "reversed toi/toiae",
+            "reversed toi/toi_and_exit",
             target.toi(&mover, -vel),
-            target.toiae(&mover, -vel),
+            target.toi_and_exit(&mover, -vel),
             forward(exp),
         );
         check_cast(
@@ -117,25 +117,14 @@ macro_rules! check_forward {
     }};
 }
 
-/// Checks every cast, both ways round.
+/// Checks every cast, both ways round, and at `-vel`, at which the shapes overlap over the
+/// mirror image in time of `exp`: its past is that cast's future.
 macro_rules! check_all {
     ($name:expr, $mover:expr, $target:expr, $vel:expr, $exp:expr) => {{
         let (mover, target, vel, exp): (_, _, Vec2, Expected) = ($mover, $target, $vel, $exp);
         check_forward!($name, mover, target, vel, exp);
-        check(
-            $name,
-            "tttoi/tttoiae",
-            mover.tttoi(&target, vel),
-            mover.tttoiae(&target, vel),
-            exp,
-        );
-        check(
-            $name,
-            "reversed tttoi/tttoiae",
-            target.tttoi(&mover, -vel),
-            target.tttoiae(&mover, -vel),
-            exp,
-        );
+        let mirrored = exp.map(|(enter, exit)| (-exit, -enter));
+        check_forward!($name, mover, target, -vel, mirrored);
     }};
 }
 
@@ -344,24 +333,24 @@ fn a_tiny_sideways_drift_changes_little() {
 
 #[test]
 fn leaving_a_ball_from_inside() {
-    // `toiae` from inside a ball reports when it gets out, not 0
+    // `toi_and_exit` from inside a ball reports when it gets out, not 0
     let ball = Ball::new(0.5);
-    let toiae = Point
+    let toi_and_exit = Point
         .at(&Vec2::new(0.1, 0.0))
-        .toiae(&ball.at(&Vec2::ZERO), Vec2::X);
-    assert_eq!(toiae, Some((0.0, 0.4)));
-    let toiae = Ball::new(0.25)
+        .toi_and_exit(&ball.at(&Vec2::ZERO), Vec2::X);
+    assert_eq!(toi_and_exit, Some((0.0, 0.4)));
+    let toi_and_exit = Ball::new(0.25)
         .at(&Vec2::new(0.1, 0.0))
-        .toiae(&ball.at(&Vec2::ZERO), Vec2::NEG_X);
-    let (enter, exit) = toiae.unwrap();
-    assert!(enter == 0.0 && close(exit, 0.85), "{toiae:?}");
+        .toi_and_exit(&ball.at(&Vec2::ZERO), Vec2::NEG_X);
+    let (enter, exit) = toi_and_exit.unwrap();
+    assert!(enter == 0.0 && close(exit, 0.85), "{toi_and_exit:?}");
     // Not moving at all
-    let toiae = Point
+    let toi_and_exit = Point
         .at(&Vec2::new(0.1, 0.0))
-        .toiae(&ball.at(&Vec2::ZERO), Vec2::ZERO);
-    assert_eq!(toiae, Some((0.0, f32::INFINITY)));
-    let toiae = Point
+        .toi_and_exit(&ball.at(&Vec2::ZERO), Vec2::ZERO);
+    assert_eq!(toi_and_exit, Some((0.0, f32::INFINITY)));
+    let toi_and_exit = Point
         .at(&Vec2::new(1.0, 0.0))
-        .toiae(&ball.at(&Vec2::ZERO), Vec2::ZERO);
-    assert_eq!(toiae, None);
+        .toi_and_exit(&ball.at(&Vec2::ZERO), Vec2::ZERO);
+    assert_eq!(toi_and_exit, None);
 }

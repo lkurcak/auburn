@@ -17,10 +17,7 @@ pub mod prelude {
     pub use crate::Vec3;
     pub use crate::collider::Collider;
     pub use crate::property::support::Support;
-    pub use crate::relation::cast::{
-        Cast, CastHit, TimeOfImpact, TimeOfImpactAndExit, TimeTravelingTimeOfImpact,
-        TimeTravelingTimeOfImpactAndExit,
-    };
+    pub use crate::relation::cast::{Cast, CastHit, TimeOfImpact, TimeOfImpactAndExit};
     pub use crate::relation::collides::Collides;
     pub use crate::relation::penetrates::Penetrates;
     pub use crate::shape::Shape;

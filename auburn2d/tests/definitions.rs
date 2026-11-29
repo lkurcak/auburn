@@ -45,9 +45,9 @@ where
     assert_eq!(a.penetrates(b), None);
     assert_eq!(b.penetrates(a), None);
     assert_eq!(a.toi(b, Vec2::X), None);
-    assert_eq!(a.toiae(b, Vec2::X), None);
+    assert_eq!(a.toi_and_exit(b, Vec2::X), None);
     assert_eq!(b.toi(a, Vec2::X), None);
-    assert_eq!(b.toiae(a, Vec2::X), None);
+    assert_eq!(b.toi_and_exit(a, Vec2::X), None);
 }
 
 const A: Vec2 = Vec2::new(1.0, 2.0);
@@ -89,9 +89,9 @@ fn ball_ball_definitions() {
     );
     assert_time(a.toi(&b, Vec2::X), Some(0.0));
     // They part when (t - 2)² + 4 = 9 for a moving, and (t + 2)² + 4 = 9 for b moving.
-    assert_span(a.toiae(&b, Vec2::X), Some((0.0, 2.0 + 5f32.sqrt())));
+    assert_span(a.toi_and_exit(&b, Vec2::X), Some((0.0, 2.0 + 5f32.sqrt())));
     assert_time(b.toi(&a, Vec2::X), Some(0.0));
-    assert_span(b.toiae(&a, Vec2::X), Some((0.0, 5f32.sqrt() - 2.0)));
+    assert_span(b.toi_and_exit(&a, Vec2::X), Some((0.0, 5f32.sqrt() - 2.0)));
 }
 
 #[test]
@@ -105,9 +105,9 @@ fn ball_box_definitions() {
     assert_push(b.penetrates(&a), 1.0, Vec2::ONE);
     assert_time(a.toi(&b, Vec2::X), Some(0.0));
     // The centre runs along the box's bottom edge, x in [1, 5], plus the radius.
-    assert_span(a.toiae(&b, Vec2::X), Some((0.0, 5.0)));
+    assert_span(a.toi_and_exit(&b, Vec2::X), Some((0.0, 5.0)));
     assert_time(b.toi(&a, Vec2::X), Some(0.0));
-    assert_span(b.toiae(&a, Vec2::X), Some((0.0, 1.0)));
+    assert_span(b.toi_and_exit(&a, Vec2::X), Some((0.0, 1.0)));
 }
 
 #[test]
@@ -129,7 +129,7 @@ fn box_box_definitions() {
         "{q:?}"
     );
     assert_time(a.toi(&b, Vec2::X), Some(0.0));
-    assert_span(a.toiae(&b, Vec2::X), Some((0.0, 5.0)));
+    assert_span(a.toi_and_exit(&b, Vec2::X), Some((0.0, 5.0)));
     assert_time(b.toi(&a, Vec2::X), Some(0.0));
-    assert_span(b.toiae(&a, Vec2::X), Some((0.0, 1.0)));
+    assert_span(b.toi_and_exit(&a, Vec2::X), Some((0.0, 1.0)));
 }

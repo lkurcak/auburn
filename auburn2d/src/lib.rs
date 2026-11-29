@@ -23,8 +23,6 @@ pub mod prelude {
     pub use crate::relation::cast::CastHit;
     pub use crate::relation::cast::TimeOfImpact;
     pub use crate::relation::cast::TimeOfImpactAndExit;
-    pub use crate::relation::cast::TimeTravelingTimeOfImpact;
-    pub use crate::relation::cast::TimeTravelingTimeOfImpactAndExit;
     pub use crate::relation::collides::Collides;
     pub use crate::relation::penetrates::Penetrates;
     pub use crate::rotor2d::Rotor2d;

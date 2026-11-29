@@ -18,6 +18,53 @@ const X5: Vec3 = Vec3::new(5.0, 0.0, 0.0);
 
 // Known bugs.
 
+/// The GJK ray cast stalls short of the set for two boxes turned different ways, and takes what
+/// it reached for the exit: 0.4796, 0.06 further along the path than where they part. Found by
+/// the randomized suite at 1000 times the cases.
+#[test]
+#[ignore = "backlog/ray-cast-near-miss.md"]
+fn turned_boxes_part_where_they_do() {
+    let a = Box3d::new(Vec3::new(0.402_245_94, 1.393_772_2, 1.127_872_1));
+    let ta = Transform3d {
+        pos: Vec3::new(-1.616_545_6, 0.069_453_72, -0.310_398_58),
+        rot: auburn3d::Quat::from_xyzw(-0.613_367_86, 0.302_434_15, -0.639_594_14, 0.351_045_3),
+        scale: 1.0,
+    };
+    let b = Box3d::new(Vec3::new(1.112_700_8, 1.079_027_8, 0.782_723_37));
+    let tb = Transform3d {
+        pos: Vec3::new(-2.247_762_7, 0.770_112_04, -2.384_212_7),
+        rot: auburn3d::Quat::from_xyzw(0.0, 0.0, 0.707_106_77, 0.707_106_77),
+        scale: 1.0,
+    };
+    let vel = Vec3::new(-6.136_607_6, -0.0, 0.0);
+    let r = a.at(&ta).toi_and_exit(&b.at(&tb), vel);
+    assert!(near_span(r, (0.0, 0.469_951)), "{r:?}");
+}
+
+/// The same stall, for two turned boxes that overlap now: the exit's ray cast stops 0.0125 from
+/// the set, which is 11.7 across, and the cast gives `None`.
+#[cfg(feature = "bevy")]
+#[test]
+#[ignore = "backlog/ray-cast-near-miss.md"]
+fn turned_boxes_that_overlap_part() {
+    use bevy::prelude::{Quat, Transform};
+    let a = Box3d::new(Vec3::new(1.526_616_1, 1.875_923_4, 1.510_261));
+    let ta = Transform {
+        translation: Vec3::new(2.822_753_4, -0.938_939_6, 0.992_677),
+        rotation: Quat::from_xyzw(0.252_292_63, -0.131_222_3, 0.806_131_66, -0.518_922_9),
+        scale: Vec3::splat(1.750_676_4),
+    };
+    let b = Box3d::new(Vec3::new(0.216_372_68, 0.718_185_37, 1.242_573_1));
+    let tb = Transform {
+        translation: Vec3::new(2.943_335_5, -1.357_085_8, -0.443_443_54),
+        rotation: Quat::from_xyzw(-0.440_467, -0.880_017_6, 0.037_786_048, 0.173_580_53),
+        scale: Vec3::ONE,
+    };
+    let vel = Vec3::new(0.0, 0.0, -9.437_617);
+    let r = a.at(&ta).toi_and_exit(&b.at(&tb), vel);
+    assert!(near_span(r, (0.0, 0.656_837)), "{r:?}");
+}
+
 // Fixed bugs.
 
 /// The generic cast stalled short of a box that a point's path misses by 0.0029, and took it
@@ -36,8 +83,9 @@ fn shape_cast_near_miss() {
     let vel = Vec3::new(4.1491265, 0.48336107, 10.507398);
     let got = auburn3d::algorithm::shape_cast(|_| point, |dir| cube.at(&tr).support(dir), vel);
     assert_eq!(got, None);
-    // The exact cast gets it right.
-    assert_eq!(Point.at(&point).tttoiae(&cube.at(&tr), vel), None);
+    // The exact cast gets it right, either way along the line.
+    assert_eq!(Point.at(&point).toi_and_exit(&cube.at(&tr), vel), None);
+    assert_eq!(Point.at(&point).toi_and_exit(&cube.at(&tr), -vel), None);
 }
 
 /// 3D casts involving boxes used conservative advancement, which stopped at t = 1, stalled once
@@ -51,16 +99,17 @@ fn box_casts_past_t_one() {
         .at(&z)
         .toi(&cube.at(&Vec3::new(10.0, 0.0, 0.0)), Vec3::X);
     assert!(near(r, 8.0), "toi {r:?}");
-    let r = cube.at(&z).toiae(
+    let r = cube.at(&z).toi_and_exit(
         &cube.at(&Vec3::new(3.0, 0.0, 0.0)),
         Vec3::new(2.0, 0.0, 0.0),
     );
-    assert!(near_span(r, (0.5, 2.5)), "toiae {r:?}");
-    let r = cube.at(&z).tttoiae(
-        &cube.at(&Vec3::new(1.0, 0.0, 0.0)),
-        Vec3::new(2.0, 0.0, 0.0),
-    );
-    assert!(near_span(r, (-0.5, 1.5)), "tttoiae {r:?}");
+    assert!(near_span(r, (0.5, 2.5)), "toi_and_exit {r:?}");
+    // Overlapping, they part at 1.5 moving right and at 0.5 moving left.
+    let (b, vel) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(2.0, 0.0, 0.0));
+    let r = cube.at(&z).toi_and_exit(&cube.at(&b), vel);
+    assert!(near_span(r, (0.0, 1.5)), "overlapping {r:?}");
+    let r = cube.at(&z).toi_and_exit(&cube.at(&b), -vel);
+    assert!(near_span(r, (0.0, 0.5)), "overlapping, moving left {r:?}");
 }
 
 #[test]
@@ -77,26 +126,30 @@ fn box_cast_does_not_stall() {
 }
 
 #[test]
-fn box_ball_toiae() {
+fn box_ball_toi_and_exit() {
     let r = Box3d::cube(1.0)
         .at(&Vec3::ZERO)
-        .toiae(&Ball::new(1.0).at(&X5), X5);
+        .toi_and_exit(&Ball::new(1.0).at(&X5), X5);
     assert!(near_span(r, (0.6, 1.4)), "{r:?}");
 }
 
-/// `tttoi` and `tttoiae` for balls and points called `toi` and `toiae`, so never went below 0.
+/// Ball–Point casts over all of time never went below 0, so a ball over a point exited at the
+/// wrong time, and one past it hit it.
 #[test]
-fn time_traveling_casts_go_negative() {
+fn ball_point_casts_from_inside_and_past() {
     let z = Vec3::ZERO;
     let ball = Ball::new(1.0);
-    let r = ball
-        .at(&z)
-        .tttoi(&Point.at(&Vec3::new(0.5, 0.0, 0.0)), Vec3::X);
-    assert!(near(r, -0.5), "{r:?}");
-    let r = ball
-        .at(&z)
-        .tttoiae(&Point.at(&Vec3::new(-3.0, 0.0, 0.0)), Vec3::X);
-    assert!(near_span(r, (-4.0, -2.0)), "contact in the past: {r:?}");
+    let (inside, behind) = (Vec3::new(0.5, 0.0, 0.0), Vec3::new(-3.0, 0.0, 0.0));
+    let inside = Point.at(&inside);
+    let r = ball.at(&z).toi_and_exit(&inside, Vec3::X);
+    assert!(near_span(r, (0.0, 1.5)), "{r:?}");
+    let r = ball.at(&z).toi_and_exit(&inside, Vec3::NEG_X);
+    assert!(near_span(r, (0.0, 0.5)), "{r:?}");
+    let behind = Point.at(&behind);
+    let r = ball.at(&z).toi_and_exit(&behind, Vec3::X);
+    assert_eq!(r, None, "contact in the past");
+    let r = ball.at(&z).toi_and_exit(&behind, Vec3::NEG_X);
+    assert!(near_span(r, (2.0, 4.0)), "{r:?}");
 }
 
 /// At zero velocity, Ball–Point casts solved a linear equation that has no solution and gave
@@ -111,11 +164,11 @@ fn overlap_at_rest() {
     assert_eq!(r, Some(0.0));
     let r = ball.at(&z).toi(&ball.at(&Vec3::X), Vec3::ZERO);
     assert_eq!(r, Some(0.0));
-    let r = ball.at(&z).toiae(&ball.at(&Vec3::X), Vec3::ZERO);
+    let r = ball.at(&z).toi_and_exit(&ball.at(&Vec3::X), Vec3::ZERO);
     assert_eq!(r, Some((0.0, f32::INFINITY)));
-    let r = ball.at(&z).tttoiae(&ball.at(&Vec3::X), Vec3::ZERO);
-    assert_eq!(r, Some((f32::NEG_INFINITY, f32::INFINITY)));
-    let r = ball.at(&z).tttoi(&ball.at(&X5), Vec3::ZERO);
+    let r = ball.at(&z).toi(&ball.at(&X5), Vec3::ZERO);
+    assert_eq!(r, None);
+    let r = ball.at(&z).toi_and_exit(&ball.at(&X5), Vec3::ZERO);
     assert_eq!(r, None);
 }
 
@@ -131,20 +184,17 @@ fn slow_cast() {
     assert!(r.is_some_and(|t| (t - 1e6).abs() < 1e3), "{r:?}");
 }
 
-/// Point–Point `toiae` gave an exit of infinity. A point passes through another in no time.
+/// Point–Point `toi_and_exit` gave an exit of infinity. A point passes through another in no time.
 #[test]
 fn point_point_exit() {
     let z = Vec3::ZERO;
     assert!(near_span(
-        Point.at(&z).toiae(&Point.at(&X5), Vec3::X),
+        Point.at(&z).toi_and_exit(&Point.at(&X5), Vec3::X),
         (5.0, 5.0)
     ));
-    assert!(near_span(
-        Point.at(&z).tttoiae(&Point.at(&X5), -Vec3::X),
-        (-5.0, -5.0)
-    ));
-    let r = Point.at(&z).tttoiae(&Point.at(&z), Vec3::ZERO);
-    assert_eq!(r, Some((f32::NEG_INFINITY, f32::INFINITY)));
+    assert_eq!(Point.at(&z).toi_and_exit(&Point.at(&X5), -Vec3::X), None);
+    let r = Point.at(&z).toi_and_exit(&Point.at(&z), Vec3::ZERO);
+    assert_eq!(r, Some((0.0, f32::INFINITY)));
 }
 
 /// GJK searched along an edge's perpendicular in its triangle's plane rather than from the
@@ -313,14 +363,12 @@ fn coincident_points_touch() {
 
 /// The reversed 3D casts swapped entry and exit.
 #[test]
-fn reversed_toiae_keeps_entry_first() {
+fn reversed_toi_and_exit_keeps_entry_first() {
     let z = Vec3::ZERO;
     let ball = Ball::new(1.0);
-    let r = Point.at(&z).toiae(&ball.at(&X5), Vec3::X);
+    let r = Point.at(&z).toi_and_exit(&ball.at(&X5), Vec3::X);
     assert!(near_span(r, (4.0, 6.0)), "point-ball {r:?}");
-    let r = Point.at(&z).tttoiae(&ball.at(&X5), Vec3::X);
-    assert!(near_span(r, (4.0, 6.0)), "point-ball time-traveling {r:?}");
-    let r = ball.at(&z).toiae(&ball.at(&X5), Vec3::X);
+    let r = ball.at(&z).toi_and_exit(&ball.at(&X5), Vec3::X);
     assert!(near_span(r, (3.0, 7.0)), "ball-ball {r:?}");
 }
 

@@ -16,17 +16,18 @@ the cast only if it added a point the simplex had, or left the simplex as it was
 
 ## Left at 1000 times the cases
 
-`AUBURN_RANDOMIZED_SCALE=1000` (29 Nov 2026, after #48) finds these, printed in full by the
-checks at that scale:
+`AUBURN_RANDOMIZED_SCALE=1000` (29 Nov 2026, after #48) found these, which are now ignored tests
+in `auburn3d/tests/regressions.rs`. Since `toiae` became `toi_and_exit` (#49), that suite draws
+other cases, and finds none at 1000×.
 
-- `toiae::bevy_transform` (base), Box3d–Box3d: boxes that overlap now give `None`, where the
-  truth is (0, 0.66). The exit's ray cast reaches the plane through a support point 4 units
-  from the ray, still 0.0125 from the set, which is 11.7 across. With that point, the simplex
-  would be only about 6e-8 nearer, below f32's resolution, so it drops the point, and the
-  next step finds it again. The cast stops 7% past its stall tolerance, 1e-3 of the set's size.
-  With the supports in world space, as before #48, this case passes.
-- `toiae::transform3d_rigid`, Box3d–Box3d: the exit is 0.4796 where the truth is 0.4700, 0.06
-  further along the path, at a speed of 6.1. It was so before #48 too.
+- `turned_boxes_that_overlap_part` (bevy `Transform`), Box3d–Box3d: boxes that overlap now give
+  `None`, where the truth is (0, 0.66). The exit's ray cast reaches the plane through a support
+  point 4 units from the ray, still 0.0125 from the set, which is 11.7 across. With that point,
+  the simplex would be only about 6e-8 nearer, below f32's resolution, so it drops the point,
+  and the next step finds it again. The cast stops 7% past its stall tolerance, 1e-3 of the
+  set's size. With the supports in world space, as before #48, this case passes.
+- `turned_boxes_part_where_they_do` (`Transform3d`), Box3d–Box3d: the exit is 0.4796 where the
+  truth is 0.4700, 0.06 further along the path, at a speed of 6.1. It was so before #48 too.
 
 Where to look: GJK converges slowly where the nearest point of the set is far from the support
 point it keeps finding. A step that adds a point and gets no nearer could try the support

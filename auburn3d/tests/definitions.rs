@@ -54,9 +54,9 @@ where
     assert_eq!(a.penetrates(b), None);
     assert_eq!(b.penetrates(a), None);
     assert_eq!(a.toi(b, Vec3::X), None);
-    assert_eq!(a.toiae(b, Vec3::X), None);
+    assert_eq!(a.toi_and_exit(b, Vec3::X), None);
     assert_eq!(b.toi(a, Vec3::X), None);
-    assert_eq!(b.toiae(a, Vec3::X), None);
+    assert_eq!(b.toi_and_exit(a, Vec3::X), None);
 }
 
 const A: Vec3 = Vec3::new(1.0, 2.0, 3.0);
@@ -90,13 +90,16 @@ fn ball_ball_definitions() {
     // the past.
     assert_time(a.toi(&b, Vec3::X), Some(1.0));
     assert_time(b.toi(&a, Vec3::X), None);
-    assert_span(b.toiae(&a, Vec3::X), None);
+    assert_span(b.toi_and_exit(&a, Vec3::X), None);
 }
 
 #[test]
-fn ball_ball_toiae() {
+fn ball_ball_toi_and_exit() {
     let (ball1, ball2) = (Ball::new(1.0), Ball::new(2.0));
-    assert_span(ball1.at(&A).toiae(&ball2.at(&B), Vec3::X), Some((1.0, 3.0)));
+    assert_span(
+        ball1.at(&A).toi_and_exit(&ball2.at(&B), Vec3::X),
+        Some((1.0, 3.0)),
+    );
 }
 
 #[test]
@@ -119,12 +122,12 @@ fn ball_box_penetrates() {
 }
 
 #[test]
-fn ball_box_toiae() {
+fn ball_box_toi_and_exit() {
     let (ball, cube) = (Ball::new(1.0), Box3d::cube(2.0));
     let (a, b) = (ball.at(&A), cube.at(&B));
     // The centre runs along the box's edge, x in [1, 5], plus the radius.
-    assert_span(a.toiae(&b, Vec3::X), Some((0.0, 5.0)));
-    assert_span(b.toiae(&a, Vec3::X), Some((0.0, 1.0)));
+    assert_span(a.toi_and_exit(&b, Vec3::X), Some((0.0, 5.0)));
+    assert_span(b.toi_and_exit(&a, Vec3::X), Some((0.0, 1.0)));
 }
 
 #[test]
@@ -135,7 +138,7 @@ fn box_box_definitions() {
     assert!(a.collides(&b) && b.collides(&a));
     assert_time(a.toi(&b, Vec3::X), Some(0.0));
     assert_time(b.toi(&a, Vec3::X), Some(0.0));
-    assert_span(b.toiae(&a, Vec3::X), Some((0.0, 1.0)));
+    assert_span(b.toi_and_exit(&a, Vec3::X), Some((0.0, 1.0)));
 }
 
 #[test]
@@ -147,7 +150,10 @@ fn box_box_penetrates() {
 }
 
 #[test]
-fn box_box_toiae() {
+fn box_box_toi_and_exit() {
     let (small, large) = (Box3d::cube(1.0), Box3d::cube(2.0));
-    assert_span(small.at(&A).toiae(&large.at(&B), Vec3::X), Some((0.0, 5.0)));
+    assert_span(
+        small.at(&A).toi_and_exit(&large.at(&B), Vec3::X),
+        Some((0.0, 5.0)),
+    );
 }

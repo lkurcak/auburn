@@ -59,7 +59,9 @@ impl<'a, S: Shape, I: Transformation3d> Collider<'a, S, I> {
         crate::relation::penetrates::Penetrates::penetrates(self, other)
     }
 
-    /// Calculates the Time of Impact (TOI) with another object given a relative velocity.
+    /// The first time from now (`t >= 0`) at which this collider, moving at `vel`, touches
+    /// `other`: 0 if they overlap already, `None` if they never touch from now on. It has
+    /// moved by `t * vel` by then.
     pub fn toi<T>(&self, other: &T, vel: Vec3) -> Option<f32>
     where
         Self: crate::relation::cast::TimeOfImpact<T>,
@@ -98,28 +100,32 @@ impl<'a, S: Shape, I: Transformation3d> Collider<'a, S, I> {
         crate::relation::cast::Cast::cast(self, other, vel)
     }
 
-    /// Time Traveling Time of Impact (TTTOI).
-    pub fn tttoi<T>(&self, other: &T, vel: Vec3) -> Option<f32>
-    where
-        Self: crate::relation::cast::TimeTravelingTimeOfImpact<T>,
-    {
-        crate::relation::cast::TimeTravelingTimeOfImpact::tttoi(self, other, vel)
-    }
-
-    /// Time of Impact and Exit.
-    pub fn toiae<T>(&self, other: &T, vel: Vec3) -> Option<(f32, f32)>
+    /// When this collider, moving at `vel`, starts and stops overlapping `other` from now on:
+    /// the entry as [`toi`](Self::toi) gives it, 0 if they overlap already, and the exit, when
+    /// it last touches `other` on its way through. `None` if they never touch from now on.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use auburn3d::prelude::*;
+    /// use auburn3d::Vec3;
+    ///
+    /// // A bullet moving right at 10 a step, and a wall 2 thick whose left side is at x = 5.
+    /// let wall = Box3d::new(Vec3::new(1.0, 5.0, 5.0));
+    /// let wall_at = Vec3::new(6.0, 0.0, 0.0);
+    /// let vel = Vec3::new(10.0, 0.0, 0.0);
+    /// let (entry, exit) = Point.at(&Vec3::ZERO).toi_and_exit(&wall.at(&wall_at), vel).unwrap();
+    /// assert_eq!((entry, exit), (0.5, 0.7));
+    ///
+    /// // It is out the other side within the step, at x = 7.
+    /// assert!(exit <= 1.0);
+    /// assert_eq!(exit * vel, Vec3::new(7.0, 0.0, 0.0));
+    /// ```
+    pub fn toi_and_exit<T>(&self, other: &T, vel: Vec3) -> Option<(f32, f32)>
     where
         Self: crate::relation::cast::TimeOfImpactAndExit<T>,
     {
-        crate::relation::cast::TimeOfImpactAndExit::toiae(self, other, vel)
-    }
-
-    /// Time Traveling Time of Impact and Exit.
-    pub fn tttoiae<T>(&self, other: &T, vel: Vec3) -> Option<(f32, f32)>
-    where
-        Self: crate::relation::cast::TimeTravelingTimeOfImpactAndExit<T>,
-    {
-        crate::relation::cast::TimeTravelingTimeOfImpactAndExit::tttoiae(self, other, vel)
+        crate::relation::cast::TimeOfImpactAndExit::toi_and_exit(self, other, vel)
     }
 }
 

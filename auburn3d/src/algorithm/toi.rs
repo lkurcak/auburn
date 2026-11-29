@@ -611,7 +611,7 @@ mod tests {
         let b = Box3d::new(Vec3::new(0.231_591_61, 0.520_357_55, 0.760_913_5));
         let r = a
             .at(&ta)
-            .tttoiae(&b.at(&tb), Vec3::new(-9.778_374, 0.0, 0.0));
+            .toi_and_exit(&b.at(&tb), Vec3::new(-9.778_374, 0.0, 0.0));
         assert!(near_span(r, (0.111_37, 0.572_12)), "{r:?}");
     }
 
@@ -633,11 +633,11 @@ mod tests {
         let ball = Ball::new(0.415_914_83);
         let cube = Box3d::new(Vec3::new(1.914_785_3, 1.989_441_6, 1.134_578_6));
         let vel = Vec3::new(-0.195_181_73, 0.286_369_83, -0.076_545);
-        let r = ball.at(&ta).toiae(&cube.at(&tb), vel);
+        let r = ball.at(&ta).toi_and_exit(&cube.at(&tb), vel);
         assert!(near_span(r, (0.0, 6.464_48)), "{r:?}");
         let r = Box3d::new(Vec3::new(0.721_902_67, 0.442_961_36, 1.599_202_3))
             .at(&Vec3::new(2.931_282_5, 0.518_697, -0.862_559_1))
-            .toiae(
+            .toi_and_exit(
                 &Ball::new(0.894_420_7).at(&Vec3::new(1.098_608, 1.099_615_1, 2.884_670_3)),
                 Vec3::new(-2.001_304_6, 0.453_286_05, 5.826_924_3),
             );
@@ -651,7 +651,7 @@ mod tests {
         let cube = Box3d::new(Vec3::new(1.326_207_3, 1.880_736_4, 0.657_051_6));
         let r = Point
             .at(&Vec3::new(-1.725_609_2, -2.397_362_2, -1.670_809_1))
-            .tttoiae(
+            .toi_and_exit(
                 &cube.at(&Vec3::new(2.451_517, 0.313_199_04, -1.009_139_3)),
                 Vec3::new(6.647_353, 4.299_819, 0.010_704_815),
             );

@@ -8,10 +8,10 @@
 //!
 //! [`TimeOfImpact::toi`] and [`Cast::cast`] look only forward, from now on, and only for the
 //! first touch, as a game's own formula would: [`touch`] gives it, with the contact's normal,
-//! which `toi` doesn't use and the compiler leaves out. The other casts read their answers off
-//! [`span`]: when `a`, moving at `vel`, overlaps `b`, over all of time. A ball against a box
-//! has a formula only for `toi` and `cast` so far, and its span goes through
-//! [`rounded_shape_cast`].
+//! which `toi` doesn't use and the compiler leaves out.
+//! [`TimeOfImpactAndExit::toi_and_exit`] reads its answer off [`span`]: when `a`, moving at
+//! `vel`, overlaps `b`, over all of time. A ball against a box has a formula only for `toi` and
+//! `cast` so far, and its span goes through [`rounded_shape_cast`].
 //!
 //! If the shapes overlap already, [`Cast::cast`] parts them by the shortest move instead, as
 //! [`Penetrates`](crate::relation::penetrates::Penetrates) does, in
@@ -32,33 +32,23 @@ use crate::interactions::generic::{
 };
 use crate::property::support::Support;
 use crate::relation::cast::{
-    Cast, CastHit, TimeOfImpact, TimeOfImpactAndExit, TimeTravelingTimeOfImpact,
-    TimeTravelingTimeOfImpactAndExit, against, direction_and_speed, from_span, is_at_rest, unit,
+    Cast, CastHit, TimeOfImpact, TimeOfImpactAndExit, against, direction_and_speed, from_span,
+    is_at_rest, unit,
 };
 use crate::shape::{Primitive, Shape};
 use crate::transformation::Transformation3d;
 use crate::{Quat, Vec3};
 
-macro_rules! casts {
-    ($($Trait:ident::$method:ident -> $Out:ty;)*) => {$(
-        impl<S1, S2, T1, T2> $Trait<Collider<'_, S2, T2>> for Collider<'_, S1, T1>
-        where
-            S1: Shape + Support,
-            S2: Shape + Support,
-            T1: Transformation3d,
-            T2: Transformation3d,
-        {
-            fn $method(&self, other: &Collider<'_, S2, T2>, vel: Vec3) -> Option<$Out> {
-                from_span::$method(span(self, other, vel))
-            }
-        }
-    )*};
-}
-
-casts! {
-    TimeOfImpactAndExit::toiae -> (f32, f32);
-    TimeTravelingTimeOfImpact::tttoi -> f32;
-    TimeTravelingTimeOfImpactAndExit::tttoiae -> (f32, f32);
+impl<S1, S2, T1, T2> TimeOfImpactAndExit<Collider<'_, S2, T2>> for Collider<'_, S1, T1>
+where
+    S1: Shape + Support,
+    S2: Shape + Support,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    fn toi_and_exit(&self, other: &Collider<'_, S2, T2>, vel: Vec3) -> Option<(f32, f32)> {
+        from_span::toi_and_exit(span(self, other, vel))
+    }
 }
 
 impl<S1, S2, T1, T2> TimeOfImpact<Collider<'_, S2, T2>> for Collider<'_, S1, T1>

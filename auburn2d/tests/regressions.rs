@@ -46,26 +46,24 @@ fn ball_poly_cast_hits_corner() {
     let want = (2.0 - 0.75f32.sqrt()) / 2.0;
     let r = ball.at(&a).toi(&square.at(&b), vel);
     assert!(near(r, want), "toi {r:?}, want {want}");
-    let r = ball.at(&a).tttoi(&square.at(&b), vel);
-    assert!(near(r, want), "tttoi {r:?}, want {want}");
-    let r = ball.at(&a).toiae(&square.at(&b), vel);
+    let r = ball.at(&a).toi_and_exit(&square.at(&b), vel);
     assert!(
         r.is_some_and(|(entry, _)| (entry - want).abs() < 1e-3),
-        "toiae {r:?}"
+        "toi_and_exit {r:?}"
     );
 }
 
 #[test]
-fn ball_poly_exit_and_past_entry() {
-    // The ball overlaps the square now: it entered at -1.5 and leaves at 2.5.
+fn ball_poly_exit_both_ways() {
+    // The ball overlaps the square now: it leaves at 2.5 moving right, and at 1.5 moving left.
     let (a, b, vel) = (Vec2::ZERO, Vec2::new(0.5, 0.0), Vec2::X);
     let (ball, square) = (Ball::new(1.0), square_poly(1.0));
-    let r = ball.at(&a).tttoiae(&square.at(&b), vel);
-    assert!(near_span(r, (-1.5, 2.5)), "tttoiae {r:?}");
-    let r = ball.at(&a).toiae(&square.at(&b), vel);
-    assert!(near_span(r, (0.0, 2.5)), "toiae {r:?}");
-    let r = square.at(&b).tttoi(&ball.at(&a), -vel);
-    assert!(near(r, -1.5), "reversed tttoi {r:?}");
+    let r = ball.at(&a).toi_and_exit(&square.at(&b), vel);
+    assert!(near_span(r, (0.0, 2.5)), "toi_and_exit {r:?}");
+    let r = ball.at(&a).toi_and_exit(&square.at(&b), -vel);
+    assert!(near_span(r, (0.0, 1.5)), "left {r:?}");
+    let r = square.at(&b).toi_and_exit(&ball.at(&a), vel);
+    assert!(near_span(r, (0.0, 1.5)), "reversed {r:?}");
 }
 
 /// Bevy's `Transform` went through `Transform2d`, keeping only its largest scale, z included.
@@ -226,8 +224,8 @@ fn clockwise_polygons_cast() {
     let r = cw.at(&z).toi(&square_poly(1.0).at(&c), Vec2::X);
     assert!(near(r, 1.0), "poly {r:?}");
     let t = Transform2d::from_translation(c);
-    let r = Point.at(&t).tttoi(&cw.at(&t), Vec2::ZERO);
-    assert_eq!(r, Some(f32::NEG_INFINITY), "Transform2d");
+    let r = Point.at(&t).toi_and_exit(&cw.at(&t), Vec2::ZERO);
+    assert_eq!(r, Some((0.0, f32::INFINITY)), "Transform2d");
 }
 
 /// The Poly2d casts had absolute tolerances: a point 4e-4 outside a square of half size 1e-3
@@ -252,7 +250,9 @@ fn small_polygon_casts() {
     assert!(near(r, 60.0), "point {r:?}");
     // 5e-6 apart along y and closing at 4e-7, so they meet when x allows: from 80 to 120.
     let b = Vec2::new(1e-3, 2.05e-4);
-    let r = square.at(&z).toiae(&square.at(&b), Vec2::new(1e-5, 4e-7));
+    let r = square
+        .at(&z)
+        .toi_and_exit(&square.at(&b), Vec2::new(1e-5, 4e-7));
     assert!(near_span(r, (80.0, 120.0)), "poly {r:?}");
 }
 
@@ -315,31 +315,31 @@ fn poly2d_new_checks_convexity_in_debug_builds() {
     assert!(!panics(vec![]));
 }
 
-/// Point–Ball and Ball–Ball `tttoi` and `tttoiae` divided by a zero velocity and gave NaN.
+/// Point–Ball and Ball–Ball casts over all of time divided by a zero velocity and gave NaN.
 /// At rest, overlapping shapes now overlap forever, as the `relation::cast` docs say.
 #[test]
-fn time_traveling_casts_at_rest_are_not_nan() {
+fn casts_at_rest_are_not_nan() {
     let (p, inside, far) = (Vec2::ZERO, Vec2::new(0.5, 0.0), Vec2::new(5.0, 0.0));
     let ball = Ball::new(1.0);
-    let forever = Some((f32::NEG_INFINITY, f32::INFINITY));
-    let r = Point.at(&p).tttoi(&ball.at(&inside), Vec2::ZERO);
-    assert_eq!(r, Some(f32::NEG_INFINITY), "overlapping");
+    let forever = Some((0.0, f32::INFINITY));
+    let r = Point.at(&p).toi_and_exit(&ball.at(&inside), Vec2::ZERO);
+    assert_eq!(r, forever, "overlapping");
     assert_eq!(
-        Point.at(&p).tttoiae(&ball.at(&inside), -Vec2::ZERO),
+        Point.at(&p).toi_and_exit(&ball.at(&inside), -Vec2::ZERO),
         forever
     );
     assert_eq!(
-        ball.at(&p).toiae(&ball.at(&inside), Vec2::ZERO),
-        Some((0.0, f32::INFINITY))
+        ball.at(&p).toi_and_exit(&ball.at(&inside), Vec2::ZERO),
+        forever
     );
-    assert_eq!(Point.at(&p).tttoi(&ball.at(&far), Vec2::ZERO), None);
-    assert_eq!(ball.at(&p).tttoiae(&ball.at(&far), Vec2::ZERO), None);
+    assert_eq!(Point.at(&p).toi_and_exit(&ball.at(&far), Vec2::ZERO), None);
+    assert_eq!(ball.at(&p).toi_and_exit(&ball.at(&far), Vec2::ZERO), None);
     let (t1, t2) = (
         Transform2d::from_translation(p),
         Transform2d::from_translation(inside),
     );
-    let r = ball.at(&t1).tttoi(&ball.at(&t2), Vec2::ZERO);
-    assert_eq!(r, Some(f32::NEG_INFINITY), "Transform2d");
+    let r = ball.at(&t1).toi_and_exit(&ball.at(&t2), Vec2::ZERO);
+    assert_eq!(r, forever, "Transform2d");
 }
 
 /// Point–Point casts were always `None`. Points touch where they coincide, as with `collides`.
@@ -350,12 +350,12 @@ fn point_point_casts() {
     let vel = Vec2::new(0.6, 0.8);
     assert!(near(Point.at(&a).toi(&Point.at(&b), vel), 5.0));
     assert!(near_span(
-        Point.at(&a).toiae(&Point.at(&b), vel),
+        Point.at(&a).toi_and_exit(&Point.at(&b), vel),
         (5.0, 5.0)
     ));
-    assert!(near(Point.at(&a).tttoi(&Point.at(&b), -vel), -5.0));
+    assert!(near(Point.at(&b).toi(&Point.at(&a), -vel), 5.0));
     assert_eq!(Point.at(&a).toi(&Point.at(&b), -vel), None, "b is behind");
-    assert_eq!(Point.at(&a).tttoi(&Point.at(&b), Vec2::X), None, "missing");
+    assert_eq!(Point.at(&a).toi(&Point.at(&b), Vec2::X), None, "missing");
     assert_eq!(Point.at(&a).toi(&Point.at(&b), Vec2::ZERO), None);
     assert_eq!(Point.at(&a).toi(&Point.at(&a), Vec2::ZERO), Some(0.0));
     let (ta, tb) = (
@@ -366,7 +366,7 @@ fn point_point_casts() {
 }
 
 /// `Transform2d` ball casts scaled radii twice, by the wrong collider's scale, or by a
-/// negative scale, and `toiae` gave no exit when starting inside. They now cast the
+/// negative scale, and `toi_and_exit` gave no exit when starting inside. They now cast the
 /// world-space balls, of radius `r * |scale|`, with the exact `Vec2` casts.
 #[test]
 fn transform2d_ball_ball_scale_applies_once() {
@@ -390,9 +390,9 @@ fn transform2d_ball_point_uses_the_ball_scale() {
 }
 
 #[test]
-fn transform2d_toiae_exits_when_starting_inside() {
+fn transform2d_toi_and_exit_exits_when_starting_inside() {
     let t = Transform2d::from_translation(Vec2::ZERO);
-    let r = Point.at(&t).toiae(&Ball::new(1.0).at(&t), Vec2::X);
+    let r = Point.at(&t).toi_and_exit(&Ball::new(1.0).at(&t), Vec2::X);
     assert!(near_span(r, (0.0, 1.0)), "{r:?}");
 }
 

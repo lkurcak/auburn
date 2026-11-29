@@ -2,11 +2,12 @@
 
 ## Now
 
-1. Review the cast traits before 1.0: whether `toiae`, `tttoi` and `tttoiae` earn their place
-   next to `cast` and `toi`.
 1. `move_and_slide` helper for kinematic characters. Needs the cast result.
 1. Playground: a platformer demo on `move_and_slide`: run, jump, slide along walls and over the
    seams between boxes, with slow motion and the contacts drawn, to check it feels right.
+1. [Review the public API, and the choices since #37](backlog/api-review.md)
+1. Release 0.5.0, in a pull request of its own: `toi_and_exit` and the casts that are gone
+   (#49), `move_and_slide`, and what the review renames.
 
 ## Later
 
@@ -47,9 +48,8 @@
   axis test, as 2D has them. They go through GJK and EPA, at 323, 702 and 2,360 ns (`toi`)
   against parry's 114, 993 and 1,220. `toi` took 2,160 before #45, which changed only where
   the code lands.
-- 3D `toiae` and the time-traveling casts of a ball against a box through the rounded box, as
-  `toi` has it since #45, instead of GJK at about 470 ns: if the review of the cast traits
-  keeps them.
+- 3D `toi_and_exit` of a ball against a box through the rounded box, as `toi` has it since
+  #45, instead of GJK at about 470 ns.
 - `penetrates` through EPA, for a ball under an uneven scale or a curved shape of the game's
   own, is off on the curve by about the square root of EPA's tolerance: up to 3e-3 rad in 2D.
   A ball could go as its centre and radius, as the casts do.
@@ -69,6 +69,7 @@
 
 ## Done
 
+- The casts are `toi`, `cast` and `toi_and_exit`, which `toiae` was, all looking forward from now on. `tttoi` and `tttoiae`, which looked back as if the shape had always moved at `vel`, are gone: a game casts from where the shape was instead. The playground opens older links on the nearest query left (#49)
 - 3D `a.cast(&b, vel)` gives a `CastHit`, as 2D's does: `toi`'s time, the contact's normal and a point where the shapes touch, or the shortest way out if they overlap already. Exact for points, balls and boxes but two turned different ways, which go through the ray cast, now with normals and points. The randomized suite checks it against the true contact at 200 times the cases. The ray cast, in both crates, no longer stops at a step that rounding leaves no nearer, which took a near miss for a graze; `toi` is as fast as before (#48)
 - Playground: a bullet hell to play, at <https://lkurcak.github.io/auburn/#bullet-hell>. Every bullet is cast against the ship every frame, and the canvas shows what that costs: in Firefox, 2,000 bullets take 5 µs a frame and 45,000 take 106 µs, about 2.5 ns a bullet, of a frame's 1 to 7 ms of CPU at 60 fps. Its collision code is a dozen lines, which the side panel shows (#47)
 - `toi` of points, balls and boxes takes 0.9 to 1.3 times the formula's time in 2D and 1.15 to 1.4 in 3D, where it took 1.5 to 2.3: `toi` and its rare paths are inlined, the chord answers as early as the formula does, and the slab test skips NaN in one instruction. The rest pays for what the formula skips: precision far away, any speed, and paths along a face (#46)
@@ -78,4 +79,3 @@
 - Exact `collides` and `penetrates` for points, balls, boxes and polygons in 2D, and points, balls and boxes in 3D except two boxes turned different ways; GJK and EPA for the rest. `collides` is as fast as the formula, `penetrates` 1 to 7 times it (it was up to 1300), and exact where EPA was off by up to 3e-3 rad in 2D and 7% in 3D (#42)
 - Benchmarks, `cargo bench -p auburn-benches`: `collides`, `penetrates`, `toi` and 2D `cast` between points, balls and boxes, at positions and turned, next to parry and the hand-written formula, which have to agree before anything is timed (#40)
 - What auburn is for, under Decisions in `CLAUDE.md`, with a Design section on performance and edge cases; Now starts with benchmarks and exact `collides`/`penetrates`; the descriptions say collision queries for games that do their own movement and physics (#38)
-- 2D `a.cast(&b, vel)` gives a `CastHit`: `toi`'s time, the contact's normal and a point where the shapes touch, or the shortest way out if they overlap already; exact for the pairs with formulas. Balls go through 3D's ray cast as a centre and a radius, which settles on the nearest point. The playground draws the hit (#37)

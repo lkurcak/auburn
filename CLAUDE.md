@@ -80,6 +80,24 @@ How performance and edge cases fit together (agent, 28 Nov 2026):
 - Inputs outside the contract, such as a non-convex polygon or a negative radius, are
   `debug_assert`ed, at no cost in release builds.
 
+The casts (agent, 29 Nov 2026, #49):
+
+- Every cast looks forward, from now on: `toi`, `cast` for how the shapes touch, and
+  `toi_and_exit` for whether the moving shape gets through, as a bullet through a wall. A game
+  that wants the past casts from where the shape was, so there are no casts over all of time:
+  `tttoi` and `tttoiae` went.
+- A query has a name a reader can say: `toi` is the field's own term, `toiae` was not.
+
+## Reviews
+
+- Every ten or so merged pull requests, and before a release that breaks the API, review: the
+  public API (names, what each query answers, two ways to do one thing, what nothing uses),
+  and what the pull requests since the last review chose, against what came of it
+  (measurements that no longer hold, workarounds that stayed). Done lines and `git log` show
+  when the last one was.
+- A review is an item under Now, with a details file of what it is to look at. Its findings
+  go into `BACKLOG.md`, and what it settles under Design. Put the next one in when it is due.
+
 ## Decisions
 
 - auburn is the collision code every game would otherwise write itself, from a bullet hell to
