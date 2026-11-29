@@ -11,6 +11,7 @@ use eframe::egui::{
 use std::collections::VecDeque;
 use std::f32::consts::{PI, TAU};
 use std::hint::black_box;
+use std::sync::LazyLock;
 use std::time::Duration;
 use web_time::Instant;
 
@@ -96,11 +97,15 @@ pub fn hits(b: &Bullet, ship: Vec2, vel: Vec2, dt: f32) -> bool {
 
 /// [`step`]'s and [`hits`]'s code, as the side panel shows it.
 fn collision_code() -> &'static str {
-    let source = include_str!("bullet_hell.rs");
-    let start = source.find("pub fn step(").expect("step is in this file");
-    let hits = source.find("pub fn hits(").expect("hits is in this file");
-    let end = hits + source[hits..].find("\n}\n").expect("hits ends") + 2;
-    &source[start..end]
+    static CODE: LazyLock<String> = LazyLock::new(|| {
+        // A checkout on Windows may end its lines with "\r\n".
+        let source = include_str!("bullet_hell.rs").replace("\r\n", "\n");
+        let start = source.find("pub fn step(").expect("step is in this file");
+        let hits = source.find("pub fn hits(").expect("hits is in this file");
+        let end = hits + source[hits..].find("\n}").expect("hits ends") + 2;
+        source[start..end].to_owned()
+    });
+    &CODE
 }
 
 /// The boss's patterns. It fires two at a time, a pair to a phase.
@@ -321,7 +326,11 @@ impl BulletHell {
             Pattern::CounterSpiral => ring(count(10.0), -turn(0.09), &|_| 3.2, MEDIUM, VIOLET),
             Pattern::Ring => {
                 let n = count(64.0);
-                let half = if k % 2 == 0 { 0.0 } else { PI / n as f32 };
+                let half = if k.is_multiple_of(2) {
+                    0.0
+                } else {
+                    PI / n as f32
+                };
                 ring(n, half, &|_| 3.5, MEDIUM, CYAN);
             }
             Pattern::BigSpiral => ring(count(4.0), turn(0.31), &|_| 2.4, LARGE, ORANGE),
