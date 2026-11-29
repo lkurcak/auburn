@@ -1,10 +1,12 @@
-//! The auburn playground: try auburn2d's queries by hand, on the desktop and in the browser.
+//! The auburn playground: try auburn2d's queries by hand, or play a bullet hell, on the desktop
+//! and in the browser.
 //!
 //! `cargo run -p auburn-playground` opens it, and `trunk serve` in `playground/` serves it to
 //! a browser. On the desktop, a playground link, or the part after its `#`, opens that scene:
-//! `cargo run -p auburn-playground -- 'q=collides&m=box'`.
+//! `cargo run -p auburn-playground -- 'q=collides&m=box'`, or `-- bullet-hell`.
 
 mod app;
+mod bullet_hell;
 mod scene;
 #[cfg(target_arch = "wasm32")]
 mod web;
@@ -13,11 +15,11 @@ use eframe::egui;
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> eframe::Result {
-    let scene = std::env::args().nth(1).map(|link| {
-        scene::Scene::from_link(&link).unwrap_or_else(|| {
+    let page = std::env::args().nth(1).map(|link| {
+        app::Page::from_link(&link).unwrap_or_else(|| {
             eprintln!("usage: auburn-playground [SCENE]");
             eprintln!();
-            eprintln!("SCENE is a playground link, or the part after its #.");
+            eprintln!("SCENE is a playground link, or the part after its #: bullet-hell, say.");
             std::process::exit(2)
         })
     });
@@ -30,7 +32,7 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "auburn playground",
         options,
-        Box::new(|cc| Ok(Box::new(start(cc, scene)))),
+        Box::new(|cc| Ok(Box::new(start(cc, page)))),
     )
 }
 
@@ -46,19 +48,24 @@ fn main() {
             .expect("index.html has a <canvas id=\"playground\">");
         let started = eframe::WebRunner::new()
             .start(
-                canvas,
+                canvas.clone(),
                 eframe::WebOptions::default(),
                 Box::new(|cc| Ok(Box::new(start(cc, None)))),
             )
             .await;
-        if let Err(error) = started {
-            web_sys::console::error_1(&error);
+        match started {
+            // eframe hears the keys only while the canvas has the focus: the bullet hell's
+            // arrow keys would do nothing until a click.
+            Ok(()) => {
+                let _ = canvas.focus();
+            }
+            Err(error) => web_sys::console::error_1(&error),
         }
     });
 }
 
-fn start(cc: &eframe::CreationContext<'_>, scene: Option<scene::Scene>) -> app::App {
-    // The canvas's colours are picked for a dark background.
+fn start(cc: &eframe::CreationContext<'_>, page: Option<app::Page>) -> app::App {
+    // The canvas's colors are picked for a dark background.
     cc.egui_ctx.set_theme(egui::Theme::Dark);
-    app::App::new(scene)
+    app::App::new(page)
 }

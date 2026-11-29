@@ -7,7 +7,9 @@
 Fast and simple 2D collision queries for games that do their own movement and physics.
 
 Part of the [`auburn`](https://github.com/lkurcak/auburn) workspace. Try its queries in your
-browser, in the [playground](https://lkurcak.github.io/auburn/).
+browser, in the [playground](https://lkurcak.github.io/auburn/), or play its
+[bullet hell](https://lkurcak.github.io/auburn/#bullet-hell), which casts thousands of bullets a
+frame.
 
 ## License
 

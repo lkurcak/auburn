@@ -9,13 +9,14 @@ auburn has no world and runs no simulation. You call it from your own update, so
 game, from a bullet hell to a platformer.
 
 **[Try auburn2d's queries in your browser](https://lkurcak.github.io/auburn/)**: drag shapes
-around and see what each query answers.
+around and see what each query answers. Or play [a bullet hell](https://lkurcak.github.io/auburn/#bullet-hell)
+that casts thousands of bullets against the ship every frame, and shows what that costs.
 
 ## Crates
 
 - [`auburn2d`](./auburn2d) — 2D collision detection and physics
 - [`auburn3d`](./auburn3d) — 3D collision detection and physics
-- [`playground`](./playground) — try auburn2d's queries by hand, on the desktop and in the browser
+- [`playground`](./playground) — try auburn2d's queries by hand, or play a bullet hell, on the desktop and in the browser
 - [`benches`](./benches) — how fast the basic queries are, next to parry and the formula a game writes by hand
 
 The previous `auburn` crate has been deprecated and split into `auburn2d` and `auburn3d`. Use those crates directly.
