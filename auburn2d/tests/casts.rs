@@ -46,7 +46,7 @@ mod polygons_by_vec2 {
     }
 
     #[test]
-    fn test_poly_point_vec2_toiae() {
+    fn test_poly_point_vec2_toi_and_exit() {
         let square = unit_square();
         let poly_pos = Vec2::new(4.0, 0.0);
         let poly = square.at(&poly_pos);
@@ -54,8 +54,8 @@ mod polygons_by_vec2 {
         let point_pos = Vec2::ZERO;
         let point_collider = point.at(&point_pos);
 
-        let toiae = point_collider.toiae(&poly, Vec2::new(1.0, 0.0));
-        assert_eq!(toiae, Some((3.0, 5.0)));
+        let toi_and_exit = point_collider.toi_and_exit(&poly, Vec2::new(1.0, 0.0));
+        assert_eq!(toi_and_exit, Some((3.0, 5.0)));
     }
 
     #[test]
@@ -297,7 +297,7 @@ mod boxes_by_transform2d {
     }
 
     #[test]
-    fn test_box_box_transform2d_toiae() {
+    fn test_box_box_transform2d_toi_and_exit() {
         let shape_a = Box2d::square(1.0);
         let pos_a = Transform2d::from_translation(Vec2::new(-5.0, 0.0));
         let a = shape_a.at(&pos_a);
@@ -309,12 +309,12 @@ mod boxes_by_transform2d {
         // A moves right at vel 1
         // Entry: A's right face (-4) hits B's left face (-1) → distance 3 → t = 3
         // Exit: A's left face (-6) hits B's right face (1) → distance 7 → t = 7
-        let toiae = a.toiae(&b, Vec2::new(1.0, 0.0));
-        assert_eq!(toiae, Some((3.0, 7.0)));
+        let toi_and_exit = a.toi_and_exit(&b, Vec2::new(1.0, 0.0));
+        assert_eq!(toi_and_exit, Some((3.0, 7.0)));
     }
 
     #[test]
-    fn test_box_box_transform2d_tttoi() {
+    fn test_box_box_transform2d_overlapping() {
         let shape_a = Box2d::square(1.0);
         let pos_a = Transform2d::from_translation(Vec2::new(-1.0, 0.0));
         let a = shape_a.at(&pos_a);
@@ -323,9 +323,10 @@ mod boxes_by_transform2d {
         let pos_b = Transform2d::from_translation(Vec2::new(0.0, 0.0));
         let b = shape_b.at(&pos_b);
 
-        let tttoi = a.tttoi(&b, Vec2::new(1.0, 0.0));
-        assert!(tttoi.is_some());
-        assert!(tttoi.unwrap() <= 0.0);
+        // They overlap already. Moving right, A's left face (-2) leaves B's right face (1) at
+        // t = 3; moving left, A's right face (0) leaves B's left face (-1) at t = 1.
+        assert_eq!(a.toi_and_exit(&b, Vec2::X), Some((0.0, 3.0)));
+        assert_eq!(a.toi_and_exit(&b, Vec2::NEG_X), Some((0.0, 1.0)));
     }
 }
 
@@ -342,7 +343,9 @@ mod every_pair {
     fn pos2d() {
         let (ball, square) = (Ball::new(1.0), Box2d::square(1.0));
         let (a, b) = (Pos2d::new(-5.0, 0.0), Pos2d::new(0.0, 0.5));
-        let got = ball.at(&a).toiae(&square.at(&b), Vec2::new(2.0, 0.0));
+        let got = ball
+            .at(&a)
+            .toi_and_exit(&square.at(&b), Vec2::new(2.0, 0.0));
         assert!(near(got, (1.5, 3.5)), "{got:?}");
     }
 
@@ -352,7 +355,7 @@ mod every_pair {
         let (ball, square) = (Ball::new(1.0), Box2d::square(1.0));
         let a = ScaleTranslate2d::new(Vec2::new(-5.0, 0.0), 0.5);
         let b = ScaleTranslate2d::new(Vec2::ZERO, -2.0);
-        let got = ball.at(&a).tttoiae(&square.at(&b), Vec2::X);
+        let got = ball.at(&a).toi_and_exit(&square.at(&b), Vec2::X);
         assert!(near(got, (2.5, 7.5)), "{got:?}");
     }
 
@@ -364,20 +367,24 @@ mod every_pair {
         let a = Vec2::new(-5.0, 0.0);
         let b = Transform2d::from_angle(std::f32::consts::FRAC_PI_4);
         let s = std::f32::consts::SQRT_2;
-        let got = ball.at(&a).toiae(&square.at(&b), Vec2::X);
+        let got = ball.at(&a).toi_and_exit(&square.at(&b), Vec2::X);
         assert!(near(got, (4.0 - s, 6.0 + s)), "{got:?}");
-        let got = square.at(&b).toiae(&ball.at(&a), Vec2::NEG_X);
+        let got = square.at(&b).toi_and_exit(&ball.at(&a), Vec2::NEG_X);
         assert!(near(got, (4.0 - s, 6.0 + s)), "{got:?}");
     }
 
     #[test]
-    fn shape2d_time_travels() {
+    fn shape2d_overlapping() {
+        // They overlap already: the ball is out of the square once its centre is 2 from the
+        // square's, 1.5 to the right or 2.5 to the left.
         let ball = Shape2d::ball(1.0);
         let square = Shape2d::square(1.0);
         let (a, b) = (Vec2::new(0.5, 0.0), Vec2::ZERO);
-        let got = ball.at(&a).tttoiae(&square.at(&b), Vec2::X);
-        assert!(near(got, (-2.5, 1.5)), "{got:?}");
-        assert_eq!(ball.at(&a).tttoi(&square.at(&b), Vec2::X), got.map(|s| s.0));
+        let got = ball.at(&a).toi_and_exit(&square.at(&b), Vec2::X);
+        assert!(near(got, (0.0, 1.5)), "{got:?}");
+        assert_eq!(ball.at(&a).toi(&square.at(&b), Vec2::X), got.map(|s| s.0));
+        let got = ball.at(&a).toi_and_exit(&square.at(&b), Vec2::NEG_X);
+        assert!(near(got, (0.0, 2.5)), "{got:?}");
     }
 
     #[test]
@@ -386,11 +393,11 @@ mod every_pair {
         let point = Shape2d::point();
         let (a, b) = (Vec2::new(-4.0, 0.0), Vec2::ZERO);
         assert_eq!(
-            square.at(&a).toiae(&point.at(&b), Vec2::X),
+            square.at(&a).toi_and_exit(&point.at(&b), Vec2::X),
             Some((3.0, 5.0))
         );
         assert_eq!(
-            point.at(&b).toiae(&square.at(&a), Vec2::NEG_X),
+            point.at(&b).toi_and_exit(&square.at(&a), Vec2::NEG_X),
             Some((3.0, 5.0))
         );
     }
@@ -408,7 +415,7 @@ mod every_pair {
         ]));
         let tr = Transform::from_scale(auburn2d::Vec3::new(-1.0, 1.0, 1.0));
         let start = Vec2::new(-5.0, 0.5);
-        let got = Point.at(&start).toiae(&triangle.at(&tr), Vec2::X);
+        let got = Point.at(&start).toi_and_exit(&triangle.at(&tr), Vec2::X);
         assert!(near(got, (3.5, 5.0)), "{got:?}");
     }
 
@@ -421,11 +428,11 @@ mod every_pair {
         let tr = Transform::from_scale(auburn2d::Vec3::new(2.0, 1.0, 1.0));
         let got = Point
             .at(&Vec2::new(-5.0, 0.0))
-            .toiae(&ball.at(&tr), Vec2::X);
+            .toi_and_exit(&ball.at(&tr), Vec2::X);
         assert!(near(got, (3.0, 7.0)), "{got:?}");
         let got = Point
             .at(&Vec2::new(0.0, -5.0))
-            .toiae(&ball.at(&tr), Vec2::Y);
+            .toi_and_exit(&ball.at(&tr), Vec2::Y);
         assert!(near(got, (4.0, 6.0)), "{got:?}");
     }
 
@@ -451,9 +458,13 @@ mod every_pair {
     #[test]
     fn a_shape_with_only_a_support_function() {
         let (a, b) = (Vec2::new(-5.0, 0.0), Vec2::ZERO);
-        let got = Diamond.at(&a).toiae(&Box2d::square(1.0).at(&b), Vec2::X);
+        let got = Diamond
+            .at(&a)
+            .toi_and_exit(&Box2d::square(1.0).at(&b), Vec2::X);
         assert!(near(got, (3.0, 7.0)), "{got:?}");
-        let got = Ball::new(1.0).at(&b).tttoiae(&Diamond.at(&a), Vec2::NEG_X);
+        let got = Ball::new(1.0)
+            .at(&b)
+            .toi_and_exit(&Diamond.at(&a), Vec2::NEG_X);
         assert!(near(got, (3.0, 7.0)), "{got:?}");
     }
 }

@@ -41,14 +41,8 @@ macro_rules! query {
     (Toi) => {
         |a, b, v| Hit::Time(a.toi(b, v))
     };
-    (TtToi) => {
-        |a, b, v| Hit::Time(a.tttoi(b, v))
-    };
-    (Toiae) => {
-        |a, b, v| Hit::Span(a.toiae(b, v))
-    };
-    (TtToiae) => {
-        |a, b, v| Hit::Span(a.tttoiae(b, v))
+    (ToiAndExit) => {
+        |a, b, v| Hit::Span(a.toi_and_exit(b, v))
     };
     (Cast) => {
         |a, b, v| Hit::Contact(a.cast(b, v), a.toi(b, v))
@@ -245,19 +239,9 @@ mod toi {
     cast_tests!(Toi);
 }
 
-mod toiae {
+mod toi_and_exit {
     use super::*;
-    cast_tests!(Toiae);
-}
-
-mod tttoi {
-    use super::*;
-    cast_tests!(TtToi);
-}
-
-mod tttoiae {
-    use super::*;
-    cast_tests!(TtToiae);
+    cast_tests!(ToiAndExit);
 }
 
 mod cast {

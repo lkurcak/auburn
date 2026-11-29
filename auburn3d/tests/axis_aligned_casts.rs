@@ -64,7 +64,7 @@ fn close(got: Option<f32>, want: Option<f32>) -> bool {
 
 /// `mover`, a point, ball or box made by `make` from the case's frame, starting at (x, -3, z)
 /// in it and moving along +y at speed 1, first touches the box at the origin at `want`. Checked
-/// for `toi`, and for `toiae`'s entry if `span` is set, as its span is exact for points and
+/// for `toi`, and for `toi_and_exit`'s entry if `span` is set, as its span is exact for points and
 /// boxes, both ways round.
 fn check<S: Shape + Support>(
     what: &str,
@@ -101,11 +101,11 @@ fn check<S: Shape + Support>(
             if span {
                 let got = mover
                     .at(&start)
-                    .toiae(&target.at(&Vec3::ZERO), vel)
+                    .toi_and_exit(&target.at(&Vec3::ZERO), vel)
                     .map(|(entry, _)| entry);
                 assert!(
                     close(got, want),
-                    "{name}: toiae enters at {got:?}, not {want:?}"
+                    "{name}: toi_and_exit enters at {got:?}, not {want:?}"
                 );
             }
         }

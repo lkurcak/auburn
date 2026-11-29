@@ -15,7 +15,9 @@ fn pos3d() {
         Pos3d(Vec3::new(-5.0, 0.0, 0.0)),
         Pos3d(Vec3::new(0.0, 0.5, 0.5)),
     );
-    let got = ball.at(&a).toiae(&cube.at(&b), Vec3::new(2.0, 0.0, 0.0));
+    let got = ball
+        .at(&a)
+        .toi_and_exit(&cube.at(&b), Vec3::new(2.0, 0.0, 0.0));
     assert!(near(got, (1.5, 3.5)), "{got:?}");
 }
 
@@ -25,7 +27,7 @@ fn scale_translate3d() {
     let (ball, cube) = (Ball::new(1.0), Box3d::cube(1.0));
     let a = ScaleTranslate3d::new(Vec3::new(-5.0, 0.0, 0.0), 0.5);
     let b = ScaleTranslate3d::new(Vec3::ZERO, -2.0);
-    let got = ball.at(&a).tttoiae(&cube.at(&b), Vec3::X);
+    let got = ball.at(&a).toi_and_exit(&cube.at(&b), Vec3::X);
     assert!(near(got, (2.5, 7.5)), "{got:?}");
 }
 
@@ -38,9 +40,9 @@ fn mixed_transformations() {
     let b =
         Transform3d::from_rotation(auburn3d::Quat::from_rotation_z(std::f32::consts::FRAC_PI_4));
     let s = std::f32::consts::SQRT_2;
-    let got = Point.at(&a).toiae(&cube.at(&b), Vec3::X);
+    let got = Point.at(&a).toi_and_exit(&cube.at(&b), Vec3::X);
     assert!(near(got, (5.0 - s, 5.0 + s)), "{got:?}");
-    let got = cube.at(&b).toiae(&Point.at(&a), Vec3::NEG_X);
+    let got = cube.at(&b).toi_and_exit(&Point.at(&a), Vec3::NEG_X);
     assert!(near(got, (5.0 - s, 5.0 + s)), "{got:?}");
 }
 
@@ -53,11 +55,11 @@ fn bevy_transform_stretches_a_ball() {
     let tr = Transform::from_scale(Vec3::new(2.0, 1.0, 1.0));
     let got = Point
         .at(&Vec3::new(-5.0, 0.0, 0.0))
-        .toiae(&ball.at(&tr), Vec3::X);
+        .toi_and_exit(&ball.at(&tr), Vec3::X);
     assert!(near(got, (3.0, 7.0)), "{got:?}");
     let got = Point
         .at(&Vec3::new(0.0, -5.0, 0.0))
-        .toiae(&ball.at(&tr), Vec3::Y);
+        .toi_and_exit(&ball.at(&tr), Vec3::Y);
     assert!(near(got, (4.0, 6.0)), "{got:?}");
 }
 
@@ -86,17 +88,19 @@ impl Support for Octahedron {
 #[test]
 fn a_shape_with_only_a_support_function() {
     let (a, b) = (Vec3::new(-5.0, 0.0, 0.0), Vec3::ZERO);
-    let got = Octahedron.at(&a).toiae(&Box3d::cube(1.0).at(&b), Vec3::X);
+    let got = Octahedron
+        .at(&a)
+        .toi_and_exit(&Box3d::cube(1.0).at(&b), Vec3::X);
     assert!(near(got, (3.0, 7.0)), "{got:?}");
     let got = Ball::new(1.0)
         .at(&b)
-        .tttoiae(&Octahedron.at(&a), Vec3::NEG_X);
+        .toi_and_exit(&Octahedron.at(&a), Vec3::NEG_X);
     assert!(near(got, (3.0, 7.0)), "{got:?}");
 }
 
 /// A ball against a box, through a face, an edge or a corner. Its centre touches the box
 /// rounded by its radius, whose edges are cylinders and whose corners are balls. Each case is
-/// checked against `toiae`, which goes through the GJK cast, both ways round, and turned.
+/// checked against `toi_and_exit`, which goes through the GJK cast, both ways round, and turned.
 mod ball_box {
     use super::*;
     use auburn3d::Quat;
@@ -111,10 +115,10 @@ mod ball_box {
         assert!(close(got), "toi {got:?}, want {want}");
         let got = cube.at(&Vec3::ZERO).toi(&ball.at(&p), -vel);
         assert!(close(got), "toi with the box moving {got:?}, want {want}");
-        let gjk = ball.at(&p).toiae(&cube.at(&Vec3::ZERO), vel);
+        let gjk = ball.at(&p).toi_and_exit(&cube.at(&Vec3::ZERO), vel);
         assert!(
             close(gjk.map(|(entry, _)| entry)),
-            "toiae {gjk:?}, want {want}"
+            "toi_and_exit {gjk:?}, want {want}"
         );
         let rot = Quat::from_axis_angle(Vec3::new(1.0, 2.0, 3.0).normalize(), 0.7);
         let at = Vec3::new(3.0, -1.0, 2.0);

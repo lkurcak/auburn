@@ -3,25 +3,25 @@
 //! `a.toi(&b, vel)` moves `a` at `vel`, its velocity relative to `b`, and answers in units of
 //! time: at time `t`, `a` has moved by `t * vel`. Touching counts as overlapping.
 //!
-//! - [`TimeOfImpact::toi`] gives the first time from now, `t >= 0`, at which the shapes touch:
-//!   0 if they overlap already.
-//! - [`TimeOfImpactAndExit::toiae`] gives that time and the time they stop overlapping.
-//! - [`TimeTravelingTimeOfImpact::tttoi`] and [`TimeTravelingTimeOfImpactAndExit::tttoiae`] give
-//!   the same over all of time, as if `a` had always moved at `vel`, so their times can be
-//!   negative: shapes that overlap now entered each other in the past.
+//! Every cast looks forward, from now on (`t >= 0`), and gives `None` if the shapes don't touch
+//! from now on.
 //!
-//! Each gives `None` if the shapes never touch: from now on for `toi` and `toiae`, and ever for
-//! the time-traveling ones.
+//! - [`TimeOfImpact::toi`] gives the first time at which the shapes touch: 0 if they overlap
+//!   already.
+//! - [`Cast::cast`] gives the same time, with how the shapes touch then: the contact's normal,
+//!   and a point where they touch. See [`CastHit`].
+//! - [`TimeOfImpactAndExit::toi_and_exit`] gives that time and the time they stop overlapping:
+//!   whether a bullet gets through a wall, and where it comes out, or whether a fast player
+//!   crossed a trigger within a step.
 //!
-//! [`Cast::cast`] gives the same time as `toi`, with how the shapes touch then: the contact's
-//! normal, and a point where they touch. See [`CastHit`].
+//! To find when shapes that overlap now first touched, cast from where the moving one was before.
 //!
 //! # At rest
 //!
 //! A cast at zero velocity leaves the shapes where they are. If they overlap, they overlap
-//! forever: `toi` gives 0, `toiae` gives (0, ∞), `tttoi` gives −∞ and `tttoiae` gives (−∞, ∞),
-//! and `cast` gives a hit at 0. If they don't, all five give `None`. A velocity counts as zero when every component is too
-//! small for its reciprocal to be finite: zero of either sign, or below about 3e-39.
+//! forever: `toi` gives 0, `toi_and_exit` gives (0, ∞), and `cast` gives a hit at 0. If they
+//! don't, all three give `None`. A velocity counts as zero when every component is too small
+//! for its reciprocal to be finite: zero of either sign, or below about 3e-39.
 //!
 //! # Points
 //!
@@ -70,18 +70,8 @@ pub trait TimeOfImpact<T> {
     /// The first time from now (`t >= 0`) at which the shapes touch, with `self` moving at
     /// `vel`: 0 if they overlap already, `None` if never.
     ///
-    /// `self` has moved by `t * vel` by then. See [the module](self) for the conventions,
-    /// and [`TimeTravelingTimeOfImpact::tttoi`] for times in the past.
+    /// `self` has moved by `t * vel` by then. See [the module](self) for the conventions.
     fn toi(&self, other: &T, vel: Vec2) -> Option<f32>;
-}
-
-pub trait TimeTravelingTimeOfImpact<T> {
-    /// The time at which the shapes start to touch, with `self` moving at `vel` all along:
-    /// negative if that was in the past, `None` if never.
-    ///
-    /// See [the module](self) for the conventions, and [`TimeOfImpact::toi`] for the first
-    /// contact from now on.
-    fn tttoi(&self, other: &T, vel: Vec2) -> Option<f32>;
 }
 
 pub trait TimeOfImpactAndExit<T> {
@@ -89,16 +79,10 @@ pub trait TimeOfImpactAndExit<T> {
     /// `self` moving at `vel`: an entry of 0 if they overlap already, `None` if they never
     /// overlap from now on.
     ///
-    /// See [the module](self) for the conventions.
-    fn toiae(&self, other: &T, vel: Vec2) -> Option<(f32, f32)>;
-}
-
-pub trait TimeTravelingTimeOfImpactAndExit<T> {
-    /// The times at which the shapes start and stop overlapping, with `self` moving at `vel`
-    /// all along: negative if in the past, `None` if never.
-    ///
-    /// See [the module](self) for the conventions.
-    fn tttoiae(&self, other: &T, vel: Vec2) -> Option<(f32, f32)>;
+    /// The exit is when `self`, having gone through, last touches `other`: never before the
+    /// entry, and ∞ if they overlap forever, as at rest. See [the module](self) for the
+    /// conventions.
+    fn toi_and_exit(&self, other: &T, vel: Vec2) -> Option<(f32, f32)>;
 }
 
 /// Whether a cast at `vel` counts as at rest: every component is too small for its reciprocal
@@ -139,24 +123,16 @@ pub(crate) fn against(vel: Vec2) -> Vec2 {
     unit(-vel).unwrap_or(Vec2::X)
 }
 
-/// The four casts' answers from `span`, the times between which the shapes overlap over all of
-/// time (`None` if never).
+/// The casts' answers from `span`, the times between which the shapes overlap over all of time,
+/// as if `a` had always moved at `vel` (`None` if never).
 pub(crate) mod from_span {
     pub fn toi(span: Option<(f32, f32)>) -> Option<f32> {
-        toiae(span).map(|(entry, _)| entry)
+        toi_and_exit(span).map(|(entry, _)| entry)
     }
 
-    pub fn toiae(span: Option<(f32, f32)>) -> Option<(f32, f32)> {
+    pub fn toi_and_exit(span: Option<(f32, f32)>) -> Option<(f32, f32)> {
         span.filter(|&(_, exit)| exit >= 0.0)
             .map(|(entry, exit)| (entry.max(0.0), exit))
-    }
-
-    pub fn tttoi(span: Option<(f32, f32)>) -> Option<f32> {
-        span.map(|(entry, _)| entry)
-    }
-
-    pub fn tttoiae(span: Option<(f32, f32)>) -> Option<(f32, f32)> {
-        span
     }
 }
 

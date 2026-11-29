@@ -17,20 +17,16 @@ pub enum Query {
     Collides,
     Penetrates,
     Toi,
-    Toiae,
-    Tttoi,
-    Tttoiae,
+    ToiAndExit,
     Cast,
 }
 
 impl Query {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 5] = [
         Self::Collides,
         Self::Penetrates,
         Self::Toi,
-        Self::Toiae,
-        Self::Tttoi,
-        Self::Tttoiae,
+        Self::ToiAndExit,
         Self::Cast,
     ];
 
@@ -40,9 +36,7 @@ impl Query {
             Self::Collides => "collides",
             Self::Penetrates => "penetrates",
             Self::Toi => "toi",
-            Self::Toiae => "toiae",
-            Self::Tttoi => "tttoi",
-            Self::Tttoiae => "tttoiae",
+            Self::ToiAndExit => "toi_and_exit",
             Self::Cast => "cast",
         }
     }
@@ -53,12 +47,7 @@ impl Query {
             Self::Collides => "Whether the shapes overlap. Touching counts.",
             Self::Penetrates => "How far, and which way, to push the moving shape out.",
             Self::Toi => "When the moving shape first touches the other, from now on.",
-            Self::Toiae => "When it starts and stops overlapping the other, from now on.",
-            Self::Tttoi => {
-                "When it starts to touch the other, as if it had always moved: \
-                 negative if that was in the past."
-            }
-            Self::Tttoiae => "When it starts and stops overlapping the other, over all of time.",
+            Self::ToiAndExit => "When it starts and stops overlapping the other, from now on.",
             Self::Cast => {
                 "When the moving shape first touches the other, from now on, the normal out of \
                  the other there, and a point where they touch. If they overlap already, the \
@@ -72,8 +61,15 @@ impl Query {
         !matches!(self, Self::Collides | Self::Penetrates)
     }
 
+    /// The query of this name. Links from before auburn2d 0.5 name `toi_and_exit` `toiae`, and
+    /// can name the casts it dropped, which looked back in time: those open on the nearest
+    /// query left.
     fn from_name(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|q| q.name() == name)
+        match name {
+            "toiae" | "tttoiae" => Some(Self::ToiAndExit),
+            "tttoi" => Some(Self::Toi),
+            _ => Self::ALL.into_iter().find(|q| q.name() == name),
+        }
     }
 }
 
@@ -309,7 +305,7 @@ impl Default for Scene {
                     2.5,
                 ),
             ],
-            query: Query::Toiae,
+            query: Query::ToiAndExit,
             moving: 1,
             vel: Vec2::new(4.0, 0.0),
         }
@@ -390,9 +386,10 @@ impl Scene {
         code
     }
 
-    /// The scene as text, for the page's URL: `q=toiae&m=ball&v=4,0&point=x,y,angle,scale`, then
-    /// `ball=` with the radius after the scale, `box=` with the half size, and `polygon=` with
-    /// the sides and the radius. Every number reads back exactly.
+    /// The scene as text, for the page's URL:
+    /// `q=toi_and_exit&m=ball&v=4,0&point=x,y,angle,scale`, then `ball=` with the radius after
+    /// the scale, `box=` with the half size, and `polygon=` with the sides and the radius. Every
+    /// number reads back exactly.
     pub fn to_text(&self) -> String {
         let moving = self.bodies[self.moving].form.name();
         let mut text = format!(
@@ -467,9 +464,7 @@ where
         Query::Collides => Answer::Collides(a.collides(b)),
         Query::Penetrates => Answer::Penetrates(a.penetrates(b)),
         Query::Toi => Answer::Time(a.toi(b, vel)),
-        Query::Toiae => Answer::Span(a.toiae(b, vel)),
-        Query::Tttoi => Answer::Time(a.tttoi(b, vel)),
-        Query::Tttoiae => Answer::Span(a.tttoiae(b, vel)),
+        Query::ToiAndExit => Answer::Span(a.toi_and_exit(b, vel)),
         Query::Cast => Answer::Hit(a.cast(b, vel)),
     }
 }
@@ -539,7 +534,7 @@ mod tests {
     #[test]
     fn text_reads_back_exactly() {
         let mut scene = Scene {
-            query: Query::Tttoi,
+            query: Query::Toi,
             moving: 3,
             vel: Vec2::new(1e-7, -0.1),
             ..Scene::default()
@@ -562,6 +557,18 @@ mod tests {
         assert_eq!(Scene::from_text("later=1"), Some(Scene::default()));
         let scene = Scene::from_text("q=collides&m=box").unwrap();
         assert_eq!((scene.query, scene.moving), (Query::Collides, 2));
+    }
+
+    #[test]
+    fn older_links_open() {
+        for (name, query) in [
+            ("toiae", Query::ToiAndExit),
+            ("tttoi", Query::Toi),
+            ("tttoiae", Query::ToiAndExit),
+        ] {
+            let scene = Scene::from_text(&format!("q={name}")).unwrap();
+            assert_eq!(scene.query, query, "{name}");
+        }
     }
 
     #[test]
@@ -597,14 +604,14 @@ mod tests {
             panic!("{answer:?}");
         };
         let lines = [
-            "fn ball_toiae_box() {".into(),
+            "fn ball_toi_and_exit_box() {".into(),
             "    let ball = Ball::new(1.0);".into(),
             "    let ball_at = Transform2d::from_translation(Vec2::new(-4.0, -1.0));".into(),
             "    let box2d = Box2d::new(Vec2::new(1.5, 0.75));".into(),
             "    let box2d_at = Transform2d::from_translation(Vec2::new(2.0, -1.0)).with_angle(0.4);"
                 .into(),
             "    let vel = Vec2::new(4.0, 0.0);".into(),
-            "    let r = ball.at(&ball_at).toiae(&box2d.at(&box2d_at), vel);".into(),
+            "    let r = ball.at(&ball_at).toi_and_exit(&box2d.at(&box2d_at), vel);".into(),
             format!("    assert_eq!(r, Some(({entry:?}, {exit:?})));"),
         ];
         for line in lines {
@@ -627,8 +634,8 @@ mod tests {
                  point: Vec2::new(3.0, -1.0) }));",
             ),
             (
-                Answer::Span(Some((f32::NEG_INFINITY, 1e-7))),
-                "assert_eq!(r, Some((f32::NEG_INFINITY, 1e-7)));",
+                Answer::Span(Some((1e-7, f32::INFINITY))),
+                "assert_eq!(r, Some((1e-7, f32::INFINITY)));",
             ),
             (
                 Answer::Penetrates(Some(Vec2::new(f32::NAN, 1.0))),

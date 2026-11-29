@@ -214,17 +214,8 @@ where
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
     Toi,
-    TtToi,
-    Toiae,
-    TtToiae,
+    ToiAndExit,
     Cast,
-}
-
-impl Kind {
-    /// Whether the query only looks forward in time.
-    fn bounded(self) -> bool {
-        matches!(self, Kind::Toi | Kind::Toiae | Kind::Cast)
-    }
 }
 
 /// A cast's answer.
@@ -309,21 +300,18 @@ pub fn cast<A: Sample, B: Sample, TA: Place, TB: Place>(
         let got = query(&s.a.at(&s.ta), &s.b.at(&s.tb), vel);
         let sweep = s.truth().sweep(wide(vel));
         let slack = 5.0 * tol / wide(vel).length();
-        // A graze, or a bounded cast that starts just as the shapes separate, could go either way.
-        let leaving_now =
-            kind.bounded() && sweep.overlap.is_some_and(|(_, exit)| exit.abs() < slack);
+        // A graze, or a cast that starts just as the shapes separate, could go either way.
+        let leaving_now = sweep.overlap.is_some_and(|(_, exit)| exit.abs() < slack);
         if sweep.max_depth.abs() < tol || leaving_now {
             out.skipped += 1;
             continue;
         }
         out.cases += 1;
-        let want = match kind {
-            Kind::Toi | Kind::Toiae | Kind::Cast => sweep
-                .overlap
-                .filter(|&(_, exit)| exit >= 0.0)
-                .map(|(entry, exit)| (entry.max(0.0), exit)),
-            Kind::TtToi | Kind::TtToiae => sweep.overlap,
-        };
+        // The truth's overlap is over all of time, and the casts answer from now on.
+        let want = sweep
+            .overlap
+            .filter(|&(_, exit)| exit >= 0.0)
+            .map(|(entry, exit)| (entry.max(0.0), exit));
         let time = |t: Option<f32>| match (t, want) {
             (None, None) => true,
             (Some(t), Some((entry, _))) => close(t, entry, slack),
@@ -357,8 +345,7 @@ pub fn cast<A: Sample, B: Sample, TA: Place, TB: Place>(
 }
 
 /// The cast `kind` at zero velocity reports the overlap the shapes have now: `None` if they are
-/// apart, and if they overlap, an overlap that lasts forever: from 0 for the bounded casts and
-/// from minus infinity for the time-traveling ones, to infinity.
+/// apart, and if they overlap, an overlap that lasts forever: from 0 to infinity.
 pub fn cast_at_rest<A: Sample, B: Sample, TA: Place, TB: Place>(
     cfg: &Config,
     n: usize,
@@ -379,12 +366,7 @@ pub fn cast_at_rest<A: Sample, B: Sample, TA: Place, TB: Place>(
             continue;
         }
         out.cases += 1;
-        let entry = if kind.bounded() {
-            0.0
-        } else {
-            f32::NEG_INFINITY
-        };
-        let want = (depth > 0.0).then_some((entry, f32::INFINITY));
+        let want = (depth > 0.0).then_some((0.0, f32::INFINITY));
         let mut error = None;
         let ok = match got {
             Hit::Time(t) => t == want.map(|(entry, _)| entry),
