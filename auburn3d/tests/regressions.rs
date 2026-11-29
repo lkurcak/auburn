@@ -18,11 +18,13 @@ const X5: Vec3 = Vec3::new(5.0, 0.0, 0.0);
 
 // Known bugs.
 
-/// The generic cast stalls short of a box that a point's path misses by 0.0029, and takes it
-/// for a graze: what it reached is within its stall tolerance, 1e-3 of the box's size. Points
-/// against boxes have an exact cast, so this calls `shape_cast` itself.
+// Fixed bugs.
+
+/// The generic cast stalled short of a box that a point's path misses by 0.0029, and took it
+/// for a graze: what it reached was within its stall tolerance, 1e-3 of the box's size. It
+/// gave up on the first step that got no nearer, which rounding can make of one that does.
+/// Points against boxes have an exact cast, so this calls `shape_cast` itself.
 #[test]
-#[ignore = "backlog/ray-cast-near-miss.md"]
 fn shape_cast_near_miss() {
     let point = Vec3::new(-1.8623064, -0.6821871, -2.0441236);
     let cube = Box3d::new(Vec3::new(1.5448021, 1.4674568, 0.23566282));
@@ -37,8 +39,6 @@ fn shape_cast_near_miss() {
     // The exact cast gets it right.
     assert_eq!(Point.at(&point).tttoiae(&cube.at(&tr), vel), None);
 }
-
-// Fixed bugs.
 
 /// 3D casts involving boxes used conservative advancement, which stopped at t = 1, stalled once
 /// the shapes' projections along the motion overlapped, stepped exit times by 0.01 and never

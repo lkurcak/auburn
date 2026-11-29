@@ -18,7 +18,7 @@ pub mod prelude {
     pub use crate::collider::Collider;
     pub use crate::property::support::Support;
     pub use crate::relation::cast::{
-        TimeOfImpact, TimeOfImpactAndExit, TimeTravelingTimeOfImpact,
+        Cast, CastHit, TimeOfImpact, TimeOfImpactAndExit, TimeTravelingTimeOfImpact,
         TimeTravelingTimeOfImpactAndExit,
     };
     pub use crate::relation::collides::Collides;

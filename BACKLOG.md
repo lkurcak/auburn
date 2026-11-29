@@ -2,8 +2,6 @@
 
 ## Now
 
-1. The same cast result in 3D: `a.cast(&b, vel)` and `CastHit`, as 2D has them (#37), with the
-   randomized check against the true contact.
 1. Review the cast traits before 1.0: whether `toiae`, `tttoi` and `tttoiae` earn their place
    next to `cast` and `toi`.
 1. `move_and_slide` helper for kinematic characters. Needs the cast result.
@@ -37,12 +35,14 @@
   convert only when the scale is 1.
 - With `--all-features`, cargo warns that the optional `glam` dependency is unused in both crates,
   because bevy's `Vec3` wins (cargo's `unused_dependencies` lint).
-- 2D cast hits through support functions alone, with no ball to round by, as for a ball
-  under an uneven bevy scale or a custom curved shape: the normal comes from the ray cast's
-  last separating line, so at a curved contact it can be off by about the square root of the
-  cast's tolerance. The randomized suite samples no such shape.
-- [3D `shape_cast` takes near-misses for grazes](backlog/ray-cast-near-miss.md), and at 1000
-  times the cases, it gets 1 in 300,000 of two more checks wrong.
+- Cast hits through support functions alone, with no ball to round by, as for a ball under an
+  uneven bevy scale or a custom curved shape, in 2D and 3D: the normal comes from the ray
+  cast's last separating line or plane, so at a curved contact it can be off by about the
+  square root of the cast's tolerance. The randomized suites sample no such shape.
+- 3D `cast` in the benchmarks, next to parry and the formula, as 2D's is: points, balls and
+  boxes, at `Vec3` positions and turned.
+- [3D `shape_cast` stalls short of the set](backlog/ray-cast-near-miss.md): at 1000 times the
+  cases, two boxes turned different ways get 1 in 300,000 of two checks wrong.
 - 3D boxes turned different ways: `collides`, `penetrates` and the casts by the separating
   axis test, as 2D has them. They go through GJK and EPA, at 323, 702 and 2,360 ns (`toi`)
   against parry's 114, 993 and 1,220. `toi` took 2,160 before #45, which changed only where
@@ -69,6 +69,7 @@
 
 ## Done
 
+- 3D `a.cast(&b, vel)` gives a `CastHit`, as 2D's does: `toi`'s time, the contact's normal and a point where the shapes touch, or the shortest way out if they overlap already. Exact for points, balls and boxes but two turned different ways, which go through the ray cast, now with normals and points. The randomized suite checks it against the true contact at 200 times the cases. The ray cast, in both crates, no longer stops at a step that rounding leaves no nearer, which took a near miss for a graze; `toi` is as fast as before (#48)
 - Playground: a bullet hell to play, at <https://lkurcak.github.io/auburn/#bullet-hell>. Every bullet is cast against the ship every frame, and the canvas shows what that costs: in Firefox, 2,000 bullets take 5 µs a frame and 45,000 take 106 µs, about 2.5 ns a bullet, of a frame's 1 to 7 ms of CPU at 60 fps. Its collision code is a dozen lines, which the side panel shows (#47)
 - `toi` of points, balls and boxes takes 0.9 to 1.3 times the formula's time in 2D and 1.15 to 1.4 in 3D, where it took 1.5 to 2.3: `toi` and its rare paths are inlined, the chord answers as early as the formula does, and the slab test skips NaN in one instruction. The rest pays for what the formula skips: precision far away, any speed, and paths along a face (#46)
 - 3D `toi` for points, balls and boxes by formula, looking only forward as 2D's does: 1.45 to 2.3 times the formula's time where it took 4 to 250. Two boxes that don't turn take 4.4 ns where GJK took 750, a ball against a box 10.5 ns where GJK took 470 (parry 2,100), and two boxes turned the same way get exact spans too (#45)
@@ -78,4 +79,3 @@
 - Benchmarks, `cargo bench -p auburn-benches`: `collides`, `penetrates`, `toi` and 2D `cast` between points, balls and boxes, at positions and turned, next to parry and the hand-written formula, which have to agree before anything is timed (#40)
 - What auburn is for, under Decisions in `CLAUDE.md`, with a Design section on performance and edge cases; Now starts with benchmarks and exact `collides`/`penetrates`; the descriptions say collision queries for games that do their own movement and physics (#38)
 - 2D `a.cast(&b, vel)` gives a `CastHit`: `toi`'s time, the contact's normal and a point where the shapes touch, or the shortest way out if they overlap already; exact for the pairs with formulas. Balls go through 3D's ray cast as a centre and a radius, which settles on the nearest point. The playground draws the hit (#37)
-- The root README's CI badge points at `ci.yml`, the workflow that runs, instead of `rust.yml`, whose badge 404'd (#36)

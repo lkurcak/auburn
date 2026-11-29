@@ -50,6 +50,60 @@ impl Geometry {
             Geometry::Box { half, .. } => DVec3::from(*half).length(),
         }
     }
+
+    /// How far it reaches along the unit vector `n` from its centre.
+    fn reach_along(&self, n: DVec3) -> f64 {
+        match self {
+            Geometry::Sphere { radius, .. } => *radius,
+            Geometry::Box { axes, half, .. } => {
+                (0..3).map(|i| half[i] * axes[i].dot(n).abs()).sum()
+            }
+        }
+    }
+
+    /// The same shape, translated by `offset`.
+    pub fn shifted(&self, offset: DVec3) -> Self {
+        let mut shape = self.clone();
+        match &mut shape {
+            Geometry::Sphere { center, .. } | Geometry::Box { center, .. } => *center += offset,
+        }
+        shape
+    }
+
+    /// The point of its core nearest to `x`: a sphere's centre, or a box's nearest point.
+    fn nearest_on_core(&self, x: DVec3) -> DVec3 {
+        match self {
+            Geometry::Sphere { center, .. } => *center,
+            Geometry::Box { center, axes, half } => {
+                let d = x - *center;
+                (0..3).fold(*center, |q, i| {
+                    q + axes[i] * d.dot(axes[i]).clamp(-half[i], half[i])
+                })
+            }
+        }
+    }
+}
+
+/// How far `p` is inside `shape`: negative outside it.
+pub fn depth_of(p: DVec3, shape: &Geometry) -> f64 {
+    match shape {
+        Geometry::Sphere { center, radius } => radius - (p - *center).length(),
+        Geometry::Box { center, axes, half } => -box_distance(p, *center, axes, half),
+    }
+}
+
+/// Where touching shapes touch, if that is a single point, as it is when either is a point or a
+/// ball: a single point with a radius.
+pub fn contact(a: &Geometry, b: &Geometry) -> Option<DVec3> {
+    match (a, b) {
+        // From `b`'s centre out towards `a`'s core by its radius.
+        (_, Geometry::Sphere { center, radius }) => {
+            let towards = a.nearest_on_core(*center) - *center;
+            Some(*center + towards.normalize_or_zero() * *radius)
+        }
+        (Geometry::Sphere { center, .. }, _) => Some(b.nearest_on_core(*center)),
+        _ => None,
+    }
 }
 
 /// Signed distance from `p` to a box; negative inside.
@@ -132,6 +186,15 @@ impl Truth {
                 },
             ) => box_box_depth((*ca + offset, aa, ha), (*cb, ab, hb)),
         }
+    }
+
+    /// How far apart the plane across the unit vector `n` keeps the shapes, once the first is
+    /// translated by `offset`: negative if it can't, by as much as the plane cuts into them.
+    /// The first shape is on the side `n` points to.
+    pub fn gap(&self, n: DVec3, offset: DVec3) -> f64 {
+        let least_a = (self.a.center() + offset).dot(n) - self.a.reach_along(n);
+        let most_b = self.b.center().dot(n) + self.b.reach_along(n);
+        least_a - most_b
     }
 
     /// Moves the first shape with velocity `vel` over all of time.

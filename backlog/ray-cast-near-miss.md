@@ -1,34 +1,34 @@
-# 3D `shape_cast` takes near-misses for grazes
+# 3D `shape_cast` stalls short of the set
 
-`auburn3d::algorithm::shape_cast` stalls short of a box that a point's path misses by 0.0029
-(the box is about 3 across) and reports a graze, entry = exit. It accepts the stall because
-what it reached is within `STALL_TOLERANCE`, 1e-3 of the set's size. The repro is
-`shape_cast_near_miss` in `auburn3d/tests/regressions.rs`.
+The GJK ray cast (`algorithm/toi.rs`, the same in both crates) can stop short of the
+Minkowski difference and take what it reached for the set, or for a miss. At
+`AUBURN_RANDOMIZED_SCALE=1000` that is about one case in 300,000 of two checks, both two boxes
+turned different ways, the only basic pair that still goes through it.
 
-- At `AUBURN_RANDOMIZED_SCALE=200`, before Point–Box3d had an exact cast, 6 of about 11
-  million Point–Box3d cases went wrong, in both orders and under several transformations
-  (Transform3d at huge sizes, bevy Transform, mixed ones). Box–Box3d and the rounded
-  Ball–Box3d cast had none.
-- Points against boxes have an exact cast now, so the randomized suite no longer reaches
-  this. Two boxes turned different ways and shapes with only a support function still go
-  through it.
-- To find more cases, run the randomized Point–Box3d pairs through `shape_cast` directly at
-  200× (they were in `tests/randomized/main.rs` before the exact cast).
-- Where to look: why the ray cast stalls this far out. Rounding in the support points is
-  around 1e-7 of the size, so a stall 1e-3 away comes from the iteration, not from rounding.
-  Start with the flat-tetrahedron test and the angle-aware hit test from #31.
-- 2D's `shape_cast` passes at 200× on everything that still goes through it, but has the
-  same stall tolerance.
+## Fixed in #48
 
-## Two more at 1000 times the cases
+It gave up on the first step that got no nearer. Rounding can make such a step of one that
+gets nearer by a little, and the next step would have got on. So it took a near-miss for a
+graze (`shape_cast_near_miss` in `auburn3d/tests/regressions.rs`: a point whose path misses a
+box about 3 across by 0.0029, and 6 of 11 million Point–Box3d cases through `shape_cast` at
+200×), and lost the exit of two turned boxes about 1e4 across. Now a step without progress ends
+the cast only if it added a point the simplex had, or left the simplex as it was.
 
-`AUBURN_RANDOMIZED_SCALE=1000` (29 Nov 2026) finds one wrong case in about 300,000 in each of
-two checks, both through the GJK ray cast and both on main before 3D's `toi` had formulas:
+## Left at 1000 times the cases
 
-- `toi::transform3d_far`, Box3d–Box3d turned different ways near (1e4, -1e4, 1e4): boxes that
-  overlap now give `None`, where the truth is (0, 0.65).
-- `tttoi::transform3d_huge`, Box3d–Ball at sizes around 1e4: the entry is -0.0983 where the
-  truth is -0.0938, about 2% of the ball's radius along the path. A ball against a box has
-  a formula for `toi` but goes through `rounded_shape_cast` for its span.
+`AUBURN_RANDOMIZED_SCALE=1000` (29 Nov 2026, after #48) finds these, printed in full by the
+checks at that scale:
 
-The cases are printed in full by those two checks at that scale.
+- `toiae::bevy_transform` (base), Box3d–Box3d: boxes that overlap now give `None`, where the
+  truth is (0, 0.66). The exit's ray cast reaches the plane through a support point 4 units
+  from the ray, still 0.0125 from the set, which is 11.7 across. With that point, the simplex
+  would be only about 6e-8 nearer, below f32's resolution, so it drops the point, and the
+  next step finds it again. The cast stops 7% past its stall tolerance, 1e-3 of the set's size.
+  With the supports in world space, as before #48, this case passes.
+- `toiae::transform3d_rigid`, Box3d–Box3d: the exit is 0.4796 where the truth is 0.4700, 0.06
+  further along the path, at a speed of 6.1. It was so before #48 too.
+
+Where to look: GJK converges slowly where the nearest point of the set is far from the support
+point it keeps finding. A step that adds a point and gets no nearer could try the support
+point along a direction between `near` and the ray's. The exact formula for two turned boxes
+(the separating axis test, a Later item of its own) would take them off this path.

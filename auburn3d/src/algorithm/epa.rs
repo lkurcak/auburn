@@ -84,6 +84,23 @@ where
     F1: Fn(Vec3) -> Vec3,
     F2: Fn(Vec3) -> Vec3,
 {
+    penetration(initial_simplex, support_a, support_b)
+        .map_or(Vec3::ZERO, |(normal, depth)| normal * depth)
+}
+
+/// [`epa`]'s direction, as a unit vector, and the depth along it, kept apart so that the
+/// direction is there for shapes that only touch. `None` where GJK's simplex doesn't have a
+/// direction: fewer than four points, or four on a plane, which happens only for shapes that
+/// touch.
+pub(crate) fn penetration<F1, F2>(
+    initial_simplex: Simplex,
+    support_a: F1,
+    support_b: F2,
+) -> Option<(Vec3, f32)>
+where
+    F1: Fn(Vec3) -> Vec3,
+    F2: Fn(Vec3) -> Vec3,
+{
     // Minkowski difference support function, and the size of its world coordinates
     let support = |dir: Vec3| -> (Vec3, f32) {
         let (a, b) = (support_a(dir), support_b(-dir));
@@ -92,7 +109,7 @@ where
 
     // GJK only returns fewer points when its first one is the origin: the shapes touch.
     if initial_simplex.count() < 4 {
-        return Vec3::ZERO;
+        return None;
     }
     let mut points: Vec<Vec3> = (0..4).map(|i| initial_simplex.get(i)).collect();
 
@@ -103,7 +120,7 @@ where
     if orientation == 0.0 || orientation.is_nan() {
         // Flat. GJK finds the last corner past the origin, off the others' plane, unless the
         // origin is on the Minkowski difference's boundary: the shapes touch.
-        return Vec3::ZERO;
+        return None;
     }
     if orientation > 0.0 {
         points.swap(1, 2);
@@ -122,7 +139,7 @@ where
 
     // The closest face's distance is a lower bound on the penetration depth, and the support
     // point in its direction an upper one. EPA stops when they meet.
-    let mut best = Vec3::ZERO;
+    let mut best = None;
     let mut best_depth = f32::INFINITY;
     let mut horizon = Vec::new();
 
@@ -136,7 +153,7 @@ where
         let depth = point.dot(face.normal);
         if depth < best_depth {
             best_depth = depth;
-            best = face.normal * depth;
+            best = Some((face.normal, depth));
         }
 
         let rounding = EPA_ROUNDING_TOLERANCE * world;
