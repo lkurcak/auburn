@@ -26,3 +26,11 @@ Noticed while reviewing the casts (#49), not yet weighed:
   where the crates' own descriptions say queries for games that do their own physics.
 - Older doc comments on `Collider` (`new`, the type's own) are in a different voice from the
   queries' docs.
+
+Noticed while adding `move_and_slide` (#50):
+
+- `move_and_slide` takes `vel` and `time`, so that a game passes its own velocity and step and
+  keeps `slide.vel`, where the casts take only `vel` and answer in units of time, so that the
+  bullet hell passes `vel * dt`. Do the two read as one API?
+- It is an inherent method of `Collider` only, with no trait, unlike every query.
+- Its skin, 1/256 of the shape's size, is fixed. A point gets none, so it can catch on a seam.

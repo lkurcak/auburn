@@ -77,7 +77,7 @@ where
 /// Whether `a` overlaps `b` (touching counts), by the pair's exact formula: `None` if it has
 /// none.
 #[inline(always)]
-fn overlaps(a: &Form<'_>, b: &Form<'_>) -> Option<bool> {
+pub(super) fn overlaps(a: &Form<'_>, b: &Form<'_>) -> Option<bool> {
     use Form::{Ball, Other, Point, Rect};
     Some(match (a, b) {
         (Other, _) | (_, Other) => return None,

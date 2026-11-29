@@ -4,7 +4,8 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Fast and simple collision queries for games that do their own movement and physics: whether
-two shapes overlap, the shortest way out, and when and where a moving shape hits another.
+two shapes overlap, the shortest way out, when and where a moving shape hits another, and in
+2D, `move_and_slide`, which moves a character up to what is in its way and on along it.
 auburn has no world and runs no simulation. You call it from your own update, so it fits any
 game, from a bullet hell to a platformer.
 
