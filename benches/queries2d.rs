@@ -127,18 +127,22 @@ mod auburn {
         B: Shape + Support,
         T: Transformation2d,
     {
+        #[inline(always)]
         fn collides(&self) -> bool {
             self.a.at(&self.at_a).collides(&self.b.at(&self.at_b))
         }
 
+        #[inline(always)]
         fn penetrates(&self) -> Option<Vec2> {
             self.a.at(&self.at_a).penetrates(&self.b.at(&self.at_b))
         }
 
+        #[inline(always)]
         fn toi(&self) -> Option<f32> {
             self.a.at(&self.at_a).toi(&self.b.at(&self.at_b), self.vel)
         }
 
+        #[inline(always)]
         fn cast(&self) -> Option<CastHit> {
             self.a.at(&self.at_a).cast(&self.b.at(&self.at_b), self.vel)
         }
@@ -220,12 +224,14 @@ mod parry {
     }
 
     impl<A: Shape, B: Shape> Queries for Of<A, B> {
+        #[inline(always)]
         fn collides(&self) -> bool {
             query::intersection_test(&self.pose_a, &self.a, &self.pose_b, &self.b)
                 .unwrap()
                 .intersecting
         }
 
+        #[inline(always)]
         fn penetrates(&self) -> Option<Vec2> {
             // It can give shapes a hair apart as touching.
             query::contact(&self.pose_a, &self.a, &self.pose_b, &self.b, 0.0)
@@ -234,6 +240,7 @@ mod parry {
                 .map(|contact| from_parry(contact.normal1 * contact.dist))
         }
 
+        #[inline(always)]
         fn toi(&self) -> Option<f32> {
             let options = ShapeCastOptions {
                 compute_impact_geometry_on_penetration: false,
@@ -242,6 +249,7 @@ mod parry {
             self.shape_cast(options).map(|hit| hit.time_of_impact)
         }
 
+        #[inline(always)]
         fn cast(&self) -> Option<CastHit> {
             let hit = self.shape_cast(ShapeCastOptions::default())?;
             Some(CastHit {
@@ -272,10 +280,12 @@ mod parry {
     }
 
     impl<B: Shape> Queries for PointAnd<B> {
+        #[inline(always)]
         fn collides(&self) -> bool {
             self.b.contains_point(&self.pose_b, self.p)
         }
 
+        #[inline(always)]
         fn penetrates(&self) -> Option<Vec2> {
             let projection = self.b.project_point(&self.pose_b, self.p, false);
             projection
@@ -283,11 +293,13 @@ mod parry {
                 .then(|| from_parry(projection.point - self.p))
         }
 
+        #[inline(always)]
         fn toi(&self) -> Option<f32> {
             let ray = Ray::new(self.p, self.vel);
             self.b.cast_ray(&self.pose_b, &ray, f32::MAX, true)
         }
 
+        #[inline(always)]
         fn cast(&self) -> Option<CastHit> {
             let ray = Ray::new(self.p, self.vel);
             let hit = self
@@ -315,6 +327,19 @@ type Overlap<R> = fn(&Body, &Body) -> R;
 /// A formula for `toi` or `cast`, to name one that is missing.
 type Moving<R> = fn(&Body, &Body, Vec2) -> R;
 
+/// A formula for `collides` or `penetrates` as a query of the `i`th pair, inlined into the
+/// benchmark's loop as a game's own formula would be.
+fn by_pair<R>(pairs: &[Pair], f: impl Fn(&Body, &Body) -> R) -> impl Fn(usize) -> R {
+    #[inline(always)]
+    move |i| f(&pairs[i].a, &pairs[i].b)
+}
+
+/// A formula for a cast as a query of the `i`th pair, inlined as [`by_pair`] is.
+fn moving<R>(pairs: &[Pair], f: impl Fn(&Body, &Body, Vec2) -> R) -> impl Fn(usize) -> R {
+    #[inline(always)]
+    move |i| f(&pairs[i].a, &pairs[i].b, pairs[i].vel)
+}
+
 /// The four queries for one kind of pair: auburn's answers, parry's, and the formulas'.
 #[allow(clippy::too_many_arguments)]
 fn queries(
@@ -332,30 +357,38 @@ fn queries(
     compare(
         c,
         &id("collides"),
+        #[inline(always)]
         |i| auburn[i].collides(),
+        #[inline(always)]
         |i| parry[i].collides(),
-        collides.map(|f| move |i: usize| f(&pairs[i].a, &pairs[i].b)),
+        collides.map(|f| by_pair(pairs, f)),
     );
     compare(
         c,
         &id("penetrates"),
+        #[inline(always)]
         |i| auburn[i].penetrates(),
+        #[inline(always)]
         |i| parry[i].penetrates(),
-        penetrates.map(|f| move |i: usize| f(&pairs[i].a, &pairs[i].b)),
+        penetrates.map(|f| by_pair(pairs, f)),
     );
     compare(
         c,
         &id("toi"),
+        #[inline(always)]
         |i| auburn[i].toi(),
+        #[inline(always)]
         |i| parry[i].toi(),
-        toi.map(|f| move |i: usize| f(&pairs[i].a, &pairs[i].b, pairs[i].vel)),
+        toi.map(|f| moving(pairs, f)),
     );
     compare(
         c,
         &id("cast"),
+        #[inline(always)]
         |i| auburn[i].cast(),
+        #[inline(always)]
         |i| parry[i].cast(),
-        cast.map(|f| move |i: usize| f(&pairs[i].a, &pairs[i].b, pairs[i].vel)),
+        cast.map(|f| moving(pairs, f)),
     );
 }
 

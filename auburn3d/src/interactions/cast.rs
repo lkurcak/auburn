@@ -91,7 +91,7 @@ pub(super) struct Cuboid {
 }
 
 impl Form {
-    #[inline]
+    #[inline(always)]
     pub(super) fn of<S: Shape, T: Transformation3d>(c: &Collider<'_, S, T>) -> Self {
         let at = c.isometry.apply_to_origin();
         let shape = c.shape.primitive();
@@ -103,8 +103,15 @@ impl Form {
         };
         let s = scale.abs();
         match shape {
-            // A ball stays a ball only if it is scaled the same along every axis.
-            Primitive::Ball(ball) if s.x == s.y && s.y == s.z => Form::Ball(at, ball.radius * s.x),
+            // A ball stays a ball only if it is scaled the same along every axis. Compared as
+            // bits, which is the same but for NaN, so that a scale that is one number, as
+            // `Transform3d`'s, is known to be uniform without a check: a float compared with
+            // itself isn't, as it could be NaN.
+            Primitive::Ball(ball)
+                if s.x.to_bits() == s.y.to_bits() && s.y.to_bits() == s.z.to_bits() =>
+            {
+                Form::Ball(at, ball.radius * s.x)
+            }
             // Mirroring a box leaves it as it was.
             Primitive::Box3d(b) => Form::Cuboid(Cuboid {
                 centre: at,
@@ -117,16 +124,42 @@ impl Form {
 }
 
 impl Cuboid {
+    /// Whether it is turned the same way as `other`.
+    #[inline(always)]
+    pub(super) fn turned_as(&self, other: &Cuboid) -> bool {
+        same_rotation(self.rot, other.rot)
+    }
+
+    /// Whether it doesn't turn.
+    #[inline(always)]
+    fn upright(&self) -> bool {
+        same_rotation(self.rot, Quat::IDENTITY)
+    }
+
     /// The point `p` in the box's frame: from its centre, turned with it.
-    #[inline]
+    #[inline(always)]
     pub(super) fn local(&self, p: Vec3) -> Vec3 {
         let p = p - self.centre;
-        if self.rot == Quat::IDENTITY {
+        if self.upright() {
             p
         } else {
             self.rot.inverse() * p
         }
     }
+
+    /// A vector `v` in the box's frame, turned back into the world.
+    #[inline(always)]
+    pub(super) fn in_world(&self, v: Vec3) -> Vec3 {
+        if self.upright() { v } else { self.rot * v }
+    }
+}
+
+/// Whether `a` and `b` are the same rotation, component by component. `Quat`'s own `==` is a
+/// SIMD comparison that LLVM doesn't fold even where it knows both, as for boxes at `Vec3`
+/// positions, so the code for boxes turned different ways would stay.
+#[inline(always)]
+fn same_rotation(a: Quat, b: Quat) -> bool {
+    a.to_array() == b.to_array()
 }
 
 /// When a point at `a` coincides with one at `b` while it moves at `vel`, over all of time: the

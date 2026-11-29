@@ -81,6 +81,7 @@ pub(crate) fn direction_and_speed(vel: Vec3) -> (Vec3, f32) {
 
 /// `v` scaled to length 1, or `None` if it is too short to have a direction. It is scaled to a
 /// largest component of 1 first, so that its squared length can't underflow.
+#[inline]
 pub(crate) fn unit(v: Vec3) -> Option<Vec3> {
     let largest = v.abs().max_element();
     if !(1.0 / largest).is_finite() {

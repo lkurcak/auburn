@@ -2,11 +2,13 @@
 
 ## Now
 
-1. [`penetrates` for the basic pairs as fast as the formula](backlog/fast-penetrates.md): it
-   takes up to 5 times its time, in 2D and in 3D.
-1. [3D casts of the basic pairs as fast as the formula](backlog/fast-casts.md): `toi` takes 2
-   to 4.5 times its time for points and balls, and a box against a ball or a box goes through
-   GJK, at 50 times the slab test for two boxes.
+1. [3D casts of the basic pairs as fast as the formula](backlog/fast-casts.md): `toi` takes 4
+   to 7 times its time for points and balls, and a box against a ball or a box goes through
+   GJK, at 235 times the slab test for two boxes.
+1. 2D `toi` of the basic pairs as fast as the formula: 1.6 to 2 times its time since the
+   benchmarks inline the formula too (#44). For point–ball and ball–ball, most of it is the
+   check that the square of the speed is a normal number, which the formula skips and gets
+   wrong below about 1e-19 and above 1e19.
 1. Playground: a bullet-hell demo to play, in the browser too. Thousands of fast bullets cast
    against the player every frame, with the frame time on screen. It's the hot path under load,
    and it shows how little code a game needs.
@@ -55,9 +57,10 @@
 - `penetrates` through EPA, for a ball under an uneven scale or a curved shape of the game's
   own, is off on the curve by about the square root of EPA's tolerance: up to 3e-3 rad in 2D.
   A ball could go as its centre and radius, as the casts do.
-- 2D point–ball and ball–ball `toi` take about twice the formula's time, 2.4 for ball–ball
-  under `Transform2d`. Most of it is the check that the square of the speed is a normal
-  number, which the formula skips and gets wrong below about 1e-19 and above 1e19.
+- `penetrates` of a point or a ball against a turned box takes up to 1.6 times the formula's
+  time (2D ball–box under `Transform2d`): the centre goes into the box's frame twice, for the
+  overlap test and for the way out, as LLVM doesn't share a value computed behind
+  `Rect::local`'s branch on whether the box turns.
 
 ### Above the base layer, once it's right
 
@@ -68,6 +71,7 @@
 
 ## Done
 
+- `penetrates` for points, balls and boxes that don't turn takes 0.7 to 1.15 times the formula's time in 2D and 3D, where it took up to 5: the benchmarks' loop is inlined, so it no longer times a stall reading answers back through memory, and 3D's ways out are inlined as 2D's are, with no GJK or EPA left for boxes at `Vec3` (#44)
 - 2D `toi` and `cast` for points, balls and boxes are 2 to 7 times faster, at 0.7 to 2.4 times the formula's time where they took 2 to 8.5: forward-only formulas that find only the first touch, inlined whole, and a branchless slab test (#43)
 - Exact `collides` and `penetrates` for points, balls, boxes and polygons in 2D, and points, balls and boxes in 3D except two boxes turned different ways; GJK and EPA for the rest. `collides` is as fast as the formula, `penetrates` 1 to 7 times it (it was up to 1300), and exact where EPA was off by up to 3e-3 rad in 2D and 7% in 3D (#42)
 - Benchmarks, `cargo bench -p auburn-benches`: `collides`, `penetrates`, `toi` and 2D `cast` between points, balls and boxes, at positions and turned, next to parry and the hand-written formula, which have to agree before anything is timed (#40)
@@ -77,4 +81,3 @@
 - Playground online at <https://lkurcak.github.io/auburn/>, linked from the READMEs: `pages.yml` builds it for the browser on pull requests and publishes it from main (#35)
 - Playground (`cargo run -p auburn-playground`, or `trunk serve` in `playground/`): drag a point, a ball, a box and a polygon, see each query's answers and ghosts, copy a pair as a test, and keep the scene in the page's URL (#34)
 - Released 0.4.0 on crates.io: auburn2d and auburn3d, with every fix and the any-two-colliders casts since 0.3.3 (#33)
-- Any two colliders cast, whatever their shapes and transformations, mixed ones too: one generic impl per cast, with exact formulas for points, balls, boxes and polygons (in 3D: points, balls, and points against boxes) and the GJK ray cast for the rest; `Shape::primitive` and `rotation_and_scale` tell when a shape keeps its form; the ~70 hand-written per-pair impls are gone (#32)

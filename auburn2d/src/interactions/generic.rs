@@ -11,9 +11,11 @@
 //! vector exactly when `collides` is true, and casts at rest find the shapes overlapping exactly
 //! then too, but for a ball against a polygon, which casts through support functions.
 //!
-//! The formulas are `#[inline]`, as in the casts, and the match on the pair's forms, with the
-//! ways out that it picks for the basic pairs, is `#[inline(always)]`: LLVM keeps it as a call
-//! otherwise, and `collides` takes four times as long.
+//! The trait impls are `#[inline]`, so that a generic instance is in every codegen unit that
+//! calls it, and the match on the pair's forms, with the ways out that it picks for the basic
+//! pairs, is `#[inline(always)]`. A call left in the caller hides which pair it is, so every
+//! other pair's code stays, and it hands its answer back through memory: a caller that reads it
+//! with a load wider than the callee's stores stalls, for about 5 ns.
 
 use crate::Vec2;
 use crate::algorithm::{epa, gjk};
@@ -56,6 +58,7 @@ where
     T1: Transformation2d,
     T2: Transformation2d,
 {
+    #[inline]
     fn penetrates(&self, other: &Collider<'_, S2, T2>) -> Option<Vec2> {
         let (x, y) = (Form::of(self), Form::of(other));
         let Some(overlaps) = overlaps(&x, &y) else {
@@ -114,8 +117,15 @@ pub(super) fn ball_in_rect(centre: Vec2, radius: f32, rect: &Rect) -> bool {
 /// turn, is within `radius` of it.
 #[inline]
 pub(super) fn in_rounded_aabb(p: Vec2, half: Vec2, radius: f32) -> bool {
-    let outside = (p.abs() - half).max(Vec2::ZERO);
-    outside.length_squared() <= radius * radius
+    // As `ball_rect_penetration` measures it, so that `penetrates` measures it once.
+    outside_aabb(p, half).length_squared() <= radius * radius
+}
+
+/// How far a point at `p`, relative to the center of a box of half size `half` that doesn't
+/// turn, is outside it along each axis: from the nearest point of the box, or zero inside it.
+#[inline(always)]
+pub(super) fn outside_aabb(p: Vec2, half: Vec2) -> Vec2 {
+    p - p.max(-half).min(half)
 }
 
 /// Whether `a` overlaps `b` by the separating axis theorem: whether their spans overlap
@@ -192,8 +202,7 @@ fn aligned_penetration(p: Vec2, half: Vec2, rect: &Rect) -> (Vec2, f32) {
 fn ball_rect_penetration(centre: Vec2, radius: f32, rect: &Rect) -> (Vec2, f32) {
     let p = rect.local(centre);
     let half = rect.half;
-    let outside = p - p.max(-half).min(half);
-    let (normal, depth) = match length_and_direction(outside) {
+    let (normal, depth) = match length_and_direction(outside_aabb(p, half)) {
         Some((length, normal)) => (normal, radius - length),
         None => {
             let (normal, depth) = out_of_aabb(p, half);
@@ -204,15 +213,19 @@ fn ball_rect_penetration(centre: Vec2, radius: f32, rect: &Rect) -> (Vec2, f32) 
 }
 
 /// The way out of a box of half size `half` that doesn't turn for a point at `p` in it,
-/// relative to its centre: through its nearest side, and how far.
+/// relative to its centre: through its nearest side, and how far. That is the side on `p`'s
+/// side of the centre along the axis where `p` is the least deep, the first of +x, -x, +y, -y
+/// where it is as deep along several.
 #[inline(always)]
 fn out_of_aabb(p: Vec2, half: Vec2) -> (Vec2, f32) {
-    nearest([
-        (Vec2::X, half.x - p.x),
-        (Vec2::NEG_X, half.x + p.x),
-        (Vec2::Y, half.y - p.y),
-        (Vec2::NEG_Y, half.y + p.y),
-    ])
+    // `half.x - |p.x|` is the depth through the nearer of the two sides along x, exactly.
+    let depth = half - p.abs();
+    let side = Vec2::select(p.cmplt(Vec2::ZERO), Vec2::NEG_ONE, Vec2::ONE);
+    if depth.x <= depth.y {
+        (Vec2::new(side.x, 0.0), depth.x)
+    } else {
+        (Vec2::new(0.0, side.y), depth.y)
+    }
 }
 
 /// How to part `a` from `b`, which it overlaps, by the shortest move, by the separating axis

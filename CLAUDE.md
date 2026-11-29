@@ -45,6 +45,11 @@ default branch, so it has to be true there.
   first.
 - Times of a few nanoseconds move by up to one when unrelated code changes, the formula's too,
   as the code lands elsewhere in the benchmark: rerun before reading a change that small.
+- A query that the loop calls out of line hands its answer back through memory, and a load
+  wider than the callee's stores, as `black_box` makes for an `Option`, stalls for about
+  5 ns, whatever the query. The benchmarks' own closures and wrappers, and the formulas, are
+  `#[inline(always)]` (`benches/common.rs`), so that only auburn and parry decide what of
+  theirs is inlined: keep new ones so.
 - To see why a query is slower than the formula, read what it compiles to: a scratch crate
   that calls it from an `#[inline(never)]` function, built with
   `cargo rustc --release --lib -- --emit asm`. A call left in it hides which pair it is, so

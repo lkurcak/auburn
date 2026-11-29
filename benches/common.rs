@@ -143,10 +143,22 @@ pub fn compare<R: Close + Debug>(
 }
 
 /// Times `query` over the pairs in turn, one pair per iteration.
-fn run<R>(b: &mut Bencher<'_>, query: impl Fn(usize) -> R) {
+///
+/// The loop and each query's closure are `#[inline(always)]`, so that the loop compiles to
+/// what a game's own loop would: the query's code in it, inlined or called as the
+/// implementation's own attributes have it. LLVM would otherwise call some of the closures out
+/// of line, more often the larger ones, and copy their answers back through memory, as
+/// `black_box` takes them whole: a load that spans the separate stores of an `Option`'s tag and
+/// fields stalls, and that took 4.5 ns.
+fn run<R>(b: &mut Bencher<'_>, query: &impl Fn(usize) -> R) {
     let mut i = 0;
-    b.iter(|| {
-        i = (i + 1) % PAIRS;
-        query(black_box(i))
-    });
+    b.iter(
+        #[inline(always)]
+        || {
+            i = (i + 1) % PAIRS;
+            // Through `*query` rather than `query`, which would go through `&F`'s own `Fn`, a
+            // call that isn't inlined.
+            (*query)(black_box(i))
+        },
+    );
 }
