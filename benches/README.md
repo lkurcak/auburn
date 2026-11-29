@@ -30,6 +30,10 @@ with `auburn`, `parry` or `formula` last. The time criterion gives is for one qu
   pair as a point against a shape at the origin, as a game would write it. A turned box works
   in its own frame. Two boxes turned different ways have none, as that takes the separating
   axis test, and nor does a 3D ball cast against a box.
+- **The loop** around each query, the wrappers that make the three implementations alike and
+  the formulas are `#[inline(always)]`, so that it compiles as a game's own loop would: the
+  formula written into it, and auburn's and parry's queries inlined or called as their own
+  attributes have it.
 
 Before timing anything, each benchmark checks that the formula and parry agree on every
 pair, so that they answer the same question. Where auburn's answers differ from theirs, it

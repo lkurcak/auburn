@@ -7,6 +7,8 @@
 //! different ways have no short formula: that takes the separating axis test.
 //!
 //! In every pair, `a` moves at `vel` and `b` stands still.
+//!
+//! Every function is `#[inline(always)]`, as a game writes its formula into its loop.
 
 use auburn2d::Vec2;
 use auburn2d::prelude::CastHit;
@@ -24,6 +26,7 @@ pub struct Body {
 }
 
 /// `v` in the frame of something turned by `rot`.
+#[inline(always)]
 fn to_local(v: Vec2, rot: Vec2) -> Vec2 {
     Vec2::new(rot.x, -rot.y).rotate(v)
 }
@@ -36,10 +39,12 @@ type Entry = (f32, Vec2, f32);
 pub mod circle {
     use super::{Entry, Vec2};
 
+    #[inline(always)]
     pub fn contains(p: Vec2, radius: f32) -> bool {
         p.length_squared() <= radius * radius
     }
 
+    #[inline(always)]
     pub fn push(p: Vec2, radius: f32) -> Option<Vec2> {
         let squared = p.length_squared();
         if squared > radius * radius {
@@ -53,6 +58,7 @@ pub mod circle {
         })
     }
 
+    #[inline(always)]
     pub fn toi(p: Vec2, radius: f32, v: Vec2) -> Option<f32> {
         let c = p.length_squared() - radius * radius;
         if c <= 0.0 {
@@ -69,6 +75,7 @@ pub mod circle {
         Some(c / (-b + discriminant.sqrt()))
     }
 
+    #[inline(always)]
     pub fn entry(p: Vec2, radius: f32, v: Vec2) -> Option<Entry> {
         let t = toi(p, radius, v)?;
         let q = p + v * t;
@@ -82,10 +89,12 @@ pub mod circle {
 pub mod aabb {
     use super::{Entry, Vec2};
 
+    #[inline(always)]
     pub fn contains(p: Vec2, half: Vec2) -> bool {
         p.abs().cmple(half).all()
     }
 
+    #[inline(always)]
     pub fn push(p: Vec2, half: Vec2) -> Option<Vec2> {
         let depth = half - p.abs();
         if depth.min_element() < 0.0 {
@@ -98,6 +107,7 @@ pub mod aabb {
         })
     }
 
+    #[inline(always)]
     pub fn toi(p: Vec2, half: Vec2, v: Vec2) -> Option<f32> {
         let inv = v.recip();
         let (t1, t2) = ((-half - p) * inv, (half - p) * inv);
@@ -105,6 +115,7 @@ pub mod aabb {
         (entry <= exit && exit >= 0.0).then_some(entry.max(0.0))
     }
 
+    #[inline(always)]
     pub fn entry(p: Vec2, half: Vec2, v: Vec2) -> Option<Entry> {
         let inv = v.recip();
         let (t1, t2) = ((-half - p) * inv, (half - p) * inv);
@@ -136,10 +147,12 @@ pub mod aabb {
 pub mod rounded {
     use super::{Entry, Vec2, aabb, circle};
 
+    #[inline(always)]
     pub fn contains(p: Vec2, half: Vec2, radius: f32) -> bool {
         (p.abs() - half).max(Vec2::ZERO).length_squared() <= radius * radius
     }
 
+    #[inline(always)]
     pub fn push(p: Vec2, half: Vec2, radius: f32) -> Option<Vec2> {
         let out = p.abs() - half;
         if out.x <= 0.0 && out.y <= 0.0 {
@@ -159,6 +172,7 @@ pub mod rounded {
         Some(out.copysign(p) * ((radius - d) / d))
     }
 
+    #[inline(always)]
     pub fn toi(p: Vec2, half: Vec2, radius: f32, v: Vec2) -> Option<f32> {
         let t = aabb::toi(p, half + radius, v)?;
         let q = p + v * t;
@@ -169,6 +183,7 @@ pub mod rounded {
         circle::toi(p - half.copysign(q), radius, v)
     }
 
+    #[inline(always)]
     pub fn entry(p: Vec2, half: Vec2, radius: f32, v: Vec2) -> Option<Entry> {
         let entry = aabb::entry(p, half + radius, v)?;
         let q = p + v * entry.0;
@@ -182,22 +197,27 @@ pub mod rounded {
 
 /// `a`'s centre where it first touches `b`, from an entry relative to `b`'s centre: moved out
 /// along the normal if it starts inside.
+#[inline(always)]
 fn hit((time, normal, depth): Entry, a: &Body, vel: Vec2) -> (f32, Vec2, Vec2) {
     (time, normal, a.pos + vel * time + normal * depth)
 }
 
+#[inline(always)]
 pub fn point_ball_collides(a: &Body, b: &Body) -> bool {
     circle::contains(a.pos - b.pos, b.radius)
 }
 
+#[inline(always)]
 pub fn point_ball_penetrates(a: &Body, b: &Body) -> Option<Vec2> {
     circle::push(a.pos - b.pos, b.radius)
 }
 
+#[inline(always)]
 pub fn point_ball_toi(a: &Body, b: &Body, vel: Vec2) -> Option<f32> {
     circle::toi(a.pos - b.pos, b.radius, vel)
 }
 
+#[inline(always)]
 pub fn point_ball_cast(a: &Body, b: &Body, vel: Vec2) -> Option<CastHit> {
     let (time, normal, point) = hit(circle::entry(a.pos - b.pos, b.radius, vel)?, a, vel);
     Some(CastHit {
@@ -207,18 +227,22 @@ pub fn point_ball_cast(a: &Body, b: &Body, vel: Vec2) -> Option<CastHit> {
     })
 }
 
+#[inline(always)]
 pub fn ball_ball_collides(a: &Body, b: &Body) -> bool {
     circle::contains(a.pos - b.pos, a.radius + b.radius)
 }
 
+#[inline(always)]
 pub fn ball_ball_penetrates(a: &Body, b: &Body) -> Option<Vec2> {
     circle::push(a.pos - b.pos, a.radius + b.radius)
 }
 
+#[inline(always)]
 pub fn ball_ball_toi(a: &Body, b: &Body, vel: Vec2) -> Option<f32> {
     circle::toi(a.pos - b.pos, a.radius + b.radius, vel)
 }
 
+#[inline(always)]
 pub fn ball_ball_cast(a: &Body, b: &Body, vel: Vec2) -> Option<CastHit> {
     let entry = circle::entry(a.pos - b.pos, a.radius + b.radius, vel)?;
     let (time, normal, centre) = hit(entry, a, vel);
@@ -229,18 +253,22 @@ pub fn ball_ball_cast(a: &Body, b: &Body, vel: Vec2) -> Option<CastHit> {
     })
 }
 
+#[inline(always)]
 pub fn point_box_collides(a: &Body, b: &Body) -> bool {
     aabb::contains(a.pos - b.pos, b.half_size)
 }
 
+#[inline(always)]
 pub fn point_box_penetrates(a: &Body, b: &Body) -> Option<Vec2> {
     aabb::push(a.pos - b.pos, b.half_size)
 }
 
+#[inline(always)]
 pub fn point_box_toi(a: &Body, b: &Body, vel: Vec2) -> Option<f32> {
     aabb::toi(a.pos - b.pos, b.half_size, vel)
 }
 
+#[inline(always)]
 pub fn point_box_cast(a: &Body, b: &Body, vel: Vec2) -> Option<CastHit> {
     let (time, normal, point) = hit(aabb::entry(a.pos - b.pos, b.half_size, vel)?, a, vel);
     Some(CastHit {
@@ -250,18 +278,22 @@ pub fn point_box_cast(a: &Body, b: &Body, vel: Vec2) -> Option<CastHit> {
     })
 }
 
+#[inline(always)]
 pub fn ball_box_collides(a: &Body, b: &Body) -> bool {
     rounded::contains(a.pos - b.pos, b.half_size, a.radius)
 }
 
+#[inline(always)]
 pub fn ball_box_penetrates(a: &Body, b: &Body) -> Option<Vec2> {
     rounded::push(a.pos - b.pos, b.half_size, a.radius)
 }
 
+#[inline(always)]
 pub fn ball_box_toi(a: &Body, b: &Body, vel: Vec2) -> Option<f32> {
     rounded::toi(a.pos - b.pos, b.half_size, a.radius, vel)
 }
 
+#[inline(always)]
 pub fn ball_box_cast(a: &Body, b: &Body, vel: Vec2) -> Option<CastHit> {
     let entry = rounded::entry(a.pos - b.pos, b.half_size, a.radius, vel)?;
     let (time, normal, centre) = hit(entry, a, vel);
@@ -272,18 +304,22 @@ pub fn ball_box_cast(a: &Body, b: &Body, vel: Vec2) -> Option<CastHit> {
     })
 }
 
+#[inline(always)]
 pub fn box_box_collides(a: &Body, b: &Body) -> bool {
     aabb::contains(a.pos - b.pos, a.half_size + b.half_size)
 }
 
+#[inline(always)]
 pub fn box_box_penetrates(a: &Body, b: &Body) -> Option<Vec2> {
     aabb::push(a.pos - b.pos, a.half_size + b.half_size)
 }
 
+#[inline(always)]
 pub fn box_box_toi(a: &Body, b: &Body, vel: Vec2) -> Option<f32> {
     aabb::toi(a.pos - b.pos, a.half_size + b.half_size, vel)
 }
 
+#[inline(always)]
 pub fn box_box_cast(a: &Body, b: &Body, vel: Vec2) -> Option<CastHit> {
     let entry = aabb::entry(a.pos - b.pos, a.half_size + b.half_size, vel)?;
     let (time, normal, centre) = hit(entry, a, vel);
@@ -299,6 +335,7 @@ pub fn box_box_cast(a: &Body, b: &Body, vel: Vec2) -> Option<CastHit> {
 
 /// A point or a ball against a turned box, in the box's frame: `a`'s position and velocity
 /// there, and `b` as if it were not turned.
+#[inline(always)]
 fn in_frame_of(a: &Body, b: &Body, vel: Vec2) -> (Body, Body, Vec2) {
     let at = |pos| Body {
         pos,
@@ -319,6 +356,7 @@ fn in_frame_of(a: &Body, b: &Body, vel: Vec2) -> (Body, Body, Vec2) {
 }
 
 /// A hit found in `b`'s frame, back in the world.
+#[inline(always)]
 fn to_world(hit: CastHit, b: &Body) -> CastHit {
     CastHit {
         normal: b.rot.rotate(hit.normal),
@@ -327,38 +365,46 @@ fn to_world(hit: CastHit, b: &Body) -> CastHit {
     }
 }
 
+#[inline(always)]
 pub fn point_turned_box_collides(a: &Body, b: &Body) -> bool {
     aabb::contains(to_local(a.pos - b.pos, b.rot), b.half_size)
 }
 
+#[inline(always)]
 pub fn point_turned_box_penetrates(a: &Body, b: &Body) -> Option<Vec2> {
     aabb::push(to_local(a.pos - b.pos, b.rot), b.half_size).map(|push| b.rot.rotate(push))
 }
 
+#[inline(always)]
 pub fn point_turned_box_toi(a: &Body, b: &Body, vel: Vec2) -> Option<f32> {
     let (a, b, vel) = in_frame_of(a, b, vel);
     point_box_toi(&a, &b, vel)
 }
 
+#[inline(always)]
 pub fn point_turned_box_cast(a: &Body, b: &Body, vel: Vec2) -> Option<CastHit> {
     let (local_a, local_b, local_vel) = in_frame_of(a, b, vel);
     point_box_cast(&local_a, &local_b, local_vel).map(|hit| to_world(hit, b))
 }
 
+#[inline(always)]
 pub fn ball_turned_box_collides(a: &Body, b: &Body) -> bool {
     rounded::contains(to_local(a.pos - b.pos, b.rot), b.half_size, a.radius)
 }
 
+#[inline(always)]
 pub fn ball_turned_box_penetrates(a: &Body, b: &Body) -> Option<Vec2> {
     let push = rounded::push(to_local(a.pos - b.pos, b.rot), b.half_size, a.radius)?;
     Some(b.rot.rotate(push))
 }
 
+#[inline(always)]
 pub fn ball_turned_box_toi(a: &Body, b: &Body, vel: Vec2) -> Option<f32> {
     let (a, b, vel) = in_frame_of(a, b, vel);
     ball_box_toi(&a, &b, vel)
 }
 
+#[inline(always)]
 pub fn ball_turned_box_cast(a: &Body, b: &Body, vel: Vec2) -> Option<CastHit> {
     let (local_a, local_b, local_vel) = in_frame_of(a, b, vel);
     ball_box_cast(&local_a, &local_b, local_vel).map(|hit| to_world(hit, b))

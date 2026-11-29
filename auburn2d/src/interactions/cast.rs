@@ -467,8 +467,11 @@ impl<'a> Form<'a> {
             return Form::Other;
         };
         match shape {
-            // A ball stays a ball only if it is scaled the same along both axes.
-            Primitive::Ball(ball) if scale.x.abs() == scale.y.abs() => {
+            // A ball stays a ball only if it is scaled the same along both axes. Compared as
+            // bits, which is the same but for NaN, so that a scale that is one number, as
+            // `Transform2d`'s, is known to be uniform without a check: a float compared with
+            // itself isn't, as it could be NaN.
+            Primitive::Ball(ball) if scale.x.abs().to_bits() == scale.y.abs().to_bits() => {
                 Form::Ball(at, ball.radius * scale.x.abs())
             }
             // Mirroring a box leaves it as it was.

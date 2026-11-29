@@ -1,21 +1,22 @@
 # 3D casts of the basic pairs as fast as the formula
 
 The basic pairs, points, balls and boxes that don't turn, should be as fast as the formula a
-game would write by hand (Design, in `CLAUDE.md`). In 2D, `toi` and `cast` take 0.7 to 2.4
-times the formula's time since #43. 3D's casts are slower.
+game would write by hand (Design, in `CLAUDE.md`). In 2D, `cast` takes 0.8 to 1.3 times the
+formula's time and `toi` 1.6 to 2 times since #43. 3D's casts are slower.
 
 ## How slow
 
-`cargo bench -p auburn-benches -- 3d/toi`, 28 Nov 2026, on a machine with 20 to 25 other
-threads busy: the ratios hold, the times don't. auburn against the formula, in ns per query:
+`cargo bench -p auburn-benches -- 3d/toi`, 29 Nov 2026, on a quiet machine, with the formula
+inlined into the benchmark's loop since #44, which made it faster. auburn against the
+formula, in ns per query:
 
 | Pair | 3D `toi` |
 |---|---|
-| point–ball | 17 / 4.5 |
-| point–box | 26 / 13 |
-| ball–ball | 12 / 2.7 |
-| ball–box | 484 / – |
-| box–box | 762 / 15 |
+| point–ball | 9.1 / 2.3 |
+| point–box | 19 / 2.7 |
+| ball–ball | 10 / 2.4 |
+| ball–box | 469 / – |
+| box–box | 708 / 3.0 |
 
 3D has no `cast` yet (Now has it, after this item).
 

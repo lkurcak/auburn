@@ -9,6 +9,8 @@
 //! corners, and neither do two boxes turned different ways.
 //!
 //! In every pair, `a` moves at `vel` and `b` stands still.
+//!
+//! Every function is `#[inline(always)]`, as a game writes its formula into its loop.
 
 use auburn3d::{Quat, Vec3};
 
@@ -26,10 +28,12 @@ pub struct Body {
 pub mod sphere {
     use super::Vec3;
 
+    #[inline(always)]
     pub fn contains(p: Vec3, radius: f32) -> bool {
         p.length_squared() <= radius * radius
     }
 
+    #[inline(always)]
     pub fn push(p: Vec3, radius: f32) -> Option<Vec3> {
         let squared = p.length_squared();
         if squared > radius * radius {
@@ -43,6 +47,7 @@ pub mod sphere {
         })
     }
 
+    #[inline(always)]
     pub fn toi(p: Vec3, radius: f32, v: Vec3) -> Option<f32> {
         let c = p.length_squared() - radius * radius;
         if c <= 0.0 {
@@ -64,10 +69,12 @@ pub mod sphere {
 pub mod aabb {
     use super::Vec3;
 
+    #[inline(always)]
     pub fn contains(p: Vec3, half: Vec3) -> bool {
         p.abs().cmple(half).all()
     }
 
+    #[inline(always)]
     pub fn push(p: Vec3, half: Vec3) -> Option<Vec3> {
         let depth = half - p.abs();
         if depth.min_element() < 0.0 {
@@ -82,6 +89,7 @@ pub mod aabb {
         })
     }
 
+    #[inline(always)]
     pub fn toi(p: Vec3, half: Vec3, v: Vec3) -> Option<f32> {
         let inv = v.recip();
         let (t1, t2) = ((-half - p) * inv, (half - p) * inv);
@@ -94,10 +102,12 @@ pub mod aabb {
 pub mod rounded {
     use super::Vec3;
 
+    #[inline(always)]
     pub fn contains(p: Vec3, half: Vec3, radius: f32) -> bool {
         (p.abs() - half).max(Vec3::ZERO).length_squared() <= radius * radius
     }
 
+    #[inline(always)]
     pub fn push(p: Vec3, half: Vec3, radius: f32) -> Option<Vec3> {
         let out = p.abs() - half;
         if out.max_element() <= 0.0 {
@@ -120,79 +130,98 @@ pub mod rounded {
     }
 }
 
+#[inline(always)]
 pub fn point_ball_collides(a: &Body, b: &Body) -> bool {
     sphere::contains(a.pos - b.pos, b.radius)
 }
 
+#[inline(always)]
 pub fn point_ball_penetrates(a: &Body, b: &Body) -> Option<Vec3> {
     sphere::push(a.pos - b.pos, b.radius)
 }
 
+#[inline(always)]
 pub fn point_ball_toi(a: &Body, b: &Body, vel: Vec3) -> Option<f32> {
     sphere::toi(a.pos - b.pos, b.radius, vel)
 }
 
+#[inline(always)]
 pub fn ball_ball_collides(a: &Body, b: &Body) -> bool {
     sphere::contains(a.pos - b.pos, a.radius + b.radius)
 }
 
+#[inline(always)]
 pub fn ball_ball_penetrates(a: &Body, b: &Body) -> Option<Vec3> {
     sphere::push(a.pos - b.pos, a.radius + b.radius)
 }
 
+#[inline(always)]
 pub fn ball_ball_toi(a: &Body, b: &Body, vel: Vec3) -> Option<f32> {
     sphere::toi(a.pos - b.pos, a.radius + b.radius, vel)
 }
 
+#[inline(always)]
 pub fn point_box_collides(a: &Body, b: &Body) -> bool {
     aabb::contains(a.pos - b.pos, b.half_size)
 }
 
+#[inline(always)]
 pub fn point_box_penetrates(a: &Body, b: &Body) -> Option<Vec3> {
     aabb::push(a.pos - b.pos, b.half_size)
 }
 
+#[inline(always)]
 pub fn point_box_toi(a: &Body, b: &Body, vel: Vec3) -> Option<f32> {
     aabb::toi(a.pos - b.pos, b.half_size, vel)
 }
 
+#[inline(always)]
 pub fn ball_box_collides(a: &Body, b: &Body) -> bool {
     rounded::contains(a.pos - b.pos, b.half_size, a.radius)
 }
 
+#[inline(always)]
 pub fn ball_box_penetrates(a: &Body, b: &Body) -> Option<Vec3> {
     rounded::push(a.pos - b.pos, b.half_size, a.radius)
 }
 
+#[inline(always)]
 pub fn box_box_collides(a: &Body, b: &Body) -> bool {
     aabb::contains(a.pos - b.pos, a.half_size + b.half_size)
 }
 
+#[inline(always)]
 pub fn box_box_penetrates(a: &Body, b: &Body) -> Option<Vec3> {
     aabb::push(a.pos - b.pos, a.half_size + b.half_size)
 }
 
+#[inline(always)]
 pub fn box_box_toi(a: &Body, b: &Body, vel: Vec3) -> Option<f32> {
     aabb::toi(a.pos - b.pos, a.half_size + b.half_size, vel)
 }
 
+#[inline(always)]
 pub fn point_turned_box_collides(a: &Body, b: &Body) -> bool {
     aabb::contains(b.rot.inverse() * (a.pos - b.pos), b.half_size)
 }
 
+#[inline(always)]
 pub fn point_turned_box_penetrates(a: &Body, b: &Body) -> Option<Vec3> {
     aabb::push(b.rot.inverse() * (a.pos - b.pos), b.half_size).map(|push| b.rot * push)
 }
 
+#[inline(always)]
 pub fn point_turned_box_toi(a: &Body, b: &Body, vel: Vec3) -> Option<f32> {
     let to_local = b.rot.inverse();
     aabb::toi(to_local * (a.pos - b.pos), b.half_size, to_local * vel)
 }
 
+#[inline(always)]
 pub fn ball_turned_box_collides(a: &Body, b: &Body) -> bool {
     rounded::contains(b.rot.inverse() * (a.pos - b.pos), b.half_size, a.radius)
 }
 
+#[inline(always)]
 pub fn ball_turned_box_penetrates(a: &Body, b: &Body) -> Option<Vec3> {
     let push = rounded::push(b.rot.inverse() * (a.pos - b.pos), b.half_size, a.radius)?;
     Some(b.rot * push)
