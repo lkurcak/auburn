@@ -1,6 +1,7 @@
 //! The playground's window: the scene on a canvas, and a side panel with the query, its
-//! answers, and the selected shape.
+//! answers, and the selected shape. Or the bullet hell.
 
+use crate::bullet_hell::{self, BulletHell};
 use crate::scene::{Answer, Body, Form, MAX_SIDES, Query, Scene};
 use auburn2d::Vec2;
 use auburn2d::transformation::Transformation2d;
@@ -70,7 +71,34 @@ enum Grab {
     View,
 }
 
+/// What the playground shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mode {
+    /// The scene, to try the queries by hand.
+    Queries,
+    BulletHell,
+}
+
+/// What a playground link opens.
+pub enum Page {
+    Queries(Scene),
+    BulletHell,
+}
+
+impl Page {
+    /// Reads a playground link, or the part after its `#`: `None` if it doesn't read.
+    pub fn from_link(link: &str) -> Option<Self> {
+        let link = link.trim();
+        match link.rsplit_once('#').map_or(link, |(_, text)| text) {
+            bullet_hell::LINK => Some(Self::BulletHell),
+            text => Scene::from_text(text).map(Self::Queries),
+        }
+    }
+}
+
 pub struct App {
+    mode: Mode,
+    bullet_hell: BulletHell,
     scene: Scene,
     view: View,
     /// The body the side panel edits, which shows its handle.
@@ -86,9 +114,15 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(scene: Option<Scene>) -> Self {
-        let scene = scene.unwrap_or_default();
+    pub fn new(page: Option<Page>) -> Self {
+        let (mode, scene) = match page {
+            None => (Mode::Queries, Scene::default()),
+            Some(Page::Queries(scene)) => (Mode::Queries, scene),
+            Some(Page::BulletHell) => (Mode::BulletHell, Scene::default()),
+        };
         Self {
+            mode,
+            bullet_hell: BulletHell::default(),
             selected: scene.moving,
             text: scene.to_text(),
             scene,
@@ -149,7 +183,15 @@ impl App {
     fn side_panel(&mut self, ui: &mut egui::Ui) {
         ui.heading("auburn playground");
         ui.weak(format!("auburn2d {}", env!("CARGO_PKG_VERSION")));
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut self.mode, Mode::Queries, "Queries");
+            ui.selectable_value(&mut self.mode, Mode::BulletHell, "Bullet hell");
+        });
         ui.separator();
+        if self.mode == Mode::BulletHell {
+            self.bullet_hell.side_panel(ui);
+            return;
+        }
 
         ui.strong("Query");
         ui.horizontal_wrapped(|ui| {
@@ -500,9 +542,14 @@ impl App {
     fn read_hash(&mut self) {
         let hash = crate::web::hash();
         if hash != self.hash {
-            if let Some(scene) = Scene::from_text(&hash) {
-                self.selected = scene.moving;
-                self.scene = scene;
+            match Page::from_link(&hash) {
+                Some(Page::Queries(scene)) => {
+                    self.mode = Mode::Queries;
+                    self.selected = scene.moving;
+                    self.scene = scene;
+                }
+                Some(Page::BulletHell) => self.mode = Mode::BulletHell,
+                None => {}
             }
             self.hash = hash;
         }
@@ -510,7 +557,10 @@ impl App {
 
     #[cfg(target_arch = "wasm32")]
     fn write_hash(&mut self, ctx: &egui::Context) {
-        let hash = self.scene.to_text();
+        let hash = match self.mode {
+            Mode::Queries => self.scene.to_text(),
+            Mode::BulletHell => bullet_hell::LINK.to_owned(),
+        };
         if hash != self.hash {
             crate::web::set_hash(&hash);
             self.hash = hash;
@@ -521,18 +571,27 @@ impl App {
 }
 
 impl eframe::App for App {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         #[cfg(target_arch = "wasm32")]
         self.read_hash();
-        egui::Panel::left("side")
-            .default_size(330.0)
-            .show(ui, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| self.side_panel(ui))
-            });
+        if self.mode == Mode::BulletHell {
+            self.bullet_hell.keys(ui.ctx());
+        }
+        // The bullet hell's panel is wider, for its code: each keeps its own width.
+        let (side, width) = match self.mode {
+            Mode::Queries => ("side", 330.0),
+            Mode::BulletHell => ("side bullet hell", 440.0),
+        };
+        egui::Panel::left(side).default_size(width).show(ui, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| self.side_panel(ui))
+        });
         let canvas = egui::Frame::NONE.fill(Color32::from_gray(24));
         egui::CentralPanel::default()
             .frame(canvas)
-            .show(ui, |ui| self.canvas(ui));
+            .show(ui, |ui| match self.mode {
+                Mode::Queries => self.canvas(ui),
+                Mode::BulletHell => self.bullet_hell.canvas(ui, frame.info().cpu_usage),
+            });
         #[cfg(target_arch = "wasm32")]
         self.write_hash(ui.ctx());
     }

@@ -4,9 +4,17 @@ Try auburn2d's queries by hand: a point, a ball, a box and a polygon, one of the
 Pick a query and drag the shapes around. Shapes that hit are filled, and the side panel shows
 each query's exact answer, bugs included: it's a debugger first.
 
-- **Online:** <https://lkurcak.github.io/auburn/>, built from main.
+Or play the **bullet hell**: thousands of fast bullets, every one cast against the ship every
+frame, so that none goes through it between two frames. The canvas shows how long the casts
+take, a frame and a bullet, next to the frame's CPU time and rate. Its collision code is
+[`step` and `hits`](src/bullet_hell.rs), a dozen lines, and the side panel shows them.
+
+- **Online:** <https://lkurcak.github.io/auburn/>, built from main, and the bullet hell at
+  <https://lkurcak.github.io/auburn/#bullet-hell>.
 - **On the desktop:** `cargo run -p auburn-playground`. A playground link, or the part after
-  its `#`, opens that scene: `cargo run -p auburn-playground -- 'q=collides&m=box'`.
+  its `#`, opens that scene: `cargo run -p auburn-playground -- 'q=collides&m=box'`. For the
+  bullet hell's times, build it optimized: `cargo run --release -p auburn-playground --
+  bullet-hell`.
 - **In the browser, from source:** `trunk serve` in this directory, then open
   <http://127.0.0.1:8080>. Install [trunk](https://trunkrs.dev) and the `wasm32-unknown-unknown`
   target first. The page's URL keeps the scene, so a link brings it back.

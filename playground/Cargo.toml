@@ -3,7 +3,7 @@ name = "auburn-playground"
 version = { workspace = true }
 edition = { workspace = true }
 license = { workspace = true }
-description = "Try auburn2d's queries by hand, on the desktop and in the browser."
+description = "Try auburn2d's queries by hand, or play a bullet hell, on the desktop and in the browser."
 repository = { workspace = true }
 publish = false
 
@@ -19,6 +19,8 @@ eframe = { version = "0.37.0", default-features = false, features = [
     "web_screen_reader",
     "x11",
 ] }
+# std's Instant, which panics in the browser, or the browser's clock there.
+web-time = "1.1"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen-futures = "0.4"
@@ -28,6 +30,7 @@ web-sys = { version = "0.3", features = [
     "Element",
     "History",
     "HtmlCanvasElement",
+    "HtmlElement",
     "Location",
     "Window",
 ] }

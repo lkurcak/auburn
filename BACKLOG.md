@@ -2,9 +2,6 @@
 
 ## Now
 
-1. Playground: a bullet-hell demo to play, in the browser too. Thousands of fast bullets cast
-   against the player every frame, with the frame time on screen. It's the hot path under load,
-   and it shows how little code a game needs.
 1. The same cast result in 3D: `a.cast(&b, vel)` and `CastHit`, as 2D has them (#37), with the
    randomized check against the true contact.
 1. Review the cast traits before 1.0: whether `toiae`, `tttoi` and `tttoiae` earn their place
@@ -72,6 +69,7 @@
 
 ## Done
 
+- Playground: a bullet hell to play, at <https://lkurcak.github.io/auburn/#bullet-hell>. Every bullet is cast against the ship every frame, and the canvas shows what that costs: in Firefox, 2,000 bullets take 5 µs a frame and 45,000 take 106 µs, about 2.5 ns a bullet, of a frame's 1 to 7 ms of CPU at 60 fps. Its collision code is a dozen lines, which the side panel shows (#47)
 - `toi` of points, balls and boxes takes 0.9 to 1.3 times the formula's time in 2D and 1.15 to 1.4 in 3D, where it took 1.5 to 2.3: `toi` and its rare paths are inlined, the chord answers as early as the formula does, and the slab test skips NaN in one instruction. The rest pays for what the formula skips: precision far away, any speed, and paths along a face (#46)
 - 3D `toi` for points, balls and boxes by formula, looking only forward as 2D's does: 1.45 to 2.3 times the formula's time where it took 4 to 250. Two boxes that don't turn take 4.4 ns where GJK took 750, a ball against a box 10.5 ns where GJK took 470 (parry 2,100), and two boxes turned the same way get exact spans too (#45)
 - `penetrates` for points, balls and boxes that don't turn takes 0.7 to 1.15 times the formula's time in 2D and 3D, where it took up to 5: the benchmarks' loop is inlined, so it no longer times a stall reading answers back through memory, and 3D's ways out are inlined as 2D's are, with no GJK or EPA left for boxes at `Vec3` (#44)
@@ -81,4 +79,3 @@
 - What auburn is for, under Decisions in `CLAUDE.md`, with a Design section on performance and edge cases; Now starts with benchmarks and exact `collides`/`penetrates`; the descriptions say collision queries for games that do their own movement and physics (#38)
 - 2D `a.cast(&b, vel)` gives a `CastHit`: `toi`'s time, the contact's normal and a point where the shapes touch, or the shortest way out if they overlap already; exact for the pairs with formulas. Balls go through 3D's ray cast as a centre and a radius, which settles on the nearest point. The playground draws the hit (#37)
 - The root README's CI badge points at `ci.yml`, the workflow that runs, instead of `rust.yml`, whose badge 404'd (#36)
-- Playground online at <https://lkurcak.github.io/auburn/>, linked from the READMEs: `pages.yml` builds it for the browser on pull requests and publishes it from main (#35)
