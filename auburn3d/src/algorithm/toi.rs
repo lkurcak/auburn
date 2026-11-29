@@ -7,16 +7,18 @@
 //! Bergen, "Ray Casting against General Convex Objects with Application to Continuous
 //! Collision Detection", 2004), one from each side.
 //!
-//! The pairs with a ball cast it as its centre and its radius. The set is then a polytope
-//! rounded by that radius: the cast resolves the polytope exactly and steps onto the rounding
-//! by Newton's method, and its distances are never shorter than the radius, so rounding errors
-//! in the support points don't swamp them.
+//! The pairs with a ball cast it as its centre and its radius. The set is then the other
+//! shape's, rounded by that radius: the cast resolves a polytope exactly and steps onto the
+//! rounding by Newton's method, and its distances are never shorter than the radius, so
+//! rounding errors in the support points don't swamp them. Where it meets the rounding, it
+//! settles on the core's nearest point, so the normal and the point where the shapes touch are
+//! exact too.
 //!
 //! Its tolerances are relative to the shapes, so it works the same for tiny and huge ones.
 
 use super::gjk::gjk;
 use crate::Vec3;
-use crate::relation::cast::{direction_and_speed, is_at_rest};
+use crate::relation::cast::{direction_and_speed, is_at_rest, unit};
 
 const GJK_MAX_ITERATIONS: usize = 30;
 const RAY_CAST_MAX_ITERATIONS: usize = 64;
@@ -53,16 +55,31 @@ where
     F1: Fn(Vec3) -> Vec3,
     F2: Fn(Vec3) -> Vec3,
 {
-    rounded_shape_cast(support_a, support_b, 0.0, vel)
+    rounded_shape_cast(support_a, support_b, Radii::NONE, vel)
 }
 
-/// [`shape_cast`] for shapes `a` and `b` rounded by balls whose radii sum to `radius`: what
-/// `support_a` and `support_b` describe are their cores. A ball is a point rounded by its
+/// How far shapes `a` and `b` are rounded: each is a core, which its support function
+/// describes, and the points within its radius of that. A ball is a point rounded by its
 /// radius.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Radii {
+    pub a: f32,
+    pub b: f32,
+}
+
+impl Radii {
+    pub const NONE: Self = Self { a: 0.0, b: 0.0 };
+
+    fn sum(self) -> f32 {
+        self.a + self.b
+    }
+}
+
+/// [`shape_cast`] for shapes rounded by `radii`, with `support_a` and `support_b` their cores.
 pub(crate) fn rounded_shape_cast<F1, F2>(
     support_a: F1,
     support_b: F2,
-    radius: f32,
+    radii: Radii,
     vel: Vec3,
 ) -> Option<(f32, f32)>
 where
@@ -70,37 +87,125 @@ where
     F2: Fn(Vec3) -> Vec3,
 {
     if is_at_rest(vel) {
+        let radius = radii.sum();
         let rounded_b = |dir: Vec3| support_b(dir) + radius * dir.normalize_or_zero();
         let overlap = gjk(&support_a, rounded_b, GJK_MAX_ITERATIONS);
         return overlap.map(|_| (f32::NEG_INFINITY, f32::INFINITY));
     }
-    let support = |dir: Vec3| support_b(dir) - support_a(-dir);
     let (dir, speed) = direction_and_speed(vel);
-    // Along `dir`, the set spans [lo, hi], so the line can only be in it there.
-    let lo = support(-dir).dot(dir) - radius;
-    let hi = support(dir).dot(dir) + radius;
-    let cast = |dir, from, to| first_along(support, radius, dir, from, to, hi - lo);
-    let entry = cast(dir, lo, hi)?;
-    // Rounding can make the other side miss a graze, which enters and exits at once.
-    let exit = cast(-dir, -hi, -lo).map_or(entry, |t| -t);
-    Some((entry / speed, exit.max(entry) / speed))
+    let (entry, exit) = sweep(support_a, support_b, radii, dir)?;
+    Some((entry.t / speed, exit.t / speed))
 }
 
-/// The least `t` in [`from`, `to`] at which `t * dir` is within `radius` of the convex set
-/// that `support` describes, or `None` if there is none. `dir` is a unit vector, and the
-/// rounded set lies beyond `from` along it: `from` is at most the least `p.dot(dir)` of a
+/// Where a ray reaches the Minkowski difference of a cast: see [`sweep`].
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RayHit {
+    /// How far along the ray.
+    pub t: f32,
+    /// The set's outward normal there, a unit vector: the way to move `a` to part the shapes.
+    pub normal: Vec3,
+    /// A point where the shapes touch then: a point of `b`.
+    pub point: Vec3,
+}
+
+/// Where shape `a`, moving along the unit vector `dir`, starts and stops overlapping shape
+/// `b`, over all of time, in units of distance along `dir`: `None` if never.
+///
+/// `support_a` and `support_b` are as for [`rounded_shape_cast`].
+pub(crate) fn sweep<F1, F2>(
+    support_a: F1,
+    support_b: F2,
+    radii: Radii,
+    dir: Vec3,
+) -> Option<(RayHit, RayHit)>
+where
+    F1: Fn(Vec3) -> Vec3,
+    F2: Fn(Vec3) -> Vec3,
+{
+    let support = |dir: Vec3| Point::of(&support_a, &support_b, dir);
+    let radius = radii.sum();
+    // Along `dir`, the set spans [lo, hi], so the line can only be in it there.
+    let lo = support(-dir).at.dot(dir) - radius;
+    let hi = support(dir).at.dot(dir) + radius;
+    let cast = |dir, from, to| first_along(support, radii, dir, from, to, hi - lo);
+    let entry = cast(dir, lo, hi)?;
+    // Rounding can make the other side miss a graze, which enters and exits at once.
+    let exit = cast(-dir, -hi, -lo).map_or(entry, |hit| RayHit { t: -hit.t, ..hit });
+    let exit = RayHit {
+        t: exit.t.max(entry.t),
+        ..exit
+    };
+    Some((entry, exit))
+}
+
+/// The point of the cores' Minkowski difference `b - a` nearest to the origin, as a point of
+/// the set and the point of `b`'s core it comes from, or `None` if the set holds the origin.
+///
+/// `support_a` and `support_b` are as for [`rounded_shape_cast`].
+pub(crate) fn nearest_to_origin<F1, F2>(support_a: F1, support_b: F2) -> Option<(Vec3, Vec3)>
+where
+    F1: Fn(Vec3) -> Vec3,
+    F2: Fn(Vec3) -> Vec3,
+{
+    let support = |dir: Vec3| Point::of(&support_a, &support_b, dir);
+    let mut simplex = Simplex::new(support(Vec3::X));
+    let near = simplex.settle(support, Vec3::ZERO);
+    (near != Vec3::ZERO).then(|| (near, simplex.witness(Vec3::ZERO)))
+}
+
+/// A point of a Minkowski difference `b - a`, and the point of `b` it comes from.
+#[derive(Clone, Copy, Debug)]
+struct Point {
+    at: Vec3,
+    on_b: Vec3,
+}
+
+impl Point {
+    /// The difference's support point along `dir`.
+    fn of(support_a: impl Fn(Vec3) -> Vec3, support_b: impl Fn(Vec3) -> Vec3, dir: Vec3) -> Self {
+        let on_b = support_b(dir);
+        Self {
+            at: on_b - support_a(-dir),
+            on_b,
+        }
+    }
+}
+
+/// Where the ray `t * dir` first comes within `radius` of the convex set that `support`
+/// describes, for `t` in [`from`, `to`], or `None` if it doesn't. `dir` is a unit vector, and
+/// the rounded set lies beyond `from` along it: `from` is at most the least `p.dot(dir)` of a
 /// point `p` in it. `extent` is the rounded set's length along `dir`.
 fn first_along(
-    support: impl Fn(Vec3) -> Vec3,
-    radius: f32,
+    support: impl Fn(Vec3) -> Point,
+    radii: Radii,
     dir: Vec3,
     from: f32,
     to: f32,
     extent: f32,
-) -> Option<f32> {
+) -> Option<RayHit> {
+    let radius = radii.sum();
     let mut t = from;
     let mut x = t * dir;
     let mut simplex = Simplex::new(support(-dir));
+    // Without rounding, the last plane found to separate `x` from the set holds `x` once the
+    // ray reaches it, so its normal is the set's there. At first, it is the plane across `dir`
+    // at `from`. With rounding, the normal is out from the set's nearest point: the ray stops
+    // as soon as it is close enough to the set, which it can be with that point far along a
+    // face from where it should be, so the simplex settles on it first.
+    let mut normal = -dir;
+    let hit = |mut simplex: Simplex, t: f32, x: Vec3, normal: Vec3| {
+        let normal = if radius > 0.0 {
+            -simplex.settle(&support, x)
+        } else {
+            normal
+        };
+        let normal = unit(normal).unwrap_or(-dir);
+        RayHit {
+            t,
+            normal,
+            point: simplex.witness(x) + normal * radii.b,
+        }
+    };
     // From `x` to the point of the simplex nearest to it.
     let mut near = simplex.nearest(x);
     for _ in 0..RAY_CAST_MAX_ITERATIONS {
@@ -108,22 +213,21 @@ fn first_along(
         // `x` is at most this far outside the rounded set, along `near`.
         let excess = distance - radius;
         let scale = simplex.size(x).max(extent);
-        let rounding = simplex.rounding(x, radius);
-        if excess <= rounding {
-            return Some(t);
+        if excess <= simplex.rounding(x, radius) {
+            return Some(hit(simplex, t, x, normal));
         }
-        let normal = near / distance;
+        let towards = near / distance;
         // Met at an angle, a ray still has `excess / approach` to go to reach the set.
-        let approach = dir.dot(normal);
+        let approach = dir.dot(towards);
         if excess <= RELATIVE_TOLERANCE * scale * approach {
-            return Some(t);
+            return Some(hit(simplex, t, x, normal));
         }
         let p = support(-near);
-        // All of the rounded set is at least this far along `normal` from `x`.
-        let gap = (p - x).dot(normal) - radius;
+        // All of the rounded set is at least this far along `towards` from `x`.
+        let gap = (p.at - x).dot(towards) - radius;
         let before = (t, distance);
         if gap > 0.0 {
-            // The plane `gap` along `normal` separates `x` from the set, so the ray either
+            // The plane `gap` along `towards` separates `x` from the set, so the ray either
             // misses or crosses it before reaching the set.
             if approach <= 0.0 {
                 return None;
@@ -133,23 +237,32 @@ fn first_along(
                 return None;
             }
             x = t * dir;
+            normal = -near;
         }
+        let known = simplex.points[..simplex.len].contains(&p.at);
+        let previous = (simplex.len, simplex.points);
         simplex.push(p);
         near = simplex.nearest(x);
         // Without rounding, each step either moves `x` or brings the simplex closer to it.
-        if t == before.0 && near.length() >= before.1 {
+        // With it, a step can leave the simplex no closer with a new point in it, and the next
+        // step, from there, gets on. One that adds a point it had, or leaves it as it was,
+        // would be taken again and again.
+        let same =
+            simplex.len == previous.0 && simplex.points[..simplex.len] == previous.1[..previous.0];
+        if t == before.0 && near.length() >= before.1 && (known || same) {
             break;
         }
     }
     let excess = near.length() - radius;
     let scale = simplex.size(x).max(extent);
-    (excess <= STALL_TOLERANCE * scale).then_some(t)
+    (excess <= STALL_TOLERANCE * scale).then(|| hit(simplex, t, x, normal))
 }
 
 /// Up to four points of a convex set, the fewest whose hull holds the point of it nearest to
-/// the ray's current point.
+/// the ray's current point, and the points of `b` they come from.
 struct Simplex {
     points: [Vec3; 4],
+    on_b: [Vec3; 4],
     len: usize,
 }
 
@@ -157,27 +270,123 @@ struct Simplex {
 const FACES: [[usize; 4]; 4] = [[0, 1, 2, 3], [0, 1, 3, 2], [0, 2, 3, 1], [1, 2, 3, 0]];
 
 impl Simplex {
-    fn new(p: Vec3) -> Self {
+    fn new(p: Point) -> Self {
         Self {
-            points: [p; 4],
+            points: [p.at; 4],
+            on_b: [p.on_b; 4],
             len: 1,
+        }
+    }
+
+    /// Its point at `i`.
+    fn point(&self, i: usize) -> Point {
+        Point {
+            at: self.points[i],
+            on_b: self.on_b[i],
         }
     }
 
     /// The simplex of `self`'s points at `indices`.
     fn of(&self, indices: &[usize]) -> Self {
-        let mut part = Self::new(self.points[indices[0]]);
+        let mut part = Self::new(self.point(indices[0]));
         for &i in &indices[1..] {
-            part.push(self.points[i]);
+            part.push(self.point(i));
         }
         part
     }
 
-    fn push(&mut self, p: Vec3) {
+    fn push(&mut self, p: Point) {
         // `nearest` keeps at most three points unless the hull holds `x`, which ends the cast.
         debug_assert!(self.len < 4);
-        self.points[self.len] = p;
+        self.points[self.len] = p.at;
+        self.on_b[self.len] = p.on_b;
         self.len += 1;
+    }
+
+    /// The point of `b` that the simplex's point nearest to `x` comes from: the same
+    /// combination of the points of `b` as that point is of the simplex's points.
+    ///
+    /// A tetrahedron holds `x` only once the ray has reached the set's boundary, so `x` is as
+    /// close to one of its faces, and that face's point nearest to `x` stands in for it. Its
+    /// own combination could be far off: two of its points can come from one point of `b` and
+    /// lie almost on top of each other.
+    fn witness(&self, x: Vec3) -> Vec3 {
+        match self.len {
+            1 => self.on_b[0],
+            2 => self.on_edge(x, 0, 1).1,
+            3 => self.on_triangle(x, [0, 1, 2]).1,
+            _ => {
+                FACES
+                    .map(|[i, j, k, _]| self.on_triangle(x, [i, j, k]))
+                    .into_iter()
+                    .min_by(|a, b| a.0.total_cmp(&b.0))
+                    .expect("a tetrahedron has faces")
+                    .1
+            }
+        }
+    }
+
+    /// The point nearest to `x` on the edge between the simplex's points `i` and `j`: the
+    /// square of how far it is from `x`, and the point of `b` it comes from.
+    fn on_edge(&self, x: Vec3, i: usize, j: usize) -> (f32, Vec3) {
+        let (p, q) = (self.points[i], self.points[j]);
+        let (edge, length_squared) = (q - p, (q - p).length_squared());
+        let s = if length_squared > 0.0 {
+            ((x - p).dot(edge) / length_squared).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let gap = (p + edge * s - x).length_squared();
+        (gap, self.on_b[i] + (self.on_b[j] - self.on_b[i]) * s)
+    }
+
+    /// [`on_edge`](Self::on_edge) for the triangle of the simplex's points at `corners`.
+    fn on_triangle(&self, x: Vec3, corners: [usize; 3]) -> (f32, Vec3) {
+        let [i, j, k] = corners;
+        let [a, b, c] = corners.map(|i| self.points[i] - x);
+        let normal = (b - a).cross(c - a);
+        let normal_squared = normal.length_squared();
+        if normal_squared > 0.0 {
+            // Seen along the normal, each corner's weight is the area of the triangle that `x`
+            // makes with the other two, over the whole: they sum to 1.
+            let [u, v, w] = [b.cross(c), c.cross(a), a.cross(b)].map(|m| m.dot(normal));
+            if u >= 0.0 && v >= 0.0 && w >= 0.0 {
+                let [u, v, w] = [u, v, w].map(|m| m / normal_squared);
+                let gap = (a * u + b * v + c * w).length_squared();
+                return (gap, self.on_b[i] * u + self.on_b[j] * v + self.on_b[k] * w);
+            }
+        }
+        [(i, j), (j, k), (k, i)]
+            .map(|(p, q)| self.on_edge(x, p, q))
+            .into_iter()
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .expect("a triangle has edges")
+    }
+
+    /// Brings the simplex to the set's point nearest to `x` by GJK, and gives the vector from
+    /// `x` to it: zero if the set holds `x`. It stops once no point of the set is nearer, as
+    /// far as rounding lets it tell: for a polytope, once the support point it finds is one it
+    /// has.
+    fn settle(&mut self, support: impl Fn(Vec3) -> Point, x: Vec3) -> Vec3 {
+        let mut near = self.nearest(x);
+        for _ in 0..GJK_MAX_ITERATIONS {
+            if near == Vec3::ZERO {
+                break;
+            }
+            let p = support(-near);
+            let known = self.points[..self.len].contains(&p.at);
+            // No point of the set is nearer than its support point along `near` lets it be.
+            if known || (p.at - x).dot(near) >= near.length_squared() {
+                break;
+            }
+            self.push(p);
+            let before = near.length_squared();
+            near = self.nearest(x);
+            if near.length_squared() >= before {
+                break;
+            }
+        }
+        near
     }
 
     /// How far the simplex's points are from `x`, at most.

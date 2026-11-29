@@ -21,7 +21,7 @@ use crate::algorithm::{epa, gjk};
 use crate::collider::Collider;
 use crate::interactions::cast::{Cuboid, Form};
 use crate::property::support::Support;
-use crate::relation::cast::unit;
+use crate::relation::cast::{against, unit};
 use crate::relation::collides::Collides;
 use crate::relation::penetrates::Penetrates;
 use crate::shape::Shape;
@@ -66,7 +66,10 @@ where
             // EPA's vector pushes `other` away from `self`.
             return Some(-epa(simplex, support_a, support_b));
         };
-        overlaps.then(|| penetration(&x, &y))
+        overlaps.then(|| {
+            let (normal, depth) = penetration(&x, &y, Vec3::ZERO);
+            normal * depth
+        })
     }
 }
 
@@ -127,65 +130,69 @@ pub(super) fn in_rounded_aabb(p: Vec3, half: Vec3, radius: f32) -> bool {
 /// How far a point at `p`, relative to the center of a box of half size `half` that doesn't
 /// turn, is outside it along each axis: from the nearest point of the box, or zero inside it.
 #[inline(always)]
-fn outside_aabb(p: Vec3, half: Vec3) -> Vec3 {
+pub(super) fn outside_aabb(p: Vec3, half: Vec3) -> Vec3 {
     p - p.max(-half).min(half)
 }
 
-/// The shortest move that parts `a` from `b`, which it overlaps now. Where every direction
-/// parts them as soon, as for a point at a ball's centre, it is along +x. Only for pairs with
-/// an exact formula.
+/// How to part `a` from `b`, which it overlaps now, by the shortest move: the unit normal out
+/// of `b`, and how far. Where every direction parts them as soon, as for a point at a ball's
+/// centre or on another point, the normal is against `vel`, or +x at rest. Only for pairs with
+/// an exact formula, and boxes turned the same way.
 #[inline(always)]
-fn penetration(a: &Form, b: &Form) -> Vec3 {
+pub(super) fn penetration(a: &Form, b: &Form, vel: Vec3) -> (Vec3, f32) {
     use Form::{Ball, Cuboid, Point};
     match (a, b) {
-        (Point(_), Point(_)) => Vec3::ZERO,
-        (Point(p), Ball(q, r)) | (Ball(p, r), Point(q)) => out_of_ball(*p - *q, *r),
-        (Ball(p, r), Ball(q, s)) => out_of_ball(*p - *q, r + s),
-        (Point(p), Cuboid(cuboid)) => point_cuboid_penetration(*p, cuboid),
-        (Cuboid(cuboid), Point(p)) => -point_cuboid_penetration(*p, cuboid),
-        (Ball(p, r), Cuboid(cuboid)) => ball_cuboid_penetration(*p, *r, cuboid),
-        (Cuboid(cuboid), Ball(p, r)) => -ball_cuboid_penetration(*p, *r, cuboid),
-        (Cuboid(a), Cuboid(b)) => {
-            let (normal, depth) = out_of_aabb(b.local(a.centre), a.half + b.half);
-            b.in_world(normal * depth)
+        (Point(_), Point(_)) => (against(vel), 0.0),
+        (Point(p), Ball(q, r)) | (Ball(p, r), Point(q)) => out_of_ball(*p - *q, *r, vel),
+        (Ball(p, r), Ball(q, s)) => out_of_ball(*p - *q, r + s, vel),
+        (Point(p), Cuboid(cuboid)) => aligned_penetration(*p, cuboid.half, cuboid),
+        (Cuboid(cuboid), Point(p)) => {
+            let (normal, depth) = aligned_penetration(*p, cuboid.half, cuboid);
+            (-normal, depth)
         }
+        (Ball(p, r), Cuboid(cuboid)) => ball_cuboid_penetration(*p, *r, cuboid),
+        (Cuboid(cuboid), Ball(p, r)) => {
+            let (normal, depth) = ball_cuboid_penetration(*p, *r, cuboid);
+            (-normal, depth)
+        }
+        // Out of the box with both half sizes.
+        (Cuboid(a), Cuboid(b)) => aligned_penetration(a.centre, a.half + b.half, b),
         _ => unreachable!("the pair has no formula"),
     }
 }
 
-/// The shortest move that parts a point at `p`, relative to the centre of a ball of `radius`
-/// that holds it, from the ball: straight out from the centre, or along +x from the centre
-/// itself.
+/// How to part a point at `p`, relative to the centre of a ball of `radius` that holds it, by
+/// the shortest move: straight out from the centre, or against `vel` from the centre itself.
 #[inline(always)]
-fn out_of_ball(p: Vec3, radius: f32) -> Vec3 {
+fn out_of_ball(p: Vec3, radius: f32, vel: Vec3) -> (Vec3, f32) {
     match length_and_direction(p) {
-        Some((length, direction)) => direction * (radius - length),
-        None => Vec3::new(radius, 0.0, 0.0),
+        Some((length, normal)) => (normal, radius - length),
+        None => (against(vel), radius),
     }
 }
 
-/// The shortest move that parts a point at `p` from `cuboid`, which holds it: through its
-/// nearest face.
+/// How to part a point at `p` from a box turned as `cuboid` is, at its centre, with half size
+/// `half`, which holds it, by the shortest move: through its nearest face.
 #[inline(always)]
-fn point_cuboid_penetration(p: Vec3, cuboid: &Cuboid) -> Vec3 {
-    let (normal, depth) = out_of_aabb(cuboid.local(p), cuboid.half);
-    cuboid.in_world(normal * depth)
+fn aligned_penetration(p: Vec3, half: Vec3, cuboid: &Cuboid) -> (Vec3, f32) {
+    let (normal, depth) = out_of_aabb(cuboid.local(p), half);
+    (cuboid.in_world(normal), depth)
 }
 
-/// The shortest move that parts a ball at `centre` from `cuboid`, which it overlaps: out from
-/// the nearest point of the box, or if the centre is in the box, through its nearest face.
+/// How to part a ball at `centre` from `cuboid`, which it overlaps, by the shortest move: out
+/// from the nearest point of the box, or if the centre is in the box, through its nearest face.
 #[inline(always)]
-fn ball_cuboid_penetration(centre: Vec3, radius: f32, cuboid: &Cuboid) -> Vec3 {
+fn ball_cuboid_penetration(centre: Vec3, radius: f32, cuboid: &Cuboid) -> (Vec3, f32) {
     let p = cuboid.local(centre);
     let half = cuboid.half;
-    let local = match length_and_direction(outside_aabb(p, half)) {
-        Some((length, direction)) => direction * (radius - length),
+    let (normal, depth) = match length_and_direction(outside_aabb(p, half)) {
+        Some((length, normal)) => (normal, radius - length),
         None => {
             let (normal, depth) = out_of_aabb(p, half);
-            normal * (radius + depth)
+            (normal, radius + depth)
         }
     };
-    cuboid.in_world(local)
+    (cuboid.in_world(normal), depth)
 }
 
 /// The way out of a box of half size `half` that doesn't turn for a point at `p` in it,
@@ -209,7 +216,7 @@ fn out_of_aabb(p: Vec3, half: Vec3) -> (Vec3, f32) {
 /// The length of `v` and its direction, a unit vector, or `None` if it is too short to have a
 /// direction.
 #[inline(always)]
-fn length_and_direction(v: Vec3) -> Option<(f32, Vec3)> {
+pub(super) fn length_and_direction(v: Vec3) -> Option<(f32, Vec3)> {
     let squared = v.length_squared();
     // A square that neither underflows nor overflows has an accurate root.
     if squared.is_normal() {

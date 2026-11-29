@@ -238,10 +238,17 @@ fn first_along(
             x = t * dir;
             normal = -near;
         }
+        let known = simplex.points[..simplex.len].contains(&p.at);
+        let previous = (simplex.len, simplex.points);
         simplex.push(p);
         near = simplex.nearest(x);
         // Without rounding, each step either moves `x` or brings the simplex closer to it.
-        if t == before.0 && near.length() >= before.1 {
+        // With it, a step can leave the simplex no closer with a new point in it, and the next
+        // step, from there, gets on. One that adds a point it had, or leaves it as it was,
+        // would be taken again and again.
+        let same =
+            simplex.len == previous.0 && simplex.points[..simplex.len] == previous.1[..previous.0];
+        if t == before.0 && near.length() >= before.1 && (known || same) {
             break;
         }
     }
