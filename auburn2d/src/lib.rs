@@ -8,6 +8,7 @@ pub mod property;
 pub mod relation;
 pub mod rotor2d;
 pub mod shape;
+pub mod slide;
 pub mod transformation;
 
 #[cfg(feature = "bevy")]
@@ -32,6 +33,8 @@ pub mod prelude {
     pub use crate::shape::point::Point;
     pub use crate::shape::poly2d::Poly2d;
     pub use crate::shape::shape2d::Shape2d;
+    pub use crate::slide::Slide;
+    pub use crate::slide::SlideHit;
     pub use crate::transformation::Transformation2d;
     pub use crate::transformation::scale_translate2d::ScaleTranslate2d;
     pub use crate::transformation::transform2d::Transform2d;

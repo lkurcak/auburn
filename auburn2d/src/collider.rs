@@ -174,6 +174,56 @@ impl<'a, S: Shape, I: Transformation2d> Collider<'a, S, I> {
     {
         crate::relation::cast::TimeOfImpactAndExit::toi_and_exit(self, other, vel)
     }
+
+    /// Moves this collider at `vel` for `time`, as a kinematic character moves: up to the first
+    /// of `obstacles` in its way, then on along it with what of `vel` doesn't go into it, until
+    /// the time is up. It keeps a thin skin away from them, and runs over the seams between
+    /// boxes laid side by side. See [`Slide`](crate::slide::Slide) for what it gives, and
+    /// [the module](crate::slide) for how it slides.
+    ///
+    /// `obstacles` is gone through once, and once more for each hit, so it is a cheap iterator:
+    /// the game's own, of only the obstacles nearby if it has many.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use auburn2d::prelude::*;
+    ///
+    /// // A character runs right and falls, onto a floor of two boxes side by side, whose top is
+    /// // at y = 0, and over the seam between them, at x = 2.
+    /// let player = Box2d::new(Vec2::new(0.5, 1.0));
+    /// let tile = Box2d::new(Vec2::new(2.0, 1.0));
+    /// let floor = [Vec2::new(0.0, -1.0), Vec2::new(4.0, -1.0)];
+    /// let (mut pos, mut vel) = (Vec2::new(0.0, 1.5), Vec2::new(3.0, 0.0));
+    /// let dt = 1.0 / 60.0;
+    /// for _ in 0..60 {
+    ///     vel.y -= 20.0 * dt;
+    ///     let obstacles = floor.iter().map(|at| tile.at(at));
+    ///     let slide = player.at(&pos).move_and_slide(obstacles, vel, dt);
+    ///     pos += slide.moved;
+    ///     // Keeping what of `vel` is left, it stops falling once it lands.
+    ///     vel = slide.vel;
+    /// }
+    /// // A second later, it has run 3 and stands on the floor, a skin above it.
+    /// assert!((pos.x - 3.0).abs() < 1e-4);
+    /// assert!(pos.y > 1.0 && pos.y < 1.01);
+    /// assert_eq!(vel.y, 0.0);
+    /// ```
+    pub fn move_and_slide<'b, S2, T2, O>(
+        &self,
+        obstacles: O,
+        vel: Vec2,
+        time: f32,
+    ) -> crate::slide::Slide
+    where
+        S: Support,
+        S2: Shape + Support + 'b,
+        T2: Transformation2d + 'b,
+        O: IntoIterator<Item = Collider<'b, S2, T2>>,
+        O::IntoIter: Clone,
+    {
+        crate::interactions::slide::move_and_slide(self, obstacles, vel, time)
+    }
 }
 
 impl<S: Shape, I: Transformation2d> Support for Collider<'_, S, I>

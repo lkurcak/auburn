@@ -170,7 +170,7 @@ where
 /// How `a`, moving at `vel`, first touches `b` from now on, by the pair's exact formula:
 /// `None` if it has none, and `Some(None)` if they never touch from now on.
 #[inline(always)]
-fn touch(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<Touch>> {
+pub(super) fn touch(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<Touch>> {
     use Form::{Ball, Point, Polygon, Rect};
     Some(match (a, b) {
         (Point(p), Point(q)) => Touch::from_span(point_point(*p, *q, vel), vel),
@@ -214,7 +214,7 @@ fn exact(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<Span>> {
 /// A point where `a`, moved by `shift`, touches `b`, with `normal` the contact's normal. Only
 /// for pairs with an exact formula.
 #[inline(always)]
-fn contact_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec2) -> Vec2 {
+pub(super) fn contact_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec2) -> Vec2 {
     use Form::{Ball, Point, Rect};
     match (a, b) {
         (_, Point(q)) => *q,
@@ -252,7 +252,7 @@ fn facing_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec2) -> Vec2 {
 
 /// The radii that round the cores of `a` and `b` in a cast through support functions: a
 /// ball's, and none for any other shape.
-fn radii(a: &Form<'_>, b: &Form<'_>) -> Radii {
+pub(super) fn radii(a: &Form<'_>, b: &Form<'_>) -> Radii {
     let radius = |form: &Form<'_>| match form {
         Form::Ball(_, r) => *r,
         _ => 0.0,
@@ -265,7 +265,12 @@ fn radii(a: &Form<'_>, b: &Form<'_>) -> Radii {
 
 /// [`hit`], through the support functions of shapes' cores, rounded by `radii`, with the point
 /// in the frame they are in.
-fn support_hit<F1, F2>(core_a: F1, core_b: F2, radii: Radii, vel: Vec2) -> Option<CastHit>
+pub(super) fn support_hit<F1, F2>(
+    core_a: F1,
+    core_b: F2,
+    radii: Radii,
+    vel: Vec2,
+) -> Option<CastHit>
 where
     F1: Fn(Vec2) -> Vec2 + Copy,
     F2: Fn(Vec2) -> Vec2 + Copy,
@@ -302,7 +307,7 @@ where
 
 /// The shortest way out for `a`, which overlaps `b` now: the unit normal out of `b`. `None` if
 /// it can't be found, which happens only for shapes that touch.
-fn way_out<F1, F2>(core_a: F1, core_b: F2, radii: Radii) -> Option<Vec2>
+pub(super) fn way_out<F1, F2>(core_a: F1, core_b: F2, radii: Radii) -> Option<Vec2>
 where
     F1: Fn(Vec2) -> Vec2 + Copy,
     F2: Fn(Vec2) -> Vec2 + Copy,
@@ -340,7 +345,7 @@ where
 
 /// How `a`, moving at `vel`, first touches `b` from now on.
 #[derive(Clone, Copy)]
-enum Touch {
+pub(super) enum Touch {
     /// They overlap already, touching counts: at time 0.
     Overlapping,
     /// They first touch at `time`, from now on (`time >= 0`), with `normal` the contact's
@@ -520,7 +525,7 @@ impl<'a> Form<'a> {
 
     /// Where its core is measured from in a cast through support functions, as `b`: its anchor,
     /// a ball's centre, or where `collider` puts its origin.
-    fn origin<S: Shape + Support, T: Transformation2d>(
+    pub(super) fn origin<S: Shape + Support, T: Transformation2d>(
         &self,
         collider: &Collider<'_, S, T>,
     ) -> Vec2 {
@@ -538,7 +543,7 @@ impl<'a> Form<'a> {
     /// Shapes with a form are measured from their own anchor first, so that they are as precise
     /// far from the origin as near it. Any other shape goes through `collider`'s support
     /// function, in world space.
-    fn core<'s, S: Shape + Support, T: Transformation2d>(
+    pub(super) fn core<'s, S: Shape + Support, T: Transformation2d>(
         &'s self,
         collider: &'s Collider<'_, S, T>,
         origin: Vec2,
@@ -572,6 +577,25 @@ impl<'a> Form<'a> {
 }
 
 impl Rect {
+    /// The box moved by `shift`.
+    #[inline(always)]
+    pub(super) fn shifted(&self, shift: Vec2) -> Rect {
+        Rect {
+            centre: self.centre + shift,
+            ..*self
+        }
+    }
+
+    /// The box widened by `by` along each of its own axes, at each end: a box with both half
+    /// sizes.
+    #[inline(always)]
+    pub(super) fn widened(&self, by: Vec2) -> Rect {
+        Rect {
+            half: self.half + by,
+            ..*self
+        }
+    }
+
     /// A point at `p`, as a box turned like this one.
     #[inline(always)]
     pub(super) fn point(&self, p: Vec2) -> Rect {
