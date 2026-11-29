@@ -12,10 +12,11 @@
 //! has a formula only for `toi` so far, and its span goes through [`rounded_shape_cast`].
 //!
 //! The formulas are `#[inline]`: without it they aren't inlined into the crate that casts.
-//! Those of `toi` for the basic pairs, the match on the pair's forms and the forms themselves
-//! are `#[inline(always)]`, as in 2D: LLVM keeps some of them as calls otherwise, and a call
-//! hides which pair it is, so every other pair's code stays too. What only a ball that meets
-//! a box's edge or corner needs is kept out of line.
+//! `toi` itself, its formulas for the basic pairs, the match on the pair's forms and the forms
+//! themselves are `#[inline(always)]`, as in 2D: LLVM keeps some of them as calls otherwise,
+//! `toi` among them when it was only `#[inline]`. A call hides which pair it is, so every other
+//! pair's code stays too. What only a ball that meets a box's edge or corner needs is kept out
+//! of line.
 
 use crate::algorithm::shape_cast;
 use crate::algorithm::toi::rounded_shape_cast;
@@ -59,7 +60,7 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    #[inline]
+    #[inline(always)]
     fn toi(&self, other: &Collider<'_, S2, T2>, vel: Vec3) -> Option<f32> {
         let (x, y) = (Form::of(self), Form::of(other));
         match touch(&x, &y, vel) {
@@ -243,13 +244,14 @@ impl Cuboid {
     /// it.
     #[inline(always)]
     fn in_frame(&self, p: Vec3, vel: Vec3) -> (Vec3, Vec3) {
-        let p = self.local(p);
+        let p = p - self.centre;
         if self.upright() {
             return (p, vel);
         }
         // Turning a velocity at rest could make one of its components count as moving.
         let vel = if is_at_rest(vel) { Vec3::ZERO } else { vel };
-        (p, self.rot.inverse() * vel)
+        let inverse = self.rot.inverse();
+        (inverse * p, inverse * vel)
     }
 }
 
@@ -321,46 +323,54 @@ fn point_ball_touch(p: Vec3, radius: f32, vel: Vec3) -> Option<f32> {
 /// radius's.
 #[inline(always)]
 fn point_ball_entry(p: Vec3, c: f32, radius: f32, vel: Vec3) -> Option<f32> {
-    let (speed_squared, entry) = chord_entry(p, c, radius, vel);
+    let speed_squared = vel.length_squared();
     if !speed_squared.is_normal() {
         return point_ball_entry_scaled(p, c, radius, vel);
     }
-    entry
+    chord_entry(p, c, radius, vel, speed_squared)
 }
 
 /// [`point_ball_entry`] at a speed whose square isn't a normal number: too slow or too fast,
 /// so in units of its largest component, or at rest.
 ///
-/// It is inlined, unlike 2D's, though it is hardly ever taken. A `Vec3` goes to a function
-/// out of line through memory, so the caller keeps a copy of `vel` there, which LLVM reads
-/// back for the hot path too, with loads that span two of the stores that wrote it: each waits
-/// for the stores, and point–ball `toi` took 17.5 ns instead of 5.3.
+/// It is inlined, as in 2D, though it is hardly ever taken. A `Vec3` goes to a function out
+/// of line through memory, so the caller keeps a copy of `vel` there, which LLVM reads back
+/// for the hot path too, with loads that span two of the stores that wrote it: each waits for
+/// the stores, and point–ball `toi` took 17.5 ns instead of 5.3.
 #[inline(always)]
 fn point_ball_entry_scaled(p: Vec3, c: f32, radius: f32, vel: Vec3) -> Option<f32> {
     if is_at_rest(vel) {
         return None;
     }
     let largest = vel.abs().max_element();
-    let (_, entry) = chord_entry(p, c, radius, vel / largest);
-    Some(entry? / largest)
+    let vel = vel / largest;
+    Some(chord_entry(p, c, radius, vel, vel.length_squared())? / largest)
 }
 
-/// [`point_ball_entry`], right if the square of the speed, which it gives too, is a normal
-/// number.
+/// [`point_ball_entry`], with `speed_squared` the square of the speed, a normal number.
+///
+/// It answers as soon as it can, as a game's own formula does: the square root and the
+/// division are only for a path that enters. Worked out first and picked from, as LLVM had
+/// them, they took point–ball `toi` 5.3 ns instead of 3.1.
 #[inline(always)]
-fn chord_entry(p: Vec3, c: f32, radius: f32, vel: Vec3) -> (f32, Option<f32>) {
+fn chord_entry(p: Vec3, c: f32, radius: f32, vel: Vec3, speed_squared: f32) -> Option<f32> {
     let along = p.dot(vel);
-    let speed_squared = vel.length_squared();
+    // Moving away from the center, or across, it never gets nearer.
+    let nearer = along < 0.0;
+    if !nearer {
+        return None;
+    }
     // The square of the half chord, times `speed_squared`. The distance by which the path
     // misses the center is from the cross product, which stays precise however far away the
     // point starts.
     let miss = p.cross(vel);
     let half_chord_squared = speed_squared * (radius * radius) - miss.length_squared();
+    let enters = half_chord_squared >= 0.0;
+    if !enters {
+        return None;
+    }
     // The smaller root, in the form that doesn't cancel.
-    let time = c / (half_chord_squared.sqrt() - along);
-    // Moving away from the center, or across, it never gets nearer.
-    let enters = along < 0.0 && half_chord_squared >= 0.0;
-    (speed_squared, enters.then_some(time))
+    Some(c / (half_chord_squared.sqrt() - along))
 }
 
 /// When a point at `p`, moving at `vel`, first touches the box at the origin with half size
@@ -369,19 +379,35 @@ fn chord_entry(p: Vec3, c: f32, radius: f32, vel: Vec3) -> (f32, Option<f32>) {
 /// It is the slab test, read from now on: the point is in the box while it is between the
 /// two faces of each axis, and it reaches first the face it moves towards. Along an axis it
 /// doesn't move along, the reciprocal of its velocity is infinite, and so is the time to each
-/// face, but where it starts on a face, 0 × ∞ is NaN, which `max` and `min` skip: it touches
-/// that face all along. Which face is which goes by the velocity's sign, zeros too, with no
-/// branch: random signs would mispredict one.
+/// face, but where it starts on a face, 0 × ∞ is NaN, which is skipped: it touches that face
+/// all along. Which face is which goes by the velocity's sign, zeros too, with no branch:
+/// random signs would mispredict one.
+///
+/// [`later`] and [`sooner`] skip the NaN in one instruction each. `f32::max` and `f32::min`
+/// skip it too, but where either side can be NaN, each takes five on x86. Taken per axis
+/// first, as 2D's are, LLVM turned them into branches.
 #[inline(always)]
 fn point_aabb_entry(p: Vec3, half: Vec3, vel: Vec3) -> Option<f32> {
     let inv = vel.recip();
     let side = half.copysign(inv);
     let (near, far) = ((-side - p) * inv, (side - p) * inv);
-    let entry = near.x.max(near.y).max(near.z).max(0.0);
-    // At rest outside the box, every time is infinite: `f32::MAX` keeps the entry from fitting
-    // before the exit.
-    let exit = f32::MAX.min(far.x).min(far.y).min(far.z);
+    // From now on, and NaN skipped. At rest outside the box, every time is infinite: `f32::MAX`
+    // keeps the entry from fitting before the exit.
+    let entry = later(later(later(0.0, near.x), near.y), near.z);
+    let exit = sooner(sooner(sooner(f32::MAX, far.x), far.y), far.z);
     (entry <= exit).then_some(entry)
+}
+
+/// The later of the times `t` and `then`, which isn't NaN: `then` if `t` is.
+#[inline(always)]
+fn later(then: f32, t: f32) -> f32 {
+    if t > then { t } else { then }
+}
+
+/// The sooner of the times `t` and `then`, which isn't NaN: `then` if `t` is.
+#[inline(always)]
+fn sooner(then: f32, t: f32) -> f32 {
+    if t < then { t } else { then }
 }
 
 /// When a point at `p`, moving at `vel`, first touches a box turned as `cuboid` is, at its
