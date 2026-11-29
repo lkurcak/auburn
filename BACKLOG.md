@@ -38,9 +38,10 @@
 - 3D `move_and_slide`, as 2D's (#50): against two obstacles it slides along their crease, the
   cross product of their normals, where 2D stops, and it stops against three.
 - `move_and_slide` in the benchmarks: a character running on a floor of tiles, with gravity.
-  Measured by hand, a box takes about 160 ns a call on one tile and 600 ns on 16, going
-  through them three times: once to move out of what it starts in, and once for each hit and
-  the move after it. Every candidate hit works out its contact point, though only the first
+  Measured by hand on a busy machine, a box or a ball standing on the floor and running takes
+  about 70 ns a call on one tile and 330 ns on 16, about 7 ns a tile each time it goes through
+  them: three times, once to move out of what it starts in, and once for each hit and the
+  move after it. Every candidate hit works out its contact point, though only the first
   one's is kept.
 - Cast hits through support functions alone, with no ball to round by, as for a ball under an
   uneven bevy scale or a custom curved shape, in 2D and 3D: the normal comes from the ray
