@@ -20,11 +20,12 @@
 //! way, as boxes that don't rotate are, take the fewest steps.
 //!
 //! The formulas are `#[inline]`: without it they aren't inlined into the crate that casts.
-//! Those of `toi` and `cast` for the basic pairs, the matches on the pair's forms and the
-//! forms themselves are `#[inline(always)]`, as LLVM keeps some of them as calls otherwise, in
-//! a caller as large as `cast`. A call hides which pair it is, so every other pair's code
-//! stays too, and the cheapest casts take three times as long. What only polygons and turned
-//! boxes need is kept out of line.
+//! `toi` itself, the formulas of `toi` and `cast` for the basic pairs, the matches on the
+//! pair's forms and the forms themselves are `#[inline(always)]`, as LLVM keeps some of them as
+//! calls otherwise, in a caller as large as `cast`. A call hides which pair it is, so every
+//! other pair's code stays too, and the cheapest casts take three times as long. So are the
+//! basic pairs' rare paths: as a call, even one that isn't made, point–ball `toi` took 3.7 ns
+//! instead of 2.2. What only polygons and turned boxes need is kept out of line.
 
 use crate::Vec2;
 use crate::algorithm::toi::{Radii, nearest_to_origin, rounded_shape_cast, sweep};
@@ -72,6 +73,7 @@ where
     T1: Transformation2d,
     T2: Transformation2d,
 {
+    #[inline(always)]
     fn toi(&self, other: &Collider<'_, S2, T2>, vel: Vec2) -> Option<f32> {
         let (x, y) = (Form::of(self), Form::of(other));
         match touch(&x, &y, vel) {
@@ -614,13 +616,14 @@ impl Rect {
     /// it.
     #[inline(always)]
     fn in_frame(&self, p: Vec2, vel: Vec2) -> (Vec2, Vec2) {
-        let p = self.local(p);
+        let p = p - self.centre;
         if self.rot == Rotor2d::IDENTITY {
             return (p, vel);
         }
         // Turning a velocity at rest could make one of its components count as moving.
         let vel = if is_at_rest(vel) { Vec2::ZERO } else { vel };
-        (p, self.rot.inverse() * vel)
+        let inverse = self.rot.inverse();
+        (inverse * p, inverse * vel)
     }
 }
 
@@ -699,42 +702,50 @@ fn point_ball_touch(p: Vec2, radius: f32, vel: Vec2) -> Option<Touch> {
 /// radius's.
 #[inline(always)]
 fn point_ball_entry(p: Vec2, c: f32, radius: f32, vel: Vec2) -> Option<f32> {
-    let (speed_squared, entry) = chord_entry(p, c, radius, vel);
+    let speed_squared = vel.length_squared();
     if !speed_squared.is_normal() {
         return point_ball_entry_scaled(p, c, radius, vel);
     }
-    entry
+    chord_entry(p, c, radius, vel, speed_squared)
 }
 
 /// [`point_ball_entry`] at a speed whose square isn't a normal number: too slow or too fast,
-/// so in units of its largest component, or at rest.
-#[cold]
-#[inline(never)]
+/// so in units of its largest component, or at rest. It is inlined, though it is hardly ever
+/// taken, as the module's documentation says.
+#[inline(always)]
 fn point_ball_entry_scaled(p: Vec2, c: f32, radius: f32, vel: Vec2) -> Option<f32> {
     if is_at_rest(vel) {
         return None;
     }
     let largest = vel.abs().max_element();
-    let (_, entry) = chord_entry(p, c, radius, vel / largest);
-    Some(entry? / largest)
+    let vel = vel / largest;
+    Some(chord_entry(p, c, radius, vel, vel.length_squared())? / largest)
 }
 
-/// [`point_ball_entry`], right if the square of the speed, which it gives too, is a normal
-/// number.
+/// [`point_ball_entry`], with `speed_squared` the square of the speed, a normal number.
+///
+/// It answers as soon as it can, as a game's own formula does: the square root and the
+/// division are only for a path that enters. Worked out first and picked from, as LLVM had them
+/// in 3D, they took point–ball `toi` there 5.3 ns instead of 3.1.
 #[inline(always)]
-fn chord_entry(p: Vec2, c: f32, radius: f32, vel: Vec2) -> (f32, Option<f32>) {
+fn chord_entry(p: Vec2, c: f32, radius: f32, vel: Vec2, speed_squared: f32) -> Option<f32> {
     let along = p.dot(vel);
-    let speed_squared = vel.length_squared();
+    // Moving away from the center, or across, it never gets nearer.
+    let nearer = along < 0.0;
+    if !nearer {
+        return None;
+    }
     // The square of the half chord, times `speed_squared`. The distance by which the path
     // misses the center is from the cross product, which stays precise however far away the
     // point starts.
     let miss = p.perp_dot(vel);
     let half_chord_squared = speed_squared * (radius * radius) - miss * miss;
+    let enters = half_chord_squared >= 0.0;
+    if !enters {
+        return None;
+    }
     // The smaller root, in the form that doesn't cancel.
-    let time = c / (half_chord_squared.sqrt() - along);
-    // Moving away from the center, or across, it never gets nearer.
-    let enters = along < 0.0 && half_chord_squared >= 0.0;
-    (speed_squared, enters.then_some(time))
+    Some(c / (half_chord_squared.sqrt() - along))
 }
 
 /// When a point at `p`, moving at `vel`, first touches the box at the origin with half size
@@ -744,30 +755,48 @@ fn chord_entry(p: Vec2, c: f32, radius: f32, vel: Vec2) -> (f32, Option<f32>) {
 /// It is the slab test, read from now on: the point is in the box while it is between the
 /// two sides of each axis, and it reaches first the side it moves towards. Along an axis it
 /// doesn't move along, the reciprocal of its velocity is infinite, and so is the time to each
-/// side, but where it starts on a side, 0 × ∞ is NaN, which `max` and `min` skip: it touches
-/// that side all along. Which side is which goes by the velocity's sign, zeros too, with no
-/// branch: random signs would mispredict one.
+/// side, but where it starts on a side, 0 × ∞ is NaN, which is skipped: it touches that side
+/// all along. Which side is which goes by the velocity's sign, zeros too, with no branch:
+/// random signs would mispredict one.
+///
+/// [`at_least`] and [`at_most`] skip the NaN in an instruction or two, for both axes at once.
+/// `f32::max` and `f32::min` skip it too, but where either side can be NaN, each takes five on
+/// x86, for one axis.
 #[inline(always)]
 fn point_aabb_entry(p: Vec2, half: Vec2, vel: Vec2) -> Option<(f32, Vec2)> {
     let inv = vel.recip();
     let side = half.copysign(inv);
     let (near, far) = ((-side - p) * inv, (side - p) * inv);
-    let last = near.x.max(near.y);
-    let entry = last.max(0.0);
-    // At rest outside the box, every time is infinite: `f32::MAX` keeps the entry from fitting
-    // before the exit.
-    let exit = f32::MAX.min(far.x).min(far.y);
+    // From now on, and NaN skipped. At rest outside the box, every time is infinite: `f32::MAX`
+    // keeps the entry from fitting before the exit.
+    let near = at_least(near, Vec2::ZERO);
+    let far = at_most(far, Vec2::splat(f32::MAX));
+    let (entry, exit) = (near.max_element(), far.min_element());
     if entry > exit {
         return None;
     }
     // Out of the side it enters through, against its velocity.
     let out = -Vec2::ONE.copysign(inv);
-    let normal = if near.x == last {
+    let normal = if near.x >= near.y {
         Vec2::new(out.x, 0.0)
     } else {
         Vec2::new(0.0, out.y)
     };
     Some((entry, normal))
+}
+
+/// `v`, or `floor` along each axis where `v` is less or NaN.
+#[inline(always)]
+fn at_least(v: Vec2, floor: Vec2) -> Vec2 {
+    let at_least = |v: f32, floor: f32| if v > floor { v } else { floor };
+    Vec2::new(at_least(v.x, floor.x), at_least(v.y, floor.y))
+}
+
+/// `v`, or `ceiling` along each axis where `v` is greater or NaN.
+#[inline(always)]
+fn at_most(v: Vec2, ceiling: Vec2) -> Vec2 {
+    let at_most = |v: f32, ceiling: f32| if v < ceiling { v } else { ceiling };
+    Vec2::new(at_most(v.x, ceiling.x), at_most(v.y, ceiling.y))
 }
 
 /// How box `a`, moving at `vel`, first touches box `b` from now on.
@@ -791,13 +820,15 @@ fn turned_rect_rect_touch(a: &Rect, b: &Rect, vel: Vec2) -> Option<Touch> {
 fn aligned_touch(p: Vec2, half: Vec2, rect: &Rect, vel: Vec2) -> Option<Touch> {
     let (p, vel) = rect.in_frame(p, vel);
     let (time, normal) = point_aabb_entry(p, half, vel)?;
-    Some(if time == 0.0 {
-        Touch::Overlapping
-    } else {
+    // The time is never NaN or -0, so this is `time != 0.0`, which took `toi` two more
+    // instructions, to turn -0 into 0.
+    Some(if time > 0.0 {
         Touch::At {
             time,
             normal: rect.in_world(normal),
         }
+    } else {
+        Touch::Overlapping
     })
 }
 

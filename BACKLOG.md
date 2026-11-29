@@ -2,10 +2,6 @@
 
 ## Now
 
-1. `toi` of the basic pairs as fast as the formula: 1.6 to 2 times its time in 2D since the
-   benchmarks inline the formula too (#44), and 1.45 to 2.3 times in 3D (#45). In 2D, for
-   point–ball and ball–ball, most of it is the check that the square of the speed is a
-   normal number, which the formula skips and gets wrong below about 1e-19 and above 1e19.
 1. Playground: a bullet-hell demo to play, in the browser too. Thousands of fast bullets cast
    against the player every frame, with the frame time on screen. It's the hot path under load,
    and it shows how little code a game needs.
@@ -63,7 +59,9 @@
 - `penetrates` of a point or a ball against a turned box takes up to 1.6 times the formula's
   time (2D ball–box under `Transform2d`): the centre goes into the box's frame twice, for the
   overlap test and for the way out, as LLVM doesn't share a value computed behind
-  `Rect::local`'s branch on whether the box turns.
+  `Rect::local`'s branch on whether the box turns. `toi` takes up to 1.35 times (3D point–box
+  under `Transform3d`), where it also checks whether the box turns and whether the velocity
+  is at rest.
 
 ### Above the base layer, once it's right
 
@@ -74,6 +72,7 @@
 
 ## Done
 
+- `toi` of points, balls and boxes takes 0.9 to 1.3 times the formula's time in 2D and 1.15 to 1.4 in 3D, where it took 1.5 to 2.3: `toi` and its rare paths are inlined, the chord answers as early as the formula does, and the slab test skips NaN in one instruction. The rest pays for what the formula skips: precision far away, any speed, and paths along a face (#46)
 - 3D `toi` for points, balls and boxes by formula, looking only forward as 2D's does: 1.45 to 2.3 times the formula's time where it took 4 to 250. Two boxes that don't turn take 4.4 ns where GJK took 750, a ball against a box 10.5 ns where GJK took 470 (parry 2,100), and two boxes turned the same way get exact spans too (#45)
 - `penetrates` for points, balls and boxes that don't turn takes 0.7 to 1.15 times the formula's time in 2D and 3D, where it took up to 5: the benchmarks' loop is inlined, so it no longer times a stall reading answers back through memory, and 3D's ways out are inlined as 2D's are, with no GJK or EPA left for boxes at `Vec3` (#44)
 - 2D `toi` and `cast` for points, balls and boxes are 2 to 7 times faster, at 0.7 to 2.4 times the formula's time where they took 2 to 8.5: forward-only formulas that find only the first touch, inlined whole, and a branchless slab test (#43)
@@ -83,4 +82,3 @@
 - 2D `a.cast(&b, vel)` gives a `CastHit`: `toi`'s time, the contact's normal and a point where the shapes touch, or the shortest way out if they overlap already; exact for the pairs with formulas. Balls go through 3D's ray cast as a centre and a radius, which settles on the nearest point. The playground draws the hit (#37)
 - The root README's CI badge points at `ci.yml`, the workflow that runs, instead of `rust.yml`, whose badge 404'd (#36)
 - Playground online at <https://lkurcak.github.io/auburn/>, linked from the READMEs: `pages.yml` builds it for the browser on pull requests and publishes it from main (#35)
-- Playground (`cargo run -p auburn-playground`, or `trunk serve` in `playground/`): drag a point, a ball, a box and a polygon, see each query's answers and ghosts, copy a pair as a test, and keep the scene in the page's URL (#34)

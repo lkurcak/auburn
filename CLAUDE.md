@@ -50,10 +50,18 @@ default branch, so it has to be true there.
   5 ns, whatever the query. The benchmarks' own closures and wrappers, and the formulas, are
   `#[inline(always)]` (`benches/common.rs`), so that only auburn and parry decide what of
   theirs is inlined: keep new ones so.
-- To see why a query is slower than the formula, read what it compiles to: a scratch crate
-  that calls it from an `#[inline(never)]` function, built with
-  `cargo rustc --release --lib -- --emit asm`. A call left in it hides which pair it is, so
-  every other pair's code stays, and a branch on a sign mispredicts on random inputs.
+- To see why a query is slower than the formula, read the loop that times it:
+  `cargo rustc -p auburn-benches --bench queries2d --profile bench --target-dir <scratch> --
+  --emit asm -C symbol-mangling-version=v0`, then `rustfilt` the `.s` under
+  `<scratch>/release/build/auburn-benches/*/out/`. Each loop is a `Bencher::iter` named after
+  its pair: auburn's `collides`, `penetrates`, `toi` and `cast` are closures `#1`, `#4`, `#7`
+  and `#10` of `queries`, and a formula's is named after its function. `llvm-mca
+  -mcpu=znver4` on a loop's body estimates its cycles. A call left in it hides which pair it
+  is, so every other pair's code stays, and a branch on a sign mispredicts on random inputs.
+- A rare path kept as a call, `#[cold]` or not, slows the loop though it is never taken: 2D
+  point–ball `toi` took 3.7 ns with one, 2.2 with it inlined. So does a costly value worked out
+  on every path and picked by a `select`: 3D point–ball `toi` took 5.3 ns until it returned
+  as early as the formula does, 3.1 since.
 
 ## Design
 
