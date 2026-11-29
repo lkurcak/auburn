@@ -8,8 +8,7 @@ a change here with a benchmark of the pair it speeds up.
 - Poly2d casts under a rotation or a scale collect the polygon's turned vertices into a `Vec`
   on every call. Under a translation alone they don't.
 - Most casts got faster in #32, but two are slower than the hand-written casts they
-  replaced: Box2d–Poly2d (1.2×) and two Box2d at different angles (1.35×). Ball–Box2d `toi` is
-  a basic pair: see [its item](fast-casts.md).
+  replaced: Box2d–Poly2d (1.2×) and two Box2d at different angles (1.35×).
 - 3D GJK under `Transform3d` takes about 7 times as long as at `Vec3`: `collides` for a point
   and a ball took 146 ns against 21 before it had a formula (benchmarks under load, 28 Nov
   2026). Each support call turns the direction and the point by the quaternion. Two boxes

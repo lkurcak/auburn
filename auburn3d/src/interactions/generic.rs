@@ -113,9 +113,15 @@ fn in_aabb(p: Vec3, half: Vec3) -> bool {
 /// box.
 #[inline]
 fn ball_in_cuboid(centre: Vec3, radius: f32, cuboid: &Cuboid) -> bool {
+    in_rounded_aabb(cuboid.local(centre), cuboid.half, radius)
+}
+
+/// Whether a point at `p`, relative to the center of a box of half size `half` that doesn't
+/// turn, is within `radius` of it.
+#[inline]
+pub(super) fn in_rounded_aabb(p: Vec3, half: Vec3, radius: f32) -> bool {
     // As `ball_cuboid_penetration` measures it, so that `penetrates` measures it once.
-    let outside = outside_aabb(cuboid.local(centre), cuboid.half);
-    outside.length_squared() <= radius * radius
+    outside_aabb(p, half).length_squared() <= radius * radius
 }
 
 /// How far a point at `p`, relative to the center of a box of half size `half` that doesn't

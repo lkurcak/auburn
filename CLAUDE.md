@@ -68,8 +68,7 @@ How performance and edge cases fit together (agent, 28 Nov 2026):
   branch where it can: touching counts as overlapping, and IEEE infinities handle a move
   along an axis. A special case may slow the general path, never the basic pairs. The
   benchmarks check that.
-- A query computes only what it answers: `toi` doesn't look for the exit. 3D's `toi` breaks
-  this today ([3D casts](backlog/fast-casts.md)).
+- A query computes only what it answers: `toi` doesn't look for the exit.
 - Inputs outside the contract, such as a non-convex polygon or a negative radius, are
   `debug_assert`ed, at no cost in release builds.
 

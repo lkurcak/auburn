@@ -93,3 +93,118 @@ fn a_shape_with_only_a_support_function() {
         .tttoiae(&Octahedron.at(&a), Vec3::NEG_X);
     assert!(near(got, (3.0, 7.0)), "{got:?}");
 }
+
+/// A ball against a box, through a face, an edge or a corner. Its centre touches the box
+/// rounded by its radius, whose edges are cylinders and whose corners are balls. Each case is
+/// checked against `toiae`, which goes through the GJK cast, both ways round, and turned.
+mod ball_box {
+    use super::*;
+    use auburn3d::Quat;
+
+    /// `toi` of a ball of `radius` at `p`, moving at `vel`, against a box of half size `half`
+    /// at the origin, is `want`: also with the box moving, and with both turned.
+    #[track_caller]
+    fn check(radius: f32, p: Vec3, half: Vec3, vel: Vec3, want: f32) {
+        let (ball, cube) = (Ball::new(radius), Box3d::new(half));
+        let close = |got: Option<f32>| got.is_some_and(|t| (t - want).abs() < 1e-4);
+        let got = ball.at(&p).toi(&cube.at(&Vec3::ZERO), vel);
+        assert!(close(got), "toi {got:?}, want {want}");
+        let got = cube.at(&Vec3::ZERO).toi(&ball.at(&p), -vel);
+        assert!(close(got), "toi with the box moving {got:?}, want {want}");
+        let gjk = ball.at(&p).toiae(&cube.at(&Vec3::ZERO), vel);
+        assert!(
+            close(gjk.map(|(entry, _)| entry)),
+            "toiae {gjk:?}, want {want}"
+        );
+        let rot = Quat::from_axis_angle(Vec3::new(1.0, 2.0, 3.0).normalize(), 0.7);
+        let at = Vec3::new(3.0, -1.0, 2.0);
+        let turned = |pos: Vec3| Transform3d {
+            pos: at + rot * pos,
+            rot,
+            scale: 1.0,
+        };
+        let got = ball
+            .at(&turned(p))
+            .toi(&cube.at(&turned(Vec3::ZERO)), rot * vel);
+        assert!(close(got), "toi turned {got:?}, want {want}");
+    }
+
+    #[test]
+    fn through_a_face() {
+        let (p, vel) = (Vec3::new(-5.0, 0.3, -0.2), Vec3::X);
+        check(1.0, p, Vec3::ONE, vel, 3.0);
+    }
+
+    #[test]
+    fn through_an_edge() {
+        // The centre touches the cylinder around the edge at x = y = -1 when it is 1 from it.
+        let (p, vel) = (Vec3::new(-5.0, -5.0, 0.5), Vec3::new(1.0, 1.0, 0.0));
+        check(
+            1.0,
+            p,
+            Vec3::ONE,
+            vel,
+            4.0 - std::f32::consts::FRAC_1_SQRT_2,
+        );
+    }
+
+    #[test]
+    fn through_a_corner() {
+        let (p, vel) = (Vec3::splat(-5.0), Vec3::ONE);
+        check(1.0, p, Vec3::ONE, vel, 4.0 - 1.0 / 3.0_f32.sqrt());
+    }
+
+    #[test]
+    fn along_an_edge_to_its_far_end() {
+        // Beside the edge at x = y = 1 of a box 0.2 thick along z, and moving down it, the
+        // centre reaches the cylinder around the edge only below the box, so it first touches
+        // the ball at the edge's lower end, (1, 1, -0.1): where (1 - t)² + 0.5² + (0.15 - 2t)²
+        // = 1, at t = (2.6 - √1.31) / 10.
+        let (p, vel) = (Vec3::new(2.0, 1.5, 0.05), Vec3::new(-1.0, 0.0, -2.0));
+        let half = Vec3::new(1.0, 1.0, 0.1);
+        check(1.0, p, half, vel, (2.6 - 1.31_f32.sqrt()) / 10.0);
+    }
+
+    #[test]
+    fn by_a_corner_to_the_far_end_of_an_edge() {
+        // Past the corner (0.1, 1, 1) of a box 0.2 thick along x, the centre crosses it without
+        // touching, and first touches the ball at the far end of the edge along x, (-0.1, 1, 1):
+        // where (1.2 - t)² + 2 (u - 0.2 t)² = 1, with u the start's distance from the edge
+        // along y and z.
+        let u = std::f32::consts::FRAC_1_SQRT_2 + 0.242;
+        let (p, vel) = (
+            Vec3::new(1.1, 1.0 + u, 1.0 + u),
+            Vec3::new(-1.0, -0.2, -0.2),
+        );
+        let half = Vec3::new(0.1, 1.0, 1.0);
+        // The smaller root of 1.08 t² - (2.4 + 0.8 u) t + 1.44 + 2 u² - 1.
+        let (a, b, c) = (1.08_f32, -(2.4 + 0.8 * u), 0.44 + 2.0 * u * u);
+        let want = (-b - (b * b - 4.0 * a * c).sqrt()) / (2.0 * a);
+        assert!((1.2..1.3).contains(&want), "{want}");
+        check(1.0, p, half, vel, want);
+    }
+
+    #[test]
+    fn by_a_corner_to_the_middle_of_an_edge() {
+        // Past the corner (1, 1, 1), the centre touches the cylinder around the edge along x
+        // where it is 1/√2 from the edge along both y and z, at x = 0.14.
+        let (p, vel) = (Vec3::new(2.0, 1.8, 1.8), Vec3::new(-1.0, -0.05, -0.05));
+        let want = (0.8 - std::f32::consts::FRAC_1_SQRT_2) / 0.05;
+        check(1.0, p, Vec3::ONE, vel, want);
+    }
+
+    #[test]
+    fn at_rest() {
+        let (ball, cube) = (Ball::new(1.0), Box3d::cube(1.0));
+        let z = Vec3::ZERO;
+        // Beside an edge, nearer than the widened box's side but further than the radius.
+        let apart = Vec3::new(1.8, 1.8, 0.0);
+        assert_eq!(ball.at(&apart).toi(&cube.at(&z), z), None);
+        assert_eq!(
+            ball.at(&Vec3::new(1.7, 1.7, 0.0)).toi(&cube.at(&z), z),
+            Some(0.0)
+        );
+        // Moving away from the edge.
+        assert_eq!(ball.at(&apart).toi(&cube.at(&z), Vec3::ONE), None);
+    }
+}
