@@ -17,8 +17,8 @@ contacts drawn.
 
 ## Crates
 
-- [`auburn2d`](./auburn2d) — 2D collision detection and physics
-- [`auburn3d`](./auburn3d) — 3D collision detection and physics
+- [`auburn2d`](./auburn2d) — 2D collision queries: overlaps, the shortest way out, casts and `move_and_slide`
+- [`auburn3d`](./auburn3d) — 3D collision queries: overlaps, the shortest way out and casts
 - [`playground`](./playground) — try auburn2d's queries by hand, or play a bullet hell or a platformer, on the desktop and in the browser
 - [`benches`](./benches) — how fast the basic queries are, next to parry and the formula a game writes by hand
 

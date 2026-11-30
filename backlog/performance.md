@@ -7,8 +7,17 @@ a change here with a benchmark of the pair it speeds up.
   call, for user types that don't implement it. Compute the inverse once per query.
 - Poly2d casts under a rotation or a scale collect the polygon's turned vertices into a `Vec`
   on every call. Under a translation alone they don't.
-- Most casts got faster in #32, but two are slower than the hand-written casts they
-  replaced: Box2d–Poly2d (1.2×) and two Box2d at different angles (1.35×).
+- Through the ray cast, `toi` and `cast` still look for the exit, though Design has a query
+  compute only what it answers: `sweep` casts from both sides, over all of time, as the casts
+  before #49 needed, and `toi` drops the exit. A hit from outside needs the entry alone. The
+  exit, or an overlap test, is needed only when the entry is in the past, to tell shapes that
+  overlap now from shapes left behind. That is every 3D cast of two boxes turned different
+  ways (`toi` at 2,360 ns against parry's 1,220), a 2D ball against a polygon, and any shape
+  of the game's own (API review, #57).
+- In #32, two casts were slower than the hand-written casts it replaced: Box2d–Poly2d (1.2×)
+  and two Box2d at different angles (1.35×). Those casts are gone, so the ratios can't be
+  measured again. Two turned boxes have come down since, from 44 ns to 39 for `toi` (#43,
+  #46), and take 84 for `cast`.
 - 3D GJK under `Transform3d` takes about 7 times as long as at `Vec3`: `collides` for a point
   and a ball took 146 ns against 21 before it had a formula (benchmarks under load, 28 Nov
   2026). Each support call turns the direction and the point by the quaternion. Two boxes
