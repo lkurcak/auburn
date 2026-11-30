@@ -14,8 +14,8 @@ impl From<Transform> for Transform2d {
     fn from(transform: Transform) -> Self {
         let (x, y) = (transform.scale.x, transform.scale.y);
         Self {
-            pos: transform.translation.truncate(),
-            rot: Rotor2d::from_quaternion(transform.rotation),
+            translation: transform.translation.truncate(),
+            rotation: Rotor2d::from_quaternion(transform.rotation),
             scale: if x == y { x } else { x.abs().max(y.abs()) },
         }
     }
@@ -31,19 +31,6 @@ impl Transformation2d for Transform {
 
     fn apply(&self, point: Vec2) -> Vec2 {
         self.transform_point(point.extend(0.0)).truncate()
-    }
-
-    /// The inverse in 3D. It is exact when it is itself a [`Transform`]: when the scale has
-    /// the same magnitude on every axis, or the rotation is by quarter turns. It needs every
-    /// scale nonzero, z included.
-    fn inverse(&self) -> Self {
-        Transform::from_matrix(self.to_matrix().inverse())
-    }
-
-    /// Bevy's `self * other`, which is exact when `self`'s scale is the same on every axis or
-    /// `other` doesn't rotate.
-    fn compose(&self, other: &Self) -> Self {
-        *self * *other
     }
 
     /// Uses the real per-axis scale, like [`apply`](Transformation2d::apply).

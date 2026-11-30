@@ -2,7 +2,7 @@ use crate::{Quat, Vec3};
 
 use super::Transformation3d;
 
-/// A raw `Vec3` used as a translation-only transformation.
+/// A translation alone. Its inverse is `-v`, and two compose as `a + b`.
 impl Transformation3d for Vec3 {
     fn apply_to_origin(&self) -> Vec3 {
         *self
@@ -10,14 +10,6 @@ impl Transformation3d for Vec3 {
 
     fn apply(&self, point: Vec3) -> Vec3 {
         point + *self
-    }
-
-    fn inverse(&self) -> Self {
-        -*self
-    }
-
-    fn compose(&self, other: &Self) -> Self {
-        self + other
     }
 
     fn support_direction(&self, dir: Vec3) -> Vec3 {

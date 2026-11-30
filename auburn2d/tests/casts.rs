@@ -332,16 +332,15 @@ mod boxes_by_transform2d {
 /// Pairs that had no casts before every pair went through one generic cast.
 mod every_pair {
     use super::*;
-    use auburn2d::transformation::pos2d::Pos2d;
 
     fn near(got: Option<(f32, f32)>, want: (f32, f32)) -> bool {
         got.is_some_and(|(a, b)| (a - want.0).abs() < 1e-4 && (b - want.1).abs() < 1e-4)
     }
 
     #[test]
-    fn pos2d() {
+    fn vec2() {
         let (ball, square) = (Ball::new(1.0), Box2d::square(1.0));
-        let (a, b) = (Pos2d::new(-5.0, 0.0), Pos2d::new(0.0, 0.5));
+        let (a, b) = (Vec2::new(-5.0, 0.0), Vec2::new(0.0, 0.5));
         let got = ball
             .at(&a)
             .toi_and_exit(&square.at(&b), Vec2::new(2.0, 0.0));

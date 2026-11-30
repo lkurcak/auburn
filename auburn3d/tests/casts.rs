@@ -2,19 +2,15 @@
 //! every pair went through one generic cast.
 
 use auburn3d::prelude::*;
-use auburn3d::transformation::pos3d::Pos3d;
 
 fn near(got: Option<(f32, f32)>, want: (f32, f32)) -> bool {
     got.is_some_and(|(a, b)| (a - want.0).abs() < 1e-4 && (b - want.1).abs() < 1e-4)
 }
 
 #[test]
-fn pos3d() {
+fn vec3() {
     let (ball, cube) = (Ball::new(1.0), Box3d::cube(1.0));
-    let (a, b) = (
-        Pos3d(Vec3::new(-5.0, 0.0, 0.0)),
-        Pos3d(Vec3::new(0.0, 0.5, 0.5)),
-    );
+    let (a, b) = (Vec3::new(-5.0, 0.0, 0.0), Vec3::new(0.0, 0.5, 0.5));
     let got = ball
         .at(&a)
         .toi_and_exit(&cube.at(&b), Vec3::new(2.0, 0.0, 0.0));
@@ -117,8 +113,8 @@ mod ball_box {
         let rot = Quat::from_axis_angle(Vec3::new(1.0, 2.0, 3.0).normalize(), 0.7);
         let at = Vec3::new(3.0, -1.0, 2.0);
         let turned = |pos: Vec3| Transform3d {
-            pos: at + rot * pos,
-            rot,
+            translation: at + rot * pos,
+            rotation: rot,
             scale: 1.0,
         };
         let got = ball

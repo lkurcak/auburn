@@ -93,8 +93,8 @@ mod auburn {
     impl Place for Transform2d {
         fn place(body: &Body) -> Self {
             Transform2d {
-                pos: body.pos,
-                rot: Rotor2d::radians(body.angle),
+                translation: body.pos,
+                rotation: Rotor2d::radians(body.angle),
                 scale: 1.0,
             }
         }

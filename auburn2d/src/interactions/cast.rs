@@ -445,12 +445,12 @@ pub(super) struct Polygon<'a> {
 impl<'a> Form<'a> {
     #[inline(always)]
     pub(super) fn of<S: Shape, T: Transformation2d>(c: &Collider<'a, S, T>) -> Self {
-        let at = c.isometry.apply_to_origin();
+        let at = c.transformation.apply_to_origin();
         let shape = c.shape.primitive();
         if let Primitive::Point = shape {
             return Form::Point(at);
         }
-        let Some((rot, scale)) = c.isometry.rotation_and_scale() else {
+        let Some((rot, scale)) = c.transformation.rotation_and_scale() else {
             return Form::Other;
         };
         match shape {
@@ -522,7 +522,7 @@ impl<'a> Form<'a> {
             Form::Point(p) | Form::Ball(p, _) => *p,
             Form::Rect(rect) => rect.centre,
             Form::Polygon(polygon) => polygon.origin,
-            Form::Other => collider.isometry.apply_to_origin(),
+            Form::Other => collider.transformation.apply_to_origin(),
         }
     }
 

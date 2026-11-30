@@ -27,12 +27,12 @@ impl Box3d {
         self.half_size.x * self.half_size.y * self.half_size.z * 8.0
     }
 
-    /// Creates a `Collider` with this shape at a given position (isometry).
-    pub fn at<'a, I: crate::transformation::Transformation3d>(
+    /// Creates a `Collider` with this shape placed by `transformation`.
+    pub fn at<'a, T: crate::transformation::Transformation3d>(
         &'a self,
-        isometry: &'a I,
-    ) -> crate::collider::Collider<'a, Self, I> {
-        crate::shape::Shape::at(self, isometry)
+        transformation: &'a T,
+    ) -> crate::collider::Collider<'a, Self, T> {
+        crate::shape::Shape::at(self, transformation)
     }
 }
 

@@ -240,7 +240,7 @@ fn slides_down_a_slope() {
     let cases: [(Shape2d, f32); 2] = [(Shape2d::ball(0.5), 0.5), (Shape2d::box2d(0.5, 0.5), 0.5)];
     for (shape, size) in cases {
         let start = normal * (0.5 + rest(size));
-        let place = player_at.clone().with_translation(start);
+        let place = player_at.with_translation(start);
         let slide =
             shape
                 .at(&place)
@@ -256,7 +256,7 @@ fn slides_down_a_slope() {
             (slide.hits()[0].normal - normal).length() < 1e-4,
             "{shape:?}"
         );
-        let end = place.clone().with_translation(start + slide.moved);
+        let end = place.with_translation(start + slide.moved);
         assert!(!shape.at(&end).collides(&slope.at(&slope_at)), "{shape:?}");
     }
 }
@@ -515,12 +515,12 @@ mod scenes {
                     vel,
                     rng.range(0.0, 1.0),
                 );
-                let next = at.clone().with_translation(at.pos + slide.moved);
+                let next = at.with_translation(at.translation + slide.moved);
                 if let Some(i) = inside(&next) {
                     panic!(
                         "scene {scene}, step {step}: {shape:?} at {} moved by {} into \
                          {:?}: {slide:?}",
-                        at.pos, slide.moved, obstacles[i]
+                        at.translation, slide.moved, obstacles[i]
                     );
                 }
                 at = next;

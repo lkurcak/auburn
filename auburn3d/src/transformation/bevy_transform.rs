@@ -10,18 +10,6 @@ impl Transformation3d for Transform {
         self.transform_point(point)
     }
 
-    /// It is exact when the inverse is itself a [`Transform`]: when the scale has the same
-    /// magnitude on every axis, or the rotation is by quarter turns.
-    fn inverse(&self) -> Self {
-        Transform::from_matrix(self.to_matrix().inverse())
-    }
-
-    /// Bevy's `self * other`, which is exact when `self`'s scale is the same on every axis or
-    /// `other` doesn't rotate.
-    fn compose(&self, other: &Self) -> Self {
-        *self * *other
-    }
-
     /// Uses the real per-axis scale, like [`apply`](Transformation3d::apply).
     fn support_direction(&self, dir: Vec3) -> Vec3 {
         self.scale * (self.rotation.inverse() * dir)
@@ -35,8 +23,8 @@ impl Transformation3d for Transform {
 impl From<Transform3d> for Transform {
     fn from(transform: Transform3d) -> Self {
         Transform {
-            translation: transform.pos,
-            rotation: transform.rot,
+            translation: transform.translation,
+            rotation: transform.rotation,
             scale: crate::Vec3::splat(transform.scale),
         }
     }
@@ -52,8 +40,8 @@ impl From<Transform> for Transform3d {
     fn from(transform: Transform) -> Self {
         let s = transform.scale;
         Self {
-            pos: transform.translation,
-            rot: transform.rotation,
+            translation: transform.translation,
+            rotation: transform.rotation,
             scale: if s.x == s.y && s.y == s.z {
                 s.x
             } else {

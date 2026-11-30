@@ -384,12 +384,12 @@ pub(super) struct Cuboid {
 impl Form {
     #[inline(always)]
     pub(super) fn of<S: Shape, T: Transformation3d>(c: &Collider<'_, S, T>) -> Self {
-        let at = c.isometry.apply_to_origin();
+        let at = c.transformation.apply_to_origin();
         let shape = c.shape.primitive();
         if let Primitive::Point = shape {
             return Form::Point(at);
         }
-        let Some((rot, scale)) = c.isometry.rotation_and_scale() else {
+        let Some((rot, scale)) = c.transformation.rotation_and_scale() else {
             return Form::Other;
         };
         let s = scale.abs();
@@ -421,7 +421,7 @@ impl Form {
         match self {
             Form::Point(p) | Form::Ball(p, _) => *p,
             Form::Cuboid(cuboid) => cuboid.centre,
-            Form::Other => collider.isometry.apply_to_origin(),
+            Form::Other => collider.transformation.apply_to_origin(),
         }
     }
 

@@ -23,11 +23,11 @@ pub trait Shape {
         Primitive::Other
     }
 
-    fn at<'a, I: Transformation3d>(&'a self, isometry: &'a I) -> Collider<'a, Self, I>
+    fn at<'a, T: Transformation3d>(&'a self, transformation: &'a T) -> Collider<'a, Self, T>
     where
         Self: Sized,
     {
-        Collider::new(self, isometry)
+        Collider::new(self, transformation)
     }
 }
 

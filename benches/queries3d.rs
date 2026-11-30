@@ -109,8 +109,8 @@ mod auburn {
     impl Place for Transform3d {
         fn place(body: &Body) -> Self {
             Transform3d {
-                pos: body.pos,
-                rot: body.rot,
+                translation: body.pos,
+                rotation: body.rot,
                 scale: 1.0,
             }
         }

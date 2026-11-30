@@ -144,38 +144,6 @@ mod bevy_transform {
         assert!(!Point.at(&Vec2::new(1.5, 0.2)).collides(&triangle.at(&t)));
     }
 
-    #[test]
-    fn inverse_undoes_a_mirror_and_an_uneven_scale() {
-        let p = Vec2::new(0.3, -1.7);
-        for t in [
-            Transform::from_xyz(1.0, 2.0, 3.0)
-                .with_rotation(Quat::from_rotation_z(0.7))
-                .with_scale(Vec3::new(-2.0, 2.0, 2.0)),
-            Transform::from_xyz(-4.0, 0.5, 0.0)
-                .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2))
-                .with_scale(Vec3::new(1.0, 3.0, 0.5)),
-        ] {
-            let back = Transformation2d::inverse(&t).apply(t.apply(p));
-            assert!((back - p).length() < 1e-5, "{t:?}: {back:?}, want {p:?}");
-        }
-    }
-
-    #[test]
-    fn compose_applies_both() {
-        let a = Transform::from_xyz(1.0, 2.0, 3.0)
-            .with_rotation(Quat::from_rotation_z(0.7))
-            .with_scale(Vec3::splat(2.0));
-        let b = Transform::from_xyz(-4.0, 0.5, 1.0)
-            .with_rotation(Quat::from_rotation_z(-1.2))
-            .with_scale(Vec3::new(-1.0, 3.0, 0.5));
-        let p = Vec2::new(0.3, -1.7);
-        let (got, want) = (
-            Transformation2d::compose(&a, &b).apply(p),
-            a.apply(b.apply(p)),
-        );
-        assert!((got - want).length() < 1e-4, "{got:?}, want {want:?}");
-    }
-
     /// `Transform2d` has one scale, so the conversion keeps it exactly only when x and y agree.
     #[test]
     fn into_transform2d() {
@@ -548,7 +516,6 @@ fn far_from_origin_ball_contains_point() {
 /// subtracting its translation, so far from the origin short directions came out as zero.
 #[test]
 fn far_from_origin_support_keeps_short_directions() {
-    use auburn2d::transformation::pos2d::Pos2d;
     let c = Vec2::new(1e4, -1e4);
     let ball = Ball::new(1.0);
     for len in [1e-4f32, 1e-8] {
@@ -556,7 +523,6 @@ fn far_from_origin_support_keeps_short_directions() {
         let want = c + Vec2::X;
         let got = [
             ball.at(&c).support(d),
-            ball.at(&Pos2d(c)).support(d),
             ball.at(&ScaleTranslate2d::from_translation(c)).support(d),
             ball.at(&Transform2d::from_translation(c)).support(d),
         ];
@@ -582,7 +548,11 @@ fn far_from_origin_support_keeps_short_directions() {
         ];
         let corner = corners
             .into_iter()
-            .max_by(|a, b| (t.rot * *a).dot(d).total_cmp(&(t.rot * *b).dot(d)))
+            .max_by(|a, b| {
+                (t.rotation * *a)
+                    .dot(d)
+                    .total_cmp(&(t.rotation * *b).dot(d))
+            })
             .unwrap();
         let (s, want) = (Box2d::square(1.0).at(&t).support(d), t.apply(corner));
         assert!((s - want).length() < 1e-2, "square {i}: {s}, want {want}");
@@ -602,18 +572,6 @@ impl Transformation2d for Stretch {
     }
     fn apply(&self, p: Vec2) -> Vec2 {
         p * self.s + self.t
-    }
-    fn inverse(&self) -> Self {
-        Stretch {
-            t: -self.t / self.s,
-            s: 1.0 / self.s,
-        }
-    }
-    fn compose(&self, o: &Self) -> Self {
-        Stretch {
-            t: self.s * o.t + self.t,
-            s: self.s * o.s,
-        }
     }
     fn support_direction(&self, dir: Vec2) -> Vec2 {
         dir * self.s

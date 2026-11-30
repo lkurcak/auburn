@@ -26,14 +26,19 @@ const X5: Vec3 = Vec3::new(5.0, 0.0, 0.0);
 fn turned_boxes_part_where_they_do() {
     let a = Box3d::new(Vec3::new(0.402_245_94, 1.393_772_2, 1.127_872_1));
     let ta = Transform3d {
-        pos: Vec3::new(-1.616_545_6, 0.069_453_72, -0.310_398_58),
-        rot: auburn3d::Quat::from_xyzw(-0.613_367_86, 0.302_434_15, -0.639_594_14, 0.351_045_3),
+        translation: Vec3::new(-1.616_545_6, 0.069_453_72, -0.310_398_58),
+        rotation: auburn3d::Quat::from_xyzw(
+            -0.613_367_86,
+            0.302_434_15,
+            -0.639_594_14,
+            0.351_045_3,
+        ),
         scale: 1.0,
     };
     let b = Box3d::new(Vec3::new(1.112_700_8, 1.079_027_8, 0.782_723_37));
     let tb = Transform3d {
-        pos: Vec3::new(-2.247_762_7, 0.770_112_04, -2.384_212_7),
-        rot: auburn3d::Quat::from_xyzw(0.0, 0.0, 0.707_106_77, 0.707_106_77),
+        translation: Vec3::new(-2.247_762_7, 0.770_112_04, -2.384_212_7),
+        rotation: auburn3d::Quat::from_xyzw(0.0, 0.0, 0.707_106_77, 0.707_106_77),
         scale: 1.0,
     };
     let vel = Vec3::new(-6.136_607_6, -0.0, 0.0);
@@ -76,8 +81,8 @@ fn shape_cast_near_miss() {
     let point = Vec3::new(-1.8623064, -0.6821871, -2.0441236);
     let cube = Box3d::new(Vec3::new(1.5448021, 1.4674568, 0.23566282));
     let tr = Transform3d {
-        pos: Vec3::new(-0.5543475, -0.4805994, 2.0603495),
-        rot: auburn3d::Quat::from_xyzw(-0.53891766, -0.26493365, 0.40215093, 0.69112414),
+        translation: Vec3::new(-0.5543475, -0.4805994, 2.0603495),
+        rotation: auburn3d::Quat::from_xyzw(-0.53891766, -0.26493365, 0.40215093, 0.69112414),
         scale: 1.0,
     };
     let vel = Vec3::new(4.1491265, 0.48336107, 10.507398);
@@ -376,7 +381,6 @@ fn reversed_toi_and_exit_keeps_entry_first() {
 /// subtracting its translation, so far from the origin short directions came out as zero.
 #[test]
 fn far_from_origin_support_keeps_short_directions() {
-    use auburn3d::transformation::pos3d::Pos3d;
     let c = Vec3::new(1e4, -1e4, 1e4);
     let ball = Ball::new(1.0);
     for len in [1e-4f32, 1e-8] {
@@ -384,7 +388,6 @@ fn far_from_origin_support_keeps_short_directions() {
         let want = c + Vec3::X;
         let got = [
             ball.at(&c).support(d),
-            ball.at(&Pos3d(c)).support(d),
             ball.at(&ScaleTranslate3d::from_translation(c)).support(d),
             ball.at(&Transform3d::from_translation(c)).support(d),
         ];
@@ -409,7 +412,7 @@ fn far_from_origin_support_keeps_short_directions() {
         let s = ball.at(&t).support(d);
         let want = c + 2.0 * d.normalize();
         assert!((s - want).length() < 1e-2, "ball {i}: {s}, want {want}");
-        let local = t.rot.inverse() * d;
+        let local = t.rotation.inverse() * d;
         let corner = Vec3::ONE.copysign(local);
         let (s, want) = (Box3d::cube(1.0).at(&t).support(d), t.apply(corner));
         assert!((s - want).length() < 1e-2, "cube {i}: {s}, want {want}");
@@ -447,7 +450,7 @@ fn points_on_flat_boxes() {
 mod bevy_transform {
     use super::*;
     use auburn3d::transformation::Transform3d;
-    use bevy::prelude::{EulerRot, Quat, Transform};
+    use bevy::prelude::Transform;
 
     #[test]
     fn uneven_scale_ball() {
@@ -482,23 +485,6 @@ mod bevy_transform {
         );
     }
 
-    /// `inverse` went through `Transform3d`, keeping only the largest scale.
-    #[test]
-    fn inverse_undoes_a_mirror_and_an_uneven_scale() {
-        let p = Vec3::new(0.3, -1.7, 2.2);
-        for t in [
-            Transform::from_xyz(1.0, 2.0, 3.0)
-                .with_rotation(Quat::from_euler(EulerRot::XYZ, 0.7, -0.4, 1.9))
-                .with_scale(Vec3::new(-2.0, 2.0, 2.0)),
-            Transform::from_xyz(-4.0, 0.5, 0.0)
-                .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
-                .with_scale(Vec3::new(1.0, 3.0, 0.5)),
-        ] {
-            let back = Transformation3d::inverse(&t).apply(t.apply(p));
-            assert!((back - p).length() < 1e-5, "{t:?}: {back:?}, want {p:?}");
-        }
-    }
-
     /// `Transform3d` has one scale, so the conversion keeps it exactly only when every axis
     /// agrees.
     #[test]
@@ -517,8 +503,8 @@ mod bevy_transform {
 fn turned_balls_penetrate_exactly() {
     // Pair 678 of the turned benchmarks.
     let at = |pos: [f32; 3], rot: [f32; 4]| Transform3d {
-        pos: Vec3::from_array(pos),
-        rot: auburn3d::Quat::from_array(rot),
+        translation: Vec3::from_array(pos),
+        rotation: auburn3d::Quat::from_array(rot),
         scale: 1.0,
     };
     let ta = at(
@@ -530,7 +516,7 @@ fn turned_balls_penetrate_exactly() {
         [-0.21941993, -0.013420136, -0.25052252, -0.942822],
     );
     let (a, b) = (Ball::new(1.4826869), Ball::new(1.0987806));
-    let d = ta.pos - tb.pos;
+    let d = ta.translation - tb.translation;
     let want = d.normalize() * (a.radius + b.radius - d.length());
     let p = a.at(&ta).penetrates(&b.at(&tb));
     assert!(
