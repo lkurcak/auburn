@@ -54,8 +54,8 @@ default branch, so it has to be true there.
   `cargo rustc -p auburn-benches --bench queries2d --profile bench --target-dir <scratch> --
   --emit asm -C symbol-mangling-version=v0`, then `rustfilt` the `.s` under
   `<scratch>/release/build/auburn-benches/*/out/`. Each loop is a `Bencher::iter` named after
-  its pair: auburn's `collides`, `penetrates`, `toi` and `cast` are closures `#1`, `#4`, `#7`
-  and `#10` of `queries`, and a formula's is named after its function. `llvm-mca
+  its pair: auburn's `collides`, `penetrates`, `toi`, `cast` and `toi_and_exit` are closures
+  `#1`, `#4`, `#7`, `#10` and `#13` of `queries`, and a formula's is named after its function. `llvm-mca
   -mcpu=znver4` on a loop's body estimates its cycles. A call left in it hides which pair it
   is, so every other pair's code stays, and a branch on a sign mispredicts on random inputs.
 - A rare path kept as a call, `#[cold]` or not, slows the loop though it is never taken: 2D

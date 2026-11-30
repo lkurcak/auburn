@@ -1,12 +1,13 @@
 # auburn benchmarks
 
 How fast auburn's basic queries are, next to [parry](https://parry.rs) and the formula a game
-would write by hand: `collides`, `penetrates`, `toi` and, in 2D, `cast`, between points,
-balls and boxes, at `Vec2`/`Vec3` positions and turned by a `Transform2d`/`Transform3d`.
+would write by hand: `collides`, `penetrates`, `toi`, `cast` and `toi_and_exit`, between
+points, balls and boxes, at `Vec2`/`Vec3` positions and turned by a
+`Transform2d`/`Transform3d`.
 These pairs are auburn's hot path, and they should be as fast as the formula.
 
 ```sh
-cargo bench -p auburn-benches                     # all of them, about six minutes
+cargo bench -p auburn-benches                     # all of them, about nine minutes
 cargo bench -p auburn-benches -- 2d/collides      # those whose id starts so
 cargo bench -p auburn-benches -- --save-baseline before   # then, after a change:
 cargo bench -p auburn-benches -- --baseline before        # each one's change since
@@ -24,12 +25,15 @@ with `auburn`, `parry` or `formula` last. The time criterion gives is for one qu
 - **auburn** through its public API, as a game calls it: `a.at(&pos).collides(&b.at(&pos))`.
 - **parry** 0.31 through its public query functions: `intersection_test`, `contact`, and
   `cast_shapes` for `toi` and `cast`, or a point query and a ray cast for a point, as parry
-  has no point shape. They choose the algorithm at run time from the shapes, as they would
-  in a game. Every answer is turned into auburn's terms, which costs a move or two.
+  has no point shape. It has no exit, so its `toi_and_exit` is two casts: the second one back
+  from where the moving shape is past the other one. They choose the algorithm at run time
+  from the shapes, as they would in a game. Every answer is turned into auburn's terms, which
+  costs a move or two.
 - **The formula** in [`formula2d.rs`](formula2d.rs) and [`formula3d.rs`](formula3d.rs): each
   pair as a point against a shape at the origin, as a game would write it. A turned box works
   in its own frame. Two boxes turned different ways have none, as that takes the separating
-  axis test, and nor does a 3D ball cast against a box.
+  axis test, and nor do a 3D ball's casts against a box, whose edges are rounded as well as
+  its corners.
 - **The loop** around each query, the wrappers that make the three implementations alike and
   the formulas are `#[inline(always)]`, so that it compiles as a game's own loop would: the
   formula written into it, and auburn's and parry's queries inlined or called as their own
@@ -37,6 +41,8 @@ with `auburn`, `parry` or `formula` last. The time criterion gives is for one qu
 
 Before timing anything, each benchmark checks that the formula and parry agree on every
 pair, so that they answer the same question. Where auburn's answers differ from theirs, it
-prints how many and the first one. Today none do.
+prints how many and the first one. Today one does, where parry is off: in 3D, a ball cast
+against a turned box hits it on an edge in pair 330, and parry stops 4e-4 short of it, with
+its normal off by 0.03.
 
 Times depend on the machine and on what else runs on it, so there are none here: run them.

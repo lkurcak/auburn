@@ -146,6 +146,13 @@ mod auburn {
         fn cast(&self) -> Option<CastHit> {
             self.a.at(&self.at_a).cast(&self.b.at(&self.at_b), self.vel)
         }
+
+        #[inline(always)]
+        fn toi_and_exit(&self) -> Option<(f32, f32)> {
+            self.a
+                .at(&self.at_a)
+                .toi_and_exit(&self.b.at(&self.at_b), self.vel)
+        }
     }
 }
 
@@ -187,32 +194,58 @@ mod parry {
         }
     }
 
+    /// A distance that takes the moving shape past the other one from where they first touch,
+    /// whichever way it moves: both shapes' bounding diameters together.
+    fn reach(a: &impl Shape, b: &impl Shape) -> f32 {
+        2.0 * (a.compute_local_bounding_sphere().radius()
+            + b.compute_local_bounding_sphere().radius())
+    }
+
+    /// The options for a time alone, without how the shapes touch.
+    fn toi_only() -> ShapeCastOptions {
+        ShapeCastOptions {
+            compute_impact_geometry_on_penetration: false,
+            ..ShapeCastOptions::default()
+        }
+    }
+
     pub struct Of<A, B> {
         a: A,
         pose_a: Pose,
         b: B,
         pose_b: Pose,
         vel: Vector,
+        reach: f32,
     }
 
-    pub fn of<A: Make, B: Make>(pairs: &[Pair]) -> Vec<Of<A, B>> {
+    pub fn of<A: Make + Shape, B: Make + Shape>(pairs: &[Pair]) -> Vec<Of<A, B>> {
         pairs
             .iter()
-            .map(|pair| Of {
-                a: A::make(&pair.a),
-                pose_a: pose(&pair.a),
-                b: B::make(&pair.b),
-                pose_b: pose(&pair.b),
-                vel: to_parry(pair.vel),
+            .map(|pair| {
+                let (a, b) = (A::make(&pair.a), B::make(&pair.b));
+                Of {
+                    reach: reach(&a, &b),
+                    a,
+                    pose_a: pose(&pair.a),
+                    b,
+                    pose_b: pose(&pair.b),
+                    vel: to_parry(pair.vel),
+                }
             })
             .collect()
     }
 
     impl<A: Shape, B: Shape> Of<A, B> {
-        fn shape_cast(&self, options: ShapeCastOptions) -> Option<query::ShapeCastHit> {
+        /// `a` cast from `pose_a` at `vel`.
+        fn shape_cast(
+            &self,
+            pose_a: &Pose,
+            vel: Vector,
+            options: ShapeCastOptions,
+        ) -> Option<query::ShapeCastHit> {
             query::cast_shapes(
-                &self.pose_a,
-                self.vel,
+                pose_a,
+                vel,
                 &self.a,
                 &self.pose_b,
                 Vector::ZERO,
@@ -242,21 +275,28 @@ mod parry {
 
         #[inline(always)]
         fn toi(&self) -> Option<f32> {
-            let options = ShapeCastOptions {
-                compute_impact_geometry_on_penetration: false,
-                ..ShapeCastOptions::default()
-            };
-            self.shape_cast(options).map(|hit| hit.time_of_impact)
+            self.shape_cast(&self.pose_a, self.vel, toi_only())
+                .map(|hit| hit.time_of_impact)
         }
 
         #[inline(always)]
         fn cast(&self) -> Option<CastHit> {
-            let hit = self.shape_cast(ShapeCastOptions::default())?;
+            let hit = self.shape_cast(&self.pose_a, self.vel, ShapeCastOptions::default())?;
             Some(CastHit {
                 time: hit.time_of_impact,
                 normal: from_parry(self.pose_b.rotation.transform_vector(hit.normal2)),
                 point: from_parry(self.pose_b.transform_point(hit.witness2)),
             })
+        }
+
+        /// parry has no exit: it is a second cast, back from where `a` is past `b`.
+        #[inline(always)]
+        fn toi_and_exit(&self) -> Option<(f32, f32)> {
+            let entry = self.toi()?;
+            let past = entry + self.reach / self.vel.length();
+            let from = self.pose_a.append_translation(self.vel * past);
+            let back = self.shape_cast(&from, -self.vel, toi_only())?;
+            Some((entry, past - back.time_of_impact))
         }
     }
 
@@ -265,16 +305,21 @@ mod parry {
         b: B,
         pose_b: Pose,
         vel: Vector,
+        reach: f32,
     }
 
-    pub fn point_and<B: Make>(pairs: &[Pair]) -> Vec<PointAnd<B>> {
+    pub fn point_and<B: Make + Shape>(pairs: &[Pair]) -> Vec<PointAnd<B>> {
         pairs
             .iter()
-            .map(|pair| PointAnd {
-                p: to_parry(pair.a.pos),
-                b: B::make(&pair.b),
-                pose_b: pose(&pair.b),
-                vel: to_parry(pair.vel),
+            .map(|pair| {
+                let b = B::make(&pair.b);
+                PointAnd {
+                    p: to_parry(pair.a.pos),
+                    reach: 2.0 * b.compute_local_bounding_sphere().radius(),
+                    b,
+                    pose_b: pose(&pair.b),
+                    vel: to_parry(pair.vel),
+                }
             })
             .collect()
     }
@@ -311,20 +356,31 @@ mod parry {
                 point: from_parry(ray.point_at(hit.time_of_impact)),
             })
         }
+
+        /// A second ray, back from where the point is past `b`, as for two shapes.
+        #[inline(always)]
+        fn toi_and_exit(&self) -> Option<(f32, f32)> {
+            let entry = self.toi()?;
+            let past = entry + self.reach / self.vel.length();
+            let back = Ray::new(self.p + self.vel * past, -self.vel);
+            let back = self.b.cast_ray(&self.pose_b, &back, f32::MAX, true)?;
+            Some((entry, past - back))
+        }
     }
 }
 
-/// The four queries, which each implementation answers in auburn's terms.
+/// The five queries, which each implementation answers in auburn's terms.
 trait Queries {
     fn collides(&self) -> bool;
     fn penetrates(&self) -> Option<Vec2>;
     fn toi(&self) -> Option<f32>;
     fn cast(&self) -> Option<CastHit>;
+    fn toi_and_exit(&self) -> Option<(f32, f32)>;
 }
 
 /// A formula for `collides` or `penetrates`, to name one that is missing.
 type Overlap<R> = fn(&Body, &Body) -> R;
-/// A formula for `toi` or `cast`, to name one that is missing.
+/// A formula for a cast, to name one that is missing.
 type Moving<R> = fn(&Body, &Body, Vec2) -> R;
 
 /// A formula for `collides` or `penetrates` as a query of the `i`th pair, inlined into the
@@ -340,7 +396,7 @@ fn moving<R>(pairs: &[Pair], f: impl Fn(&Body, &Body, Vec2) -> R) -> impl Fn(usi
     move |i| f(&pairs[i].a, &pairs[i].b, pairs[i].vel)
 }
 
-/// The four queries for one kind of pair: auburn's answers, parry's, and the formulas'.
+/// The five queries for one kind of pair: auburn's answers, parry's, and the formulas'.
 #[allow(clippy::too_many_arguments)]
 fn queries(
     c: &mut Criterion,
@@ -352,6 +408,7 @@ fn queries(
     penetrates: Option<impl Fn(&Body, &Body) -> Option<Vec2>>,
     toi: Option<impl Fn(&Body, &Body, Vec2) -> Option<f32>>,
     cast: Option<impl Fn(&Body, &Body, Vec2) -> Option<CastHit>>,
+    toi_and_exit: Option<impl Fn(&Body, &Body, Vec2) -> Option<(f32, f32)>>,
 ) {
     let id = |query: &str| format!("2d/{query}/{name}");
     compare(
@@ -390,6 +447,15 @@ fn queries(
         |i| parry[i].cast(),
         cast.map(|f| moving(pairs, f)),
     );
+    compare(
+        c,
+        &id("toi_and_exit"),
+        #[inline(always)]
+        |i| auburn[i].toi_and_exit(),
+        #[inline(always)]
+        |i| parry[i].toi_and_exit(),
+        toi_and_exit.map(|f| moving(pairs, f)),
+    );
 }
 
 /// Shapes at `Vec2` positions, which don't turn: the hot path.
@@ -408,6 +474,7 @@ fn at_positions(c: &mut Criterion) {
         Some(point_ball_penetrates),
         Some(point_ball_toi),
         Some(point_ball_cast),
+        Some(point_ball_toi_and_exit),
     );
     queries(
         c,
@@ -419,6 +486,7 @@ fn at_positions(c: &mut Criterion) {
         Some(point_box_penetrates),
         Some(point_box_toi),
         Some(point_box_cast),
+        Some(point_box_toi_and_exit),
     );
     queries(
         c,
@@ -430,6 +498,7 @@ fn at_positions(c: &mut Criterion) {
         Some(ball_ball_penetrates),
         Some(ball_ball_toi),
         Some(ball_ball_cast),
+        Some(ball_ball_toi_and_exit),
     );
     queries(
         c,
@@ -441,6 +510,7 @@ fn at_positions(c: &mut Criterion) {
         Some(ball_box_penetrates),
         Some(ball_box_toi),
         Some(ball_box_cast),
+        Some(ball_box_toi_and_exit),
     );
     queries(
         c,
@@ -452,6 +522,7 @@ fn at_positions(c: &mut Criterion) {
         Some(box_box_penetrates),
         Some(box_box_toi),
         Some(box_box_cast),
+        Some(box_box_toi_and_exit),
     );
 }
 
@@ -472,6 +543,7 @@ fn turned(c: &mut Criterion) {
         Some(point_ball_penetrates),
         Some(point_ball_toi),
         Some(point_ball_cast),
+        Some(point_ball_toi_and_exit),
     );
     queries(
         c,
@@ -483,6 +555,7 @@ fn turned(c: &mut Criterion) {
         Some(point_turned_box_penetrates),
         Some(point_turned_box_toi),
         Some(point_turned_box_cast),
+        Some(point_turned_box_toi_and_exit),
     );
     queries(
         c,
@@ -494,6 +567,7 @@ fn turned(c: &mut Criterion) {
         Some(ball_ball_penetrates),
         Some(ball_ball_toi),
         Some(ball_ball_cast),
+        Some(ball_ball_toi_and_exit),
     );
     queries(
         c,
@@ -505,6 +579,7 @@ fn turned(c: &mut Criterion) {
         Some(ball_turned_box_penetrates),
         Some(ball_turned_box_toi),
         Some(ball_turned_box_cast),
+        Some(ball_turned_box_toi_and_exit),
     );
     // Two boxes turned different ways have no short formula.
     queries(
@@ -517,6 +592,7 @@ fn turned(c: &mut Criterion) {
         None::<Overlap<Option<Vec2>>>,
         None::<Moving<Option<f32>>>,
         None::<Moving<Option<CastHit>>>,
+        None::<Moving<Option<(f32, f32)>>>,
     );
 }
 
