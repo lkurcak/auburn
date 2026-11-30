@@ -1,12 +1,13 @@
-//! The auburn playground: try auburn2d's queries by hand, or play a bullet hell, on the desktop
-//! and in the browser.
+//! The auburn playground: try auburn2d's queries by hand, or play a bullet hell or a platformer,
+//! on the desktop and in the browser.
 //!
 //! `cargo run -p auburn-playground` opens it, and `trunk serve` in `playground/` serves it to
 //! a browser. On the desktop, a playground link, or the part after its `#`, opens that scene:
-//! `cargo run -p auburn-playground -- 'q=collides&m=box'`, or `-- bullet-hell`.
+//! `cargo run -p auburn-playground -- 'q=collides&m=box'`, `-- bullet-hell` or `-- platformer`.
 
 mod app;
 mod bullet_hell;
+mod platformer;
 mod scene;
 #[cfg(target_arch = "wasm32")]
 mod web;
@@ -19,7 +20,7 @@ fn main() -> eframe::Result {
         app::Page::from_link(&link).unwrap_or_else(|| {
             eprintln!("usage: auburn-playground [SCENE]");
             eprintln!();
-            eprintln!("SCENE is a playground link, or the part after its #: bullet-hell, say.");
+            eprintln!("SCENE is a playground link, or the part after its #: platformer, say.");
             std::process::exit(2)
         })
     });
@@ -54,8 +55,8 @@ fn main() {
             )
             .await;
         match started {
-            // eframe hears the keys only while the canvas has the focus: the bullet hell's
-            // arrow keys would do nothing until a click.
+            // eframe hears the keys only while the canvas has the focus: the games' arrow keys
+            // would do nothing until a click.
             Ok(()) => {
                 let _ = canvas.focus();
             }

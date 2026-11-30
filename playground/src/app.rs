@@ -1,7 +1,8 @@
 //! The playground's window: the scene on a canvas, and a side panel with the query, its
-//! answers, and the selected shape. Or the bullet hell.
+//! answers, and the selected shape. Or the bullet hell, or the platformer.
 
 use crate::bullet_hell::{self, BulletHell};
+use crate::platformer::{self, Platformer};
 use crate::scene::{Answer, Body, Form, MAX_SIDES, Query, Scene};
 use auburn2d::Vec2;
 use auburn2d::transformation::Transformation2d;
@@ -77,12 +78,14 @@ enum Mode {
     /// The scene, to try the queries by hand.
     Queries,
     BulletHell,
+    Platformer,
 }
 
 /// What a playground link opens.
 pub enum Page {
     Queries(Scene),
     BulletHell,
+    Platformer,
 }
 
 impl Page {
@@ -91,6 +94,7 @@ impl Page {
         let link = link.trim();
         match link.rsplit_once('#').map_or(link, |(_, text)| text) {
             bullet_hell::LINK => Some(Self::BulletHell),
+            platformer::LINK => Some(Self::Platformer),
             text => Scene::from_text(text).map(Self::Queries),
         }
     }
@@ -99,6 +103,7 @@ impl Page {
 pub struct App {
     mode: Mode,
     bullet_hell: BulletHell,
+    platformer: Platformer,
     scene: Scene,
     view: View,
     /// The body the side panel edits, which shows its handle.
@@ -119,10 +124,12 @@ impl App {
             None => (Mode::Queries, Scene::default()),
             Some(Page::Queries(scene)) => (Mode::Queries, scene),
             Some(Page::BulletHell) => (Mode::BulletHell, Scene::default()),
+            Some(Page::Platformer) => (Mode::Platformer, Scene::default()),
         };
         Self {
             mode,
             bullet_hell: BulletHell::default(),
+            platformer: Platformer::default(),
             selected: scene.moving,
             text: scene.to_text(),
             scene,
@@ -186,11 +193,13 @@ impl App {
         ui.horizontal(|ui| {
             ui.selectable_value(&mut self.mode, Mode::Queries, "Queries");
             ui.selectable_value(&mut self.mode, Mode::BulletHell, "Bullet hell");
+            ui.selectable_value(&mut self.mode, Mode::Platformer, "Platformer");
         });
         ui.separator();
-        if self.mode == Mode::BulletHell {
-            self.bullet_hell.side_panel(ui);
-            return;
+        match self.mode {
+            Mode::Queries => {}
+            Mode::BulletHell => return self.bullet_hell.side_panel(ui),
+            Mode::Platformer => return self.platformer.side_panel(ui),
         }
 
         ui.strong("Query");
@@ -549,6 +558,7 @@ impl App {
                     self.scene = scene;
                 }
                 Some(Page::BulletHell) => self.mode = Mode::BulletHell,
+                Some(Page::Platformer) => self.mode = Mode::Platformer,
                 None => {}
             }
             self.hash = hash;
@@ -560,6 +570,7 @@ impl App {
         let hash = match self.mode {
             Mode::Queries => self.scene.to_text(),
             Mode::BulletHell => bullet_hell::LINK.to_owned(),
+            Mode::Platformer => platformer::LINK.to_owned(),
         };
         if hash != self.hash {
             crate::web::set_hash(&hash);
@@ -574,13 +585,16 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         #[cfg(target_arch = "wasm32")]
         self.read_hash();
-        if self.mode == Mode::BulletHell {
-            self.bullet_hell.keys(ui.ctx());
+        match self.mode {
+            Mode::Queries => {}
+            Mode::BulletHell => self.bullet_hell.keys(ui.ctx()),
+            Mode::Platformer => self.platformer.keys(ui.ctx()),
         }
-        // The bullet hell's panel is wider, for its code: each keeps its own width.
+        // The games' panels are wider, for their code: each keeps its own width.
         let (side, width) = match self.mode {
             Mode::Queries => ("side", 330.0),
             Mode::BulletHell => ("side bullet hell", 440.0),
+            Mode::Platformer => ("side platformer", 440.0),
         };
         egui::Panel::left(side).default_size(width).show(ui, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| self.side_panel(ui))
@@ -591,6 +605,7 @@ impl eframe::App for App {
             .show(ui, |ui| match self.mode {
                 Mode::Queries => self.canvas(ui),
                 Mode::BulletHell => self.bullet_hell.canvas(ui, frame.info().cpu_usage),
+                Mode::Platformer => self.platformer.canvas(ui),
             });
         #[cfg(target_arch = "wasm32")]
         self.write_hash(ui.ctx());

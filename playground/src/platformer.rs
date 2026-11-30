@@ -1,0 +1,1150 @@
+//! A platformer to play: a character runs and jumps over a level of tiles, each one a box of
+//! its own, and `move_and_slide` moves it every frame. The contacts are drawn, and slow motion
+//! and single frames show them a step at a time.
+//!
+//! [`step`], [`on_floor`] and [`on_wall`] are all the collision code the game has. The rest is
+//! how the character runs and jumps, the controls, and the drawing.
+
+use crate::bullet_hell::label;
+use auburn2d::prelude::*;
+use eframe::egui::{self, Align2, Color32, Event, FontId, Key, Pos2, Rect, Sense, Stroke};
+use std::collections::VecDeque;
+use std::sync::LazyLock;
+
+/// The page's URL after the `#` that opens the platformer.
+pub const LINK: &str = "platformer";
+
+/// The level, a character to a tile: `#` is a tile, and `@` is where the character starts.
+/// The top line is the top of the level. A tile is 1 square, and the level's bottom left
+/// corner is at the origin.
+const MAP: &str = "
+    ########################################################################
+    #......................................................................#
+    #......................................................................#
+    #......................................................................#
+    #......................................................................#
+    #......................................................................#
+    #.......................................###########....................#
+    #.................................................#..#.................#
+    #.................................................#..#.###.............#
+    #.................................................#..#......###........#
+    #.................................................#..#.................#
+    #.................................................#..#...........###...#
+    #.................................................#..#.................#
+    #.........................##########..............#..#.......###.......#
+    #.................##......##########..............#..#.................#
+    #...............######...................................###...........#
+    #..@..........##########.............###.##.##.###.....................#
+    ########################################################################
+";
+
+/// What the level's parts are there to try, and where it says so.
+const SIGNS: [(Vec2, &str); 7] = [
+    (Vec2::new(7.5, 3.0), "a floor of tiles: run over the seams"),
+    (Vec2::new(19.0, 5.0), "steps"),
+    (Vec2::new(31.0, 6.0), "a low ceiling: jump under it"),
+    (Vec2::new(43.5, 3.0), "holes a tile wide"),
+    (Vec2::new(52.0, 13.5), "wall jumps"),
+    (Vec2::new(44.5, 13.5), "a drop"),
+    (Vec2::new(63.0, 12.0), "platforms back up"),
+];
+
+/// A tile, at its center.
+static TILE: Box2d = Box2d::square(0.5);
+
+/// The character: a box 0.8 wide and 1.5 tall, or a ball 0.9 across.
+static BOX: Shape2d = Shape2d::Box2d(Box2d::new(Vec2::new(0.4, 0.75)));
+static BALL: Shape2d = Shape2d::Ball(Ball::new(0.45));
+
+/// How fast the character runs, in tiles a second, and how fast it gets there, in tiles a
+/// second a second: on the floor, and in the air.
+const RUN: f32 = 8.0;
+const RUN_ACCEL: f32 = 80.0;
+const AIR_ACCEL: f32 = 40.0;
+/// How fast it falls faster, in tiles a second a second. Rising from a jump with the jump key
+/// let go, that many times faster, so that a tap jumps lower.
+const GRAVITY: f32 = 50.0;
+const SHORT_HOP: f32 = 3.0;
+/// How fast a jump starts it upward: high enough for about 3 tiles.
+const JUMP: f32 = 17.0;
+/// How fast it slides down a wall it pushes against, at most, and how fast a jump off a wall
+/// sends it away from it.
+const WALL_SLIDE: f32 = 4.0;
+const WALL_JUMP: f32 = 9.0;
+/// How fast it falls, at most.
+const MAX_FALL: f32 = 30.0;
+/// How long after it left the floor or a wall a jump still jumps off it, and how long before
+/// it can jump a press of the jump key still counts, in seconds.
+const COYOTE: f32 = 0.1;
+const BUFFER: f32 = 0.1;
+/// How far around the character's path tiles are cast against, in tiles: more than half its
+/// size, and a tile more for the way out of one that it's dropped into.
+const REACH: f32 = 2.0;
+
+/// The longest step the game takes, in seconds: after the tab was in the background, say.
+const MAX_DT: f32 = 0.05;
+/// A frame at 60 fps: what N plays while paused.
+const FRAME: f32 = 1.0 / 60.0;
+/// How many times slower slow motion is, unless the side panel says otherwise.
+const SLOW_BY: f32 = 8.0;
+/// How many seconds of play the trail shows.
+const TRAIL: f64 = 1.5;
+/// How many tiles across the canvas shows, at least.
+const ACROSS: f32 = 16.0;
+
+const JUMP_KEYS: [Key; 3] = [Key::Space, Key::ArrowUp, Key::W];
+/// The keys held down to play, which the side panel's widgets mustn't take.
+const PLAY_KEYS: [Key; 7] = [
+    Key::Space,
+    Key::ArrowUp,
+    Key::W,
+    Key::ArrowLeft,
+    Key::A,
+    Key::ArrowRight,
+    Key::D,
+];
+
+const CHARACTER: Color32 = Color32::from_rgb(255, 165, 70);
+const CONTACT: Color32 = Color32::from_rgb(205, 135, 255);
+const FLOOR: Color32 = Color32::from_rgb(110, 230, 150);
+const TILE_FILL: Color32 = Color32::from_gray(70);
+const NEAR_FILL: Color32 = Color32::from_rgb(78, 92, 120);
+const HIT_FILL: Color32 = Color32::from_rgb(95, 140, 215);
+const SIGN: Color32 = Color32::from_gray(150);
+
+/// Moves the character on by `dt`, from `pos` at `vel`: up to
+/// the tiles in its way, and on along them. Only the tiles near
+/// its path are cast against.
+pub fn step(level: &Level, body: &Shape2d, pos: Vec2, vel: Vec2, dt: f32) -> Slide {
+    let near = level.tiles_near(pos, vel * dt);
+    let tiles = near.map(|at| TILE.at(at));
+    body.at(&pos).move_and_slide(tiles, vel, dt)
+}
+
+/// Whether something below stopped the character: it's on the
+/// floor.
+pub fn on_floor(slide: &Slide) -> bool {
+    slide.hits().iter().any(|hit| hit.normal.y > 0.7)
+}
+
+/// Which way a wall that stopped the character is: -1 if it's
+/// on the left, 1 if it's on the right.
+pub fn on_wall(slide: &Slide) -> Option<f32> {
+    let mut hits = slide.hits().iter();
+    let wall = hits.find(|hit| hit.normal.x.abs() > 0.7)?;
+    Some(-wall.normal.x.signum())
+}
+
+/// [`step`]'s, [`on_floor`]'s and [`on_wall`]'s code, as the side panel shows it.
+fn collision_code() -> &'static str {
+    static CODE: LazyLock<String> = LazyLock::new(|| {
+        // A checkout on Windows may end its lines with "\r\n".
+        let source = include_str!("platformer.rs").replace("\r\n", "\n");
+        let start = source.find("pub fn step(").expect("step is in this file");
+        let last = source
+            .find("pub fn on_wall(")
+            .expect("on_wall is in this file");
+        let end = last + source[last..].find("\n}").expect("on_wall ends") + 2;
+        source[start..end].to_owned()
+    });
+    &CODE
+}
+
+/// The level's tiles, on a grid of cells a tile in size, with its bottom left corner at the
+/// origin.
+pub struct Level {
+    width: usize,
+    height: usize,
+    /// Each cell's tile, by its center, if it has one: a row at a time, from the bottom.
+    cells: Vec<Option<Vec2>>,
+    /// Where the character starts: a little above the floor, to fall onto it.
+    start: Vec2,
+}
+
+impl Level {
+    /// Reads a level drawn as [`MAP`] is.
+    fn read(map: &str) -> Self {
+        let rows: Vec<&str> = map
+            .lines()
+            .map(str::trim)
+            .filter(|row| !row.is_empty())
+            .collect();
+        let (width, height) = (
+            rows.iter().map(|row| row.len()).max().unwrap_or(0),
+            rows.len(),
+        );
+        let mut cells = vec![None; width * height];
+        let mut start = Vec2::ZERO;
+        for (i, row) in rows.iter().enumerate() {
+            let y = height - 1 - i;
+            for (x, c) in row.chars().enumerate() {
+                let center = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
+                match c {
+                    '#' => cells[y * width + x] = Some(center),
+                    '@' => start = center + Vec2::new(0.0, 0.5),
+                    _ => {}
+                }
+            }
+        }
+        Self {
+            width,
+            height,
+            cells,
+            start,
+        }
+    }
+
+    fn size(&self) -> Vec2 {
+        Vec2::new(self.width as f32, self.height as f32)
+    }
+
+    /// The tiles near enough to a character at `pos` to touch it as it moves by `moved`, by
+    /// their centers: those within [`REACH`] of its path.
+    pub fn tiles_near(&self, pos: Vec2, moved: Vec2) -> impl Iterator<Item = &Vec2> + Clone {
+        let last = self.size() - 1.0;
+        let lo = (pos + moved.min(Vec2::ZERO) - REACH)
+            .floor()
+            .max(Vec2::ZERO);
+        let hi = (pos + moved.max(Vec2::ZERO) + REACH).floor().min(last);
+        // Whole numbers from 0, or NaN, which `as` makes 0. Past the level's far edge, the
+        // range is empty.
+        let (x0, y0, x1, y1) = (lo.x as usize, lo.y as usize, hi.x as usize, hi.y as usize);
+        (y0..=y1).flat_map(move |y| {
+            (x0..=x1).filter_map(move |x| self.cells[y * self.width + x].as_ref())
+        })
+    }
+
+    /// The cell a tile is in, by its center.
+    fn cell(at: Vec2) -> (usize, usize) {
+        (at.x as usize, at.y as usize)
+    }
+}
+
+/// The character's last step, to draw and to show.
+struct Last {
+    slide: Slide,
+    /// The tiles it was cast against, by their centers, in order: a hit's
+    /// [`obstacle`](SlideHit::obstacle) is its place among them.
+    tiles: Vec<Vec2>,
+}
+
+/// What the character touched in a step, which the trail shows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Contact {
+    Floor,
+    /// A wall, and which way it is: -1 on the left, 1 on the right.
+    Wall(f32),
+    Air,
+}
+
+impl Contact {
+    fn of(slide: &Slide) -> Self {
+        match (on_floor(slide), on_wall(slide)) {
+            (true, _) => Self::Floor,
+            (false, Some(side)) => Self::Wall(side),
+            (false, None) => Self::Air,
+        }
+    }
+}
+
+/// What the character is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Body {
+    Box,
+    Ball,
+}
+
+impl Body {
+    fn shape(self) -> &'static Shape2d {
+        match self {
+            Self::Box => &BOX,
+            Self::Ball => &BALL,
+        }
+    }
+}
+
+/// The keys held down: which way to run, -1, 0 or 1, and whether to keep jumping.
+#[derive(Clone, Copy, Debug, Default)]
+struct Held {
+    run: f32,
+    jump: bool,
+}
+
+pub struct Platformer {
+    level: Level,
+    body: Body,
+    pos: Vec2,
+    vel: Vec2,
+    /// Seconds played.
+    time: f64,
+    /// What it touched in its last step.
+    contact: Contact,
+    /// Seconds played since it was last on the floor, since it last pushed against a wall,
+    /// and since the jump key was last pressed, but for a press that jumped.
+    since_floor: f32,
+    since_wall: f32,
+    since_jump_key: f32,
+    /// Which way the wall it last pushed against is: -1 on the left, 1 on the right.
+    wall: f32,
+    /// Whether it's rising from a jump, which letting go of the jump key cuts short.
+    jumping: bool,
+    last: Option<Last>,
+    /// Where it was, when, and what it touched there, over the last [`TRAIL`] seconds.
+    trail: VecDeque<(f64, Vec2, Contact)>,
+    paused: bool,
+    slow: bool,
+    /// How many times slower slow motion is.
+    slow_by: f32,
+    /// Where the canvas looks, once it has.
+    camera: Option<Vec2>,
+    /// Whether the pointer holds the character.
+    dragged: bool,
+}
+
+impl Default for Platformer {
+    fn default() -> Self {
+        let level = Level::read(MAP);
+        Self {
+            pos: level.start,
+            level,
+            body: Body::Box,
+            vel: Vec2::ZERO,
+            time: 0.0,
+            contact: Contact::Air,
+            since_floor: f32::INFINITY,
+            since_wall: f32::INFINITY,
+            since_jump_key: f32::INFINITY,
+            wall: 0.0,
+            jumping: false,
+            last: None,
+            trail: VecDeque::new(),
+            paused: false,
+            slow: false,
+            slow_by: SLOW_BY,
+            camera: None,
+            dragged: false,
+        }
+    }
+}
+
+impl Platformer {
+    /// Starts over, as the same body and with the same slow motion.
+    fn restart(&mut self) {
+        *self = Self {
+            body: self.body,
+            slow: self.slow,
+            slow_by: self.slow_by,
+            ..Self::default()
+        };
+    }
+
+    /// Plays `dt` seconds, with `held` held down: runs and jumps as the keys say, falls, and
+    /// moves the character by [`step`].
+    fn play(&mut self, dt: f32, held: Held) {
+        self.time += f64::from(dt);
+        self.since_floor += dt;
+        self.since_wall += dt;
+        self.since_jump_key += dt;
+
+        let mut vel = self.vel;
+        let accel = match self.contact {
+            Contact::Floor => RUN_ACCEL,
+            Contact::Wall(_) | Contact::Air => AIR_ACCEL,
+        };
+        vel.x = approach(vel.x, held.run * RUN, accel * dt);
+        self.jumping &= vel.y > 0.0;
+        let gravity = if self.jumping && !held.jump {
+            GRAVITY * SHORT_HOP
+        } else {
+            GRAVITY
+        };
+        vel.y -= gravity * dt;
+        if let Contact::Wall(_) = self.contact {
+            vel.y = vel.y.max(-WALL_SLIDE);
+        }
+        vel.y = vel.y.max(-MAX_FALL);
+        if self.since_jump_key <= BUFFER {
+            let jump = if self.since_floor <= COYOTE {
+                Some(Vec2::new(vel.x, JUMP))
+            } else if self.since_wall <= COYOTE {
+                Some(Vec2::new(-self.wall * WALL_JUMP, JUMP))
+            } else {
+                None
+            };
+            if let Some(jump) = jump {
+                vel = jump;
+                self.jumping = true;
+                self.since_jump_key = f32::INFINITY;
+                self.since_floor = f32::INFINITY;
+                self.since_wall = f32::INFINITY;
+            }
+        }
+
+        self.slide(vel, dt);
+        if let Some(side) = on_wall(&self.last().slide) {
+            self.since_wall = 0.0;
+            self.wall = side;
+        }
+        if self.contact == Contact::Floor {
+            self.since_floor = 0.0;
+        }
+        self.trail.push_back((self.time, self.pos, self.contact));
+        while self
+            .trail
+            .front()
+            .is_some_and(|&(at, ..)| at < self.time - TRAIL)
+        {
+            self.trail.pop_front();
+        }
+    }
+
+    /// Moves the character by [`step`], at `vel` for `dt`, and keeps what it hit.
+    fn slide(&mut self, vel: Vec2, dt: f32) {
+        let shape = self.body.shape();
+        let slide = step(&self.level, shape, self.pos, vel, dt);
+        let tiles = self.level.tiles_near(self.pos, vel * dt).copied().collect();
+        self.pos += slide.moved;
+        self.vel = slide.vel;
+        self.contact = Contact::of(&slide);
+        self.last = Some(Last { slide, tiles });
+    }
+
+    fn last(&self) -> &Last {
+        self.last.as_ref().expect("the character has moved")
+    }
+
+    /// Puts the character at `at`, at rest, and out of any tiles it's put into.
+    fn put(&mut self, at: Vec2) {
+        // Inside the level's walls, which it couldn't get out of.
+        self.pos = at.clamp(Vec2::ONE, self.level.size() - 1.0);
+        self.slide(Vec2::ZERO, 0.0);
+        self.jumping = false;
+        self.trail.clear();
+    }
+
+    /// The keys that aren't held down: jump, pause, a frame, slow motion and restart. Called
+    /// before the side panel, so that the keys to play go to the game, not to the panel's
+    /// focused widget.
+    pub fn keys(&mut self, ctx: &egui::Context) {
+        if ctx.text_edit_focused() {
+            return;
+        }
+        let (jump, pause, frame, slow, restart, playing) = ctx.input(|i| {
+            let pressed = |keys: &[Key]| {
+                i.events.iter().any(|event| {
+                    matches!(event, Event::Key { key, pressed: true, repeat: false, .. }
+                        if keys.contains(key))
+                })
+            };
+            let playing = PLAY_KEYS.iter().any(|&key| i.key_down(key));
+            (
+                pressed(&JUMP_KEYS),
+                pressed(&[Key::P]),
+                // Held down, it plays frame after frame.
+                i.key_pressed(Key::N),
+                pressed(&[Key::T]),
+                pressed(&[Key::R]),
+                playing,
+            )
+        });
+        if jump {
+            self.since_jump_key = 0.0;
+        }
+        if pause {
+            self.paused = !self.paused;
+        }
+        if frame {
+            self.frame(ctx);
+        }
+        if slow {
+            self.slow = !self.slow;
+        }
+        if restart {
+            self.restart();
+        }
+        if playing {
+            ctx.memory_mut(|memory| {
+                if let Some(id) = memory.focused() {
+                    memory.surrender_focus(id);
+                }
+                memory.move_focus(egui::FocusDirection::None);
+            });
+        }
+    }
+
+    /// Pauses, and plays one frame at 60 fps.
+    fn frame(&mut self, ctx: &egui::Context) {
+        self.paused = true;
+        let held = ctx.input(keys_held);
+        self.play(FRAME, held);
+    }
+
+    pub fn side_panel(&mut self, ui: &mut egui::Ui) {
+        ui.label(
+            "A character runs and jumps over a level of tiles, each one a box of its own. \
+             move_and_slide moves it every frame: up to what is in its way, and on along it, \
+             over the seams between the tiles.",
+        );
+        ui.add_space(4.0);
+        egui::Grid::new("platformer").num_columns(2).show(ui, |ui| {
+            ui.label("Character");
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut self.body, Body::Box, "Box");
+                ui.selectable_value(&mut self.body, Body::Ball, "Ball");
+            });
+            ui.end_row();
+            ui.label("Slow motion");
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut self.slow, "");
+                let by = egui::Slider::new(&mut self.slow_by, 2.0..=64.0)
+                    .logarithmic(true)
+                    .integer()
+                    .prefix("1/")
+                    .suffix(" speed");
+                ui.add_enabled(self.slow, by);
+            });
+            ui.end_row();
+        });
+        ui.horizontal(|ui| {
+            if ui
+                .button(if self.paused { "Play" } else { "Pause" })
+                .clicked()
+            {
+                self.paused = !self.paused;
+            }
+            if ui.button("A frame").clicked() {
+                self.frame(ui.ctx());
+            }
+            if ui.button("Restart").clicked() {
+                self.restart();
+            }
+        });
+        ui.separator();
+
+        ui.strong("The last frame");
+        self.last_frame(ui);
+        ui.separator();
+
+        ui.strong("Its collision code, whole");
+        egui::ScrollArea::horizontal().show(ui, |ui| {
+            let code = egui::RichText::new(collision_code()).monospace().size(11.0);
+            ui.add(egui::Label::new(code).extend());
+        });
+        ui.separator();
+
+        egui::CollapsingHeader::new("How to play")
+            .default_open(true)
+            .show(ui, |ui| {
+                for line in [
+                    "Arrow keys or A and D to run, and Space, W or Up to jump. Hold the jump \
+                     key to jump higher.",
+                    "Push against a wall in the air to slide down it slower, and jump to \
+                     jump off it.",
+                    "T turns slow motion on and off. P pauses, N plays a frame, and R starts \
+                     over.",
+                    "Drag anywhere to put the character there. Put into the tiles, it moves \
+                     out of them first.",
+                    "The tiles it's cast against are blue, and those that stopped it lighter. \
+                     The purple arrows are the contacts' normals, out of the tiles, at the \
+                     points where it touched them.",
+                    "The trail is green where it was on the floor, and purple where it pushed \
+                     against a wall.",
+                ] {
+                    ui.label(line);
+                }
+            });
+    }
+
+    /// What the last step did, in numbers.
+    fn last_frame(&self, ui: &mut egui::Ui) {
+        let Some(last) = &self.last else {
+            ui.label("It hasn't moved yet.");
+            return;
+        };
+        let mut lines = vec![
+            format!("at ({:.3}, {:.3})", self.pos.x, self.pos.y),
+            format!("vel ({:.3}, {:.3})", self.vel.x, self.vel.y),
+            format!("{}, against {} tiles", hits(last), last.tiles.len()),
+        ];
+        for hit in last.slide.hits() {
+            let (x, y) = Level::cell(last.tiles[hit.obstacle]);
+            lines.push(format!(
+                "tile ({x}, {y}): normal ({:.2}, {:.2}) at ({:.3}, {:.3})",
+                hit.normal.x, hit.normal.y, hit.point.x, hit.point.y
+            ));
+        }
+        let text = egui::RichText::new(lines.join("\n")).monospace().size(11.0);
+        ui.add(egui::Label::new(text).extend());
+    }
+
+    pub fn canvas(&mut self, ui: &mut egui::Ui) {
+        let (response, painter) = ui.allocate_painter(ui.available_size(), Sense::drag());
+        let rect = response.rect;
+        let size = self.level.size();
+        let zoom = (rect.height() / size.y)
+            .min(rect.width() / ACROSS)
+            .max(1e-3);
+        let half_view = Vec2::new(rect.width(), rect.height()) / (2.0 * zoom);
+        let camera = *self.camera.get_or_insert(aim(self.pos, half_view, size));
+        let view = View {
+            origin: rect.center(),
+            center: camera,
+            zoom,
+        };
+
+        let real_dt = ui.input(|i| i.stable_dt).min(MAX_DT);
+        let pointer = response
+            .interact_pointer_pos()
+            .filter(|_| response.dragged());
+        self.dragged = pointer.is_some();
+        if let Some(p) = pointer {
+            self.put(view.world(p));
+        } else if !self.paused && real_dt > 0.0 {
+            let speed = if self.slow { 1.0 / self.slow_by } else { 1.0 };
+            let held = if ui.ctx().text_edit_focused() {
+                Held::default()
+            } else {
+                ui.input(keys_held)
+            };
+            self.play(real_dt * speed, held);
+        }
+        // It follows the character, but not while it's dragged, which would move it on
+        // under the pointer.
+        if !self.dragged {
+            let aim = aim(self.pos, half_view, size);
+            self.camera = Some(camera + (aim - camera) * (1.0 - (-8.0 * real_dt).exp()));
+        }
+        let view = View {
+            center: self.camera.unwrap_or(camera),
+            ..view
+        };
+        self.paint(&painter, view);
+        ui.ctx().request_repaint();
+    }
+
+    fn paint(&self, painter: &egui::Painter, view: View) {
+        let level = Rect::from_two_pos(view.screen(Vec2::ZERO), view.screen(self.level.size()));
+        painter.rect_filled(level, 0.0, Color32::from_gray(14));
+        let painter = painter.with_clip_rect(level.intersect(painter.clip_rect()));
+
+        let near: &[Vec2] = self.last.as_ref().map_or(&[], |last| &last.tiles);
+        let hit = |at: Vec2| {
+            self.last.as_ref().is_some_and(|last| {
+                let mut hits = last.slide.hits().iter();
+                hits.any(|hit| last.tiles[hit.obstacle] == at)
+            })
+        };
+        for at in self.level.cells.iter().flatten() {
+            let fill = if hit(*at) {
+                HIT_FILL
+            } else if near.contains(at) {
+                NEAR_FILL
+            } else {
+                TILE_FILL
+            };
+            // A little smaller than the tile, so that the seams show.
+            let tile = Rect::from_two_pos(view.screen(*at - 0.5), view.screen(*at + 0.5));
+            painter.rect_filled(tile.shrink(0.75), 1.0, fill);
+        }
+
+        let font = FontId::proportional((0.4 * view.zoom).clamp(10.0, 18.0));
+        for (at, text) in SIGNS {
+            let at = view.screen(at);
+            painter.text(at, Align2::CENTER_CENTER, text, font.clone(), SIGN);
+        }
+
+        for &(_, at, contact) in &self.trail {
+            let color = match contact {
+                Contact::Floor => FLOOR,
+                Contact::Wall(_) => CONTACT,
+                Contact::Air => CHARACTER,
+            };
+            painter.circle_filled(view.screen(at), 1.5, color.gamma_multiply(0.6));
+        }
+
+        let center = view.screen(self.pos);
+        let stroke = Stroke::new(2.0, CHARACTER);
+        let fill = CHARACTER.gamma_multiply(0.3);
+        match self.body.shape() {
+            Shape2d::Box2d(b) => {
+                let half = b.half_size;
+                let body =
+                    Rect::from_two_pos(view.screen(self.pos - half), view.screen(self.pos + half));
+                painter.rect(body, 0.0, fill, stroke, egui::StrokeKind::Middle);
+            }
+            Shape2d::Ball(b) => {
+                painter.circle(center, b.radius * view.zoom, fill, stroke);
+            }
+            Shape2d::Point(_) => {
+                painter.circle(center, 3.0, fill, stroke);
+            }
+        }
+        // How far it would go in a tenth of a second.
+        let vel = view.screen_vec(self.vel * 0.1);
+        painter.arrow(center, vel, Stroke::new(1.5, CHARACTER));
+
+        if let Some(last) = &self.last {
+            for hit in last.slide.hits() {
+                let at = view.screen(hit.point);
+                let normal = view.screen_vec(hit.normal).normalized() * 30.0;
+                painter.arrow(at, normal, Stroke::new(2.0, CONTACT));
+                painter.circle_filled(at, 3.5, CONTACT);
+            }
+        }
+
+        self.paint_state(&painter, level.intersect(painter.clip_rect()));
+    }
+
+    fn paint_state(&self, painter: &egui::Painter, canvas: Rect) {
+        let mut lines = vec![
+            match self.contact {
+                Contact::Floor => "on the floor".to_owned(),
+                Contact::Wall(side) if side < 0.0 => "against a wall on the left".to_owned(),
+                Contact::Wall(_) => "against a wall on the right".to_owned(),
+                Contact::Air => "in the air".to_owned(),
+            },
+            format!("speed {:.1} tiles a second", self.vel.length()),
+        ];
+        if let Some(last) = &self.last {
+            lines.push(format!(
+                "{}, against {} tiles",
+                hits(last),
+                last.tiles.len()
+            ));
+        }
+        if self.slow {
+            lines.push(format!("slow motion, 1/{:.0} speed", self.slow_by));
+        }
+        let at = canvas.left_top() + egui::vec2(10.0, 8.0);
+        label(painter, at, Align2::LEFT_TOP, lines.join("\n"));
+        if self.paused {
+            let text = "Paused: P to play, N for a frame".to_owned();
+            let at = canvas.center_top() + egui::vec2(0.0, 8.0);
+            label(painter, at, Align2::CENTER_TOP, text);
+        }
+    }
+}
+
+/// How many hits a step had, in words.
+fn hits(last: &Last) -> String {
+    match last.slide.hits().len() {
+        1 => "1 hit".to_owned(),
+        n => format!("{n} hits"),
+    }
+}
+
+/// `from` moved toward `to` by `by`, but no further.
+fn approach(from: f32, to: f32, by: f32) -> f32 {
+    if from < to {
+        (from + by).min(to)
+    } else {
+        (from - by).max(to)
+    }
+}
+
+/// Where the canvas looks to show a character at `pos`, with `half_view` of the world either
+/// side of its center: at the character, but not past the edges of a level of `size`, or at
+/// the level's middle if the canvas is wider or taller than it.
+fn aim(pos: Vec2, half_view: Vec2, size: Vec2) -> Vec2 {
+    let axis = |pos: f32, half: f32, size: f32| {
+        if 2.0 * half < size {
+            pos.clamp(half, size - half)
+        } else {
+            size / 2.0
+        }
+    };
+    Vec2::new(
+        axis(pos.x, half_view.x, size.x),
+        axis(pos.y, half_view.y, size.y),
+    )
+}
+
+/// The keys held down to play.
+fn keys_held(input: &egui::InputState) -> Held {
+    let key = |keys: [Key; 2]| f32::from(u8::from(keys.iter().any(|&k| input.key_down(k))));
+    Held {
+        run: key([Key::ArrowRight, Key::D]) - key([Key::ArrowLeft, Key::A]),
+        jump: JUMP_KEYS.iter().any(|&k| input.key_down(k)),
+    }
+}
+
+/// Where the level is on the canvas: the screen point of the canvas's center, the world point
+/// there, and how many points a tile is.
+#[derive(Clone, Copy)]
+struct View {
+    origin: Pos2,
+    center: Vec2,
+    zoom: f32,
+}
+
+impl View {
+    fn screen(self, p: Vec2) -> Pos2 {
+        self.origin + self.screen_vec(p - self.center)
+    }
+
+    fn screen_vec(self, v: Vec2) -> egui::Vec2 {
+        egui::vec2(v.x, -v.y) * self.zoom
+    }
+
+    fn world(self, p: Pos2) -> Vec2 {
+        let d = (p - self.origin) / self.zoom;
+        self.center + Vec2::new(d.x, -d.y)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How far `move_and_slide` keeps a character of `size` from what it stands on: the skin,
+    /// 1/256 of its size, and 1/16 of that more.
+    fn rest(size: f32) -> f32 {
+        size / 256.0 * (1.0 + 1.0 / 16.0)
+    }
+
+    const STILL: Held = Held {
+        run: 0.0,
+        jump: false,
+    };
+    const RIGHT: Held = Held {
+        run: 1.0,
+        jump: false,
+    };
+
+    /// A game as `body`, played until it has landed at the start.
+    fn landed(body: Body) -> Platformer {
+        let mut game = Platformer {
+            body,
+            ..Platformer::default()
+        };
+        for _ in 0..60 {
+            game.play(FRAME, STILL);
+        }
+        assert_eq!(game.contact, Contact::Floor);
+        game
+    }
+
+    /// Presses the jump key, and plays a frame.
+    fn jump(game: &mut Platformer, held: Held) {
+        game.since_jump_key = 0.0;
+        game.play(FRAME, Held { jump: true, ..held });
+    }
+
+    #[test]
+    fn the_level_is_walled_in() {
+        let level = Level::read(MAP);
+        assert_eq!((level.width, level.height), (72, 18));
+        for x in 0..level.width {
+            for y in [0, level.height - 1] {
+                assert!(level.cells[y * level.width + x].is_some(), "({x}, {y})");
+            }
+        }
+        for y in 0..level.height {
+            for x in [0, level.width - 1] {
+                assert!(level.cells[y * level.width + x].is_some(), "({x}, {y})");
+            }
+        }
+        assert_eq!(level.start, Vec2::new(3.5, 2.0));
+    }
+
+    #[test]
+    fn it_lands_and_stands_still() {
+        for body in [Body::Box, Body::Ball] {
+            let mut game = landed(body);
+            let half = match body.shape() {
+                Shape2d::Box2d(b) => b.half_size,
+                Shape2d::Ball(b) => Vec2::splat(b.radius),
+                Shape2d::Point(_) => Vec2::ZERO,
+            };
+            let at = game.pos;
+            assert!((at.y - (1.0 + half.y + rest(half.min_element()))).abs() < 1e-5);
+            for _ in 0..120 {
+                game.play(FRAME, STILL);
+                assert_eq!(game.pos, at);
+                assert_eq!(game.contact, Contact::Floor);
+            }
+        }
+    }
+
+    #[test]
+    fn it_runs_over_the_seams_without_a_bump() {
+        for body in [Body::Box, Body::Ball] {
+            let mut game = landed(body);
+            let y = game.pos.y;
+            for frame in 0..60 {
+                let x = game.pos.x;
+                game.play(FRAME, RIGHT);
+                assert_eq!(game.contact, Contact::Floor, "{body:?}, frame {frame}");
+                assert_eq!(game.pos.y, y, "{body:?}, frame {frame}");
+                assert!(game.pos.x > x, "{body:?}, frame {frame}");
+            }
+            assert_eq!(game.vel, Vec2::new(RUN, 0.0), "{body:?}");
+            // Seven tiles and more: as far as the steps.
+            assert!(game.pos.x > 11.0, "{body:?}, {}", game.pos);
+        }
+    }
+
+    #[test]
+    fn it_jumps_about_three_tiles_and_lands_where_it_was() {
+        let mut game = landed(Body::Box);
+        let y = game.pos.y;
+        jump(&mut game, STILL);
+        let mut top = game.pos.y;
+        let held = Held {
+            jump: true,
+            ..STILL
+        };
+        for _ in 0..120 {
+            game.play(FRAME, held);
+            top = top.max(game.pos.y);
+        }
+        assert!((2.8..3.1).contains(&(top - y)), "{}", top - y);
+        assert!((game.pos.y - y).abs() < 1e-5, "{} {y}", game.pos.y);
+        assert_eq!(game.contact, Contact::Floor);
+    }
+
+    #[test]
+    fn a_tap_jumps_lower() {
+        let mut game = landed(Body::Box);
+        let y = game.pos.y;
+        jump(&mut game, STILL);
+        let mut top = game.pos.y;
+        for _ in 0..120 {
+            game.play(FRAME, STILL);
+            top = top.max(game.pos.y);
+        }
+        assert!((0.5..1.5).contains(&(top - y)), "{}", top - y);
+    }
+
+    #[test]
+    fn a_low_ceiling_stops_a_jump() {
+        let mut game = Platformer::default();
+        // Under the low ceiling, whose underside is at y = 3.
+        game.put(Vec2::new(30.5, 1.8));
+        for _ in 0..30 {
+            game.play(FRAME, STILL);
+        }
+        assert_eq!(game.contact, Contact::Floor);
+        jump(&mut game, STILL);
+        let mut bumped = false;
+        for _ in 0..60 {
+            game.play(
+                FRAME,
+                Held {
+                    jump: true,
+                    ..STILL
+                },
+            );
+            assert!(game.pos.y + 0.75 < 3.0, "{}", game.pos);
+            bumped |= game
+                .last()
+                .slide
+                .hits()
+                .iter()
+                .any(|hit| hit.normal == Vec2::NEG_Y);
+        }
+        assert!(bumped);
+        assert_eq!(game.contact, Contact::Floor);
+    }
+
+    #[test]
+    fn it_slides_down_a_wall_of_tiles_without_catching() {
+        for body in [Body::Box, Body::Ball] {
+            let mut game = Platformer {
+                body,
+                ..Platformer::default()
+            };
+            // In the shaft, against its left wall, whose right side is at x = 51.
+            game.put(Vec2::new(51.5, 10.0));
+            let left = Held {
+                run: -1.0,
+                jump: false,
+            };
+            for _ in 0..10 {
+                game.play(FRAME, left);
+            }
+            assert_eq!(game.contact, Contact::Wall(-1.0), "{body:?}");
+            // It slides down at the same speed, past the seams between the wall's tiles, to
+            // near the wall's foot at y = 3.
+            while game.pos.y > 4.0 {
+                let y = game.pos.y;
+                game.play(FRAME, left);
+                assert_eq!(game.contact, Contact::Wall(-1.0), "{body:?}, {}", game.pos);
+                assert_eq!(
+                    game.vel,
+                    Vec2::new(0.0, -WALL_SLIDE),
+                    "{body:?}, {}",
+                    game.pos
+                );
+                let fell = y - game.pos.y;
+                assert!(
+                    (fell - WALL_SLIDE * FRAME).abs() < 1e-5,
+                    "{body:?}, {}",
+                    game.pos
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn wall_jumps_climb_the_shaft() {
+        for body in [Body::Box, Body::Ball] {
+            let mut game = Platformer {
+                body,
+                ..Platformer::default()
+            };
+            // At the bottom of the shaft, between x = 51 and 53.
+            game.put(Vec2::new(52.0, 1.8));
+            for _ in 0..30 {
+                game.play(FRAME, STILL);
+            }
+            // Jumps toward the left wall, then off each wall it reaches toward the other. Higher
+            // up, it keeps to the left wall, whose top is at y = 12, and jumps off it back onto
+            // it until it's level with the top, then onto the ledge left of the shaft. The
+            // right wall ends lower, at y = 11.
+            let mut toward = -1.0;
+            jump(
+                &mut game,
+                Held {
+                    run: toward,
+                    jump: true,
+                },
+            );
+            for _ in 0..240 {
+                if game.contact == Contact::Floor && game.pos.y > 12.0 {
+                    break;
+                }
+                if game.contact == Contact::Wall(toward) && game.pos.y < 12.0 {
+                    toward = if game.pos.y < 7.0 { -toward } else { -1.0 };
+                    jump(
+                        &mut game,
+                        Held {
+                            run: toward,
+                            jump: true,
+                        },
+                    );
+                } else {
+                    game.play(
+                        FRAME,
+                        Held {
+                            run: toward,
+                            jump: true,
+                        },
+                    );
+                }
+            }
+            assert_eq!(game.contact, Contact::Floor, "{body:?}, {}", game.pos);
+            assert!(
+                game.pos.x < 51.0 && game.pos.y > 12.0,
+                "{body:?}, {}",
+                game.pos
+            );
+        }
+    }
+
+    #[test]
+    fn a_long_drop_lands_on_a_floor_a_tile_thick() {
+        let mut game = Platformer::default();
+        // Over the floor with the holes in it, whose top is at y = 2.
+        game.put(Vec2::new(38.5, 16.0));
+        let mut fastest = 0.0f32;
+        for _ in 0..120 {
+            game.play(FRAME, STILL);
+            fastest = fastest.max(-game.vel.y);
+        }
+        assert_eq!(fastest, MAX_FALL);
+        assert_eq!(game.contact, Contact::Floor);
+        assert!(
+            (game.pos.y - (2.75 + rest(0.4))).abs() < 1e-5,
+            "{}",
+            game.pos
+        );
+    }
+
+    #[test]
+    fn it_runs_into_a_hole_a_tile_wide_and_jumps_out() {
+        let mut game = Platformer::default();
+        // On the floor with the holes in it, left of the first, at x = 40 to 41.
+        game.put(Vec2::new(38.5, 2.8));
+        for _ in 0..30 {
+            game.play(FRAME, STILL);
+        }
+        let slow = Held {
+            run: 0.2,
+            jump: false,
+        };
+        for _ in 0..120 {
+            game.play(FRAME, slow);
+        }
+        // In the hole, against its right side.
+        assert!(game.pos.y < 2.0, "{}", game.pos);
+        assert!((40.0..41.0).contains(&game.pos.x), "{}", game.pos);
+        // Out, onto the floor between it and the next hole, at x = 41 to 43.
+        jump(&mut game, RIGHT);
+        for frame in 0..60 {
+            let run = if frame < 12 { 1.0 } else { 0.0 };
+            game.play(FRAME, Held { run, jump: true });
+        }
+        assert_eq!(game.contact, Contact::Floor);
+        assert!(
+            (41.0..43.0).contains(&game.pos.x) && game.pos.y > 2.0,
+            "{}",
+            game.pos
+        );
+    }
+
+    #[test]
+    fn put_into_the_tiles_it_moves_out() {
+        let mut game = Platformer::default();
+        // Its bottom half in the floor.
+        game.put(Vec2::new(8.5, 1.0));
+        assert!(
+            (game.pos.y - (1.75 + rest(0.4))).abs() < 1e-5,
+            "{}",
+            game.pos
+        );
+        assert!(game.last().slide.hits().is_empty());
+    }
+
+    #[test]
+    fn only_the_tiles_near_its_path_are_cast_against() {
+        let level = Level::read(MAP);
+        // In the open, nowhere near a tile.
+        assert_eq!(
+            level.tiles_near(Vec2::new(10.0, 9.0), Vec2::ZERO).count(),
+            0
+        );
+        // On the floor: the five tiles under it.
+        let on_floor = level.tiles_near(Vec2::new(10.5, 1.8), Vec2::ZERO);
+        assert_eq!(on_floor.count(), 5);
+        // A move takes in the tiles along it.
+        let moving = level.tiles_near(Vec2::new(10.5, 1.8), Vec2::new(4.0, 0.0));
+        assert!(moving.clone().any(|&at| at == Vec2::new(14.5, 1.5)));
+        // Past the level's edges, none.
+        let past = level.tiles_near(Vec2::new(100.0, 100.0), Vec2::ZERO);
+        assert_eq!(past.count(), 0);
+    }
+
+    #[test]
+    fn the_side_panel_shows_all_the_collision_code() {
+        let code = collision_code();
+        assert!(code.starts_with("pub fn step("), "{code}");
+        assert!(
+            code.contains("\n}\n\n/// Whether something below"),
+            "{code}"
+        );
+        assert!(code.ends_with("Some(-wall.normal.x.signum())\n}"), "{code}");
+    }
+
+    #[test]
+    fn the_camera_stays_in_the_level() {
+        let size = Vec2::new(72.0, 18.0);
+        let half = Vec2::new(10.0, 9.0);
+        assert_eq!(aim(Vec2::new(3.0, 2.0), half, size), Vec2::new(10.0, 9.0));
+        assert_eq!(aim(Vec2::new(40.0, 2.0), half, size), Vec2::new(40.0, 9.0));
+        assert_eq!(aim(Vec2::new(70.0, 2.0), half, size), Vec2::new(62.0, 9.0));
+        // Wider than the level: its middle.
+        let wide = Vec2::new(50.0, 9.0);
+        assert_eq!(aim(Vec2::new(3.0, 2.0), wide, size), Vec2::new(36.0, 9.0));
+    }
+}

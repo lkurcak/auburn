@@ -9,12 +9,21 @@ frame, so that none goes through it between two frames. The canvas shows how lon
 take, a frame and a bullet, next to the frame's CPU time and rate. Its collision code is
 [`step` and `hits`](src/bullet_hell.rs), a dozen lines, and the side panel shows them.
 
-- **Online:** <https://lkurcak.github.io/auburn/>, built from main, and the bullet hell at
-  <https://lkurcak.github.io/auburn/#bullet-hell>.
+Or play the **platformer**: run and jump over a level of tiles, each one a box of its own, where
+`move_and_slide` moves the character every frame. It runs over the seams between the tiles,
+slides down walls, jumps off them, and bumps its head on a low ceiling. The canvas draws the
+tiles it was cast against, the contacts' points and normals, and a trail of where it stood.
+Slow motion (T) and single frames (N) show the contacts a step at a time, and dragging
+puts the character anywhere, into the tiles too, to see it move out. Its collision code is
+[`step`, `on_floor` and `on_wall`](src/platformer.rs), and the side panel shows them.
+
+- **Online:** <https://lkurcak.github.io/auburn/>, built from main, the bullet hell at
+  <https://lkurcak.github.io/auburn/#bullet-hell>, and the platformer at
+  <https://lkurcak.github.io/auburn/#platformer>.
 - **On the desktop:** `cargo run -p auburn-playground`. A playground link, or the part after
   its `#`, opens that scene: `cargo run -p auburn-playground -- 'q=collides&m=box'`. For the
   bullet hell's times, build it optimized: `cargo run --release -p auburn-playground --
-  bullet-hell`.
+  bullet-hell`. The platformer is `-- platformer`.
 - **In the browser, from source:** `trunk serve` in this directory, then open
   <http://127.0.0.1:8080>. Install [trunk](https://trunkrs.dev) and the `wasm32-unknown-unknown`
   target first. The page's URL keeps the scene, so a link brings it back.

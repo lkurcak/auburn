@@ -2,8 +2,6 @@
 
 ## Now
 
-1. Playground: a platformer demo on `move_and_slide`: run, jump, slide along walls and over the
-   seams between boxes, with slow motion and the contacts drawn, to check it feels right.
 1. [Review the public API, and the choices since #37](backlog/api-review.md)
 1. Release 0.5.0, in a pull request of its own: `toi_and_exit` and the casts that are gone
    (#49), 2D `move_and_slide` (#50), and what the review renames.
@@ -76,6 +74,7 @@
 
 ## Done
 
+- Playground: a platformer to play, at <https://lkurcak.github.io/auburn/#platformer>, on 2D `move_and_slide`. A box or a ball runs and jumps over a level of tiles, each a box of its own: over the seams, down walls and off them, and under a low ceiling. The canvas draws the tiles it was cast against, the contacts' points and normals, and a trail; slow motion, single frames and dragging the character anywhere show them a step at a time. Its collision code is a dozen lines, which the side panel shows (#52)
 - 2D `a.move_and_slide(obstacles, vel, time)` moves a character up to what is in its way and on along it, and gives how far it moved, the velocity it is left with, and what it hit, with normals and points, so a game can tell when it is on the floor. It keeps a skin 1/256 of its size away from the obstacles, as if it were that much bigger with rounded corners, so that it runs over the seams of tiled floors and walls and stays on the floor from step to step. Against the basic shapes the casts of the grown shape are the exact formulas of a ball against a box (#50)
 - The casts are `toi`, `cast` and `toi_and_exit`, which `toiae` was, all looking forward from now on. `tttoi` and `tttoiae`, which looked back as if the shape had always moved at `vel`, are gone: a game casts from where the shape was instead. The playground opens older links on the nearest query left (#49)
 - 3D `a.cast(&b, vel)` gives a `CastHit`, as 2D's does: `toi`'s time, the contact's normal and a point where the shapes touch, or the shortest way out if they overlap already. Exact for points, balls and boxes but two turned different ways, which go through the ray cast, now with normals and points. The randomized suite checks it against the true contact at 200 times the cases. The ray cast, in both crates, no longer stops at a step that rounding leaves no nearer, which took a near miss for a graze; `toi` is as fast as before (#48)
@@ -85,4 +84,3 @@
 - `penetrates` for points, balls and boxes that don't turn takes 0.7 to 1.15 times the formula's time in 2D and 3D, where it took up to 5: the benchmarks' loop is inlined, so it no longer times a stall reading answers back through memory, and 3D's ways out are inlined as 2D's are, with no GJK or EPA left for boxes at `Vec3` (#44)
 - 2D `toi` and `cast` for points, balls and boxes are 2 to 7 times faster, at 0.7 to 2.4 times the formula's time where they took 2 to 8.5: forward-only formulas that find only the first touch, inlined whole, and a branchless slab test (#43)
 - Exact `collides` and `penetrates` for points, balls, boxes and polygons in 2D, and points, balls and boxes in 3D except two boxes turned different ways; GJK and EPA for the rest. `collides` is as fast as the formula, `penetrates` 1 to 7 times it (it was up to 1300), and exact where EPA was off by up to 3e-3 rad in 2D and 7% in 3D (#42)
-- Benchmarks, `cargo bench -p auburn-benches`: `collides`, `penetrates`, `toi` and 2D `cast` between points, balls and boxes, at positions and turned, next to parry and the hand-written formula, which have to agree before anything is timed (#40)
