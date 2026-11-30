@@ -87,12 +87,11 @@ pub fn step(bullets: &mut Vec<Bullet>, ship: Vec2, vel: Vec2, dt: f32) -> usize 
 }
 
 /// Whether bullet `b` hits the ship within `dt`. It's cast
-/// along its path as the ship sees it, so that it can't go
+/// at its velocity as the ship sees it, so that it can't go
 /// through the ship between frames, however fast either moves.
 pub fn hits(b: &Bullet, ship: Vec2, vel: Vec2, dt: f32) -> bool {
-    let path = (b.vel - vel) * dt;
-    let toi = b.ball.at(&b.pos).toi(&HITBOX.at(&ship), path);
-    toi.is_some_and(|t| t <= 1.0)
+    let toi = b.ball.at(&b.pos).toi(&HITBOX.at(&ship), b.vel - vel);
+    toi.is_some_and(|t| t <= dt)
 }
 
 /// [`step`]'s and [`hits`]'s code, as the side panel shows it.
@@ -764,7 +763,7 @@ mod tests {
             code.contains("\n}\n\n/// Whether bullet `b` hits"),
             "{code}"
         );
-        assert!(code.ends_with("toi.is_some_and(|t| t <= 1.0)\n}"), "{code}");
+        assert!(code.ends_with("toi.is_some_and(|t| t <= dt)\n}"), "{code}");
     }
 
     #[test]

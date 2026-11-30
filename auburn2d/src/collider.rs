@@ -95,15 +95,16 @@ impl<'a, S: Shape, T: Transformation2d> Collider<'a, S, T> {
     /// use auburn2d::prelude::*;
     /// use auburn2d::Vec2;
     ///
+    /// // Two balls of radius 1, 1.5 apart, overlap by 0.5.
     /// let ball = Ball::new(1.0);
-    /// let t1 = ScaleTranslate2d::from_translation(Vec2::new(0.0, 0.0));
-    /// let t2 = ScaleTranslate2d::from_translation(Vec2::new(0.5, 0.0));
+    /// let (a, b) = (Vec2::ZERO, Vec2::new(1.5, 0.0));
     ///
-    /// if let Some(pen) = ball.at(&t1).penetrates(&ball.at(&t2)) {
-    ///     assert!(pen.length() > 0.0);
-    /// } else {
-    ///     panic!("Should penetrate");
-    /// }
+    /// // Moving the one at `a` left by 0.5 parts them, so that they only touch.
+    /// assert_eq!(ball.at(&a).penetrates(&ball.at(&b)), Some(Vec2::new(-0.5, 0.0)));
+    ///
+    /// // Apart, they need no move.
+    /// let c = Vec2::new(3.0, 0.0);
+    /// assert_eq!(ball.at(&a).penetrates(&ball.at(&c)), None);
     /// ```
     #[inline]
     pub fn penetrates<S2, T2>(&self, other: &Collider<'_, S2, T2>) -> Option<Vec2>
@@ -186,16 +187,17 @@ impl<'a, S: Shape, T: Transformation2d> Collider<'a, S, T> {
     /// use auburn2d::prelude::*;
     /// use auburn2d::Vec2;
     ///
-    /// // A bullet moving right at 10 a step, and a wall 2 thick whose left side is at x = 5.
+    /// // A bullet flies right at 500 a second, at a wall 2 thick whose left side is at x = 4.
     /// let wall = Box2d::new(Vec2::new(1.0, 5.0));
-    /// let wall_at = Vec2::new(6.0, 0.0);
-    /// let vel = Vec2::new(10.0, 0.0);
+    /// let wall_at = Vec2::new(5.0, 0.0);
+    /// let vel = Vec2::new(500.0, 0.0);
     /// let (entry, exit) = Point.at(&Vec2::ZERO).toi_and_exit(&wall.at(&wall_at), vel).unwrap();
-    /// assert_eq!((entry, exit), (0.5, 0.7));
+    /// assert_eq!((entry, exit), (0.008, 0.012));
     ///
-    /// // It is out the other side within the step, at x = 7.
-    /// assert!(exit <= 1.0);
-    /// assert_eq!(exit * vel, Vec2::new(7.0, 0.0));
+    /// // It is out the other side within this step, of 1/60 s, at x = 6.
+    /// let dt = 1.0 / 60.0;
+    /// assert!(exit <= dt);
+    /// assert_eq!(exit * vel, Vec2::new(6.0, 0.0));
     /// ```
     pub fn toi_and_exit<S2, T2>(
         &self,

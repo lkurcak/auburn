@@ -16,6 +16,28 @@
 //!
 //! To find when shapes that overlap now first touched, cast from where the moving one was before.
 //!
+//! # Velocity and time
+//!
+//! `vel` is a velocity, and the casts' times are in the unit it is per: with `vel` in units a
+//! second, `toi` is in seconds. A game passes the velocity its shape moves at, and compares
+//! the time with its step, as [`move_and_slide`](Collider::move_and_slide) takes `vel` with the
+//! step's `time`. A cast looks as far ahead as it takes, so a hit after this step tells when
+//! it comes.
+//!
+//! ```
+//! use auburn2d::prelude::*;
+//!
+//! // A bullet at x = 0 flies right at 400 a second, at a ship at x = 5 flying left at 60.
+//! let (bullet, ship) = (Ball::new(0.1), Ball::new(0.5));
+//! let (bullet_at, ship_at) = (Vec2::ZERO, Vec2::new(5.0, 0.0));
+//! let (bullet_vel, ship_vel) = (Vec2::new(400.0, 0.0), Vec2::new(-60.0, 0.0));
+//!
+//! // Cast at its velocity as the ship sees it, it hits within this step, of 1/60 s.
+//! let toi = bullet.at(&bullet_at).toi(&ship.at(&ship_at), bullet_vel - ship_vel);
+//! let dt = 1.0 / 60.0;
+//! assert!(toi.is_some_and(|t| t <= dt));
+//! ```
+//!
 //! # At rest
 //!
 //! A cast at zero velocity leaves the shapes where they are. If they overlap, they overlap
