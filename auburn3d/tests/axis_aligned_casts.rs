@@ -81,8 +81,8 @@ fn check<S: Shape>(
         for zeros in [[0.0, 0.0], [0.0, -0.0], [-0.0, 0.0], [-0.0, -0.0]] {
             let vel = vel_in(frame, zeros);
             let name = format!("{what} at x = {x}, z = {z}, frame {i}, from {start} at {vel:?}");
-            let at = |pos: Vec3| Transform3d {
-                pos,
+            let at = |translation: Vec3| Transform3d {
+                translation,
                 ..Transform3d::default()
             };
             for (got, how) in [

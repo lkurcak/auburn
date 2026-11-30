@@ -3,7 +3,7 @@ use std::ops::Mul;
 
 use super::Transformation3d;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 /// A transformation representing a uniform scale followed by a translation.
 ///
 /// This transformation is defined by `x' = scale * x + translation`.
@@ -19,21 +19,6 @@ impl Transformation3d for ScaleTranslate3d {
 
     fn apply(&self, point: Vec3) -> Vec3 {
         point * self.scale + self.translation
-    }
-
-    fn inverse(&self) -> Self {
-        Self {
-            translation: -self.translation / self.scale,
-            scale: 1.0 / self.scale,
-        }
-    }
-
-    fn compose(&self, other: &Self) -> Self {
-        // Standard convention: a.compose(&b) means apply b first, then a.
-        Self {
-            translation: self.scale * other.translation + self.translation,
-            scale: self.scale * other.scale,
-        }
     }
 
     fn support_direction(&self, dir: Vec3) -> Vec3 {
@@ -78,6 +63,23 @@ impl ScaleTranslate3d {
     pub const fn new(translation: Vec3, scale: f32) -> Self {
         Self { translation, scale }
     }
+
+    /// The transformation that undoes this one. It needs a nonzero scale.
+    pub fn inverse(&self) -> Self {
+        Self {
+            translation: -self.translation / self.scale,
+            scale: 1.0 / self.scale,
+        }
+    }
+
+    /// This transformation after `other`: `a.compose(&b).apply(p)` is `a.apply(b.apply(p))`,
+    /// as `a * b` is.
+    pub fn compose(&self, other: &Self) -> Self {
+        Self {
+            translation: self.scale * other.translation + self.translation,
+            scale: self.scale * other.scale,
+        }
+    }
 }
 
 impl Mul<ScaleTranslate3d> for ScaleTranslate3d {
@@ -102,21 +104,21 @@ mod tests {
 
     #[test]
     fn apply_to_origin() {
-        let isometry = ScaleTranslate3d::from_translation(Vec3::new(1.0, 2.0, 3.0));
-        assert_eq!(isometry.apply_to_origin(), Vec3::new(1.0, 2.0, 3.0));
+        let transform = ScaleTranslate3d::from_translation(Vec3::new(1.0, 2.0, 3.0));
+        assert_eq!(transform.apply_to_origin(), Vec3::new(1.0, 2.0, 3.0));
     }
 
     #[test]
     fn apply() {
-        let isometry = ScaleTranslate3d::from_translation(Vec3::new(1.0, 2.0, 3.0));
-        assert_eq!(isometry.apply(Vec3::ONE), Vec3::new(2.0, 3.0, 4.0));
+        let transform = ScaleTranslate3d::from_translation(Vec3::new(1.0, 2.0, 3.0));
+        assert_eq!(transform.apply(Vec3::ONE), Vec3::new(2.0, 3.0, 4.0));
     }
 
     #[test]
     fn inverse() {
-        let isometry = ScaleTranslate3d::new(Vec3::new(1.0, 2.0, 3.0), 2.0);
+        let transform = ScaleTranslate3d::new(Vec3::new(1.0, 2.0, 3.0), 2.0);
         assert_eq!(
-            isometry.inverse(),
+            transform.inverse(),
             ScaleTranslate3d::new(Vec3::new(-0.5, -1.0, -1.5), 0.5)
         );
     }

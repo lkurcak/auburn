@@ -4,10 +4,10 @@ use crate::cast::CastHit;
 use crate::{shape::Shape, transformation::Transformation2d};
 
 #[derive(Debug)]
-/// A collision primitive consisting of a shape and a transformation (isometry).
+/// A collision primitive consisting of a shape and the transformation that places it.
 ///
 /// The `Collider` struct combines a geometric shape (like a `Ball` or `Box2d`) with a
-/// transformation (position and orientation) to define a physical object in space.
+/// transformation (its translation, rotation and scale) to define a physical object in space.
 ///
 /// # Examples
 ///
@@ -22,31 +22,34 @@ use crate::{shape::Shape, transformation::Transformation2d};
 /// // Or use the more ergonomic `.at()` method on the shape:
 /// let collider_at = ball.at(&position);
 /// ```
-pub struct Collider<'a, S: Shape, I: Transformation2d> {
+pub struct Collider<'a, S: Shape, T: Transformation2d> {
     pub shape: &'a S,
-    pub isometry: &'a I,
+    pub transformation: &'a T,
 }
 
-impl<S: Shape, I: Transformation2d> Clone for Collider<'_, S, I> {
+impl<S: Shape, T: Transformation2d> Clone for Collider<'_, S, T> {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<S: Shape, I: Transformation2d> Copy for Collider<'_, S, I> {}
+impl<S: Shape, T: Transformation2d> Copy for Collider<'_, S, T> {}
 
-impl<'a, S: Shape, I: Transformation2d> Collider<'a, S, I> {
+impl<'a, S: Shape, T: Transformation2d> Collider<'a, S, T> {
     /// Creates a new `Collider` from a shape and a transformation.
-    pub const fn new(shape: &'a S, isometry: &'a I) -> Self {
-        Self { shape, isometry }
+    pub const fn new(shape: &'a S, transformation: &'a T) -> Self {
+        Self {
+            shape,
+            transformation,
+        }
     }
 
     /// The point of this collider furthest along `dir`, in the world: its shape's
     /// [`support`](Shape::support), moved by its transformation.
     pub fn support(&self, dir: Vec2) -> Vec2 {
-        let local_dir = self.isometry.support_direction(dir);
+        let local_dir = self.transformation.support_direction(dir);
         let local_support = self.shape.support(local_dir);
-        self.isometry.apply(local_support)
+        self.transformation.apply(local_support)
     }
 
     /// Whether this collider overlaps `other`. Touching counts, as in the casts: shapes that

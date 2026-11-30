@@ -4,7 +4,7 @@ use std::ops::Mul;
 
 use super::Transformation2d;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 /// A transformation representing a uniform scale followed by a translation.
 ///
 /// This transformation is defined by `x' = scale * x + translation`.
@@ -33,23 +33,6 @@ impl Transformation2d for ScaleTranslate2d {
 
     fn apply(&self, point: Vec2) -> Vec2 {
         point * self.scale + self.translation
-    }
-
-    fn inverse(&self) -> Self {
-        Self {
-            translation: -self.translation / self.scale,
-            scale: 1.0 / self.scale,
-        }
-    }
-
-    fn compose(&self, other: &Self) -> Self {
-        // Standard convention: a.compose(&b) means apply b first, then a.
-        // T_a(T_b(x)) = scale_a * (scale_b * x + translation_b) + translation_a
-        //             = (scale_a * scale_b) * x + (scale_a * translation_b + translation_a)
-        Self {
-            translation: self.scale * other.translation + self.translation,
-            scale: self.scale * other.scale,
-        }
     }
 
     fn support_direction(&self, dir: Vec2) -> Vec2 {
@@ -190,24 +173,39 @@ impl ScaleTranslate2d {
     }
 
     /// Returns a new transformation with the same translation but a new scale.
-    pub fn with_scale(&self, scale: f32) -> Self {
-        Self {
-            translation: self.translation,
-            scale,
-        }
+    pub fn with_scale(mut self, scale: f32) -> Self {
+        self.scale = scale;
+        self
     }
 
     /// Returns a new transformation with the same scale but a new translation.
-    pub fn with_translation(&self, translation: Vec2) -> Self {
-        Self {
-            translation,
-            scale: self.scale,
-        }
+    pub fn with_translation(mut self, translation: Vec2) -> Self {
+        self.translation = translation;
+        self
     }
 
     /// Creates a new transformation with the given translation and scale.
     pub fn new(translation: Vec2, scale: f32) -> Self {
         Self { translation, scale }
+    }
+
+    /// The transformation that undoes this one. It needs a nonzero scale.
+    pub fn inverse(&self) -> Self {
+        Self {
+            translation: -self.translation / self.scale,
+            scale: 1.0 / self.scale,
+        }
+    }
+
+    /// This transformation after `other`: `a.compose(&b).apply(p)` is `a.apply(b.apply(p))`,
+    /// as `a * b` is.
+    pub fn compose(&self, other: &Self) -> Self {
+        // scale_a * (scale_b * x + translation_b) + translation_a
+        //     = (scale_a * scale_b) * x + (scale_a * translation_b + translation_a)
+        Self {
+            translation: self.scale * other.translation + self.translation,
+            scale: self.scale * other.scale,
+        }
     }
 }
 
@@ -217,33 +215,33 @@ mod tests {
 
     #[test]
     fn apply_to_origin() {
-        let isometry = ScaleTranslate2d::from_translation(Vec2::new(1.0, 2.0));
-        assert_eq!(isometry.apply_to_origin(), Vec2::new(1.0, 2.0));
+        let transform = ScaleTranslate2d::from_translation(Vec2::new(1.0, 2.0));
+        assert_eq!(transform.apply_to_origin(), Vec2::new(1.0, 2.0));
 
-        let isometry = ScaleTranslate2d::from_translation(Vec2::new(1.0, 2.0)).with_scale(2.0);
-        assert_eq!(isometry.apply_to_origin(), Vec2::new(1.0, 2.0));
+        let transform = ScaleTranslate2d::from_translation(Vec2::new(1.0, 2.0)).with_scale(2.0);
+        assert_eq!(transform.apply_to_origin(), Vec2::new(1.0, 2.0));
     }
 
     #[test]
     fn apply() {
-        let isometry = ScaleTranslate2d::from_translation(Vec2::new(1.0, 2.0));
-        assert_eq!(isometry.apply(Vec2::ONE), Vec2::new(2.0, 3.0));
+        let transform = ScaleTranslate2d::from_translation(Vec2::new(1.0, 2.0));
+        assert_eq!(transform.apply(Vec2::ONE), Vec2::new(2.0, 3.0));
 
-        let isometry = ScaleTranslate2d::from_translation(Vec2::new(1.0, 2.0)).with_scale(2.0);
-        assert_eq!(isometry.apply(Vec2::ONE), Vec2::new(3.0, 4.0));
+        let transform = ScaleTranslate2d::from_translation(Vec2::new(1.0, 2.0)).with_scale(2.0);
+        assert_eq!(transform.apply(Vec2::ONE), Vec2::new(3.0, 4.0));
     }
 
     #[test]
     fn inverse() {
-        let isometry = ScaleTranslate2d::from_translation(Vec2::new(1.0, 2.0));
+        let transform = ScaleTranslate2d::from_translation(Vec2::new(1.0, 2.0));
         assert_eq!(
-            isometry.inverse(),
+            transform.inverse(),
             ScaleTranslate2d::from_translation(Vec2::new(-1.0, -2.0))
         );
 
-        let isometry = ScaleTranslate2d::from_translation(Vec2::new(1.0, 2.0)).with_scale(2.0);
+        let transform = ScaleTranslate2d::from_translation(Vec2::new(1.0, 2.0)).with_scale(2.0);
         assert_eq!(
-            isometry.inverse(),
+            transform.inverse(),
             ScaleTranslate2d::from_translation(Vec2::new(-0.5, -1.0)).with_scale(0.5)
         );
     }
@@ -263,16 +261,18 @@ mod tests {
     }
 
     #[test]
+    // The references are what is tested: `*` takes them as well.
+    #[allow(clippy::op_ref)]
     fn mul_consistency() {
         let a = ScaleTranslate2d::new(Vec2::new(1.0, 2.0), 2.0);
         let b = ScaleTranslate2d::new(Vec2::new(3.0, 4.0), 3.0);
         let point = Vec2::new(5.0, 7.0);
 
         // * for compose is consistent with apply
-        assert_eq!(a.clone() * b.clone(), a.compose(&b));
-        assert_eq!(a.clone() * &b, a.compose(&b));
-        assert_eq!(&a * b.clone(), a.compose(&b));
+        assert_eq!(a * b, a.compose(&b));
+        assert_eq!(a * &b, a.compose(&b));
+        assert_eq!(&a * b, a.compose(&b));
         assert_eq!(&a * &b, a.compose(&b));
-        assert_eq!((a.clone() * b.clone()) * point, a * (b * point));
+        assert_eq!((a * b) * point, a * (b * point));
     }
 }

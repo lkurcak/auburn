@@ -2,9 +2,6 @@
 
 ## Now
 
-1. [One name for a transformation](backlog/transformations.md): `Collider`'s `isometry` is
-   `transformation`, `Transform2d`'s `pos` and `rot` are `translation` and `rotation`, and the
-   trait asks only for what the queries call.
 1. Only what a game calls is public: `algorithm` (GJK, EPA, `shape_cast`) and `interactions`
    become private, and `derive_type::Wrapper`, deprecated since 0.1.0, goes. 3D's
    `shape_cast_near_miss` test, which calls `shape_cast` itself, moves into the crate.
@@ -92,6 +89,7 @@
 
 ## Done
 
+- One name for a transformation: `Collider`'s `isometry` is `transformation`, and `Transform2d`'s and `Transform3d`'s `pos` and `rot` are `translation` and `rotation`. `Transformation2d` and `Transformation3d` ask only for what the queries call: `support_direction` has no default, and `inverse` and `compose` are the built-in types' own methods. The built-in transformations are `Copy`, and `Pos2d` and `Pos3d` are gone: a `Vec2` or a `Vec3` is the same (#60)
 - One trait for a shape: `Shape`'s one required method is `support`, and the `Support` trait and the `property` module are gone from both crates. `area` and `volume` are the built-in shapes' own methods, a collider's support function is `Collider::support`, and 3D's shapes derive `Default`. `Poly2d::new` takes a `Vec`, an array or a slice, and its points are an `Arc<[Vec2]>`, one pointer from them where there were two (#59)
 - The queries are `Collider`'s methods alone: `Collides`, `Penetrates`, `TimeOfImpact`, `TimeOfImpactAndExit` and `Cast` are gone from both crates, with `relation`, and the methods take another collider, bounding its shape and transformation as `move_and_slide` does. `CastHit` and the casts' conventions are in a public `cast` module, and the docs the traits had are on the methods (#58)
 - The first review of the public API, and of what #37 to #56 chose. Before 0.5.0, the queries become `Collider`'s methods alone, a shape one trait and a transformation one name, and GJK and EPA private. The casts keep `vel` alone, `toi_and_exit` its tuple, `penetrates` its name and `move_and_slide` its fixed skin. Through the ray cast, `toi` still looks for the exit, and `toi_and_exit` is in no benchmark: both under Later (#57)
@@ -101,4 +99,3 @@
 - Playground: the platformer plays in fixed steps of 1/240 s, so a jump is as high, 3.5 tiles, at any frame rate and in slow motion, where it was 2.9 to 3.03 by the frame's length, and its floor contacts no longer flicker in slow motion. A jump next to a wall jumps off it without pushing against it, through `collides`, and the shaft's left wall no longer blocks the way to the right of the level (#53)
 - Playground: a platformer to play, at <https://lkurcak.github.io/auburn/#platformer>, on 2D `move_and_slide`. A box or a ball runs and jumps over a level of tiles, each a box of its own: over the seams, down walls and off them, and under a low ceiling. The canvas draws the tiles it was cast against, the contacts' points and normals, and a trail; slow motion, single frames and dragging the character anywhere show them a step at a time. Its collision code is a dozen lines, which the side panel shows (#52)
 - 2D `a.move_and_slide(obstacles, vel, time)` moves a character up to what is in its way and on along it, and gives how far it moved, the velocity it is left with, and what it hit, with normals and points, so a game can tell when it is on the floor. It keeps a skin 1/256 of its size away from the obstacles, as if it were that much bigger with rounded corners, so that it runs over the seams of tiled floors and walls and stays on the floor from step to step. Against the basic shapes the casts of the grown shape are the exact formulas of a ball against a box (#50)
-- The casts are `toi`, `cast` and `toi_and_exit`, which `toiae` was, all looking forward from now on. `tttoi` and `tttoiae`, which looked back as if the shape had always moved at `vel`, are gone: a game casts from where the shape was instead. The playground opens older links on the nearest query left (#49)

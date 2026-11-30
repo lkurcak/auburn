@@ -11,11 +11,11 @@ impl Point {
         0.0
     }
 
-    pub fn at<'a, I: crate::transformation::Transformation3d>(
+    pub fn at<'a, T: crate::transformation::Transformation3d>(
         &'a self,
-        isometry: &'a I,
-    ) -> crate::collider::Collider<'a, Self, I> {
-        crate::shape::Shape::at(self, isometry)
+        transformation: &'a T,
+    ) -> crate::collider::Collider<'a, Self, T> {
+        crate::shape::Shape::at(self, transformation)
     }
 }
 

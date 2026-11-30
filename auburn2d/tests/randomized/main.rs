@@ -16,7 +16,6 @@ mod sample;
 mod truth;
 
 use auburn2d::prelude::*;
-use auburn2d::transformation::pos2d::Pos2d;
 use check::{Hit, Kind, Report, cases};
 use sample::Config;
 
@@ -100,7 +99,6 @@ macro_rules! cast_tests {
         every_pair!(cast_test!(vec2_tiny: $kind @ Vec2, Config::TINY,));
         every_pair!(cast_test!(vec2_huge: $kind @ Vec2, Config::HUGE,));
         every_pair!(cast_test!(vec2_far: $kind @ Vec2, Config::FAR,));
-        every_pair!(cast_test!(pos2d: $kind @ Pos2d, Config::BASE,));
         every_pair!(cast_test!(scale_translate2d: $kind @ ScaleTranslate2d, Config::BASE,));
         every_pair!(cast_test!(
             scale_translate2d_mirrored: $kind @ ScaleTranslate2d, Config::MIRRORED,
@@ -128,7 +126,7 @@ macro_rules! cast_tests {
             Config::MIRRORED,
         ));
         every_pair!(cast_test!(
-            scale_translate2d_and_pos2d: $kind @ (ScaleTranslate2d, Pos2d), Config::MIRRORED,
+            scale_translate2d_and_vec2: $kind @ (ScaleTranslate2d, Vec2), Config::MIRRORED,
         ));
         every_pair!(cast_test!(
             #[cfg(feature = "bevy")]
@@ -151,14 +149,6 @@ mod collides {
     use super::*;
     static_test!(
         vec2: collides @ Vec2, Config::BASE,
-        [
-            Point-Point, Point-Ball, Point-Box2d, Point-Poly2d, Point-Shape2d, Ball-Ball,
-            Ball-Box2d, Ball-Poly2d, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Shape2d,
-            Poly2d-Poly2d, Poly2d-Shape2d, Shape2d-Shape2d
-        ]
-    );
-    static_test!(
-        pos2d: collides @ Pos2d, Config::BASE,
         [
             Point-Point, Point-Ball, Point-Box2d, Point-Poly2d, Point-Shape2d, Ball-Ball,
             Ball-Box2d, Ball-Poly2d, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Shape2d,
@@ -245,14 +235,6 @@ mod penetrates {
     use super::*;
     static_test!(
         vec2: penetrates @ Vec2, Config::BASE,
-        [
-            Point-Ball, Point-Box2d, Point-Poly2d, Point-Shape2d, Ball-Ball, Ball-Box2d,
-            Ball-Poly2d, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Shape2d, Poly2d-Poly2d,
-            Poly2d-Shape2d, Shape2d-Shape2d
-        ]
-    );
-    static_test!(
-        pos2d: penetrates @ Pos2d, Config::BASE,
         [
             Point-Ball, Point-Box2d, Point-Poly2d, Point-Shape2d, Ball-Ball, Ball-Box2d,
             Ball-Poly2d, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Shape2d, Poly2d-Poly2d,

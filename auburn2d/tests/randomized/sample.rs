@@ -6,7 +6,6 @@
 use crate::truth::Geometry;
 use auburn2d::Quat;
 use auburn2d::prelude::*;
-use auburn2d::transformation::pos2d::Pos2d;
 use glam::DVec2;
 use std::cmp::Ordering;
 use std::fmt::Debug;
@@ -210,19 +209,6 @@ impl Place for Vec2 {
     }
 }
 
-impl Place for Pos2d {
-    const NAME: &'static str = "Pos2d";
-    fn sample(rng: &mut Rng, cfg: &Config) -> Self {
-        Pos2d(cfg.position(rng))
-    }
-    fn world(&self, p: Vec2) -> DVec2 {
-        wide(p) + wide(self.0)
-    }
-    fn length_scale(&self) -> f64 {
-        1.0
-    }
-}
-
 impl Place for ScaleTranslate2d {
     const NAME: &'static str = "ScaleTranslate2d";
     fn sample(rng: &mut Rng, cfg: &Config) -> Self {
@@ -257,15 +243,19 @@ fn rotate((c, s): (f64, f64), p: DVec2) -> DVec2 {
 impl Place for Transform2d {
     const NAME: &'static str = "Transform2d";
     fn sample(rng: &mut Rng, cfg: &Config) -> Self {
-        let pos = cfg.position(rng);
-        let rot = Rotor2d::from_quaternion(z_rotation(cfg.rotation(rng)));
+        let translation = cfg.position(rng);
+        let rotation = Rotor2d::from_quaternion(z_rotation(cfg.rotation(rng)));
         let scale = cfg.scale(rng);
-        Transform2d { pos, rot, scale }
+        Transform2d {
+            translation,
+            rotation,
+            scale,
+        }
     }
     fn world(&self, p: Vec2) -> DVec2 {
-        let (c, s) = self.rot.to_cos_sin();
+        let (c, s) = self.rotation.to_cos_sin();
         let p = wide(p) * f64::from(self.scale);
-        rotate((f64::from(c), f64::from(s)), p) + wide(self.pos)
+        rotate((f64::from(c), f64::from(s)), p) + wide(self.translation)
     }
     fn length_scale(&self) -> f64 {
         f64::from(self.scale.abs())

@@ -6,7 +6,6 @@
 use crate::truth::Geometry;
 use auburn3d::Quat;
 use auburn3d::prelude::*;
-use auburn3d::transformation::pos3d::Pos3d;
 use glam::{DQuat, DVec3};
 use std::fmt::Debug;
 
@@ -222,16 +221,6 @@ impl Place for Vec3 {
     }
 }
 
-impl Place for Pos3d {
-    const NAME: &'static str = "Pos3d";
-    fn sample(rng: &mut Rng, cfg: &Config) -> Self {
-        Pos3d(cfg.position(rng))
-    }
-    fn origin(&self) -> DVec3 {
-        wide(self.0)
-    }
-}
-
 impl Place for ScaleTranslate3d {
     const NAME: &'static str = "ScaleTranslate3d";
     fn sample(rng: &mut Rng, cfg: &Config) -> Self {
@@ -262,16 +251,20 @@ fn columns(q: Quat) -> [DVec3; 3] {
 impl Place for Transform3d {
     const NAME: &'static str = "Transform3d";
     fn sample(rng: &mut Rng, cfg: &Config) -> Self {
-        let pos = cfg.position(rng);
-        let rot = cfg.rotation(rng);
+        let translation = cfg.position(rng);
+        let rotation = cfg.rotation(rng);
         let scale = cfg.scale(rng);
-        Transform3d { pos, rot, scale }
+        Transform3d {
+            translation,
+            rotation,
+            scale,
+        }
     }
     fn origin(&self) -> DVec3 {
-        wide(self.pos)
+        wide(self.translation)
     }
     fn axes(&self) -> [DVec3; 3] {
-        columns(self.rot)
+        columns(self.rotation)
     }
     fn length_scale(&self) -> f64 {
         f64::from(self.scale.abs())

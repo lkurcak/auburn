@@ -3,7 +3,6 @@ use crate::rotor2d::Rotor2d;
 
 #[cfg(feature = "bevy")]
 pub mod bevy_transform;
-pub mod pos2d;
 pub mod scale_translate2d;
 pub mod transform2d;
 pub mod vec2;
@@ -11,32 +10,30 @@ pub mod vec2;
 pub use scale_translate2d::ScaleTranslate2d;
 pub use transform2d::Transform2d;
 
+/// Places a shape in the world, as a [`Collider`](crate::prelude::Collider) does: a `Vec2`
+/// translates it, a [`ScaleTranslate2d`] scales it too, a [`Transform2d`] turns it as well,
+/// and, with the `bevy` feature, bevy's `Transform` can stretch it along its axes.
+///
+/// A transformation of the game's own implements the three methods without a default, which
+/// are all the queries call. The built-in ones also invert and compose, as their own methods
+/// and with `*`.
 pub trait Transformation2d {
+    /// Where the local origin ends up: the translation.
     fn apply_to_origin(&self) -> Vec2;
-    fn apply(&self, point: Vec2) -> Vec2;
 
-    fn inverse(&self) -> Self;
-    fn compose(&self, other: &Self) -> Self;
+    /// Where the local point `point` ends up.
+    fn apply(&self, point: Vec2) -> Vec2;
 
     /// Maps a world-space direction to the local-space direction with the same support point:
     /// the transpose of the linear part applied to `dir`, without the translation. Any positive
     /// multiple of it works as well.
     ///
-    /// [`Collider`](crate::prelude::Collider)'s support function calls it. The default goes
-    /// through [`inverse`](Self::inverse), so it is right only for uniform scale, and far from
-    /// the origin it loses short directions to the translation cancelling out. Implement it to
-    /// avoid both.
-    fn support_direction(&self, dir: Vec2) -> Vec2
-    where
-        Self: Sized,
-    {
-        let inverse = self.inverse();
-        inverse.apply(dir) - inverse.apply_to_origin()
-    }
+    /// [`Collider`](crate::prelude::Collider)'s support function calls it.
+    fn support_direction(&self, dir: Vec2) -> Vec2;
 
     /// The linear part, if it is a rotation after a scale along the local axes: the rotation,
     /// and the scale along x and y, negative to mirror. Then `apply(p)` is
-    /// `rot * (scale * p) + apply_to_origin()`.
+    /// `rotation * (scale * p) + apply_to_origin()`.
     ///
     /// Casts use it to tell when a ball stays a ball and a box stays a box, and have exact
     /// formulas for some of those. The default, `None`, is always right: casts then go

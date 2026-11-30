@@ -2,23 +2,23 @@ use super::*;
 use crate::Vec2;
 use std::ops::Mul;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "bevy", derive(bevy::prelude::Component))]
 /// Apply translation, rotation, and scale in this order:
 /// 1. Scale
 /// 1. Rotate
 /// 1. Translate
 pub struct Transform2d {
-    pub pos: Vec2,
-    pub rot: Rotor2d,
+    pub translation: Vec2,
+    pub rotation: Rotor2d,
     pub scale: f32,
 }
 
 impl Default for Transform2d {
     fn default() -> Self {
         Self {
-            pos: Vec2::ZERO,
-            rot: Rotor2d::IDENTITY,
+            translation: Vec2::ZERO,
+            rotation: Rotor2d::IDENTITY,
             scale: 1.0,
         }
     }
@@ -26,76 +26,57 @@ impl Default for Transform2d {
 
 impl Transformation2d for Transform2d {
     fn apply_to_origin(&self) -> Vec2 {
-        self.pos
+        self.translation
     }
 
     fn apply(&self, point: Vec2) -> Vec2 {
-        self.rot * (self.scale * point) + self.pos
-    }
-
-    fn inverse(&self) -> Self {
-        Self {
-            pos: (self.rot.inverse() * (Vec2::ZERO - self.pos)) / self.scale,
-            rot: self.rot.inverse(),
-            scale: 1.0 / self.scale,
-        }
-    }
-
-    fn compose(&self, other: &Self) -> Self {
-        // Standard convention: a.compose(&b) means apply b first, then a.
-        // T_a(T_b(x)) = rot_a * (scale_a * (rot_b * (scale_b * x) + pos_b)) + pos_a
-        //             = (rot_a * rot_b) * ((scale_a * scale_b) * x) + rot_a * (scale_a * pos_b) + pos_a
-        Self {
-            pos: self.rot * (self.scale * other.pos) + self.pos,
-            rot: self.rot * other.rot,
-            scale: self.scale * other.scale,
-        }
+        self.rotation * (self.scale * point) + self.translation
     }
 
     fn support_direction(&self, dir: Vec2) -> Vec2 {
-        self.scale * (self.rot.inverse() * dir)
+        self.scale * (self.rotation.inverse() * dir)
     }
 
     fn rotation_and_scale(&self) -> Option<(Rotor2d, Vec2)> {
-        Some((self.rot, Vec2::splat(self.scale)))
+        Some((self.rotation, Vec2::splat(self.scale)))
     }
 }
 
 #[cfg(feature = "bevy")]
 impl From<Transform2d> for bevy::prelude::Isometry2d {
     fn from(value: Transform2d) -> Self {
-        let (cos, sin) = value.rot.to_cos_sin();
+        let (cos, sin) = value.rotation.to_cos_sin();
         Self {
             rotation: bevy::math::Rot2::from_sin_cos(sin, cos),
-            translation: value.pos,
+            translation: value.translation,
         }
     }
 }
 
 impl Transform2d {
     pub const IDENTITY: Self = Self {
-        pos: Vec2::ZERO,
-        rot: Rotor2d::IDENTITY,
+        translation: Vec2::ZERO,
+        rotation: Rotor2d::IDENTITY,
         scale: 1.0,
     };
 
     pub fn from_translation(translation: Vec2) -> Self {
         Self {
-            pos: translation,
+            translation,
             ..Default::default()
         }
     }
 
     pub fn from_angle(angle: f32) -> Self {
         Self {
-            rot: Rotor2d::radians(angle),
+            rotation: Rotor2d::radians(angle),
             ..Default::default()
         }
     }
 
     pub fn from_rotation(rotation: Rotor2d) -> Self {
         Self {
-            rot: rotation,
+            rotation,
             ..Default::default()
         }
     }
@@ -108,23 +89,45 @@ impl Transform2d {
     }
 
     pub fn with_translation(mut self, translation: Vec2) -> Self {
-        self.pos = translation;
+        self.translation = translation;
         self
     }
 
     pub fn with_angle(mut self, angle: f32) -> Self {
-        self.rot = Rotor2d::radians(angle);
+        self.rotation = Rotor2d::radians(angle);
         self
     }
 
     pub fn with_rotation(mut self, rotation: Rotor2d) -> Self {
-        self.rot = rotation;
+        self.rotation = rotation;
         self
     }
 
     pub fn with_scale(mut self, scale: f32) -> Self {
         self.scale = scale;
         self
+    }
+
+    /// The transformation that undoes this one. It needs a nonzero scale.
+    pub fn inverse(&self) -> Self {
+        let rotation = self.rotation.inverse();
+        Self {
+            translation: (rotation * -self.translation) / self.scale,
+            rotation,
+            scale: 1.0 / self.scale,
+        }
+    }
+
+    /// This transformation after `other`: `a.compose(&b).apply(p)` is `a.apply(b.apply(p))`,
+    /// as `a * b` is.
+    pub fn compose(&self, other: &Self) -> Self {
+        // r_a * (s_a * (r_b * (s_b * x) + t_b)) + t_a
+        //     = (r_a * r_b) * ((s_a * s_b) * x) + r_a * (s_a * t_b) + t_a
+        Self {
+            translation: self.rotation * (self.scale * other.translation) + self.translation,
+            rotation: self.rotation * other.rotation,
+            scale: self.scale * other.scale,
+        }
     }
 }
 
@@ -232,6 +235,8 @@ mod tests {
     }
 
     #[test]
+    // The references are what is tested: `*` takes them as well.
+    #[allow(clippy::op_ref)]
     fn mul_consistency() {
         let a = Transform2d::from_translation(Vec2::new(1.0, 2.0))
             .with_angle(std::f32::consts::FRAC_PI_2)
@@ -243,14 +248,14 @@ mod tests {
 
         // * for compose is consistent with apply
         let composed = a.compose(&b);
-        assert_eq!(a.clone() * b.clone(), composed, "a * b != a.compose(&b)");
-        assert_eq!(a.clone() * &b, composed, "a * &b != a.compose(&b)");
-        assert_eq!(&a * b.clone(), composed, "&a * b != a.compose(&b)");
+        assert_eq!(a * b, composed, "a * b != a.compose(&b)");
+        assert_eq!(a * &b, composed, "a * &b != a.compose(&b)");
+        assert_eq!(&a * b, composed, "&a * b != a.compose(&b)");
         assert_eq!(&a * &b, composed, "&a * &b != a.compose(&b)");
 
         let diff = |x: Vec2, y: Vec2| (x - y).length() < 1e-5;
         assert!(
-            diff((a.clone() * b.clone()) * point, a * (b * point)),
+            diff((a * b) * point, a * (b * point)),
             "(a * b) * point != a * (b * point)"
         );
     }

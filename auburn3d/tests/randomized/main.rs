@@ -16,7 +16,6 @@ mod sample;
 mod truth;
 
 use auburn3d::prelude::*;
-use auburn3d::transformation::pos3d::Pos3d;
 use check::{Hit, Kind, Report, cases};
 use sample::Config;
 
@@ -97,7 +96,6 @@ macro_rules! cast_tests {
         every_pair!(cast_test!(vec3_tiny: $kind @ Vec3, Config::TINY,));
         every_pair!(cast_test!(vec3_huge: $kind @ Vec3, Config::HUGE,));
         every_pair!(cast_test!(vec3_far: $kind @ Vec3, Config::FAR,));
-        every_pair!(cast_test!(pos3d: $kind @ Pos3d, Config::BASE,));
         every_pair!(cast_test!(scale_translate3d: $kind @ ScaleTranslate3d, Config::BASE,));
         every_pair!(cast_test!(
             scale_translate3d_mirrored: $kind @ ScaleTranslate3d, Config::MIRRORED,
@@ -125,7 +123,7 @@ macro_rules! cast_tests {
             Config::MIRRORED,
         ));
         every_pair!(cast_test!(
-            scale_translate3d_and_pos3d: $kind @ (ScaleTranslate3d, Pos3d), Config::MIRRORED,
+            scale_translate3d_and_vec3: $kind @ (ScaleTranslate3d, Vec3), Config::MIRRORED,
         ));
         every_pair!(cast_test!(
             #[cfg(feature = "bevy")]
@@ -148,10 +146,6 @@ mod collides {
     use super::*;
     static_test!(
         vec3: collides @ Vec3, Config::BASE,
-        [Point-Point, Point-Ball, Point-Box3d, Ball-Ball, Ball-Box3d, Box3d-Box3d]
-    );
-    static_test!(
-        pos3d: collides @ Pos3d, Config::BASE,
         [Point-Point, Point-Ball, Point-Box3d, Ball-Ball, Ball-Box3d, Box3d-Box3d]
     );
     static_test!(
@@ -193,10 +187,6 @@ mod penetrates {
     use super::*;
     static_test!(
         vec3: penetrates @ Vec3, Config::BASE,
-        [Point-Ball, Point-Box3d, Ball-Ball, Ball-Box3d, Box3d-Box3d]
-    );
-    static_test!(
-        pos3d: penetrates @ Pos3d, Config::BASE,
         [Point-Ball, Point-Box3d, Ball-Ball, Ball-Box3d, Box3d-Box3d]
     );
     static_test!(

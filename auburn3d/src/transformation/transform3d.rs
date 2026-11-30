@@ -2,23 +2,23 @@ use super::*;
 use crate::{Quat, Vec3};
 use std::ops::Mul;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "bevy", derive(bevy::prelude::Component))]
 /// Apply translation, rotation, and scale in this order:
 /// 1. Scale
 /// 2. Rotate
 /// 3. Translate
 pub struct Transform3d {
-    pub pos: Vec3,
-    pub rot: Quat,
+    pub translation: Vec3,
+    pub rotation: Quat,
     pub scale: f32,
 }
 
 impl Default for Transform3d {
     fn default() -> Self {
         Self {
-            pos: Vec3::ZERO,
-            rot: Quat::IDENTITY,
+            translation: Vec3::ZERO,
+            rotation: Quat::IDENTITY,
             scale: 1.0,
         }
     }
@@ -26,84 +26,86 @@ impl Default for Transform3d {
 
 impl Transformation3d for Transform3d {
     fn apply_to_origin(&self) -> Vec3 {
-        self.pos
+        self.translation
     }
 
     fn apply(&self, point: Vec3) -> Vec3 {
-        self.rot * (self.scale * point) + self.pos
-    }
-
-    fn inverse(&self) -> Self {
-        let inv_rot = self.rot.inverse();
-        Self {
-            pos: inv_rot * (Vec3::ZERO - self.pos) / self.scale,
-            rot: inv_rot,
-            scale: 1.0 / self.scale,
-        }
-    }
-
-    fn compose(&self, other: &Self) -> Self {
-        // Standard convention: a.compose(&b) means apply b first, then a.
-        Self {
-            pos: self.rot * (self.scale * other.pos) + self.pos,
-            rot: self.rot * other.rot,
-            scale: self.scale * other.scale,
-        }
+        self.rotation * (self.scale * point) + self.translation
     }
 
     fn support_direction(&self, dir: Vec3) -> Vec3 {
-        self.scale * (self.rot.inverse() * dir)
+        self.scale * (self.rotation.inverse() * dir)
     }
 
     fn rotation_and_scale(&self) -> Option<(Quat, Vec3)> {
-        Some((self.rot, Vec3::splat(self.scale)))
+        Some((self.rotation, Vec3::splat(self.scale)))
     }
 }
 
 impl Transform3d {
     pub const IDENTITY: Self = Self {
-        pos: Vec3::ZERO,
-        rot: Quat::IDENTITY,
+        translation: Vec3::ZERO,
+        rotation: Quat::IDENTITY,
         scale: 1.0,
     };
 
     pub const fn from_translation(translation: Vec3) -> Self {
         Self {
-            pos: translation,
-            rot: Quat::IDENTITY,
+            translation,
+            rotation: Quat::IDENTITY,
             scale: 1.0,
         }
     }
 
     pub fn from_rotation(rotation: Quat) -> Self {
         Self {
-            pos: Vec3::ZERO,
-            rot: rotation,
+            translation: Vec3::ZERO,
+            rotation,
             scale: 1.0,
         }
     }
 
     pub fn from_scale(scale: f32) -> Self {
         Self {
-            pos: Vec3::ZERO,
-            rot: Quat::IDENTITY,
+            translation: Vec3::ZERO,
+            rotation: Quat::IDENTITY,
             scale,
         }
     }
 
     pub fn with_translation(mut self, translation: Vec3) -> Self {
-        self.pos = translation;
+        self.translation = translation;
         self
     }
 
     pub fn with_rotation(mut self, rotation: Quat) -> Self {
-        self.rot = rotation;
+        self.rotation = rotation;
         self
     }
 
     pub fn with_scale(mut self, scale: f32) -> Self {
         self.scale = scale;
         self
+    }
+
+    /// The transformation that undoes this one. It needs a nonzero scale.
+    pub fn inverse(&self) -> Self {
+        let rotation = self.rotation.inverse();
+        Self {
+            translation: rotation * -self.translation / self.scale,
+            rotation,
+            scale: 1.0 / self.scale,
+        }
+    }
+
+    /// This transformation after `other`: `a.compose(&b).apply(p)` is `a.apply(b.apply(p))`,
+    /// as `a * b` is.
+    pub fn compose(&self, other: &Self) -> Self {
+        Self {
+            translation: self.rotation * (self.scale * other.translation) + self.translation,
+            rotation: self.rotation * other.rotation,
+            scale: self.scale * other.scale,
+        }
     }
 }
 

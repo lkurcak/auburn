@@ -3,8 +3,6 @@
 The benchmarks (`cargo bench -p auburn-benches`) cover points, balls and boxes only: time
 a change here with a benchmark of the pair it speeds up.
 
-- The default `Transformation2d::support_direction` computes `inverse()` on every support
-  call, for user types that don't implement it. Compute the inverse once per query.
 - Poly2d casts under a rotation or a scale collect the polygon's turned vertices into a `Vec`
   on every call. Under a translation alone they don't.
 - Through the ray cast, `toi` and `cast` still look for the exit, though Design has a query

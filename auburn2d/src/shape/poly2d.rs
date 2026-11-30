@@ -92,12 +92,12 @@ impl Poly2d {
         Self::new(points)
     }
 
-    /// Creates a `Collider` with this shape at a given position (isometry).
-    pub fn at<'a, I: crate::transformation::Transformation2d>(
+    /// Creates a `Collider` with this shape placed by `transformation`.
+    pub fn at<'a, T: crate::transformation::Transformation2d>(
         &'a self,
-        isometry: &'a I,
-    ) -> crate::collider::Collider<'a, Self, I> {
-        crate::shape::Shape::at(self, isometry)
+        transformation: &'a T,
+    ) -> crate::collider::Collider<'a, Self, T> {
+        crate::shape::Shape::at(self, transformation)
     }
 
     /// The polygon's area.
