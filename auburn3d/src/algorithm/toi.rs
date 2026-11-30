@@ -3,9 +3,9 @@
 //! A shape `a` moving at `vel` overlaps a shape `b` at time `t` when `t * vel` is in the
 //! Minkowski difference `b - a`: the offsets by which `a` would have to move to touch `b`.
 //! That set is convex, so the times form one interval, where the line through the origin along
-//! `vel` crosses it. [`shape_cast`] finds both ends of it with a GJK ray cast (G. van den
-//! Bergen, "Ray Casting against General Convex Objects with Application to Continuous
-//! Collision Detection", 2004), one from each side.
+//! `vel` crosses it. [`rounded_shape_cast`] finds both ends of it with a GJK ray cast
+//! (G. van den Bergen, "Ray Casting against General Convex Objects with Application to
+//! Continuous Collision Detection", 2004), one from each side.
 //!
 //! The pairs with a ball cast it as its centre and its radius. The set is then the other
 //! shape's, rounded by that radius: the cast resolves a polytope exactly and steps onto the
@@ -32,32 +32,6 @@ const ROUNDING_TOLERANCE: f32 = 16.0 * f32::EPSILON;
 /// fraction of the set's size.
 const STALL_TOLERANCE: f32 = 1e-3;
 
-/// When shape `a`, moving at `vel`, overlaps shape `b`, over all of time (touching counts):
-/// from when to when, or `None` if never.
-///
-/// `support_a` and `support_b` are the shapes' support functions at time 0, in the same frame
-/// as `vel`. At rest, shapes that overlap do so for all of time, from −∞ to ∞.
-///
-/// # Examples
-///
-/// ```
-/// use auburn3d::Vec3;
-/// use auburn3d::algorithm::shape_cast;
-///
-/// // A unit ball at the origin, moving along x at 2, and a unit ball at (10, 0, 0).
-/// let a = |dir: Vec3| dir.normalize_or_zero();
-/// let b = |dir: Vec3| Vec3::new(10.0, 0.0, 0.0) + dir.normalize_or_zero();
-/// let (entry, exit) = shape_cast(a, b, Vec3::new(2.0, 0.0, 0.0)).unwrap();
-/// assert!((entry - 4.0).abs() < 1e-4 && (exit - 6.0).abs() < 1e-4);
-/// ```
-pub fn shape_cast<F1, F2>(support_a: F1, support_b: F2, vel: Vec3) -> Option<(f32, f32)>
-where
-    F1: Fn(Vec3) -> Vec3,
-    F2: Fn(Vec3) -> Vec3,
-{
-    rounded_shape_cast(support_a, support_b, Radii::NONE, vel)
-}
-
 /// How far shapes `a` and `b` are rounded: each is a core, which its support function
 /// describes, and the points within its radius of that. A ball is a point rounded by its
 /// radius.
@@ -68,14 +42,17 @@ pub(crate) struct Radii {
 }
 
 impl Radii {
-    pub const NONE: Self = Self { a: 0.0, b: 0.0 };
-
     fn sum(self) -> f32 {
         self.a + self.b
     }
 }
 
-/// [`shape_cast`] for shapes rounded by `radii`, with `support_a` and `support_b` their cores.
+/// When shape `a`, moving at `vel`, overlaps shape `b`, over all of time (touching counts):
+/// from when to when, or `None` if never.
+///
+/// Each shape is a core rounded by its radius in `radii`. `support_a` and `support_b` are the
+/// cores' support functions at time 0, in the same frame as `vel`. At rest, shapes that
+/// overlap do so for all of time, from −∞ to ∞.
 pub(crate) fn rounded_shape_cast<F1, F2>(
     support_a: F1,
     support_b: F2,
@@ -494,6 +471,15 @@ mod tests {
         got.is_some_and(|(a, b)| (a - want.0).abs() < 1e-3 && (b - want.1).abs() < 1e-3)
     }
 
+    /// The cast of two shapes that aren't rounded.
+    fn shape_cast<F1, F2>(a: F1, b: F2, vel: Vec3) -> Option<(f32, f32)>
+    where
+        F1: Fn(Vec3) -> Vec3,
+        F2: Fn(Vec3) -> Vec3,
+    {
+        rounded_shape_cast(a, b, Radii { a: 0.0, b: 0.0 }, vel)
+    }
+
     fn ball(centre: Vec3, radius: f32) -> impl Fn(Vec3) -> Vec3 {
         move |dir: Vec3| centre + dir.normalize_or_zero() * radius
     }
@@ -659,6 +645,27 @@ mod tests {
             r.is_some_and(|(entry, _)| (entry - 0.431_416).abs() < 1e-4),
             "{r:?}"
         );
+    }
+
+    /// The ray cast stalled short of a box that a point's path misses by 0.0029, and took it for
+    /// a graze: what it reached was within its stall tolerance, 1e-3 of the box's size. It gave
+    /// up on the first step that got no nearer, which rounding can make of one that does.
+    /// Points against boxes have an exact cast, so this calls the ray cast itself.
+    #[test]
+    fn point_box_near_miss() {
+        let point = Vec3::new(-1.862_306_4, -0.682_187_1, -2.044_123_6);
+        let cube = Box3d::new(Vec3::new(1.544_802_1, 1.467_456_8, 0.235_662_82));
+        let tr = Transform3d {
+            translation: Vec3::new(-0.554_347_5, -0.480_599_4, 2.060_349_5),
+            rotation: Quat::from_xyzw(-0.538_917_66, -0.264_933_65, 0.402_150_93, 0.691_124_14),
+            scale: 1.0,
+        };
+        let vel = Vec3::new(4.149_126_5, 0.483_361_07, 10.507_398);
+        let got = shape_cast(|_| point, |dir| cube.at(&tr).support(dir), vel);
+        assert_eq!(got, None);
+        // The exact cast gets it right, either way along the line.
+        assert_eq!(Point.at(&point).toi_and_exit(&cube.at(&tr), vel), None);
+        assert_eq!(Point.at(&point).toi_and_exit(&cube.at(&tr), -vel), None);
     }
 
     #[test]

@@ -1,10 +1,9 @@
 #![deny(clippy::mod_module_files)]
 
-pub mod algorithm;
+mod algorithm;
 pub mod cast;
 mod collider;
-pub mod derive_type;
-pub mod interactions;
+mod interactions;
 pub mod rotor2d;
 pub mod shape;
 pub mod slide;

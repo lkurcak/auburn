@@ -1,4 +1,4 @@
-# 3D `shape_cast` stalls short of the set
+# 3D ray cast stalls short of the set
 
 The GJK ray cast (`algorithm/toi.rs`, the same in both crates) can stop short of the
 Minkowski difference and take what it reached for the set, or for a miss. At
@@ -9,8 +9,8 @@ turned different ways, the only basic pair that still goes through it.
 
 It gave up on the first step that got no nearer. Rounding can make such a step of one that
 gets nearer by a little, and the next step would have got on. So it took a near-miss for a
-graze (`shape_cast_near_miss` in `auburn3d/tests/regressions.rs`: a point whose path misses a
-box about 3 across by 0.0029, and 6 of 11 million Point–Box3d cases through `shape_cast` at
+graze (`point_box_near_miss` in `auburn3d/src/algorithm/toi.rs`: a point whose path misses a
+box about 3 across by 0.0029, and 6 of 11 million Point–Box3d cases through the ray cast at
 200×), and lost the exit of two turned boxes about 1e4 across. Now a step without progress ends
 the cast only if it added a point the simplex had, or left the simplex as it was.
 
