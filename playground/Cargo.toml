@@ -3,7 +3,7 @@ name = "auburn-playground"
 version = { workspace = true }
 edition = { workspace = true }
 license = { workspace = true }
-description = "Try auburn2d's queries by hand, or play a bullet hell, on the desktop and in the browser."
+description = "Try auburn2d's queries by hand, or play a bullet hell or a platformer, on the desktop and in the browser."
 repository = { workspace = true }
 publish = false
 

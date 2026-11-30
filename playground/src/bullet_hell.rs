@@ -619,7 +619,7 @@ impl BulletHell {
 }
 
 /// Text on the canvas, on a dark backing that the bullets don't show through.
-fn label(painter: &egui::Painter, at: Pos2, align: Align2, text: String) {
+pub(crate) fn label(painter: &egui::Painter, at: Pos2, align: Align2, text: String) {
     let galley = painter.layout_no_wrap(text, FontId::monospace(13.0), TEXT);
     let rect = align.anchor_size(at, galley.size());
     let backing = Color32::from_black_alpha(200);
