@@ -2,9 +2,21 @@
 
 ## Now
 
-1. [Review the public API, and the choices since #37](backlog/api-review.md)
+1. [The queries are `Collider`'s methods alone](backlog/queries-as-methods.md): the five
+   traits of each crate go, and `CastHit` moves to a `cast` module.
+1. [One trait for a shape](backlog/shape-trait.md): `Shape` takes `support` and loses `area`
+   and `volume`, and `Poly2d::new` takes any list of points.
+1. [One name for a transformation](backlog/transformations.md): `Collider`'s `isometry` is
+   `transformation`, `Transform2d`'s `pos` and `rot` are `translation` and `rotation`, and the
+   trait asks only for what the queries call.
+1. Only what a game calls is public: `algorithm` (GJK, EPA, `shape_cast`) and `interactions`
+   become private, and `derive_type::Wrapper`, deprecated since 0.1.0, goes. 3D's
+   `shape_cast_near_miss` test, which calls `shape_cast` itself, moves into the crate.
+1. [The front pages](backlog/front-pages.md): crate-level docs and README examples of each
+   query, and the casts' docs and the bullet hell pass a velocity and compare `toi` with the
+   step.
 1. Release 0.5.0, in a pull request of its own: `toi_and_exit` and the casts that are gone
-   (#49), 2D `move_and_slide` (#50), and what the review renames.
+   (#49), 2D `move_and_slide` (#50), and what the review renamed and took away (#57).
 
 ## Later
 
@@ -13,11 +25,11 @@
 - Capsule shape in 2D and 3D.
 - Segment shape and a ray query API.
 - More shapes in the enums: `Poly2d` in `Shape2d`; a 3D convex hull/polyhedron shape and a `Shape3d` enum.
-- Cleanup: remove `derive_type::Wrapper` (deprecated since 0.1.0), the commented-out code, and duplicated iteration constants.
+- Cleanup: remove the commented-out code and the duplicated iteration constants.
 - American spelling throughout: `centre` is still in identifiers, such as the `centre` fields of
   the casts' `Rect` and `Cuboid`, and in older comments.
 - [Performance](backlog/performance.md): GJK, EPA and the casts that have no formula.
-- [Docs: README examples and missing docs](backlog/docs.md)
+- [Docs: missing docs, and older ones in another voice](backlog/docs.md)
 - Playground: step through GJK and EPA, drawing the simplex and the polytope at each
   iteration. Needs hooks in the algorithms.
 - Playground in 3D.
@@ -54,7 +66,8 @@
   cast's last separating line or plane, so at a curved contact it can be off by about the
   square root of the cast's tolerance. The randomized suites sample no such shape.
 - 3D `cast` in the benchmarks, next to parry and the formula, as 2D's is: points, balls and
-  boxes, at `Vec3` positions and turned.
+  boxes, at `Vec3` positions and turned. And `toi_and_exit`, which is in none, in 2D or 3D,
+  though Design has the benchmarks check that the basic pairs keep up with the formula.
 - [3D `shape_cast` stalls short of the set](backlog/ray-cast-near-miss.md): at 1000 times the
   cases, two boxes turned different ways get 1 in 300,000 of two checks wrong.
 - 3D boxes turned different ways: `collides`, `penetrates` and the casts by the separating
@@ -62,7 +75,8 @@
   against parry's 114, 993 and 1,220. `toi` took 2,160 before #45, which changed only where
   the code lands.
 - 3D `toi_and_exit` of a ball against a box through the rounded box, as `toi` has it since
-  #45, instead of GJK at about 470 ns.
+  #45, instead of the ray cast, at about 470 ns: what `toi` took through it before #45, as
+  `toi_and_exit` has no benchmark.
 - `penetrates` through EPA, for a ball under an uneven scale or a curved shape of the game's
   own, is off on the curve by about the square root of EPA's tolerance: up to 3e-3 rad in 2D.
   A ball could go as its centre and radius, as the casts do.
@@ -82,6 +96,7 @@
 
 ## Done
 
+- The first review of the public API, and of what #37 to #56 chose. Before 0.5.0, the queries become `Collider`'s methods alone, a shape one trait and a transformation one name, and GJK and EPA private. The casts keep `vel` alone, `toi_and_exit` its tuple, `penetrates` its name and `move_and_slide` its fixed skin. Through the ray cast, `toi` still looks for the exit, and `toi_and_exit` is in no benchmark: both under Later (#57)
 - 2D `move_and_slide` hits the floor that a character stands on on every step that pulls it down, however short: what `vel` would take it into the skin of counts as touching if it is within 1/8 of the skin beyond it, along the contact's normal, and the character moves no nearer. Steps shorter than about 1/700 s, where gravity pulled it in by less than the step back after a hit, missed it: 97% of them at 10,000 steps a second (#56)
 - Playground: a jump off a wall needs the wall beside the character's lower half, from its bottom to its center, within 0.175 tiles, where it was 0.15. The box casts its lower half; the ball casts whole and counts only what it touches below its center. Pushing against a wall with only the upper half no longer wall-jumps (#55)
 - Playground: the platformer's side panel picks 30, 60, 120 or 240 steps a second, and a jump is as high at each, from 3.73 tiles at 30 to 3.46 at 240. A jump off a wall takes the nearer of two, cast for with `toi` within 0.15 tiles, where it was the left one within 0.2 (#54)
@@ -91,4 +106,3 @@
 - The casts are `toi`, `cast` and `toi_and_exit`, which `toiae` was, all looking forward from now on. `tttoi` and `tttoiae`, which looked back as if the shape had always moved at `vel`, are gone: a game casts from where the shape was instead. The playground opens older links on the nearest query left (#49)
 - 3D `a.cast(&b, vel)` gives a `CastHit`, as 2D's does: `toi`'s time, the contact's normal and a point where the shapes touch, or the shortest way out if they overlap already. Exact for points, balls and boxes but two turned different ways, which go through the ray cast, now with normals and points. The randomized suite checks it against the true contact at 200 times the cases. The ray cast, in both crates, no longer stops at a step that rounding leaves no nearer, which took a near miss for a graze; `toi` is as fast as before (#48)
 - Playground: a bullet hell to play, at <https://lkurcak.github.io/auburn/#bullet-hell>. Every bullet is cast against the ship every frame, and the canvas shows what that costs: in Firefox, 2,000 bullets take 5 µs a frame and 45,000 take 106 µs, about 2.5 ns a bullet, of a frame's 1 to 7 ms of CPU at 60 fps. Its collision code is a dozen lines, which the side panel shows (#47)
-- `toi` of points, balls and boxes takes 0.9 to 1.3 times the formula's time in 2D and 1.15 to 1.4 in 3D, where it took 1.5 to 2.3: `toi` and its rare paths are inlined, the chord answers as early as the formula does, and the slab test skips NaN in one instruction. The rest pays for what the formula skips: precision far away, any speed, and paths along a face (#46)

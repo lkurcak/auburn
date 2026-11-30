@@ -96,6 +96,31 @@ The casts (agent, 29 Nov 2026, #49):
   short to reach the skin counts the cast's hit as touching if the character is within a sliver
   of the skin of it along the normal, however far ahead along `vel` the cast found it.
 
+The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
+out in 0.5.0:
+
+- A query is a method of `Collider`, with no trait of its own. The traits were a second way to
+  call each query, with a second copy of its docs, and only the tests' bounds named them. A
+  function over any two colliders bounds their shapes and transformations, as
+  `move_and_slide` does.
+- Only what a game calls is public. GJK, EPA and the ray cast are how the queries work, and
+  free to change: a game with a shape of its own implements `Shape`, which asks for its
+  support function and nothing else. A trait asks an implementor only for what the queries
+  call.
+- One name for one thing, the same in 2D and 3D: a collider's `transformation`, and its
+  `translation` and `rotation`.
+- The casts answer when, so they take `vel` alone and look as far ahead as it takes.
+  `move_and_slide` answers where the shape ends up, so it takes the step's `time` too. In
+  both, `vel` is a velocity and a time is in the unit it is per: a game passes its velocity
+  and compares `toi` with its step. A cast with a horizon would be a second way to write
+  `toi(..) <= dt`, and would not say when a later hit comes.
+- An answer whose parts need names is a struct, as `CastHit` and `Slide` are. `toi_and_exit`
+  gives a tuple: its name gives the order, and it destructures in one line.
+- `penetrates` keeps its name: the field calls its vector the penetration, and it reads
+  beside `collides`.
+- `move_and_slide`'s skin stays 1/256 of the shape's size: the platformer needed no other. A
+  parameter comes with a game that needs one.
+
 ## Reviews
 
 - Every ten or so merged pull requests, and before a release that breaks the API, review: the
