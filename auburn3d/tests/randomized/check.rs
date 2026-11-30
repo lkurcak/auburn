@@ -127,11 +127,7 @@ impl<A: Sample, B: Sample, TA: Place, TB: Place> Scene<A, B, TA, TB> {
 
 /// `collides` agrees with the truth in both directions, and `penetrates` returns a finite
 /// vector exactly when `collides` is true.
-pub fn collides<A: Sample, B: Sample, T: Place>(cfg: &Config, n: usize) -> Outcome
-where
-    for<'a> Collider<'a, A, T>: Collides<Collider<'a, B, T>> + Penetrates<Collider<'a, B, T>>,
-    for<'a> Collider<'a, B, T>: Collides<Collider<'a, A, T>> + Penetrates<Collider<'a, A, T>>,
-{
+pub fn collides<A: Sample, B: Sample, T: Place>(cfg: &Config, n: usize) -> Outcome {
     let label = label::<A, B, T, T>("collides", cfg);
     let mut rng = Rng::from_label(&label);
     let mut out = Outcome::new(label, n);
@@ -165,11 +161,7 @@ where
 
 /// For overlapping shapes, `penetrates` returns the shortest vector that separates them, in
 /// both directions.
-pub fn penetrates<A: Sample, B: Sample, T: Place>(cfg: &Config, n: usize) -> Outcome
-where
-    for<'a> Collider<'a, A, T>: Penetrates<Collider<'a, B, T>>,
-    for<'a> Collider<'a, B, T>: Penetrates<Collider<'a, A, T>>,
-{
+pub fn penetrates<A: Sample, B: Sample, T: Place>(cfg: &Config, n: usize) -> Outcome {
     let label = label::<A, B, T, T>("penetrates", cfg);
     let mut rng = Rng::from_label(&label);
     let mut out = Outcome::new(label, n);

@@ -6,13 +6,13 @@
 //! Every cast looks forward, from now on (`t >= 0`), and gives `None` if the shapes don't touch
 //! from now on.
 //!
-//! - [`TimeOfImpact::toi`] gives the first time at which the shapes touch: 0 if they overlap
+//! - [`toi`](Collider::toi) gives the first time at which the shapes touch: 0 if they overlap
 //!   already.
-//! - [`Cast::cast`] gives the same time, with how the shapes touch then: the contact's normal,
-//!   and a point where they touch. See [`CastHit`].
-//! - [`TimeOfImpactAndExit::toi_and_exit`] gives that time and the time they stop overlapping:
-//!   whether a bullet gets through a wall, and where it comes out, or whether a fast player
-//!   crossed a trigger within a step.
+//! - [`cast`](Collider::cast) gives the same time, with how the shapes touch then: the
+//!   contact's normal, and a point where they touch. See [`CastHit`].
+//! - [`toi_and_exit`](Collider::toi_and_exit) gives that time and the time they stop
+//!   overlapping: whether a bullet gets through a wall, and where it comes out, or whether a
+//!   fast player crossed a trigger within a step.
 //!
 //! To find when shapes that overlap now first touched, cast from where the moving one was before.
 //!
@@ -25,10 +25,9 @@
 //!
 //! # Points
 //!
-//! Two points touch only where they coincide, as with
-//! [`Collides`](crate::relation::collides::Collides). A point that moves through another one
-//! enters and exits it at the same time, and one that misses it, by more than rounding, gives
-//! `None`.
+//! Two points touch only where they coincide, as with [`collides`](Collider::collides). A point
+//! that moves through another one enters and exits it at the same time, and one that misses it,
+//! by more than rounding, gives `None`.
 //!
 //! # Contact normals
 //!
@@ -37,53 +36,27 @@
 //! rest.
 
 use crate::Vec3;
+#[cfg(doc)]
+use crate::collider::Collider;
 
-/// Where and when a cast first touches: see [`Cast::cast`].
+/// Where and when a cast first touches: see [`Collider::cast`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CastHit {
     /// When the shapes first touch, from now on (`t >= 0`): 0 if they overlap already, as
-    /// [`TimeOfImpact::toi`] gives it.
+    /// [`toi`](Collider::toi) gives it.
     pub time: f32,
     /// The contact's normal at `time`: a unit vector out of the other shape, towards the
     /// moving one, so moving that one along it parts them.
     ///
     /// If they overlap already, it is the way that parts them by the shortest move, as
-    /// [`Penetrates`](crate::relation::penetrates::Penetrates) gives it, and for shapes that
-    /// only touch, the normal where they touch.
+    /// [`penetrates`](Collider::penetrates) gives it, and for shapes that only touch, the
+    /// normal where they touch.
     pub normal: Vec3,
     /// A point where the shapes touch at `time`, in world space.
     ///
     /// If they overlap already, where they would touch once the moving shape had moved out
     /// along `normal`: a point on the other shape's boundary.
     pub point: Vec3,
-}
-
-pub trait Cast<T> {
-    /// When and how the shapes first touch from now on, with `self` moving at `vel`, or
-    /// `None` if they never do.
-    ///
-    /// The time is [`TimeOfImpact::toi`]'s: 0 if they overlap already. See [`CastHit`] for the
-    /// normal and the point, and [the module](self) for the conventions.
-    fn cast(&self, other: &T, vel: Vec3) -> Option<CastHit>;
-}
-
-pub trait TimeOfImpact<T> {
-    /// The first time from now (`t >= 0`) at which the shapes touch, with `self` moving at
-    /// `vel`: 0 if they overlap already, `None` if never.
-    ///
-    /// `self` has moved by `t * vel` by then. See [the module](self) for the conventions.
-    fn toi(&self, other: &T, vel: Vec3) -> Option<f32>;
-}
-
-pub trait TimeOfImpactAndExit<T> {
-    /// The times from now (`t >= 0`) at which the shapes start and stop overlapping, with
-    /// `self` moving at `vel`: an entry of 0 if they overlap already, `None` if they never
-    /// overlap from now on.
-    ///
-    /// The exit is when `self`, having gone through, last touches `other`: never before the
-    /// entry, and ∞ if they overlap forever, as at rest. See [the module](self) for the
-    /// conventions.
-    fn toi_and_exit(&self, other: &T, vel: Vec3) -> Option<(f32, f32)>;
 }
 
 /// Whether a cast at `vel` counts as at rest: every component is too small for its reciprocal

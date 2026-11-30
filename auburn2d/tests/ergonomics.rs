@@ -7,7 +7,6 @@ use auburn2d::shape::shape2d::Shape2d;
 // NOTE: We are intentionally NOT importing any traits here.
 // No `use auburn2d::prelude::*;`
 // No `use auburn2d::shape::Shape;`
-// No `use auburn2d::relation::collides::Collides;`
 
 #[test]
 fn inherent_at_method() {
@@ -30,7 +29,7 @@ fn inherent_at_method() {
 }
 
 #[test]
-fn inherent_relation_methods() {
+fn inherent_query_methods() {
     let ball1 = Ball::new(1.0);
     let pos1 = Vec2::ZERO;
     let c1 = ball1.at(&pos1);

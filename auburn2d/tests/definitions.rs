@@ -1,4 +1,4 @@
-//! Every relation for every pair of shapes at `Vec2`, with the answers worked out by hand.
+//! Every query for every pair of shapes at `Vec2`, with the answers worked out by hand.
 //!
 //! The first shape sits at (1, 2) and the second at (3, 4). Casts move the first along +x
 //! (`a.toi(&b, X)`), or the second (`b.toi(&a, X)`).
@@ -36,10 +36,10 @@ fn assert_push(p: Option<Vec2>, depth: f32, toward: Vec2) {
 }
 
 /// Asserts that the shapes are apart and stay apart when either moves along +x.
-fn assert_apart<A, B>(a: &A, b: &B)
+fn assert_apart<S1, S2>(a: &Collider<S1, Vec2>, b: &Collider<S2, Vec2>)
 where
-    A: Collides<B> + Penetrates<B> + TimeOfImpact<B> + TimeOfImpactAndExit<B>,
-    B: Collides<A> + Penetrates<A> + TimeOfImpact<A> + TimeOfImpactAndExit<A>,
+    S1: Shape + Support,
+    S2: Shape + Support,
 {
     assert!(!a.collides(b) && !b.collides(a));
     assert_eq!(a.penetrates(b), None);

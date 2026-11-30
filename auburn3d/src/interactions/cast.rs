@@ -6,16 +6,16 @@
 //! [`rounded_shape_cast`], on the colliders' support functions, with a ball as its centre
 //! rounded by its radius.
 //!
-//! [`TimeOfImpact::toi`] and [`Cast::cast`] look only forward, from now on, and only for the
+//! [`Collider::toi`] and [`Collider::cast`] look only forward, from now on, and only for the
 //! first touch, as a game's own formula would: [`touch`] gives it, with the contact's normal,
-//! which `toi` doesn't use and the compiler leaves out.
-//! [`TimeOfImpactAndExit::toi_and_exit`] reads its answer off [`span`]: when `a`, moving at
-//! `vel`, overlaps `b`, over all of time. A ball against a box has a formula only for `toi` and
-//! `cast` so far, and its span goes through [`rounded_shape_cast`].
+//! which `toi` doesn't use and the compiler leaves out. [`Collider::toi_and_exit`] reads its
+//! answer off [`span`]: when `a`, moving at `vel`, overlaps `b`, over all of time. A ball against
+//! a box has a formula only for `toi` and `cast` so far, and its span goes through
+//! [`rounded_shape_cast`].
 //!
-//! If the shapes overlap already, [`Cast::cast`] parts them by the shortest move instead, as
-//! [`Penetrates`](crate::relation::penetrates::Penetrates) does, in
-//! [`generic`](super::generic). Either way, [`contact_point`] finds where they touch.
+//! If the shapes overlap already, [`Collider::cast`] parts them by the shortest move instead, as
+//! [`Collider::penetrates`] does, in [`generic`](super::generic). Either way, [`contact_point`]
+//! finds where they touch.
 //!
 //! The formulas are `#[inline]`: without it they aren't inlined into the crate that casts.
 //! `toi` itself, the formulas of `toi` and `cast` for the basic pairs, the matches on the
@@ -26,57 +26,48 @@
 
 use crate::algorithm::toi::{Radii, nearest_to_origin, rounded_shape_cast, sweep};
 use crate::algorithm::{epa, gjk};
+use crate::cast::{CastHit, against, direction_and_speed, from_span, is_at_rest, unit};
 use crate::collider::Collider;
 use crate::interactions::generic::{
     in_ball, in_cuboid, in_rounded_aabb, length_and_direction, outside_aabb, penetration,
 };
 use crate::property::support::Support;
-use crate::relation::cast::{
-    Cast, CastHit, TimeOfImpact, TimeOfImpactAndExit, against, direction_and_speed, from_span,
-    is_at_rest, unit,
-};
 use crate::shape::{Primitive, Shape};
 use crate::transformation::Transformation3d;
 use crate::{Quat, Vec3};
 
-impl<S1, S2, T1, T2> TimeOfImpactAndExit<Collider<'_, S2, T2>> for Collider<'_, S1, T1>
+/// [`Collider::toi_and_exit`].
+pub(crate) fn toi_and_exit<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+    vel: Vec3,
+) -> Option<(f32, f32)>
 where
     S1: Shape + Support,
     S2: Shape + Support,
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    fn toi_and_exit(&self, other: &Collider<'_, S2, T2>, vel: Vec3) -> Option<(f32, f32)> {
-        from_span::toi_and_exit(span(self, other, vel))
-    }
+    from_span::toi_and_exit(span(a, b, vel))
 }
 
-impl<S1, S2, T1, T2> TimeOfImpact<Collider<'_, S2, T2>> for Collider<'_, S1, T1>
+/// [`Collider::toi`].
+#[inline(always)]
+pub(crate) fn toi<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+    vel: Vec3,
+) -> Option<f32>
 where
     S1: Shape + Support,
     S2: Shape + Support,
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    #[inline(always)]
-    fn toi(&self, other: &Collider<'_, S2, T2>, vel: Vec3) -> Option<f32> {
-        let (x, y) = (Form::of(self), Form::of(other));
-        match touch(&x, &y, vel) {
-            Some(touch) => touch.map(|touch| touch.time),
-            None => from_span::toi(support_span(self, other, vel)),
-        }
-    }
-}
-
-impl<S1, S2, T1, T2> Cast<Collider<'_, S2, T2>> for Collider<'_, S1, T1>
-where
-    S1: Shape + Support,
-    S2: Shape + Support,
-    T1: Transformation3d,
-    T2: Transformation3d,
-{
-    fn cast(&self, other: &Collider<'_, S2, T2>, vel: Vec3) -> Option<CastHit> {
-        hit(self, other, vel)
+    let (x, y) = (Form::of(a), Form::of(b));
+    match touch(&x, &y, vel) {
+        Some(touch) => touch.map(|touch| touch.time),
+        None => from_span::toi(support_span(a, b, vel)),
     }
 }
 
@@ -121,9 +112,9 @@ where
     rounded_shape_cast(x.core(a, origin), y.core(b, origin), radii(&x, &y), vel)
 }
 
-/// When and how `a`, moving at `vel`, first touches `b` from now on: see [`Cast::cast`].
+/// [`Collider::cast`]: when and how `a`, moving at `vel`, first touches `b` from now on.
 #[inline(always)]
-fn hit<S1, S2, T1, T2>(
+pub(crate) fn hit<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
     b: &Collider<'_, S2, T2>,
     vel: Vec3,
@@ -742,7 +733,7 @@ fn aligned_touch(p: Vec3, half: Vec3, cuboid: &Cuboid, vel: Vec3) -> Option<Touc
 fn ball_cuboid_touch(centre: Vec3, radius: f32, cuboid: &Cuboid, vel: Vec3) -> Option<Touch> {
     let half = cuboid.half;
     let (p, vel) = cuboid.in_frame(centre, vel);
-    // As `Collides` has it, so that casts at rest agree with it.
+    // As `collides` has it, so that casts at rest agree with it.
     if in_rounded_aabb(p, half, radius) {
         return Some(Touch::NOW);
     }
@@ -756,7 +747,7 @@ fn ball_cuboid_touch(centre: Vec3, radius: f32, cuboid: &Cuboid, vel: Vec3) -> O
         rounded_edges_touch(p, half, radius, vel, q)?
     } else {
         // In front of a face, it is in the widened box at time 0 only by rounding: at rest,
-        // apart, as `Collides` finds it.
+        // apart, as `collides` finds it.
         if time == 0.0 && is_at_rest(vel) {
             return None;
         }

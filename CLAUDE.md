@@ -102,7 +102,8 @@ out in 0.5.0:
 - A query is a method of `Collider`, with no trait of its own. The traits were a second way to
   call each query, with a second copy of its docs, and only the tests' bounds named them. A
   function over any two colliders bounds their shapes and transformations, as
-  `move_and_slide` does.
+  `move_and_slide` does. A trait can come back without breaking anything, if a query against
+  something other than a collider needs one: a method of the type wins over a trait's.
 - Only what a game calls is public. GJK, EPA and the ray cast are how the queries work, and
   free to change: a game with a shape of its own implements `Shape`, which asks for its
   support function and nothing else. A trait asks an implementor only for what the queries

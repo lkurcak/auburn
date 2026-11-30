@@ -1,5 +1,6 @@
 use crate::Vec2;
 
+use crate::cast::CastHit;
 use crate::{prelude::Support, shape::Shape, transformation::Transformation2d};
 
 #[derive(Debug)]
@@ -40,7 +41,13 @@ impl<'a, S: Shape, I: Transformation2d> Collider<'a, S, I> {
         Self { shape, isometry }
     }
 
-    /// Whether this collider overlaps another object. Touching counts.
+    /// Whether this collider overlaps `other`. Touching counts, as in the casts: shapes that
+    /// only touch collide.
+    ///
+    /// Points, balls, boxes and polygons have exact formulas against each other, under the
+    /// crate's transformations, but for a ball that one stretches. For those pairs,
+    /// [`penetrates`](Self::penetrates) gives a vector exactly when `collides` is true, and a
+    /// cast at rest finds them overlapping exactly then too, but for a ball against a polygon.
     ///
     /// # Examples
     ///
@@ -56,17 +63,21 @@ impl<'a, S: Shape, I: Transformation2d> Collider<'a, S, I> {
     /// assert!(ball.at(&t1).collides(&ball.at(&t2)));
     /// assert!(!ball.at(&t1).collides(&ball.at(&t3)));
     /// ```
-    pub fn collides<T>(&self, other: &T) -> bool
+    #[inline]
+    pub fn collides<S2, T2>(&self, other: &Collider<'_, S2, T2>) -> bool
     where
-        Self: crate::relation::collides::Collides<T>,
+        S: Support,
+        S2: Shape + Support,
+        T2: Transformation2d,
     {
-        crate::relation::collides::Collides::collides(self, other)
+        crate::interactions::generic::collides(self, other)
     }
 
-    /// The shortest move of this collider that parts it from another object, so that they
-    /// only touch, or `None` if they don't overlap.
+    /// The shortest move of this collider that parts it from `other`, so that they only touch,
+    /// or `None` if they don't overlap.
     ///
-    /// Moving `self` by it resolves the collision. Shapes that only touch give a zero vector.
+    /// Moving `self` by it resolves the collision. Shapes that only touch give a zero vector:
+    /// touching counts, as in [`collides`](Self::collides).
     ///
     /// # Examples
     ///
@@ -84,16 +95,19 @@ impl<'a, S: Shape, I: Transformation2d> Collider<'a, S, I> {
     ///     panic!("Should penetrate");
     /// }
     /// ```
-    pub fn penetrates<T>(&self, other: &T) -> Option<Vec2>
+    #[inline]
+    pub fn penetrates<S2, T2>(&self, other: &Collider<'_, S2, T2>) -> Option<Vec2>
     where
-        Self: crate::relation::penetrates::Penetrates<T>,
+        S: Support,
+        S2: Shape + Support,
+        T2: Transformation2d,
     {
-        crate::relation::penetrates::Penetrates::penetrates(self, other)
+        crate::interactions::generic::penetrates(self, other)
     }
 
     /// The first time from now (`t >= 0`) at which this collider, moving at `vel`, touches
     /// `other`: 0 if they overlap already, `None` if they never touch from now on. It has
-    /// moved by `t * vel` by then.
+    /// moved by `t * vel` by then. See [the `cast` module](crate::cast) for the conventions.
     ///
     /// # Examples
     ///
@@ -109,16 +123,20 @@ impl<'a, S: Shape, I: Transformation2d> Collider<'a, S, I> {
     /// let toi = ball.at(&t1).toi(&ball.at(&t2), Vec2::new(5.0, 0.0));
     /// assert_eq!(toi, Some(0.4));
     /// ```
-    pub fn toi<T>(&self, other: &T, vel: Vec2) -> Option<f32>
+    #[inline(always)]
+    pub fn toi<S2, T2>(&self, other: &Collider<'_, S2, T2>, vel: Vec2) -> Option<f32>
     where
-        Self: crate::relation::cast::TimeOfImpact<T>,
+        S: Support,
+        S2: Shape + Support,
+        T2: Transformation2d,
     {
-        crate::relation::cast::TimeOfImpact::toi(self, other, vel)
+        crate::interactions::cast::toi(self, other, vel)
     }
 
     /// When and how this collider first touches `other` from now on, moving at `vel`: the
     /// time, as [`toi`](Self::toi) gives it, the contact's normal, out of `other`, and a point
-    /// where they touch. `None` if they never do. See [`CastHit`](crate::relation::cast::CastHit).
+    /// where they touch. `None` if they never do. See [`CastHit`], and [the `cast`
+    /// module](crate::cast) for the conventions.
     ///
     /// # Examples
     ///
@@ -140,16 +158,20 @@ impl<'a, S: Shape, I: Transformation2d> Collider<'a, S, I> {
     /// let slide = vel - hit.normal * vel.dot(hit.normal);
     /// assert_eq!(slide, Vec2::new(0.0, 1.0));
     /// ```
-    pub fn cast<T>(&self, other: &T, vel: Vec2) -> Option<crate::relation::cast::CastHit>
+    pub fn cast<S2, T2>(&self, other: &Collider<'_, S2, T2>, vel: Vec2) -> Option<CastHit>
     where
-        Self: crate::relation::cast::Cast<T>,
+        S: Support,
+        S2: Shape + Support,
+        T2: Transformation2d,
     {
-        crate::relation::cast::Cast::cast(self, other, vel)
+        crate::interactions::cast::hit(self, other, vel)
     }
 
     /// When this collider, moving at `vel`, starts and stops overlapping `other` from now on:
     /// the entry as [`toi`](Self::toi) gives it, 0 if they overlap already, and the exit, when
-    /// it last touches `other` on its way through. `None` if they never touch from now on.
+    /// it last touches `other` on its way through: never before the entry, and ∞ if they
+    /// overlap forever, as at rest. `None` if they never touch from now on. See [the `cast`
+    /// module](crate::cast) for the conventions.
     ///
     /// # Examples
     ///
@@ -168,11 +190,17 @@ impl<'a, S: Shape, I: Transformation2d> Collider<'a, S, I> {
     /// assert!(exit <= 1.0);
     /// assert_eq!(exit * vel, Vec2::new(7.0, 0.0));
     /// ```
-    pub fn toi_and_exit<T>(&self, other: &T, vel: Vec2) -> Option<(f32, f32)>
+    pub fn toi_and_exit<S2, T2>(
+        &self,
+        other: &Collider<'_, S2, T2>,
+        vel: Vec2,
+    ) -> Option<(f32, f32)>
     where
-        Self: crate::relation::cast::TimeOfImpactAndExit<T>,
+        S: Support,
+        S2: Shape + Support,
+        T2: Transformation2d,
     {
-        crate::relation::cast::TimeOfImpactAndExit::toi_and_exit(self, other, vel)
+        crate::interactions::cast::toi_and_exit(self, other, vel)
     }
 
     /// Moves this collider at `vel` for `time`, as a kinematic character moves: up to the first

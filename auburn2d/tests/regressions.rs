@@ -316,7 +316,7 @@ fn poly2d_new_checks_convexity_in_debug_builds() {
 }
 
 /// Point–Ball and Ball–Ball casts over all of time divided by a zero velocity and gave NaN.
-/// At rest, overlapping shapes now overlap forever, as the `relation::cast` docs say.
+/// At rest, overlapping shapes now overlap forever, as the `cast` module's docs say.
 #[test]
 fn casts_at_rest_are_not_nan() {
     let (p, inside, far) = (Vec2::ZERO, Vec2::new(0.5, 0.0), Vec2::new(5.0, 0.0));

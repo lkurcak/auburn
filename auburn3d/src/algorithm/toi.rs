@@ -18,7 +18,7 @@
 
 use super::gjk::gjk;
 use crate::Vec3;
-use crate::relation::cast::{direction_and_speed, is_at_rest, unit};
+use crate::cast::{direction_and_speed, is_at_rest, unit};
 
 const GJK_MAX_ITERATIONS: usize = 30;
 const RAY_CAST_MAX_ITERATIONS: usize = 64;
