@@ -2,15 +2,20 @@
 
 ## Now
 
-1. Release 0.5.0, in a pull request of its own: `toi_and_exit` and the casts that are gone
-   (#49), 2D `move_and_slide` (#50), and what the review renamed and took away (#57).
+1. 3D `cast` in the benchmarks, next to parry and the formula, as 2D's is: points, balls and
+   boxes, at `Vec3` positions and turned. And `toi_and_exit`, which is in none, in 2D or 3D,
+   though Design has the benchmarks check that the basic pairs keep up with the formula.
+1. 3D boxes turned different ways: `collides`, `penetrates` and the casts by the separating
+   axis test, as 2D has them. They go through GJK and EPA, at 323, 702 and 2,360 ns (`toi`)
+   against parry's 114, 993 and 1,220. `toi` took 2,160 before #45, which changed only where
+   the code lands.
+1. Segment shape and a ray query API.
+1. Capsule shape in 2D and 3D: a segment rounded by a radius, as a ball is a point.
 
 ## Later
 
 ### Base layer and upkeep
 
-- Capsule shape in 2D and 3D.
-- Segment shape and a ray query API.
 - More shapes in the enums: `Poly2d` in `Shape2d`; a 3D convex hull/polyhedron shape and a `Shape3d` enum.
 - Cleanup: remove the commented-out code and the duplicated iteration constants.
 - American spelling throughout: `centre` is still in identifiers, such as the `centre` fields of
@@ -52,15 +57,8 @@
   uneven bevy scale or a custom curved shape, in 2D and 3D: the normal comes from the ray
   cast's last separating line or plane, so at a curved contact it can be off by about the
   square root of the cast's tolerance. The randomized suites sample no such shape.
-- 3D `cast` in the benchmarks, next to parry and the formula, as 2D's is: points, balls and
-  boxes, at `Vec3` positions and turned. And `toi_and_exit`, which is in none, in 2D or 3D,
-  though Design has the benchmarks check that the basic pairs keep up with the formula.
 - [3D ray cast stalls short of the set](backlog/ray-cast-near-miss.md): at 1000 times the
   cases, two boxes turned different ways get 1 in 300,000 of two checks wrong.
-- 3D boxes turned different ways: `collides`, `penetrates` and the casts by the separating
-  axis test, as 2D has them. They go through GJK and EPA, at 323, 702 and 2,360 ns (`toi`)
-  against parry's 114, 993 and 1,220. `toi` took 2,160 before #45, which changed only where
-  the code lands.
 - 3D `toi_and_exit` of a ball against a box through the rounded box, as `toi` has it since
   #45, instead of the ray cast, at about 470 ns: what `toi` took through it before #45, as
   `toi_and_exit` has no benchmark.
@@ -83,6 +81,7 @@
 
 ## Done
 
+- Released 0.5.0 on crates.io: casts that look only forward, with `toi_and_exit` (#49), 2D `move_and_slide` (#50, #56), and the API the first review settled: the queries as `Collider`'s methods, one `Shape` trait, one name for a transformation, and only what a game calls public (#57 to #62) (#64)
 - The front pages: crate-level docs in both crates, and the same examples in the three READMEs, run as doctests: a shape `at` a transformation, each query, and 2D's `move_and_slide`. The `cast` module says that a cast takes a velocity and answers in the unit of time it is per, so a game compares `toi` with its step, as the bullet hell's `hits` and the `toi_and_exit` examples now do. 3D's `collides`, `penetrates` and `toi` have examples (#62)
 - Only what a game calls is public: `algorithm` (GJK, EPA and the ray cast) and `interactions` are private in both crates, and 2D's `derive_type::Wrapper`, deprecated since 0.1.0, is gone. `shape_cast` went with them, and 3D's near-miss test of the ray cast is in the crate (#61)
 - One name for a transformation: `Collider`'s `isometry` is `transformation`, and `Transform2d`'s and `Transform3d`'s `pos` and `rot` are `translation` and `rotation`. `Transformation2d` and `Transformation3d` ask only for what the queries call: `support_direction` has no default, and `inverse` and `compose` are the built-in types' own methods. The built-in transformations are `Copy`, and `Pos2d` and `Pos3d` are gone: a `Vec2` or a `Vec3` is the same (#60)
