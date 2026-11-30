@@ -26,6 +26,11 @@ const SKIN: f32 = 1.0 / 256.0;
 /// How far a hit leaves the shape beyond the skin, as a fraction of it.
 const STEP_BACK: f32 = 1.0 / 16.0;
 
+/// How far beyond the skin of an obstacle the shape touches it already, as a fraction of the
+/// skin, along the normal of where `vel` would take it into the skin: twice as far as a hit
+/// leaves it, so that rounding can't take a shape at rest out of it.
+const TOUCHING: f32 = 2.0 * STEP_BACK;
+
 /// How far into an obstacle a velocity can go and still count as along it, as the sine of the
 /// angle: about 1e-6, more than rounding leaves in a velocity slid along it, and too little to
 /// take the shape further into the skin than a millionth of the way it went.
@@ -51,6 +56,7 @@ where
     let x = Form::of(a);
     let skin = skin(a, &x);
     let step_back = skin * STEP_BACK;
+    let touching = skin * TOUCHING;
     let mut slide = Slide::new(vel);
     for b in obstacles.clone() {
         if let Some((normal, depth)) = grown_way_out(a, &x, slide.moved, &b, skin) {
@@ -60,32 +66,43 @@ where
     let mut left = time;
     while !is_at_rest(slide.vel) && !slide.is_full() {
         let vel = slide.vel;
-        let mut first: Option<SlideHit> = None;
+        let mut first: Option<(SlideHit, Collider<'b, S2, T2>)> = None;
         for (obstacle, b) in obstacles.clone().enumerate() {
             let Some(hit) = grown_hit(a, &x, slide.moved, &b, skin, vel) else {
                 continue;
             };
-            let sooner = first.is_none_or(|first| hit.time < first.time);
-            if hit.time <= left && sooner && goes_into(vel, hit.normal) {
+            // A step too short to reach the skin still hits what it touches already.
+            let reaches = hit.time <= left || gap(hit.time, hit.normal, vel) <= touching;
+            let sooner = first.is_none_or(|(first, _)| hit.time < first.time);
+            if reaches && sooner && goes_into(vel, hit.normal) {
                 let CastHit {
                     time,
                     normal,
                     point,
                 } = hit;
-                first = Some(SlideHit {
+                let hit = SlideHit {
                     obstacle,
                     time,
                     normal,
                     point,
-                });
+                };
+                first = Some((hit, b));
             }
         }
-        let Some(mut hit) = first else {
+        let Some((mut hit, b)) = first else {
             slide.moved += vel * left;
             break;
         };
-        slide.moved += vel * hit.time + hit.normal * step_back;
-        left -= hit.time;
+        if hit.time <= left {
+            slide.moved += vel * hit.time + hit.normal * step_back;
+            left -= hit.time;
+        } else {
+            // It touches already, so it goes no nearer, and out to where a hit leaves it if it is
+            // nearer than that.
+            hit.point = touching_point(&x, slide.moved, &b, skin, &hit, vel);
+            let gap = gap(hit.time, hit.normal, vel);
+            slide.moved += hit.normal * (step_back - gap).max(0.0);
+        }
         hit.time = time - left;
         let along = vel - hit.normal * vel.dot(hit.normal);
         // In 2D, a velocity that slides along one obstacle into another that it hit before has
@@ -110,6 +127,12 @@ fn skin<S: Shape + Support, T: Transformation2d>(a: &Collider<'_, S, T>, x: &For
         }
     };
     size * SKIN
+}
+
+/// How far beyond the skin the shape is from what it hits at `time`, moving at `vel`, along the
+/// contact's `normal`: how far into it `vel` takes it until then.
+fn gap(time: f32, normal: Vec2, vel: Vec2) -> f32 {
+    -time * vel.dot(normal)
 }
 
 /// Whether `vel` goes into what it touches with `normal`, by more than [`ALONG`].
@@ -192,6 +215,29 @@ where
         point: hit.point + origin,
         ..hit
     })
+}
+
+/// For a hit of the shape at its form `x` moved by `shift`, which it touches already but for
+/// less than [`TOUCHING`] of the skin: the point where it would touch `b`, but for the skin,
+/// moving straight into it along the normal, instead of on along `vel` as far as `hit` has it.
+fn touching_point<S: Shape + Support, T: Transformation2d>(
+    x: &Form<'_>,
+    shift: Vec2,
+    b: &Collider<'_, S, T>,
+    skin: f32,
+    hit: &SlideHit,
+    vel: Vec2,
+) -> Vec2 {
+    let ahead = hit.time * vel;
+    let straight_in = hit.normal * ahead.dot(hit.normal);
+    let y = Form::of(b);
+    if let Some(x) = shifted(x, shift)
+        && grown(&x, &y, skin).is_some()
+    {
+        return contact_point(&x, &y, straight_in - skin * hit.normal, hit.normal);
+    }
+    // Through the support functions, back along the side where it touches.
+    hit.point - (ahead - straight_in)
 }
 
 /// The shortest way out of `b` for `a`, at its form `x` moved by `shift` and grown by `skin`,

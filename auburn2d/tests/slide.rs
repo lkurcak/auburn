@@ -149,6 +149,38 @@ fn stands_still_at_rest() {
 }
 
 #[test]
+fn hits_the_floor_it_stands_on_on_every_step_however_short() {
+    // On the shortest steps, gravity pulls the character down by less than a millionth of its
+    // size, much less than the skin.
+    let shapes = [
+        (Shape2d::box2d(0.4, 0.75), 0.75, 0.4),
+        (Shape2d::ball(0.4), 0.4, 0.4),
+    ];
+    for (shape, bottom, size) in shapes {
+        for steps_a_second in [60.0, 480.0, 960.0, 1920.0, 3840.0, 10_000.0] {
+            let dt = 1.0 / steps_a_second;
+            let start = Vec2::new(0.0, bottom + rest(size));
+            let (mut pos, mut vel) = (start, Vec2::ZERO);
+            for step in 0..1000 {
+                vel.y -= 50.0 * dt;
+                let slide = shape
+                    .at(&pos)
+                    .move_and_slide([FLOOR.at(&FLOOR_AT)], vel, dt);
+                pos += slide.moved;
+                vel = slide.vel;
+                let normals: Vec<Vec2> = slide.hits().iter().map(|hit| hit.normal).collect();
+                let at = format!("{shape:?}, {steps_a_second} steps a second, step {step}");
+                assert_eq!(normals, [Vec2::Y], "{at}: {slide:?}");
+                assert_eq!(vel, Vec2::ZERO, "{at}");
+                // Right below it.
+                assert_near(slide.hits()[0].point, Vec2::ZERO);
+            }
+            assert_near(pos, start);
+        }
+    }
+}
+
+#[test]
 fn moves_out_of_what_it_starts_in() {
     // Sunk 0.25 into the floor, it comes out by the shortest way, up, and then falls back onto
     // it.
@@ -266,32 +298,61 @@ mod tiles {
         (0..n).map(|i| Vec2::new(i as f32 + 0.5, -0.5)).collect()
     }
 
+    /// `n` steps of `dt`, on which rounding may turn the floor's normal by up to `tilt` from
+    /// straight up.
+    #[derive(Clone, Copy)]
+    struct Steps {
+        n: usize,
+        dt: f32,
+        tilt: f32,
+    }
+
+    /// `n` steps of 1/60 s, on which the floor's normal is straight up.
+    const fn at_60(n: usize) -> Steps {
+        Steps {
+            n,
+            dt: DT,
+            tilt: 0.0,
+        }
+    }
+
     /// Runs `shape` at `run` along x from `at`, with gravity pulling it down at 30, for
     /// `steps`: where it ends, and whether every step after the first `landing` hit only the
-    /// floor's top, and nothing else.
+    /// floor's top, and nothing else, below the shape or where the step took it.
     fn run<S: Shape + Support>(
         shape: &S,
         at: Vec2,
         run: f32,
         tiles: &[Vec2],
         landing: usize,
-        steps: usize,
+        steps: Steps,
     ) -> Vec2 {
+        let Steps { n, dt, tilt } = steps;
+        let reach = shape.support(Vec2::X).x + run.abs() * dt;
         let (mut pos, mut vel) = (at, Vec2::new(run, 0.0));
-        for step in 0..steps {
+        for step in 0..n {
+            let from = pos;
             vel.x = run;
-            vel.y -= 30.0 * DT;
+            vel.y -= 30.0 * dt;
             let slide = shape
                 .at(&pos)
-                .move_and_slide(tiles.iter().map(|at| TILE.at(at)), vel, DT);
+                .move_and_slide(tiles.iter().map(|at| TILE.at(at)), vel, dt);
             pos += slide.moved;
             vel = slide.vel;
             if step >= landing {
-                let normals: Vec<Vec2> = slide.hits().iter().map(|hit| hit.normal).collect();
-                assert_eq!(normals, [Vec2::Y], "step {step}, at {pos}: {slide:?}");
-                assert_eq!(vel, Vec2::new(run, 0.0), "step {step}, at {pos}");
-                let ran = slide.moved.x - run * DT;
-                assert!(ran.abs() < 1e-6, "step {step}, at {pos}: {slide:?}");
+                let at = format!("step {step}, at {pos}: {slide:?}");
+                let [hit] = slide.hits() else {
+                    panic!("one hit, {at}");
+                };
+                assert!(hit.normal.angle_to(Vec2::Y).abs() <= tilt, "{at}");
+                assert!(
+                    (vel - Vec2::new(run, 0.0)).length() <= run.abs() * tilt,
+                    "{at}"
+                );
+                let ran = slide.moved.x - run * dt;
+                assert!(ran.abs() < 1e-6, "{at}");
+                assert!(hit.point.y.abs() <= 1e-5 + tilt * reach, "{at}");
+                assert!((hit.point.x - from.x).abs() <= reach, "{at}");
             }
         }
         pos
@@ -302,7 +363,7 @@ mod tiles {
         let tiles = floor(100);
         for (start, landing) in [(1.0, 0), (1.0 + 1e-6, 1), (2.0, 20)] {
             let at = Vec2::new(1.0, start);
-            let end = run(&PLAYER, at, 5.0, &tiles, landing, 600);
+            let end = run(&PLAYER, at, 5.0, &tiles, landing, at_60(600));
             // 5 a second, for 10 seconds.
             assert!((end.x - 51.0).abs() < 1e-3, "from {at}: at {end}");
             assert!((end.y - 1.0).abs() < 2.0 * rest(0.5), "from {at}: at {end}");
@@ -313,7 +374,7 @@ mod tiles {
     fn a_ball_runs_over_the_seams_of_a_floor() {
         let tiles = floor(100);
         let ball = Ball::new(0.5);
-        let end = run(&ball, Vec2::new(1.0, 0.5), 5.0, &tiles, 0, 600);
+        let end = run(&ball, Vec2::new(1.0, 0.5), 5.0, &tiles, 0, at_60(600));
         assert!((end.x - 51.0).abs() < 1e-3, "at {end}");
     }
 
@@ -325,9 +386,42 @@ mod tiles {
             .collect();
         // Left for a second, then right for ten. Each step runs as far as near the origin, but
         // adding it to a position near 1000 rounds it to 6e-5.
-        let end = run(&PLAYER, Vec2::new(1010.0, 1.0), -5.0, &tiles, 0, 60);
-        let end = run(&PLAYER, end, 5.0, &tiles, 0, 600);
+        let end = run(&PLAYER, Vec2::new(1010.0, 1.0), -5.0, &tiles, 0, at_60(60));
+        let end = run(&PLAYER, end, 5.0, &tiles, 0, at_60(600));
         assert!((end.x - 1055.0).abs() < 660.0 * 3e-5, "at {end}");
+    }
+
+    #[test]
+    fn runs_over_the_seams_on_short_steps() {
+        // 10,000 steps a second, over five seams. Gravity pulls the character into the floor by
+        // much less than the skin on each, so the floor is hit a long way ahead, at a shallow
+        // angle, and the ball's normal can come out of the next tile's rounded corner instead,
+        // turned by rounding.
+        let tiles = floor(10);
+        let steps = Steps {
+            n: 10_000,
+            dt: 1e-4,
+            tilt: 1e-3,
+        };
+        let end = run(
+            &PLAYER,
+            Vec2::new(1.0, 1.0 + rest(0.5)),
+            5.0,
+            &tiles,
+            0,
+            steps,
+        );
+        assert!((end.x - 6.0).abs() < 1e-3, "at {end}");
+        let ball = Ball::new(0.5);
+        let end = run(
+            &ball,
+            Vec2::new(1.0, 0.5 + rest(0.5)),
+            5.0,
+            &tiles,
+            0,
+            steps,
+        );
+        assert!((end.x - 6.0).abs() < 1e-3, "at {end}");
     }
 
     #[test]

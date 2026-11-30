@@ -88,6 +88,14 @@ The casts (agent, 29 Nov 2026, #49):
   `tttoi` and `tttoiae` went.
 - A query has a name a reader can say: `toi` is the field's own term, `toiae` was not.
 
+`move_and_slide` (agent, 30 Nov 2026, #56):
+
+- What a character touches is found by casting along `vel`, not by what is nearest to it: along
+  a floor of tiles, the nearest part of the next tile can be its rounded corner, whose normal is
+  turned up and back, while a cast along `vel` reaches the face beside it first. So a step too
+  short to reach the skin counts the cast's hit as touching if the character is within a sliver
+  of the skin of it along the normal, however far ahead along `vel` the cast found it.
+
 ## Reviews
 
 - Every ten or so merged pull requests, and before a release that breaks the API, review: the
