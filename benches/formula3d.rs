@@ -12,6 +12,7 @@
 //!
 //! Every function is `#[inline(always)]`, as a game writes its formula into its loop.
 
+use auburn3d::prelude::CastHit;
 use auburn3d::{Quat, Vec3};
 
 /// A shape as a game would keep it: where it is, how it's turned, and how big it is.
@@ -24,9 +25,13 @@ pub struct Body {
     pub half_size: Vec3,
 }
 
+/// The time, the normal out of the shape, and how deep the point is in it then: 0 unless it
+/// is inside from the start.
+type Entry = (f32, Vec3, f32);
+
 /// A sphere of `radius` at the origin, and a point at `p` moving at `v`.
 pub mod sphere {
-    use super::Vec3;
+    use super::{Entry, Vec3};
 
     #[inline(always)]
     pub fn contains(p: Vec3, radius: f32) -> bool {
@@ -63,11 +68,40 @@ pub mod sphere {
         }
         Some(c / (-b + discriminant.sqrt()))
     }
+
+    #[inline(always)]
+    pub fn entry(p: Vec3, radius: f32, v: Vec3) -> Option<Entry> {
+        let t = toi(p, radius, v)?;
+        let q = p + v * t;
+        let d = q.length();
+        let normal = if d > 0.0 { q / d } else { Vec3::X };
+        Some((t, normal, (radius - d).max(0.0)))
+    }
+
+    /// When the point is in the sphere from now on: from when to when. None of the pairs is at
+    /// rest, where the exit would be 0/0.
+    #[inline(always)]
+    pub fn toi_and_exit(p: Vec3, radius: f32, v: Vec3) -> Option<(f32, f32)> {
+        let c = p.length_squared() - radius * radius;
+        let b = p.dot(v);
+        let a = v.length_squared();
+        let discriminant = b * b - a * c;
+        if discriminant < 0.0 {
+            return None;
+        }
+        // The exit times `a`: negative once the point has gone through.
+        let far = discriminant.sqrt() - b;
+        if far < 0.0 {
+            return None;
+        }
+        let entry = if c <= 0.0 { 0.0 } else { c / far };
+        Some((entry, far / a))
+    }
 }
 
 /// A box of `half` size at the origin, and a point at `p` moving at `v`: the slab test.
 pub mod aabb {
-    use super::Vec3;
+    use super::{Entry, Vec3};
 
     #[inline(always)]
     pub fn contains(p: Vec3, half: Vec3) -> bool {
@@ -95,6 +129,44 @@ pub mod aabb {
         let (t1, t2) = ((-half - p) * inv, (half - p) * inv);
         let (entry, exit) = (t1.min(t2).max_element(), t1.max(t2).min_element());
         (entry <= exit && exit >= 0.0).then_some(entry.max(0.0))
+    }
+
+    #[inline(always)]
+    pub fn toi_and_exit(p: Vec3, half: Vec3, v: Vec3) -> Option<(f32, f32)> {
+        let inv = v.recip();
+        let (t1, t2) = ((-half - p) * inv, (half - p) * inv);
+        let (entry, exit) = (t1.min(t2).max_element(), t1.max(t2).min_element());
+        (entry <= exit && exit >= 0.0).then_some((entry.max(0.0), exit))
+    }
+
+    #[inline(always)]
+    pub fn entry(p: Vec3, half: Vec3, v: Vec3) -> Option<Entry> {
+        let inv = v.recip();
+        let (t1, t2) = ((-half - p) * inv, (half - p) * inv);
+        let near = t1.min(t2);
+        let (entry, exit) = (near.max_element(), t1.max(t2).min_element());
+        if entry > exit || exit < 0.0 {
+            return None;
+        }
+        if entry < 0.0 {
+            // Inside already: out across the nearest side.
+            let depth = half - p.abs();
+            return Some(if depth.x < depth.y && depth.x < depth.z {
+                (0.0, Vec3::new(1f32.copysign(p.x), 0.0, 0.0), depth.x)
+            } else if depth.y < depth.z {
+                (0.0, Vec3::new(0.0, 1f32.copysign(p.y), 0.0), depth.y)
+            } else {
+                (0.0, Vec3::new(0.0, 0.0, 1f32.copysign(p.z)), depth.z)
+            });
+        }
+        let normal = if near.x > near.y && near.x > near.z {
+            Vec3::new(-v.x.signum(), 0.0, 0.0)
+        } else if near.y > near.z {
+            Vec3::new(0.0, -v.y.signum(), 0.0)
+        } else {
+            Vec3::new(0.0, 0.0, -v.z.signum())
+        };
+        Some((entry, normal, 0.0))
     }
 }
 
@@ -130,6 +202,13 @@ pub mod rounded {
     }
 }
 
+/// `a`'s center where it first touches `b`, from an entry relative to `b`'s center: moved out
+/// along the normal if it starts inside.
+#[inline(always)]
+fn hit((time, normal, depth): Entry, a: &Body, vel: Vec3) -> (f32, Vec3, Vec3) {
+    (time, normal, a.pos + vel * time + normal * depth)
+}
+
 #[inline(always)]
 pub fn point_ball_collides(a: &Body, b: &Body) -> bool {
     sphere::contains(a.pos - b.pos, b.radius)
@@ -143,6 +222,21 @@ pub fn point_ball_penetrates(a: &Body, b: &Body) -> Option<Vec3> {
 #[inline(always)]
 pub fn point_ball_toi(a: &Body, b: &Body, vel: Vec3) -> Option<f32> {
     sphere::toi(a.pos - b.pos, b.radius, vel)
+}
+
+#[inline(always)]
+pub fn point_ball_cast(a: &Body, b: &Body, vel: Vec3) -> Option<CastHit> {
+    let (time, normal, point) = hit(sphere::entry(a.pos - b.pos, b.radius, vel)?, a, vel);
+    Some(CastHit {
+        time,
+        normal,
+        point,
+    })
+}
+
+#[inline(always)]
+pub fn point_ball_toi_and_exit(a: &Body, b: &Body, vel: Vec3) -> Option<(f32, f32)> {
+    sphere::toi_and_exit(a.pos - b.pos, b.radius, vel)
 }
 
 #[inline(always)]
@@ -161,6 +255,22 @@ pub fn ball_ball_toi(a: &Body, b: &Body, vel: Vec3) -> Option<f32> {
 }
 
 #[inline(always)]
+pub fn ball_ball_cast(a: &Body, b: &Body, vel: Vec3) -> Option<CastHit> {
+    let entry = sphere::entry(a.pos - b.pos, a.radius + b.radius, vel)?;
+    let (time, normal, center) = hit(entry, a, vel);
+    Some(CastHit {
+        time,
+        normal,
+        point: center - normal * a.radius,
+    })
+}
+
+#[inline(always)]
+pub fn ball_ball_toi_and_exit(a: &Body, b: &Body, vel: Vec3) -> Option<(f32, f32)> {
+    sphere::toi_and_exit(a.pos - b.pos, a.radius + b.radius, vel)
+}
+
+#[inline(always)]
 pub fn point_box_collides(a: &Body, b: &Body) -> bool {
     aabb::contains(a.pos - b.pos, b.half_size)
 }
@@ -173,6 +283,21 @@ pub fn point_box_penetrates(a: &Body, b: &Body) -> Option<Vec3> {
 #[inline(always)]
 pub fn point_box_toi(a: &Body, b: &Body, vel: Vec3) -> Option<f32> {
     aabb::toi(a.pos - b.pos, b.half_size, vel)
+}
+
+#[inline(always)]
+pub fn point_box_cast(a: &Body, b: &Body, vel: Vec3) -> Option<CastHit> {
+    let (time, normal, point) = hit(aabb::entry(a.pos - b.pos, b.half_size, vel)?, a, vel);
+    Some(CastHit {
+        time,
+        normal,
+        point,
+    })
+}
+
+#[inline(always)]
+pub fn point_box_toi_and_exit(a: &Body, b: &Body, vel: Vec3) -> Option<(f32, f32)> {
+    aabb::toi_and_exit(a.pos - b.pos, b.half_size, vel)
 }
 
 #[inline(always)]
@@ -201,6 +326,25 @@ pub fn box_box_toi(a: &Body, b: &Body, vel: Vec3) -> Option<f32> {
 }
 
 #[inline(always)]
+pub fn box_box_cast(a: &Body, b: &Body, vel: Vec3) -> Option<CastHit> {
+    let entry = aabb::entry(a.pos - b.pos, a.half_size + b.half_size, vel)?;
+    let (time, normal, center) = hit(entry, a, vel);
+    // The middle of where the boxes meet.
+    let lo = (center - a.half_size).max(b.pos - b.half_size);
+    let hi = (center + a.half_size).min(b.pos + b.half_size);
+    Some(CastHit {
+        time,
+        normal,
+        point: 0.5 * (lo + hi),
+    })
+}
+
+#[inline(always)]
+pub fn box_box_toi_and_exit(a: &Body, b: &Body, vel: Vec3) -> Option<(f32, f32)> {
+    aabb::toi_and_exit(a.pos - b.pos, a.half_size + b.half_size, vel)
+}
+
+#[inline(always)]
 pub fn point_turned_box_collides(a: &Body, b: &Body) -> bool {
     aabb::contains(b.rot.inverse() * (a.pos - b.pos), b.half_size)
 }
@@ -214,6 +358,25 @@ pub fn point_turned_box_penetrates(a: &Body, b: &Body) -> Option<Vec3> {
 pub fn point_turned_box_toi(a: &Body, b: &Body, vel: Vec3) -> Option<f32> {
     let to_local = b.rot.inverse();
     aabb::toi(to_local * (a.pos - b.pos), b.half_size, to_local * vel)
+}
+
+#[inline(always)]
+pub fn point_turned_box_cast(a: &Body, b: &Body, vel: Vec3) -> Option<CastHit> {
+    let to_local = b.rot.inverse();
+    let local = to_local * (a.pos - b.pos);
+    let (time, normal, depth) = aabb::entry(local, b.half_size, to_local * vel)?;
+    let (time, normal, point) = hit((time, b.rot * normal, depth), a, vel);
+    Some(CastHit {
+        time,
+        normal,
+        point,
+    })
+}
+
+#[inline(always)]
+pub fn point_turned_box_toi_and_exit(a: &Body, b: &Body, vel: Vec3) -> Option<(f32, f32)> {
+    let to_local = b.rot.inverse();
+    aabb::toi_and_exit(to_local * (a.pos - b.pos), b.half_size, to_local * vel)
 }
 
 #[inline(always)]

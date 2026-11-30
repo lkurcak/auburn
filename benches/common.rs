@@ -63,6 +63,13 @@ impl Close for f32 {
     }
 }
 
+/// `toi_and_exit`'s entry and exit.
+impl Close for (f32, f32) {
+    fn close(&self, other: &Self) -> bool {
+        self.0.close(&other.0) && self.1.close(&other.1)
+    }
+}
+
 impl<T: Close> Close for Option<T> {
     fn close(&self, other: &Self) -> bool {
         match (self, other) {
@@ -88,6 +95,13 @@ impl Close for auburn3d::Vec3 {
 /// The time, and the normal unless the shapes overlap from the start: parry gives none for a
 /// point inside a shape. The point isn't compared, as it can be anywhere along a side.
 impl Close for auburn2d::prelude::CastHit {
+    fn close(&self, other: &Self) -> bool {
+        self.time.close(&other.time) && (self.time == 0.0 || self.normal.close(&other.normal))
+    }
+}
+
+/// As in 2D.
+impl Close for auburn3d::prelude::CastHit {
     fn close(&self, other: &Self) -> bool {
         self.time.close(&other.time) && (self.time == 0.0 || self.normal.close(&other.normal))
     }
