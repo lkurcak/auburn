@@ -65,14 +65,15 @@ const AIR_ACCEL: f32 = 40.0;
 /// that many times harder, so that a tap jumps lower.
 const GRAVITY: f32 = 50.0;
 const SHORT_HOP: f32 = 3.0;
-/// How fast a jump starts it upward: high enough for about 3.5 tiles, so that a ledge 3 tiles
-/// up is always in reach, and one 4 tiles up never is.
+/// How fast a jump starts it upward: high enough for 3.5 to 3.7 tiles, by how many steps the
+/// game plays a second, so that a ledge 3 tiles up is always in reach, and one 4 tiles up
+/// never is.
 const JUMP: f32 = 18.5;
 /// How fast it slides down a wall it pushes against, at most, how fast a jump off a wall sends
 /// it away from it, and how near a wall it has to be to jump off it, in tiles.
 const WALL_SLIDE: f32 = 4.0;
 const WALL_JUMP: f32 = 9.0;
-const WALL_NEAR: f32 = 0.2;
+const WALL_NEAR: f32 = 0.15;
 /// How fast it falls, at most.
 const MAX_FALL: f32 = 30.0;
 /// How long after it left the floor or a wall a jump still jumps off it, and how long before
@@ -83,9 +84,11 @@ const BUFFER: f32 = 0.1;
 /// size, and a tile more for the way out of one that it's dropped into.
 const REACH: f32 = 2.0;
 
-/// How long a step of the game is, in seconds: the same however long the frames are, so that
-/// a jump is as high every time. Slow motion plays fewer steps, not shorter ones.
-const STEP: f32 = 1.0 / 240.0;
+/// How many steps the game plays a second, as the side panel offers them, and unless it says
+/// otherwise: the same however long the frames are, so that a jump is as high every time. Slow
+/// motion plays fewer steps, not shorter ones.
+const RATES: [u32; 4] = [30, 60, 120, 240];
+const RATE: u32 = 240;
 /// The longest frame the game plays, in seconds: after the tab was in the background, say, it
 /// skips the rest.
 const MAX_DT: f32 = 0.05;
@@ -139,15 +142,20 @@ pub fn on_wall(slide: &Slide) -> Option<f32> {
     Some(-wall.normal.x.signum())
 }
 
-/// Which way a wall within `reach` of the character's sides is,
-/// if one is: -1 if it's on the left, 1 if it's on the right.
+/// Which way the nearer wall within `reach` of the character's
+/// sides is, if one is: -1 if it's on the left, 1 if it's on
+/// the right. It's cast that far each way, to see what it hits.
 pub fn wall_near(level: &Level, body: &Shape2d, pos: Vec2, reach: f32) -> Option<f32> {
-    [-1.0, 1.0].into_iter().find(|side| {
-        let at = pos + Vec2::new(side * reach, 0.0);
-        let moved = body.at(&at);
-        let mut tiles = level.tiles_near(at, Vec2::ZERO);
-        tiles.any(|tile| moved.collides(&TILE.at(tile)))
-    })
+    let here = body.at(&pos);
+    let soonest = |side: f32| {
+        let vel = Vec2::new(side * reach, 0.0);
+        let tiles = level.tiles_near(pos, vel);
+        let times = tiles.map(|t| here.toi(&TILE.at(t), vel));
+        times.flatten().fold(f32::INFINITY, f32::min)
+    };
+    let (left, right) = (soonest(-1.0), soonest(1.0));
+    let side = if left <= right { -1.0 } else { 1.0 };
+    (left.min(right) <= 1.0).then_some(side)
 }
 
 /// [`step`]'s, [`on_floor`]'s, [`on_wall`]'s and [`wall_near`]'s code, as the side panel shows
@@ -313,6 +321,8 @@ pub struct Platformer {
     slow: bool,
     /// How many times slower slow motion is.
     slow_by: f32,
+    /// How many steps it plays a second.
+    rate: u32,
     /// Where the canvas looks, once it has.
     camera: Option<Vec2>,
     /// Whether the pointer holds the character.
@@ -340,6 +350,7 @@ impl Default for Platformer {
             paused: false,
             slow: false,
             slow_by: SLOW_BY,
+            rate: RATE,
             camera: None,
             dragged: false,
         }
@@ -353,6 +364,7 @@ impl Platformer {
             body: self.body,
             slow: self.slow,
             slow_by: self.slow_by,
+            rate: self.rate,
             ..Self::default()
         };
     }
@@ -361,16 +373,21 @@ impl Platformer {
     /// over with the next.
     fn advance(&mut self, dt: f32, held: Held) {
         self.behind += dt;
-        while self.behind >= STEP {
-            self.behind -= STEP;
+        while self.behind >= self.step_length() {
+            self.behind -= self.step_length();
             self.play(held);
         }
+    }
+
+    /// How long a step is, in seconds.
+    fn step_length(&self) -> f32 {
+        1.0 / self.rate as f32
     }
 
     /// Plays a step, with `held` held down: runs and jumps as the keys say, falls, and moves
     /// the character by [`step`].
     fn play(&mut self, held: Held) {
-        let dt = STEP;
+        let dt = self.step_length();
         self.time += f64::from(dt);
         self.since_floor += dt;
         self.since_wall += dt;
@@ -526,6 +543,16 @@ impl Platformer {
                 ui.selectable_value(&mut self.body, Body::Ball, "Ball");
             });
             ui.end_row();
+            ui.label("Steps a second").on_hover_text(
+                "However long the frames are. A jump is a little higher with fewer: 3.7 tiles \
+                 at 30, 3.5 at 240.",
+            );
+            ui.horizontal(|ui| {
+                for rate in RATES {
+                    ui.selectable_value(&mut self.rate, rate, rate.to_string());
+                }
+            });
+            ui.end_row();
             ui.label("Slow motion");
             ui.horizontal(|ui| {
                 ui.checkbox(&mut self.slow, "");
@@ -573,8 +600,9 @@ impl Platformer {
                      key to jump higher.",
                     "Push against a wall in the air to slide down it slower. Jump next to one \
                      to jump off it.",
-                    "The game plays in steps of 1/240 s, however long the frames are, so a \
-                     jump is as high every time. Slow motion plays fewer of them.",
+                    "The game plays as many steps a second as the side panel says, however \
+                     long the frames are, so a jump is as high every time. Slow motion plays \
+                     fewer of them.",
                     "T turns slow motion on and off. P pauses, N plays a step, and R starts \
                      over.",
                     "Drag anywhere to put the character there. Put into the tiles, it moves \
@@ -850,16 +878,26 @@ mod tests {
         jump: false,
     };
 
-    /// How many steps `seconds` of play are.
+    /// How long a step is, unless the side panel says otherwise.
+    const STEP: f32 = 1.0 / RATE as f32;
+
+    /// How many steps `seconds` of play are, unless the side panel says otherwise.
     fn steps(seconds: f32) -> usize {
         (seconds / STEP).round() as usize
     }
 
     /// Plays `seconds`, with `held` held down.
     fn play_for(game: &mut Platformer, seconds: f32, held: Held) {
-        for _ in 0..steps(seconds) {
+        for _ in 0..(seconds * game.rate as f32).round() as usize {
             game.play(held);
         }
+    }
+
+    /// Each body, at each rate the side panel offers.
+    fn bodies_and_rates() -> impl Iterator<Item = (Body, u32)> {
+        [Body::Box, Body::Ball]
+            .into_iter()
+            .flat_map(|body| RATES.map(|rate| (body, rate)))
     }
 
     /// A game as `body`, played until it has landed at the start.
@@ -921,8 +959,11 @@ mod tests {
         // Running, and jumping whenever something stops it on the floor: up the steps, out of
         // the holes, under the shaft's walls, and onto the first platform on the right. Then
         // back to the start.
-        for body in [Body::Box, Body::Ball] {
-            let mut game = landed(body);
+        for (body, rate) in bodies_and_rates() {
+            let mut game = Platformer {
+                rate,
+                ..landed(body)
+            };
             for (held, goal) in [(RIGHT, 60.0), (LEFT, 4.0)] {
                 let there = |x: f32| (x - goal) * held.run >= 0.0;
                 for _ in 0..steps(30.0) {
@@ -941,7 +982,7 @@ mod tests {
                 let at = game.pos;
                 assert!(
                     there(at.x),
-                    "{body:?} stuck at {at}, on its way to x = {goal}"
+                    "{body:?}, {rate}: stuck at {at}, going to {goal}"
                 );
             }
         }
@@ -991,10 +1032,13 @@ mod tests {
         }
     }
 
-    /// How high a jump from the floor takes the character, with the jump key held down for
-    /// `held` seconds, as the game plays frames `dt` seconds long.
-    fn jump_height(dt: f32, held: f32) -> f32 {
-        let mut game = landed(Body::Box);
+    /// How high a jump from the floor takes the character, at `rate` steps a second, with the
+    /// jump key held down for `held` seconds, as the game plays frames `dt` seconds long.
+    fn jump_height(rate: u32, dt: f32, held: f32) -> f32 {
+        let mut game = Platformer {
+            rate,
+            ..landed(Body::Box)
+        };
         let y = game.pos.y;
         game.since_jump_key = 0.0;
         let mut time = 0.0;
@@ -1017,23 +1061,30 @@ mod tests {
 
     #[test]
     fn a_jump_is_as_high_every_time() {
-        let height = jump_height(STEP, 1.5);
-        assert!((3.4..3.5).contains(&height), "{height}");
+        // A little higher with fewer steps, but more than 3 tiles and less than 4.
+        let heights = RATES.map(|rate| jump_height(rate, 1.0 / rate as f32, 1.5));
+        assert!((3.45..3.5).contains(&heights[3]), "{heights:?}");
+        assert!((3.7..3.75).contains(&heights[0]), "{heights:?}");
+        assert!(heights.is_sorted_by(|a, b| a > b), "{heights:?}");
         // Whatever the frame rate, and in slow motion.
-        for dt in [
+        let frames = [
             1.0 / 30.0,
             1.0 / 60.0,
             1.0 / 144.0,
-            1.0 / 60.0 / 8.0,
-            1.0 / 144.0 / 64.0,
-        ] {
-            assert_eq!(jump_height(dt, 1.5), height, "frames of {dt} s");
+            1.0 / 480.0,
+            1.0 / 9216.0,
+        ];
+        for (rate, height) in RATES.into_iter().zip(heights) {
+            for dt in frames {
+                let at = jump_height(rate, dt, 1.5);
+                assert_eq!(at, height, "{rate} steps a second, frames of {dt} s");
+            }
         }
     }
 
     #[test]
     fn a_tap_jumps_lower() {
-        let height = jump_height(STEP, STEP);
+        let height = jump_height(RATE, STEP, STEP);
         assert!((0.5..1.5).contains(&height), "{height}");
     }
 
@@ -1134,10 +1185,35 @@ mod tests {
     }
 
     #[test]
+    fn of_two_walls_near_it_jumps_off_the_nearer() {
+        // A shaft a tile wide, at x = 2 to 3, with 0.1 either side of the box in its middle.
+        let level = Level::read(
+            "
+            #####
+            #...#
+            ##.##
+            ##.##
+            ##.##
+            #####
+            ",
+        );
+        let near = |x: f32| wall_near(&level, &BOX, Vec2::new(x, 3.0), WALL_NEAR);
+        assert_eq!(near(2.45), Some(-1.0));
+        assert_eq!(near(2.55), Some(1.0));
+        // In the level's shaft, a tile wider, neither is near.
+        let level = Level::read(MAP);
+        let near = wall_near(&level, &BOX, Vec2::new(52.0, 8.0), WALL_NEAR);
+        assert_eq!(near, None);
+    }
+
+    #[test]
     fn wall_jumps_climb_the_shaft() {
-        for body in [Body::Box, Body::Ball] {
+        for (body, rate) in bodies_and_rates() {
             // At the bottom of the shaft, between x = 51 and 53.
-            let mut game = landed_at(body, Vec2::new(52.0, 1.8));
+            let mut game = Platformer {
+                rate,
+                ..landed_at(body, Vec2::new(52.0, 1.8))
+            };
             // Jumps toward the right wall, then off each wall it reaches toward the other.
             // Higher up, it keeps to the left wall, whose top is at y = 12, and jumps off it
             // back onto it until it's level with the top, then onto the ledge left of the
@@ -1170,12 +1246,9 @@ mod tests {
                     });
                 }
             }
-            assert_eq!(game.contact, Contact::Floor, "{body:?}, {}", game.pos);
-            assert!(
-                game.pos.x < 51.0 && game.pos.y > 12.0,
-                "{body:?}, {}",
-                game.pos
-            );
+            let at = game.pos;
+            assert_eq!(game.contact, Contact::Floor, "{body:?}, {rate}: {at}");
+            assert!(at.x < 51.0 && at.y > 12.0, "{body:?}, {rate}: {at}");
         }
     }
 
@@ -1277,10 +1350,13 @@ mod tests {
             "{code}"
         );
         assert!(
-            code.contains("\n}\n\n/// Which way a wall within"),
+            code.contains("\n}\n\n/// Which way the nearer wall"),
             "{code}"
         );
-        assert!(code.ends_with("TILE.at(tile)))\n    })\n}"), "{code}");
+        assert!(
+            code.ends_with("(left.min(right) <= 1.0).then_some(side)\n}"),
+            "{code}"
+        );
     }
 
     #[test]
