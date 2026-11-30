@@ -2,9 +2,6 @@
 
 ## Now
 
-1. [The front pages](backlog/front-pages.md): crate-level docs and README examples of each
-   query, and the casts' docs and the bullet hell pass a velocity and compare `toi` with the
-   step.
 1. Release 0.5.0, in a pull request of its own: `toi_and_exit` and the casts that are gone
    (#49), 2D `move_and_slide` (#50), and what the review renamed and took away (#57).
 
@@ -86,6 +83,7 @@
 
 ## Done
 
+- The front pages: crate-level docs in both crates, and the same examples in the three READMEs, run as doctests: a shape `at` a transformation, each query, and 2D's `move_and_slide`. The `cast` module says that a cast takes a velocity and answers in the unit of time it is per, so a game compares `toi` with its step, as the bullet hell's `hits` and the `toi_and_exit` examples now do. 3D's `collides`, `penetrates` and `toi` have examples (#62)
 - Only what a game calls is public: `algorithm` (GJK, EPA and the ray cast) and `interactions` are private in both crates, and 2D's `derive_type::Wrapper`, deprecated since 0.1.0, is gone. `shape_cast` went with them, and 3D's near-miss test of the ray cast is in the crate (#61)
 - One name for a transformation: `Collider`'s `isometry` is `transformation`, and `Transform2d`'s and `Transform3d`'s `pos` and `rot` are `translation` and `rotation`. `Transformation2d` and `Transformation3d` ask only for what the queries call: `support_direction` has no default, and `inverse` and `compose` are the built-in types' own methods. The built-in transformations are `Copy`, and `Pos2d` and `Pos3d` are gone: a `Vec2` or a `Vec3` is the same (#60)
 - One trait for a shape: `Shape`'s one required method is `support`, and the `Support` trait and the `property` module are gone from both crates. `area` and `volume` are the built-in shapes' own methods, a collider's support function is `Collider::support`, and 3D's shapes derive `Default`. `Poly2d::new` takes a `Vec`, an array or a slice, and its points are an `Arc<[Vec2]>`, one pointer from them where there were two (#59)
@@ -95,4 +93,3 @@
 - Playground: a jump off a wall needs the wall beside the character's lower half, from its bottom to its center, within 0.175 tiles, where it was 0.15. The box casts its lower half; the ball casts whole and counts only what it touches below its center. Pushing against a wall with only the upper half no longer wall-jumps (#55)
 - Playground: the platformer's side panel picks 30, 60, 120 or 240 steps a second, and a jump is as high at each, from 3.73 tiles at 30 to 3.46 at 240. A jump off a wall takes the nearer of two, cast for with `toi` within 0.15 tiles, where it was the left one within 0.2 (#54)
 - Playground: the platformer plays in fixed steps of 1/240 s, so a jump is as high, 3.5 tiles, at any frame rate and in slow motion, where it was 2.9 to 3.03 by the frame's length, and its floor contacts no longer flicker in slow motion. A jump next to a wall jumps off it without pushing against it, through `collides`, and the shaft's left wall no longer blocks the way to the right of the level (#53)
-- Playground: a platformer to play, at <https://lkurcak.github.io/auburn/#platformer>, on 2D `move_and_slide`. A box or a ball runs and jumps over a level of tiles, each a box of its own: over the seams, down walls and off them, and under a low ceiling. The canvas draws the tiles it was cast against, the contacts' points and normals, and a trail; slow motion, single frames and dragging the character anywhere show them a step at a time. Its collision code is a dozen lines, which the side panel shows (#52)

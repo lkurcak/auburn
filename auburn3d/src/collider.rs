@@ -59,6 +59,21 @@ impl<'a, S: Shape, T: Transformation3d> Collider<'a, S, T> {
     /// transformations, but for a ball that one stretches and two boxes turned different ways.
     /// For those pairs, [`penetrates`](Self::penetrates) gives a vector exactly when `collides`
     /// is true.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use auburn3d::prelude::*;
+    /// use auburn3d::Vec3;
+    ///
+    /// let ball = Ball::new(1.0);
+    /// let t1 = ScaleTranslate3d::from_translation(Vec3::new(0.0, 0.0, 0.0));
+    /// let t2 = ScaleTranslate3d::from_translation(Vec3::new(0.5, 0.0, 0.0));
+    /// let t3 = ScaleTranslate3d::from_translation(Vec3::new(3.0, 0.0, 0.0));
+    ///
+    /// assert!(ball.at(&t1).collides(&ball.at(&t2)));
+    /// assert!(!ball.at(&t1).collides(&ball.at(&t3)));
+    /// ```
     #[inline]
     pub fn collides<S2, T2>(&self, other: &Collider<'_, S2, T2>) -> bool
     where
@@ -73,6 +88,24 @@ impl<'a, S: Shape, T: Transformation3d> Collider<'a, S, T> {
     ///
     /// Moving `self` by it resolves the collision. Shapes that only touch give a zero vector:
     /// touching counts, as in [`collides`](Self::collides).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use auburn3d::prelude::*;
+    /// use auburn3d::Vec3;
+    ///
+    /// // Two balls of radius 1, 1.5 apart, overlap by 0.5.
+    /// let ball = Ball::new(1.0);
+    /// let (a, b) = (Vec3::ZERO, Vec3::new(1.5, 0.0, 0.0));
+    ///
+    /// // Moving the one at `a` left by 0.5 parts them, so that they only touch.
+    /// assert_eq!(ball.at(&a).penetrates(&ball.at(&b)), Some(Vec3::new(-0.5, 0.0, 0.0)));
+    ///
+    /// // Apart, they need no move.
+    /// let c = Vec3::new(3.0, 0.0, 0.0);
+    /// assert_eq!(ball.at(&a).penetrates(&ball.at(&c)), None);
+    /// ```
     #[inline]
     pub fn penetrates<S2, T2>(&self, other: &Collider<'_, S2, T2>) -> Option<Vec3>
     where
@@ -85,6 +118,21 @@ impl<'a, S: Shape, T: Transformation3d> Collider<'a, S, T> {
     /// The first time from now (`t >= 0`) at which this collider, moving at `vel`, touches
     /// `other`: 0 if they overlap already, `None` if they never touch from now on. It has
     /// moved by `t * vel` by then. See [the `cast` module](crate::cast) for the conventions.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use auburn3d::prelude::*;
+    /// use auburn3d::Vec3;
+    ///
+    /// let ball = Ball::new(1.0);
+    /// let t1 = Vec3::new(0.0, 0.0, 0.0);
+    /// let t2 = Vec3::new(4.0, 0.0, 0.0);
+    ///
+    /// // Moving the ball at t1 towards the one at t2, they touch once it has moved by 2.
+    /// let toi = ball.at(&t1).toi(&ball.at(&t2), Vec3::new(5.0, 0.0, 0.0));
+    /// assert_eq!(toi, Some(0.4));
+    /// ```
     #[inline(always)]
     pub fn toi<S2, T2>(&self, other: &Collider<'_, S2, T2>, vel: Vec3) -> Option<f32>
     where
@@ -139,16 +187,17 @@ impl<'a, S: Shape, T: Transformation3d> Collider<'a, S, T> {
     /// use auburn3d::prelude::*;
     /// use auburn3d::Vec3;
     ///
-    /// // A bullet moving right at 10 a step, and a wall 2 thick whose left side is at x = 5.
+    /// // A bullet flies right at 500 a second, at a wall 2 thick whose left side is at x = 4.
     /// let wall = Box3d::new(Vec3::new(1.0, 5.0, 5.0));
-    /// let wall_at = Vec3::new(6.0, 0.0, 0.0);
-    /// let vel = Vec3::new(10.0, 0.0, 0.0);
+    /// let wall_at = Vec3::new(5.0, 0.0, 0.0);
+    /// let vel = Vec3::new(500.0, 0.0, 0.0);
     /// let (entry, exit) = Point.at(&Vec3::ZERO).toi_and_exit(&wall.at(&wall_at), vel).unwrap();
-    /// assert_eq!((entry, exit), (0.5, 0.7));
+    /// assert_eq!((entry, exit), (0.008, 0.012));
     ///
-    /// // It is out the other side within the step, at x = 7.
-    /// assert!(exit <= 1.0);
-    /// assert_eq!(exit * vel, Vec3::new(7.0, 0.0, 0.0));
+    /// // It is out the other side within this step, of 1/60 s, at x = 6.
+    /// let dt = 1.0 / 60.0;
+    /// assert!(exit <= dt);
+    /// assert_eq!(exit * vel, Vec3::new(6.0, 0.0, 0.0));
     /// ```
     pub fn toi_and_exit<S2, T2>(
         &self,
