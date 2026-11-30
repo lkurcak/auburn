@@ -2,7 +2,6 @@
 
 ## Now
 
-1. [`move_and_slide` misses the floor on steps shorter than about 1/700 s](backlog/slide-short-steps.md)
 1. [Review the public API, and the choices since #37](backlog/api-review.md)
 1. Release 0.5.0, in a pull request of its own: `toi_and_exit` and the casts that are gone
    (#49), 2D `move_and_slide` (#50), and what the review renames.
@@ -34,8 +33,16 @@
   convert only when the scale is 1.
 - With `--all-features`, cargo warns that the optional `glam` dependency is unused in both crates,
   because bevy's `Vec3` wins (cargo's `unused_dependencies` lint).
-- 3D `move_and_slide`, as 2D's (#50): against two obstacles it slides along their crease, the
-  cross product of their normals, where 2D stops, and it stops against three.
+- 3D `move_and_slide`, as 2D's (#50, #56): against two obstacles it slides along their crease,
+  the cross product of their normals, where 2D stops, and it stops against three.
+- On steps shorter than about 1/1000 s, `move_and_slide` finds what a character touches where
+  `vel` would take it into the skin, well ahead along a floor: at 10,000 steps a second, a
+  character of size 0.5 running at 5 under gravity 30 stops hitting a floor 0.2 before its end,
+  and on and off up to it, and the hit can name the next tile, with a point below the character.
+  A query of what it touches now gives seams' rounded corners as contacts instead (#56).
+- At a seam of a tiled floor, a ball's hit on a shallow path can come from the next tile's
+  rounded corner instead, by rounding, with its normal turned by up to 3e-4 rad, and its point
+  as far below the floor: on 1 step in 10,000 at 10,000 steps a second. Boxes don't show it.
 - `move_and_slide` in the benchmarks: a character running on a floor of tiles, with gravity.
   Measured by hand on a busy machine, a box or a ball standing on the floor and running takes
   about 70 ns a call on one tile and 330 ns on 16, about 7 ns a tile each time it goes through
@@ -75,6 +82,7 @@
 
 ## Done
 
+- 2D `move_and_slide` hits the floor that a character stands on on every step that pulls it down, however short: what `vel` would take it into the skin of counts as touching if it is within 1/8 of the skin beyond it, along the contact's normal, and the character moves no nearer. Steps shorter than about 1/700 s, where gravity pulled it in by less than the step back after a hit, missed it: 97% of them at 10,000 steps a second (#56)
 - Playground: a jump off a wall needs the wall beside the character's lower half, from its bottom to its center, within 0.175 tiles, where it was 0.15. The box casts its lower half; the ball casts whole and counts only what it touches below its center. Pushing against a wall with only the upper half no longer wall-jumps (#55)
 - Playground: the platformer's side panel picks 30, 60, 120 or 240 steps a second, and a jump is as high at each, from 3.73 tiles at 30 to 3.46 at 240. A jump off a wall takes the nearer of two, cast for with `toi` within 0.15 tiles, where it was the left one within 0.2 (#54)
 - Playground: the platformer plays in fixed steps of 1/240 s, so a jump is as high, 3.5 tiles, at any frame rate and in slow motion, where it was 2.9 to 3.03 by the frame's length, and its floor contacts no longer flicker in slow motion. A jump next to a wall jumps off it without pushing against it, through `collides`, and the shaft's left wall no longer blocks the way to the right of the level (#53)
@@ -84,4 +92,3 @@
 - 3D `a.cast(&b, vel)` gives a `CastHit`, as 2D's does: `toi`'s time, the contact's normal and a point where the shapes touch, or the shortest way out if they overlap already. Exact for points, balls and boxes but two turned different ways, which go through the ray cast, now with normals and points. The randomized suite checks it against the true contact at 200 times the cases. The ray cast, in both crates, no longer stops at a step that rounding leaves no nearer, which took a near miss for a graze; `toi` is as fast as before (#48)
 - Playground: a bullet hell to play, at <https://lkurcak.github.io/auburn/#bullet-hell>. Every bullet is cast against the ship every frame, and the canvas shows what that costs: in Firefox, 2,000 bullets take 5 µs a frame and 45,000 take 106 µs, about 2.5 ns a bullet, of a frame's 1 to 7 ms of CPU at 60 fps. Its collision code is a dozen lines, which the side panel shows (#47)
 - `toi` of points, balls and boxes takes 0.9 to 1.3 times the formula's time in 2D and 1.15 to 1.4 in 3D, where it took 1.5 to 2.3: `toi` and its rare paths are inlined, the chord answers as early as the formula does, and the slab test skips NaN in one instruction. The rest pays for what the formula skips: precision far away, any speed, and paths along a face (#46)
-- 3D `toi` for points, balls and boxes by formula, looking only forward as 2D's does: 1.45 to 2.3 times the formula's time where it took 4 to 250. Two boxes that don't turn take 4.4 ns where GJK took 750, a ball against a box 10.5 ns where GJK took 470 (parry 2,100), and two boxes turned the same way get exact spans too (#45)

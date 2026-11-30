@@ -15,11 +15,18 @@
 //! - it runs over the seams between boxes laid side by side, as a floor or a wall of tiles is,
 //!   where rounding would otherwise catch it on the next box's corner;
 //! - what it is within the skin of counts as touching: a character standing on a floor hits it
-//!   on every step that pulls it down, so [`Slide::hits`] tells whether it is on the floor.
+//!   on every step that pulls it down, however short, so [`Slide::hits`] tells whether it is on
+//!   the floor.
 //!
 //! After each hit, it steps back along the contact's normal by 1/16 of the skin, so that
-//! rounding can't leave it within the skin of the next box along. A point has no size, so no
-//! skin: it slides as the casts move it, and can catch on a seam.
+//! rounding can't leave it within the skin of the next box along. What `a` is less than 1/8 of
+//! the skin beyond the skin of counts as touching too, if `vel` goes into it, though the step is
+//! too short to take it into the skin, as steps shorter than about 1/700 s are under gravity:
+//! `a` moves no nearer, and slides on along it. That is measured along the normal of the contact
+//! that the cast finds where `vel` would take `a` into the skin, which on such a step can be well
+//! ahead: a character running off the end of a floor can stop touching it a little before the
+//! end. A point has no size, so no skin: it slides as the casts move it, and can catch on a
+//! seam.
 //!
 //! # Out of what it starts in
 //!
