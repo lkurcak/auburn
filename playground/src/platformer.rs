@@ -70,10 +70,10 @@ const SHORT_HOP: f32 = 3.0;
 /// never is.
 const JUMP: f32 = 18.5;
 /// How fast it slides down a wall it pushes against, at most, how fast a jump off a wall sends
-/// it away from it, and how near a wall it has to be to jump off it, in tiles.
+/// it away from it, and how near a wall its lower half has to be to jump off it, in tiles.
 const WALL_SLIDE: f32 = 4.0;
 const WALL_JUMP: f32 = 9.0;
-const WALL_NEAR: f32 = 0.15;
+const WALL_NEAR: f32 = 0.175;
 /// How fast it falls, at most.
 const MAX_FALL: f32 = 30.0;
 /// How long after it left the floor or a wall a jump still jumps off it, and how long before
@@ -143,15 +143,27 @@ pub fn on_wall(slide: &Slide) -> Option<f32> {
 }
 
 /// Which way the nearer wall within `reach` of the character's
-/// sides is, if one is: -1 if it's on the left, 1 if it's on
-/// the right. It's cast that far each way, to see what it hits.
+/// lower half is, from its bottom to its center, if one is: -1
+/// if it's on the left, 1 if it's on the right. Its lower half
+/// is cast that far each way, to see what it hits.
 pub fn wall_near(level: &Level, body: &Shape2d, pos: Vec2, reach: f32) -> Option<f32> {
-    let here = body.at(&pos);
+    // A box's lower half is a box. A ball is cast whole, and
+    // only what it touches below its center counts.
+    let (half, at) = match *body {
+        Shape2d::Box2d(b) => {
+            let size = b.half_size * Vec2::new(1.0, 0.5);
+            let below = pos - Vec2::new(0.0, size.y);
+            (Shape2d::Box2d(Box2d::new(size)), below)
+        }
+        shape => (shape, pos),
+    };
+    let here = half.at(&at);
     let soonest = |side: f32| {
         let vel = Vec2::new(side * reach, 0.0);
         let tiles = level.tiles_near(pos, vel);
-        let times = tiles.map(|t| here.toi(&TILE.at(t), vel));
-        times.flatten().fold(f32::INFINITY, f32::min)
+        let hits = tiles.map(|t| here.cast(&TILE.at(t), vel));
+        let low = hits.flatten().filter(|h| h.point.y <= pos.y);
+        low.map(|h| h.time).fold(f32::INFINITY, f32::min)
     };
     let (left, right) = (soonest(-1.0), soonest(1.0));
     let side = if left <= right { -1.0 } else { 1.0 };
@@ -305,12 +317,12 @@ pub struct Platformer {
     behind: f32,
     /// What it touched in its last step.
     contact: Contact,
-    /// Seconds played since it was last on the floor, since it last pushed against a wall,
-    /// and since the jump key was last pressed, but for a press that jumped.
+    /// Seconds played since it was last on the floor, since a wall was last near its lower
+    /// half, and since the jump key was last pressed, but for a press that jumped.
     since_floor: f32,
     since_wall: f32,
     since_jump_key: f32,
-    /// Which way the wall it last pushed against is: -1 on the left, 1 on the right.
+    /// Which way that wall was: -1 on the left, 1 on the right.
     wall: f32,
     /// Whether it's rising from a jump, which letting go of the jump key cuts short.
     jumping: bool,
@@ -411,15 +423,13 @@ impl Platformer {
         }
         vel.y = vel.y.max(-MAX_FALL);
         if self.since_jump_key <= BUFFER {
-            // Off a wall it's next to, or one it pushed against a moment ago.
-            let wall = || {
-                let near = wall_near(&self.level, self.body.shape(), self.pos, WALL_NEAR);
-                near.or((self.since_wall <= COYOTE).then_some(self.wall))
-            };
+            // Off the floor, or a wall beside its lower half, now or a moment ago.
             let jump = if self.since_floor <= COYOTE {
                 Some(Vec2::new(vel.x, JUMP))
+            } else if self.since_wall <= COYOTE {
+                Some(Vec2::new(-self.wall * WALL_JUMP, JUMP))
             } else {
-                wall().map(|side| Vec2::new(-side * WALL_JUMP, JUMP))
+                None
             };
             if let Some(jump) = jump {
                 vel = jump;
@@ -431,7 +441,8 @@ impl Platformer {
         }
 
         self.slide(vel, dt);
-        if let Some(side) = on_wall(&self.last().slide) {
+        let shape = self.body.shape();
+        if let Some(side) = wall_near(&self.level, shape, self.pos, WALL_NEAR) {
             self.since_wall = 0.0;
             self.wall = side;
         }
@@ -459,6 +470,7 @@ impl Platformer {
         self.last = Some(Last { slide, tiles });
     }
 
+    #[cfg(test)]
     fn last(&self) -> &Last {
         self.last.as_ref().expect("the character has moved")
     }
@@ -599,7 +611,8 @@ impl Platformer {
                     "Arrow keys or A and D to run, and Space, W or Up to jump. Hold the jump \
                      key to jump higher.",
                     "Push against a wall in the air to slide down it slower. Jump next to one \
-                     to jump off it.",
+                     to jump off it: beside the lower half of the character, from its bottom \
+                     to its center.",
                     "The game plays as many steps a second as the side panel says, however \
                      long the frames are, so a jump is as high every time. Slow motion plays \
                      fewer of them.",
@@ -1204,6 +1217,36 @@ mod tests {
         let level = Level::read(MAP);
         let near = wall_near(&level, &BOX, Vec2::new(52.0, 8.0), WALL_NEAR);
         assert_eq!(near, None);
+    }
+
+    #[test]
+    fn only_a_wall_beside_its_lower_half_is_near() {
+        let level = Level::read(MAP);
+        // A twentieth of a tile right of the shaft's left wall, whose right side is at x = 51,
+        // and which runs from y = 4 to 12.
+        for (body, shape) in [(Body::Box, &BOX), (Body::Ball, &BALL)] {
+            let x = 51.05 + half_size(body).x;
+            let near = |y: f32| wall_near(&level, shape, Vec2::new(x, y), WALL_NEAR);
+            // Its center is below the wall's foot: only its upper half is beside it.
+            assert_eq!(near(3.8), None, "{body:?}");
+            // Its center is beside the wall.
+            assert_eq!(near(4.2), Some(-1.0), "{body:?}");
+            // Only its bottom is beside the wall, below the wall's top.
+            assert_eq!(near(12.2), Some(-1.0), "{body:?}");
+            // All of it is above the wall's top.
+            assert_eq!(near(12.9), None, "{body:?}");
+        }
+    }
+
+    #[test]
+    fn a_wall_beside_its_head_alone_is_not_jumped_off() {
+        let mut game = Platformer::default();
+        // Pushing against the foot of the shaft's left wall, at y = 4, with its upper half.
+        game.put(Vec2::new(51.41, 3.6));
+        play_for(&mut game, 0.05, LEFT);
+        assert_eq!(game.contact, Contact::Wall(-1.0), "{}", game.pos);
+        jump(&mut game, LEFT);
+        assert!(game.vel.y < 0.0, "{}", game.vel);
     }
 
     #[test]
