@@ -31,6 +31,8 @@ Noticed while adding `move_and_slide` (#50):
 
 - `move_and_slide` takes `vel` and `time`, so that a game passes its own velocity and step and
   keeps `slide.vel`, where the casts take only `vel` and answer in units of time, so that the
-  bullet hell passes `vel * dt`. Do the two read as one API?
+  bullet hell passes `vel * dt`. Do the two read as one API? The owner isn't against splitting
+  `vel` and `time`, and the casts may change to match if that is worth it (30 Nov 2026): weigh
+  both ways for the casts, from what the bullet hell and the platformer write.
 - It is an inherent method of `Collider` only, with no trait, unlike every query.
 - Its skin, 1/256 of the shape's size, is fixed. A point gets none, so it can catch on a seam.
