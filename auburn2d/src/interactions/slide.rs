@@ -13,9 +13,9 @@ use super::cast::{Form, Touch, contact_point, radii, support_hit, touch, way_out
 use super::generic::{length_and_direction, overlaps, penetration};
 use crate::Vec2;
 use crate::algorithm::toi::{Radii, nearest_to_origin, sweep};
+use crate::cast::{CastHit, is_at_rest};
 use crate::collider::Collider;
 use crate::property::support::Support;
-use crate::relation::cast::{CastHit, is_at_rest};
 use crate::shape::Shape;
 use crate::slide::{Slide, SlideHit};
 use crate::transformation::Transformation2d;
@@ -169,8 +169,8 @@ fn grown(a: &Form<'_>, b: &Form<'_>, skin: f32) -> Option<(Form<'static>, Form<'
 }
 
 /// How `a`, at its form `x` moved by `shift` and grown by `skin`, first touches `b` from now
-/// on, moving at `vel`, as [`Cast::cast`](crate::relation::cast::Cast::cast) has it, but with
-/// the point where they would touch but for the skin.
+/// on, moving at `vel`, as [`Collider::cast`] has it, but with the point where they would touch
+/// but for the skin.
 fn grown_hit<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
     x: &Form<'_>,

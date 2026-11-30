@@ -1,10 +1,10 @@
 #![deny(clippy::mod_module_files)]
 
 pub mod algorithm;
+pub mod cast;
 mod collider;
 pub mod interactions;
 pub mod property;
-pub mod relation;
 pub mod shape;
 pub mod transformation;
 
@@ -15,11 +15,9 @@ pub use glam::{Quat, Vec3};
 
 pub mod prelude {
     pub use crate::Vec3;
+    pub use crate::cast::CastHit;
     pub use crate::collider::Collider;
     pub use crate::property::support::Support;
-    pub use crate::relation::cast::{Cast, CastHit, TimeOfImpact, TimeOfImpactAndExit};
-    pub use crate::relation::collides::Collides;
-    pub use crate::relation::penetrates::Penetrates;
     pub use crate::shape::Shape;
     pub use crate::shape::ball::Ball;
     pub use crate::shape::box3d::Box3d;

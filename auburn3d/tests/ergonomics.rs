@@ -17,7 +17,7 @@ fn inherent_at_method() {
 }
 
 #[test]
-fn inherent_relation_methods() {
+fn inherent_query_methods() {
     let ball1 = Ball::new(1.0);
     let pos1 = Vec3::ZERO;
     let c1 = ball1.at(&pos1);

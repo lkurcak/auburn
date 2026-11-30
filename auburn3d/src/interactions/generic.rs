@@ -1,76 +1,73 @@
-//! Whether two colliders overlap, and the shortest move that parts them: [`Collides`] and
-//! [`Penetrates`] between any two colliders, whatever their shapes and transformations.
+//! Whether two colliders overlap, and the shortest move that parts them:
+//! [`Collider::collides`] and [`Collider::penetrates`] between any two colliders, whatever their
+//! shapes and transformations.
 //!
 //! Built-in shapes that their transformations keep as they are (see [`Shape::primitive`] and
 //! [`Transformation3d::rotation_and_scale`]) have exact formulas: points, balls and boxes
 //! against each other, except two boxes turned different ways. Every other pair goes through
 //! GJK, and EPA for the way out, on the colliders' support functions.
 //!
-//! Touching counts as overlapping, as in the casts: shapes that only touch collide, and the
-//! shortest move that parts them is zero. Where the pair has a formula, `penetrates` gives a
-//! vector exactly when `collides` is true.
-//!
-//! The trait impls are `#[inline]`, so that a generic instance is in every codegen unit that
-//! calls it, and the match on the pair's forms, with the formulas and ways out for the basic
-//! pairs, is `#[inline(always)]`, as in 2D. A call left in the caller hides which pair it is, so
-//! every other pair's code stays, and it hands its answer back through memory: a caller that
-//! reads it with a load wider than the callee's stores stalls, for about 5 ns.
+//! `collides` and `penetrates` are `#[inline]`, as the methods that call them are, so that a
+//! generic instance is in every codegen unit that calls it, and the match on the pair's forms,
+//! with the formulas and ways out for the basic pairs, is `#[inline(always)]`, as in 2D. A call
+//! left in the caller hides which pair it is, so every other pair's code stays, and it hands its
+//! answer back through memory: a caller that reads it with a load wider than the callee's stores
+//! stalls, for about 5 ns.
 
 use crate::Vec3;
 use crate::algorithm::{epa, gjk};
+use crate::cast::{against, unit};
 use crate::collider::Collider;
 use crate::interactions::cast::{Cuboid, Form};
 use crate::property::support::Support;
-use crate::relation::cast::{against, unit};
-use crate::relation::collides::Collides;
-use crate::relation::penetrates::Penetrates;
 use crate::shape::Shape;
 use crate::transformation::Transformation3d;
 
 const GJK_MAX_ITERATIONS: usize = 30;
 
-impl<S1, S2, T1, T2> Collides<Collider<'_, S2, T2>> for Collider<'_, S1, T1>
+/// [`Collider::collides`].
+#[inline]
+pub(crate) fn collides<S1, S2, T1, T2>(a: &Collider<'_, S1, T1>, b: &Collider<'_, S2, T2>) -> bool
 where
     S1: Shape + Support,
     S2: Shape + Support,
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    #[inline]
-    fn collides(&self, other: &Collider<'_, S2, T2>) -> bool {
-        match overlaps(&Form::of(self), &Form::of(other)) {
-            Some(overlaps) => overlaps,
-            None => gjk(
-                |dir| self.support(dir),
-                |dir| other.support(dir),
-                GJK_MAX_ITERATIONS,
-            )
-            .is_some(),
-        }
+    match overlaps(&Form::of(a), &Form::of(b)) {
+        Some(overlaps) => overlaps,
+        None => gjk(
+            |dir| a.support(dir),
+            |dir| b.support(dir),
+            GJK_MAX_ITERATIONS,
+        )
+        .is_some(),
     }
 }
 
-impl<S1, S2, T1, T2> Penetrates<Collider<'_, S2, T2>> for Collider<'_, S1, T1>
+/// [`Collider::penetrates`].
+#[inline]
+pub(crate) fn penetrates<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+) -> Option<Vec3>
 where
     S1: Shape + Support,
     S2: Shape + Support,
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    #[inline]
-    fn penetrates(&self, other: &Collider<'_, S2, T2>) -> Option<Vec3> {
-        let (x, y) = (Form::of(self), Form::of(other));
-        let Some(overlaps) = overlaps(&x, &y) else {
-            let (support_a, support_b) = (|dir| self.support(dir), |dir| other.support(dir));
-            let simplex = gjk(support_a, support_b, GJK_MAX_ITERATIONS)?;
-            // EPA's vector pushes `other` away from `self`.
-            return Some(-epa(simplex, support_a, support_b));
-        };
-        overlaps.then(|| {
-            let (normal, depth) = penetration(&x, &y, Vec3::ZERO);
-            normal * depth
-        })
-    }
+    let (x, y) = (Form::of(a), Form::of(b));
+    let Some(overlaps) = overlaps(&x, &y) else {
+        let (support_a, support_b) = (|dir| a.support(dir), |dir| b.support(dir));
+        let simplex = gjk(support_a, support_b, GJK_MAX_ITERATIONS)?;
+        // EPA's vector pushes `b` away from `a`.
+        return Some(-epa(simplex, support_a, support_b));
+    };
+    overlaps.then(|| {
+        let (normal, depth) = penetration(&x, &y, Vec3::ZERO);
+        normal * depth
+    })
 }
 
 /// Whether `a` overlaps `b` (touching counts), by the pair's exact formula: `None` if it has

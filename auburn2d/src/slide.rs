@@ -32,7 +32,7 @@
 //!
 //! First, `a` moves out of anything it starts within the skin of, to as far beyond the skin as
 //! a hit leaves it, by the shortest way out of each in turn, as
-//! [`Penetrates`](crate::relation::penetrates::Penetrates) has it. A character placed on the
+//! [`penetrates`](crate::collider::Collider::penetrates) has it. A character placed on the
 //! floor, or one that a moving obstacle pushed into, comes out first. Wedged between two
 //! obstacles, it can end up in the first.
 //!
