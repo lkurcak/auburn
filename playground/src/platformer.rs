@@ -1,9 +1,9 @@
 //! A platformer to play: a character runs and jumps over a level of tiles, each one a box of
-//! its own, and `move_and_slide` moves it every frame. The contacts are drawn, and slow motion
-//! and single frames show them a step at a time.
+//! its own, and `move_and_slide` moves it a step at a time. The contacts are drawn, and slow
+//! motion and single steps show them a step at a time.
 //!
-//! [`step`], [`on_floor`] and [`on_wall`] are all the collision code the game has. The rest is
-//! how the character runs and jumps, the controls, and the drawing.
+//! [`step`], [`on_floor`], [`on_wall`] and [`wall_near`] are all the collision code the game
+//! has. The rest is how the character runs and jumps, the controls, and the drawing.
 
 use crate::bullet_hell::label;
 use auburn2d::prelude::*;
@@ -32,7 +32,7 @@ const MAP: &str = "
     #.................................................#..#...........###...#
     #.................................................#..#.................#
     #.........................##########..............#..#.......###.......#
-    #.................##......##########..............#..#.................#
+    #.................##......##########.................#.................#
     #...............######...................................###...........#
     #..@..........##########.............###.##.##.###.....................#
     ########################################################################
@@ -61,16 +61,18 @@ static BALL: Shape2d = Shape2d::Ball(Ball::new(0.45));
 const RUN: f32 = 8.0;
 const RUN_ACCEL: f32 = 80.0;
 const AIR_ACCEL: f32 = 40.0;
-/// How fast it falls faster, in tiles a second a second. Rising from a jump with the jump key
-/// let go, that many times faster, so that a tap jumps lower.
+/// Gravity, in tiles a second a second. Rising from a jump with the jump key let go, it pulls
+/// that many times harder, so that a tap jumps lower.
 const GRAVITY: f32 = 50.0;
 const SHORT_HOP: f32 = 3.0;
-/// How fast a jump starts it upward: high enough for about 3 tiles.
-const JUMP: f32 = 17.0;
-/// How fast it slides down a wall it pushes against, at most, and how fast a jump off a wall
-/// sends it away from it.
+/// How fast a jump starts it upward: high enough for about 3.5 tiles, so that a ledge 3 tiles
+/// up is always in reach, and one 4 tiles up never is.
+const JUMP: f32 = 18.5;
+/// How fast it slides down a wall it pushes against, at most, how fast a jump off a wall sends
+/// it away from it, and how near a wall it has to be to jump off it, in tiles.
 const WALL_SLIDE: f32 = 4.0;
 const WALL_JUMP: f32 = 9.0;
+const WALL_NEAR: f32 = 0.2;
 /// How fast it falls, at most.
 const MAX_FALL: f32 = 30.0;
 /// How long after it left the floor or a wall a jump still jumps off it, and how long before
@@ -81,10 +83,12 @@ const BUFFER: f32 = 0.1;
 /// size, and a tile more for the way out of one that it's dropped into.
 const REACH: f32 = 2.0;
 
-/// The longest step the game takes, in seconds: after the tab was in the background, say.
+/// How long a step of the game is, in seconds: the same however long the frames are, so that
+/// a jump is as high every time. Slow motion plays fewer steps, not shorter ones.
+const STEP: f32 = 1.0 / 240.0;
+/// The longest frame the game plays, in seconds: after the tab was in the background, say, it
+/// skips the rest.
 const MAX_DT: f32 = 0.05;
-/// A frame at 60 fps: what N plays while paused.
-const FRAME: f32 = 1.0 / 60.0;
 /// How many times slower slow motion is, unless the side panel says otherwise.
 const SLOW_BY: f32 = 8.0;
 /// How many seconds of play the trail shows.
@@ -135,16 +139,28 @@ pub fn on_wall(slide: &Slide) -> Option<f32> {
     Some(-wall.normal.x.signum())
 }
 
-/// [`step`]'s, [`on_floor`]'s and [`on_wall`]'s code, as the side panel shows it.
+/// Which way a wall within `reach` of the character's sides is,
+/// if one is: -1 if it's on the left, 1 if it's on the right.
+pub fn wall_near(level: &Level, body: &Shape2d, pos: Vec2, reach: f32) -> Option<f32> {
+    [-1.0, 1.0].into_iter().find(|side| {
+        let at = pos + Vec2::new(side * reach, 0.0);
+        let moved = body.at(&at);
+        let mut tiles = level.tiles_near(at, Vec2::ZERO);
+        tiles.any(|tile| moved.collides(&TILE.at(tile)))
+    })
+}
+
+/// [`step`]'s, [`on_floor`]'s, [`on_wall`]'s and [`wall_near`]'s code, as the side panel shows
+/// it.
 fn collision_code() -> &'static str {
     static CODE: LazyLock<String> = LazyLock::new(|| {
         // A checkout on Windows may end its lines with "\r\n".
         let source = include_str!("platformer.rs").replace("\r\n", "\n");
         let start = source.find("pub fn step(").expect("step is in this file");
         let last = source
-            .find("pub fn on_wall(")
-            .expect("on_wall is in this file");
-        let end = last + source[last..].find("\n}").expect("on_wall ends") + 2;
+            .find("pub fn wall_near(")
+            .expect("wall_near is in this file");
+        let end = last + source[last..].find("\n}").expect("wall_near ends") + 2;
         source[start..end].to_owned()
     });
     &CODE
@@ -277,6 +293,8 @@ pub struct Platformer {
     vel: Vec2,
     /// Seconds played.
     time: f64,
+    /// Seconds of play that are yet to be played, less than a step.
+    behind: f32,
     /// What it touched in its last step.
     contact: Contact,
     /// Seconds played since it was last on the floor, since it last pushed against a wall,
@@ -310,6 +328,7 @@ impl Default for Platformer {
             body: Body::Box,
             vel: Vec2::ZERO,
             time: 0.0,
+            behind: 0.0,
             contact: Contact::Air,
             since_floor: f32::INFINITY,
             since_wall: f32::INFINITY,
@@ -338,9 +357,20 @@ impl Platformer {
         };
     }
 
-    /// Plays `dt` seconds, with `held` held down: runs and jumps as the keys say, falls, and
-    /// moves the character by [`step`].
-    fn play(&mut self, dt: f32, held: Held) {
+    /// Plays `dt` seconds more, with `held` held down: as many steps as fit, and what's left
+    /// over with the next.
+    fn advance(&mut self, dt: f32, held: Held) {
+        self.behind += dt;
+        while self.behind >= STEP {
+            self.behind -= STEP;
+            self.play(held);
+        }
+    }
+
+    /// Plays a step, with `held` held down: runs and jumps as the keys say, falls, and moves
+    /// the character by [`step`].
+    fn play(&mut self, held: Held) {
+        let dt = STEP;
         self.time += f64::from(dt);
         self.since_floor += dt;
         self.since_wall += dt;
@@ -364,12 +394,15 @@ impl Platformer {
         }
         vel.y = vel.y.max(-MAX_FALL);
         if self.since_jump_key <= BUFFER {
+            // Off a wall it's next to, or one it pushed against a moment ago.
+            let wall = || {
+                let near = wall_near(&self.level, self.body.shape(), self.pos, WALL_NEAR);
+                near.or((self.since_wall <= COYOTE).then_some(self.wall))
+            };
             let jump = if self.since_floor <= COYOTE {
                 Some(Vec2::new(vel.x, JUMP))
-            } else if self.since_wall <= COYOTE {
-                Some(Vec2::new(-self.wall * WALL_JUMP, JUMP))
             } else {
-                None
+                wall().map(|side| Vec2::new(-side * WALL_JUMP, JUMP))
             };
             if let Some(jump) = jump {
                 vel = jump;
@@ -422,14 +455,14 @@ impl Platformer {
         self.trail.clear();
     }
 
-    /// The keys that aren't held down: jump, pause, a frame, slow motion and restart. Called
+    /// The keys that aren't held down: jump, pause, a step, slow motion and restart. Called
     /// before the side panel, so that the keys to play go to the game, not to the panel's
     /// focused widget.
     pub fn keys(&mut self, ctx: &egui::Context) {
         if ctx.text_edit_focused() {
             return;
         }
-        let (jump, pause, frame, slow, restart, playing) = ctx.input(|i| {
+        let (jump, pause, step, slow, restart, playing) = ctx.input(|i| {
             let pressed = |keys: &[Key]| {
                 i.events.iter().any(|event| {
                     matches!(event, Event::Key { key, pressed: true, repeat: false, .. }
@@ -440,7 +473,7 @@ impl Platformer {
             (
                 pressed(&JUMP_KEYS),
                 pressed(&[Key::P]),
-                // Held down, it plays frame after frame.
+                // Held down, it plays step after step.
                 i.key_pressed(Key::N),
                 pressed(&[Key::T]),
                 pressed(&[Key::R]),
@@ -453,8 +486,8 @@ impl Platformer {
         if pause {
             self.paused = !self.paused;
         }
-        if frame {
-            self.frame(ctx);
+        if step {
+            self.one_step(ctx);
         }
         if slow {
             self.slow = !self.slow;
@@ -472,18 +505,18 @@ impl Platformer {
         }
     }
 
-    /// Pauses, and plays one frame at 60 fps.
-    fn frame(&mut self, ctx: &egui::Context) {
+    /// Pauses, and plays one step.
+    fn one_step(&mut self, ctx: &egui::Context) {
         self.paused = true;
         let held = ctx.input(keys_held);
-        self.play(FRAME, held);
+        self.play(held);
     }
 
     pub fn side_panel(&mut self, ui: &mut egui::Ui) {
         ui.label(
             "A character runs and jumps over a level of tiles, each one a box of its own. \
-             move_and_slide moves it every frame: up to what is in its way, and on along it, \
-             over the seams between the tiles.",
+             move_and_slide moves it a step at a time: up to what is in its way, and on along \
+             it, over the seams between the tiles.",
         );
         ui.add_space(4.0);
         egui::Grid::new("platformer").num_columns(2).show(ui, |ui| {
@@ -512,8 +545,8 @@ impl Platformer {
             {
                 self.paused = !self.paused;
             }
-            if ui.button("A frame").clicked() {
-                self.frame(ui.ctx());
+            if ui.button("A step").clicked() {
+                self.one_step(ui.ctx());
             }
             if ui.button("Restart").clicked() {
                 self.restart();
@@ -521,8 +554,8 @@ impl Platformer {
         });
         ui.separator();
 
-        ui.strong("The last frame");
-        self.last_frame(ui);
+        ui.strong("The last step");
+        self.last_step(ui);
         ui.separator();
 
         ui.strong("Its collision code, whole");
@@ -538,9 +571,11 @@ impl Platformer {
                 for line in [
                     "Arrow keys or A and D to run, and Space, W or Up to jump. Hold the jump \
                      key to jump higher.",
-                    "Push against a wall in the air to slide down it slower, and jump to \
-                     jump off it.",
-                    "T turns slow motion on and off. P pauses, N plays a frame, and R starts \
+                    "Push against a wall in the air to slide down it slower. Jump next to one \
+                     to jump off it.",
+                    "The game plays in steps of 1/240 s, however long the frames are, so a \
+                     jump is as high every time. Slow motion plays fewer of them.",
+                    "T turns slow motion on and off. P pauses, N plays a step, and R starts \
                      over.",
                     "Drag anywhere to put the character there. Put into the tiles, it moves \
                      out of them first.",
@@ -556,7 +591,7 @@ impl Platformer {
     }
 
     /// What the last step did, in numbers.
-    fn last_frame(&self, ui: &mut egui::Ui) {
+    fn last_step(&self, ui: &mut egui::Ui) {
         let Some(last) = &self.last else {
             ui.label("It hasn't moved yet.");
             return;
@@ -599,14 +634,14 @@ impl Platformer {
         self.dragged = pointer.is_some();
         if let Some(p) = pointer {
             self.put(view.world(p));
-        } else if !self.paused && real_dt > 0.0 {
+        } else if !self.paused {
             let speed = if self.slow { 1.0 / self.slow_by } else { 1.0 };
             let held = if ui.ctx().text_edit_focused() {
                 Held::default()
             } else {
                 ui.input(keys_held)
             };
-            self.play(real_dt * speed, held);
+            self.advance(real_dt * speed, held);
         }
         // It follows the character, but not while it's dragged, which would move it on
         // under the pointer.
@@ -718,7 +753,7 @@ impl Platformer {
         let at = canvas.left_top() + egui::vec2(10.0, 8.0);
         label(painter, at, Align2::LEFT_TOP, lines.join("\n"));
         if self.paused {
-            let text = "Paused: P to play, N for a frame".to_owned();
+            let text = "Paused: P to play, N for a step".to_owned();
             let at = canvas.center_top() + egui::vec2(0.0, 8.0);
             label(painter, at, Align2::CENTER_TOP, text);
         }
@@ -810,6 +845,22 @@ mod tests {
         run: 1.0,
         jump: false,
     };
+    const LEFT: Held = Held {
+        run: -1.0,
+        jump: false,
+    };
+
+    /// How many steps `seconds` of play are.
+    fn steps(seconds: f32) -> usize {
+        (seconds / STEP).round() as usize
+    }
+
+    /// Plays `seconds`, with `held` held down.
+    fn play_for(game: &mut Platformer, seconds: f32, held: Held) {
+        for _ in 0..steps(seconds) {
+            game.play(held);
+        }
+    }
 
     /// A game as `body`, played until it has landed at the start.
     fn landed(body: Body) -> Platformer {
@@ -817,17 +868,35 @@ mod tests {
             body,
             ..Platformer::default()
         };
-        for _ in 0..60 {
-            game.play(FRAME, STILL);
-        }
+        play_for(&mut game, 1.0, STILL);
         assert_eq!(game.contact, Contact::Floor);
         game
     }
 
-    /// Presses the jump key, and plays a frame.
+    /// A game as `body`, with the character put at `at` and landed.
+    fn landed_at(body: Body, at: Vec2) -> Platformer {
+        let mut game = Platformer {
+            body,
+            ..Platformer::default()
+        };
+        game.put(at);
+        play_for(&mut game, 0.5, STILL);
+        assert_eq!(game.contact, Contact::Floor, "{body:?}, {}", game.pos);
+        game
+    }
+
+    /// Presses the jump key, and plays a step with it and `held` held down.
     fn jump(game: &mut Platformer, held: Held) {
         game.since_jump_key = 0.0;
-        game.play(FRAME, Held { jump: true, ..held });
+        game.play(Held { jump: true, ..held });
+    }
+
+    fn half_size(body: Body) -> Vec2 {
+        match body.shape() {
+            Shape2d::Box2d(b) => b.half_size,
+            Shape2d::Ball(b) => Vec2::splat(b.radius),
+            Shape2d::Point(_) => Vec2::ZERO,
+        }
     }
 
     #[test]
@@ -848,21 +917,59 @@ mod tests {
     }
 
     #[test]
+    fn the_level_can_be_crossed_both_ways() {
+        // Running, and jumping whenever something stops it on the floor: up the steps, out of
+        // the holes, under the shaft's walls, and onto the first platform on the right. Then
+        // back to the start.
+        for body in [Body::Box, Body::Ball] {
+            let mut game = landed(body);
+            for (held, goal) in [(RIGHT, 60.0), (LEFT, 4.0)] {
+                let there = |x: f32| (x - goal) * held.run >= 0.0;
+                for _ in 0..steps(30.0) {
+                    if there(game.pos.x) {
+                        break;
+                    }
+                    let blocked = game.last.as_ref().is_some_and(|last| {
+                        on_wall(&last.slide) == Some(held.run) && on_floor(&last.slide)
+                    });
+                    if blocked {
+                        jump(&mut game, Held { jump: true, ..held });
+                    } else {
+                        game.play(Held { jump: true, ..held });
+                    }
+                }
+                let at = game.pos;
+                assert!(
+                    there(at.x),
+                    "{body:?} stuck at {at}, on its way to x = {goal}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn it_lands_and_stands_still() {
         for body in [Body::Box, Body::Ball] {
             let mut game = landed(body);
-            let half = match body.shape() {
-                Shape2d::Box2d(b) => b.half_size,
-                Shape2d::Ball(b) => Vec2::splat(b.radius),
-                Shape2d::Point(_) => Vec2::ZERO,
-            };
+            let half = half_size(body);
             let at = game.pos;
             assert!((at.y - (1.0 + half.y + rest(half.min_element()))).abs() < 1e-5);
-            for _ in 0..120 {
-                game.play(FRAME, STILL);
+            for _ in 0..steps(1.0) {
+                game.play(STILL);
                 assert_eq!(game.pos, at);
                 assert_eq!(game.contact, Contact::Floor);
             }
+        }
+    }
+
+    #[test]
+    fn standing_in_slow_motion_it_touches_the_floor_every_step() {
+        // As slow as the side panel goes, at 144 fps: a step every 64 frames.
+        let mut game = landed(Body::Box);
+        for _ in 0..1000 {
+            game.advance(1.0 / 144.0 / 64.0, STILL);
+            assert_eq!(game.contact, Contact::Floor);
+            assert_eq!(game.last().slide.hits().len(), 1);
         }
     }
 
@@ -871,12 +978,12 @@ mod tests {
         for body in [Body::Box, Body::Ball] {
             let mut game = landed(body);
             let y = game.pos.y;
-            for frame in 0..60 {
+            for step in 0..steps(1.0) {
                 let x = game.pos.x;
-                game.play(FRAME, RIGHT);
-                assert_eq!(game.contact, Contact::Floor, "{body:?}, frame {frame}");
-                assert_eq!(game.pos.y, y, "{body:?}, frame {frame}");
-                assert!(game.pos.x > x, "{body:?}, frame {frame}");
+                game.play(RIGHT);
+                assert_eq!(game.contact, Contact::Floor, "{body:?}, step {step}");
+                assert_eq!(game.pos.y, y, "{body:?}, step {step}");
+                assert!(game.pos.x > x, "{body:?}, step {step}");
             }
             assert_eq!(game.vel, Vec2::new(RUN, 0.0), "{body:?}");
             // Seven tiles and more: as far as the steps.
@@ -884,64 +991,88 @@ mod tests {
         }
     }
 
-    #[test]
-    fn it_jumps_about_three_tiles_and_lands_where_it_was() {
+    /// How high a jump from the floor takes the character, with the jump key held down for
+    /// `held` seconds, as the game plays frames `dt` seconds long.
+    fn jump_height(dt: f32, held: f32) -> f32 {
         let mut game = landed(Body::Box);
         let y = game.pos.y;
-        jump(&mut game, STILL);
-        let mut top = game.pos.y;
-        let held = Held {
-            jump: true,
-            ..STILL
-        };
-        for _ in 0..120 {
-            game.play(FRAME, held);
-            top = top.max(game.pos.y);
+        game.since_jump_key = 0.0;
+        let mut time = 0.0;
+        let mut top = y;
+        while time < 1.5 {
+            let jump = time < held;
+            game.advance(dt, Held { jump, ..STILL });
+            time += dt;
+            top = top.max(
+                game.trail
+                    .iter()
+                    .map(|&(_, at, _)| at.y)
+                    .fold(top, f32::max),
+            );
         }
-        assert!((2.8..3.1).contains(&(top - y)), "{}", top - y);
         assert!((game.pos.y - y).abs() < 1e-5, "{} {y}", game.pos.y);
         assert_eq!(game.contact, Contact::Floor);
+        top - y
+    }
+
+    #[test]
+    fn a_jump_is_as_high_every_time() {
+        let height = jump_height(STEP, 1.5);
+        assert!((3.4..3.5).contains(&height), "{height}");
+        // Whatever the frame rate, and in slow motion.
+        for dt in [
+            1.0 / 30.0,
+            1.0 / 60.0,
+            1.0 / 144.0,
+            1.0 / 60.0 / 8.0,
+            1.0 / 144.0 / 64.0,
+        ] {
+            assert_eq!(jump_height(dt, 1.5), height, "frames of {dt} s");
+        }
     }
 
     #[test]
     fn a_tap_jumps_lower() {
-        let mut game = landed(Body::Box);
-        let y = game.pos.y;
+        let height = jump_height(STEP, STEP);
+        assert!((0.5..1.5).contains(&height), "{height}");
+    }
+
+    #[test]
+    fn it_jumps_onto_a_ledge_three_tiles_up() {
+        // Left of the pyramid of steps, whose top is 3 tiles up at x = 18 to 20.
+        let mut game = landed_at(Body::Box, Vec2::new(17.5, 3.8));
         jump(&mut game, STILL);
-        let mut top = game.pos.y;
-        for _ in 0..120 {
-            game.play(FRAME, STILL);
-            top = top.max(game.pos.y);
-        }
-        assert!((0.5..1.5).contains(&(top - y)), "{}", top - y);
+        play_for(
+            &mut game,
+            0.3,
+            Held {
+                jump: true,
+                ..RIGHT
+            },
+        );
+        play_for(&mut game, 1.0, STILL);
+        assert_eq!(game.contact, Contact::Floor);
+        assert!(
+            (game.pos.y - (4.75 + rest(0.4))).abs() < 1e-5,
+            "{}",
+            game.pos
+        );
     }
 
     #[test]
     fn a_low_ceiling_stops_a_jump() {
-        let mut game = Platformer::default();
         // Under the low ceiling, whose underside is at y = 3.
-        game.put(Vec2::new(30.5, 1.8));
-        for _ in 0..30 {
-            game.play(FRAME, STILL);
-        }
-        assert_eq!(game.contact, Contact::Floor);
+        let mut game = landed_at(Body::Box, Vec2::new(30.5, 1.8));
         jump(&mut game, STILL);
         let mut bumped = false;
-        for _ in 0..60 {
-            game.play(
-                FRAME,
-                Held {
-                    jump: true,
-                    ..STILL
-                },
-            );
+        for _ in 0..steps(1.0) {
+            game.play(Held {
+                jump: true,
+                ..STILL
+            });
             assert!(game.pos.y + 0.75 < 3.0, "{}", game.pos);
-            bumped |= game
-                .last()
-                .slide
-                .hits()
-                .iter()
-                .any(|hit| hit.normal == Vec2::NEG_Y);
+            let mut hits = game.last().slide.hits().iter();
+            bumped |= hits.any(|hit| hit.normal == Vec2::NEG_Y);
         }
         assert!(bumped);
         assert_eq!(game.contact, Contact::Floor);
@@ -956,19 +1087,13 @@ mod tests {
             };
             // In the shaft, against its left wall, whose right side is at x = 51.
             game.put(Vec2::new(51.5, 10.0));
-            let left = Held {
-                run: -1.0,
-                jump: false,
-            };
-            for _ in 0..10 {
-                game.play(FRAME, left);
-            }
+            play_for(&mut game, 0.2, LEFT);
             assert_eq!(game.contact, Contact::Wall(-1.0), "{body:?}");
             // It slides down at the same speed, past the seams between the wall's tiles, to
-            // near the wall's foot at y = 3.
-            while game.pos.y > 4.0 {
+            // near the wall's foot at y = 4.
+            while game.pos.y > 5.0 {
                 let y = game.pos.y;
-                game.play(FRAME, left);
+                game.play(LEFT);
                 assert_eq!(game.contact, Contact::Wall(-1.0), "{body:?}, {}", game.pos);
                 assert_eq!(
                     game.vel,
@@ -978,7 +1103,7 @@ mod tests {
                 );
                 let fell = y - game.pos.y;
                 assert!(
-                    (fell - WALL_SLIDE * FRAME).abs() < 1e-5,
+                    (fell - WALL_SLIDE * STEP).abs() < 1e-5,
                     "{body:?}, {}",
                     game.pos
                 );
@@ -987,22 +1112,37 @@ mod tests {
     }
 
     #[test]
-    fn wall_jumps_climb_the_shaft() {
+    fn it_jumps_off_a_wall_it_is_next_to() {
         for body in [Body::Box, Body::Ball] {
             let mut game = Platformer {
                 body,
                 ..Platformer::default()
             };
+            // In the shaft, a tenth of a tile from its left wall, whose right side is at
+            // x = 51, falling, and not pushing against it.
+            game.put(Vec2::new(51.1 + half_size(body).x, 10.0));
+            play_for(&mut game, 0.2, STILL);
+            assert_eq!(game.contact, Contact::Air, "{body:?}");
+            jump(&mut game, STILL);
+            assert_eq!(game.vel, Vec2::new(WALL_JUMP, JUMP), "{body:?}");
+            // But not a third of a tile away from it.
+            game.put(Vec2::new(51.33 + half_size(body).x, 10.0));
+            play_for(&mut game, 0.2, STILL);
+            jump(&mut game, STILL);
+            assert!(game.vel.y < 0.0, "{body:?}");
+        }
+    }
+
+    #[test]
+    fn wall_jumps_climb_the_shaft() {
+        for body in [Body::Box, Body::Ball] {
             // At the bottom of the shaft, between x = 51 and 53.
-            game.put(Vec2::new(52.0, 1.8));
-            for _ in 0..30 {
-                game.play(FRAME, STILL);
-            }
-            // Jumps toward the left wall, then off each wall it reaches toward the other. Higher
-            // up, it keeps to the left wall, whose top is at y = 12, and jumps off it back onto
-            // it until it's level with the top, then onto the ledge left of the shaft. The
-            // right wall ends lower, at y = 11.
-            let mut toward = -1.0;
+            let mut game = landed_at(body, Vec2::new(52.0, 1.8));
+            // Jumps toward the right wall, then off each wall it reaches toward the other.
+            // Higher up, it keeps to the left wall, whose top is at y = 12, and jumps off it
+            // back onto it until it's level with the top, then onto the ledge left of the
+            // shaft. The right wall ends lower, at y = 11.
+            let mut toward = 1.0;
             jump(
                 &mut game,
                 Held {
@@ -1010,7 +1150,7 @@ mod tests {
                     jump: true,
                 },
             );
-            for _ in 0..240 {
+            for _ in 0..steps(4.0) {
                 if game.contact == Contact::Floor && game.pos.y > 12.0 {
                     break;
                 }
@@ -1024,13 +1164,10 @@ mod tests {
                         },
                     );
                 } else {
-                    game.play(
-                        FRAME,
-                        Held {
-                            run: toward,
-                            jump: true,
-                        },
-                    );
+                    game.play(Held {
+                        run: toward,
+                        jump: true,
+                    });
                 }
             }
             assert_eq!(game.contact, Contact::Floor, "{body:?}, {}", game.pos);
@@ -1048,8 +1185,8 @@ mod tests {
         // Over the floor with the holes in it, whose top is at y = 2.
         game.put(Vec2::new(38.5, 16.0));
         let mut fastest = 0.0f32;
-        for _ in 0..120 {
-            game.play(FRAME, STILL);
+        for _ in 0..steps(2.0) {
+            game.play(STILL);
             fastest = fastest.max(-game.vel.y);
         }
         assert_eq!(fastest, MAX_FALL);
@@ -1063,28 +1200,34 @@ mod tests {
 
     #[test]
     fn it_runs_into_a_hole_a_tile_wide_and_jumps_out() {
-        let mut game = Platformer::default();
         // On the floor with the holes in it, left of the first, at x = 40 to 41.
-        game.put(Vec2::new(38.5, 2.8));
-        for _ in 0..30 {
-            game.play(FRAME, STILL);
-        }
+        let mut game = landed_at(Body::Box, Vec2::new(38.5, 2.8));
         let slow = Held {
             run: 0.2,
             jump: false,
         };
-        for _ in 0..120 {
-            game.play(FRAME, slow);
-        }
+        play_for(&mut game, 2.0, slow);
         // In the hole, against its right side.
         assert!(game.pos.y < 2.0, "{}", game.pos);
         assert!((40.0..41.0).contains(&game.pos.x), "{}", game.pos);
         // Out, onto the floor between it and the next hole, at x = 41 to 43.
         jump(&mut game, RIGHT);
-        for frame in 0..60 {
-            let run = if frame < 12 { 1.0 } else { 0.0 };
-            game.play(FRAME, Held { run, jump: true });
-        }
+        play_for(
+            &mut game,
+            0.2,
+            Held {
+                jump: true,
+                ..RIGHT
+            },
+        );
+        play_for(
+            &mut game,
+            1.0,
+            Held {
+                jump: true,
+                ..STILL
+            },
+        );
         assert_eq!(game.contact, Contact::Floor);
         assert!(
             (41.0..43.0).contains(&game.pos.x) && game.pos.y > 2.0,
@@ -1133,7 +1276,11 @@ mod tests {
             code.contains("\n}\n\n/// Whether something below"),
             "{code}"
         );
-        assert!(code.ends_with("Some(-wall.normal.x.signum())\n}"), "{code}");
+        assert!(
+            code.contains("\n}\n\n/// Which way a wall within"),
+            "{code}"
+        );
+        assert!(code.ends_with("TILE.at(tile)))\n    })\n}"), "{code}");
     }
 
     #[test]

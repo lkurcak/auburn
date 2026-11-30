@@ -10,12 +10,14 @@ take, a frame and a bullet, next to the frame's CPU time and rate. Its collision
 [`step` and `hits`](src/bullet_hell.rs), a dozen lines, and the side panel shows them.
 
 Or play the **platformer**: run and jump over a level of tiles, each one a box of its own, where
-`move_and_slide` moves the character every frame. It runs over the seams between the tiles,
-slides down walls, jumps off them, and bumps its head on a low ceiling. The canvas draws the
-tiles it was cast against, the contacts' points and normals, and a trail of where it stood.
-Slow motion (T) and single frames (N) show the contacts a step at a time, and dragging
+`move_and_slide` moves the character in steps of 1/240 s, however long the frames are, so that
+a jump is as high every time. It runs over the seams between the tiles, slides down walls,
+jumps off them, and bumps its head on a low ceiling. The canvas draws the tiles it was cast
+against, the contacts' points and normals, and a trail of where it stood. Slow motion (T),
+which plays fewer steps, and single steps (N) show the contacts a step at a time, and dragging
 puts the character anywhere, into the tiles too, to see it move out. Its collision code is
-[`step`, `on_floor` and `on_wall`](src/platformer.rs), and the side panel shows them.
+[`step`, `on_floor`, `on_wall` and `wall_near`](src/platformer.rs), and the side panel shows
+them.
 
 - **Online:** <https://lkurcak.github.io/auburn/>, built from main, the bullet hell at
   <https://lkurcak.github.io/auburn/#bullet-hell>, and the platformer at
