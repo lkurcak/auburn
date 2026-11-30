@@ -40,3 +40,22 @@ fn inherent_query_methods() {
     assert!(toi.is_some());
     assert!(toi.unwrap() > 0.0);
 }
+
+/// `volume` was `Shape`'s one required method, which no query called. It is the built-in
+/// shapes' own now, and needs no trait.
+#[test]
+fn inherent_volume() {
+    assert_eq!(Point.volume(), 0.0);
+    assert_eq!(Box3d::new(Vec3::new(1.0, 2.0, 3.0)).volume(), 48.0);
+    let pi = std::f32::consts::PI;
+    assert!((Ball::new(1.0).volume() - 4.0 / 3.0 * pi).abs() < 1e-6);
+}
+
+/// 3D's shapes had no `Default`, which 2D's have.
+#[test]
+fn shapes_default() {
+    fn has_default<T: Default>() {}
+    has_default::<Point>();
+    assert_eq!(Ball::default().radius, 0.0);
+    assert_eq!(Box3d::default().half_size, Vec3::ZERO);
+}

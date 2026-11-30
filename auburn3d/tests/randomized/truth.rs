@@ -1,4 +1,4 @@
-//! Exact ground truth, computed in f64 without the library: no `Support`, no GJK.
+//! Exact ground truth, computed in f64 without the library: no support functions, no GJK.
 //!
 //! Spheres (and points, as spheres of radius 0) and oriented boxes have closed forms:
 //! sphere against sphere by the distance between centres, sphere against box in the box's

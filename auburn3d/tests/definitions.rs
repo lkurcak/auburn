@@ -47,8 +47,8 @@ fn assert_axis_push(p: Option<Vec3>, sign: f32) {
 /// Asserts that the shapes are apart and stay apart when either moves along +x.
 fn assert_apart<S1, S2>(a: &Collider<S1, Vec3>, b: &Collider<S2, Vec3>)
 where
-    S1: Shape + Support,
-    S2: Shape + Support,
+    S1: Shape,
+    S2: Shape,
 {
     assert!(!a.collides(b) && !b.collides(a));
     assert_eq!(a.penetrates(b), None);

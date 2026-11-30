@@ -35,7 +35,6 @@ use crate::collider::Collider;
 use crate::interactions::generic::{
     ball_in_rect, in_ball, in_rounded_aabb, length_and_direction, penetration,
 };
-use crate::property::support::Support;
 use crate::rotor2d::Rotor2d;
 use crate::shape::{Primitive, Shape};
 use crate::transformation::Transformation2d;
@@ -48,8 +47,8 @@ pub(crate) fn toi_and_exit<S1, S2, T1, T2>(
     vel: Vec2,
 ) -> Option<(f32, f32)>
 where
-    S1: Shape + Support,
-    S2: Shape + Support,
+    S1: Shape,
+    S2: Shape,
     T1: Transformation2d,
     T2: Transformation2d,
 {
@@ -64,8 +63,8 @@ pub(crate) fn toi<S1, S2, T1, T2>(
     vel: Vec2,
 ) -> Option<f32>
 where
-    S1: Shape + Support,
-    S2: Shape + Support,
+    S1: Shape,
+    S2: Shape,
     T1: Transformation2d,
     T2: Transformation2d,
 {
@@ -85,8 +84,8 @@ fn span<S1, S2, T1, T2>(
     vel: Vec2,
 ) -> Option<(f32, f32)>
 where
-    S1: Shape + Support,
-    S2: Shape + Support,
+    S1: Shape,
+    S2: Shape,
     T1: Transformation2d,
     T2: Transformation2d,
 {
@@ -107,8 +106,8 @@ fn support_span<S1, S2, T1, T2>(
     vel: Vec2,
 ) -> Option<(f32, f32)>
 where
-    S1: Shape + Support,
-    S2: Shape + Support,
+    S1: Shape,
+    S2: Shape,
     T1: Transformation2d,
     T2: Transformation2d,
 {
@@ -125,8 +124,8 @@ pub(crate) fn hit<S1, S2, T1, T2>(
     vel: Vec2,
 ) -> Option<CastHit>
 where
-    S1: Shape + Support,
-    S2: Shape + Support,
+    S1: Shape,
+    S2: Shape,
     T1: Transformation2d,
     T2: Transformation2d,
 {
@@ -515,7 +514,7 @@ impl<'a> Form<'a> {
 
     /// Where its core is measured from in a cast through support functions, as `b`: its anchor,
     /// a ball's centre, or where `collider` puts its origin.
-    pub(super) fn origin<S: Shape + Support, T: Transformation2d>(
+    pub(super) fn origin<S: Shape, T: Transformation2d>(
         &self,
         collider: &Collider<'_, S, T>,
     ) -> Vec2 {
@@ -533,7 +532,7 @@ impl<'a> Form<'a> {
     /// Shapes with a form are measured from their own anchor first, so that they are as precise
     /// far from the origin as near it. Any other shape goes through `collider`'s support
     /// function, in world space.
-    pub(super) fn core<'s, S: Shape + Support, T: Transformation2d>(
+    pub(super) fn core<'s, S: Shape, T: Transformation2d>(
         &'s self,
         collider: &'s Collider<'_, S, T>,
         origin: Vec2,

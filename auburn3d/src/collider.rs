@@ -1,7 +1,7 @@
 use crate::Vec3;
 
 use crate::cast::CastHit;
-use crate::{prelude::Support, shape::Shape, transformation::Transformation3d};
+use crate::{shape::Shape, transformation::Transformation3d};
 
 #[derive(Debug)]
 /// A collision primitive consisting of a shape and a transformation (isometry).
@@ -41,6 +41,14 @@ impl<'a, S: Shape, I: Transformation3d> Collider<'a, S, I> {
         Self { shape, isometry }
     }
 
+    /// The point of this collider furthest along `dir`, in the world: its shape's
+    /// [`support`](Shape::support), moved by its transformation.
+    pub fn support(&self, dir: Vec3) -> Vec3 {
+        let local_dir = self.isometry.support_direction(dir);
+        let local_support = self.shape.support(local_dir);
+        self.isometry.apply(local_support)
+    }
+
     /// Whether this collider overlaps `other`. Touching counts, as in the casts: shapes that
     /// only touch collide.
     ///
@@ -51,8 +59,7 @@ impl<'a, S: Shape, I: Transformation3d> Collider<'a, S, I> {
     #[inline]
     pub fn collides<S2, T2>(&self, other: &Collider<'_, S2, T2>) -> bool
     where
-        S: Support,
-        S2: Shape + Support,
+        S2: Shape,
         T2: Transformation3d,
     {
         crate::interactions::generic::collides(self, other)
@@ -66,8 +73,7 @@ impl<'a, S: Shape, I: Transformation3d> Collider<'a, S, I> {
     #[inline]
     pub fn penetrates<S2, T2>(&self, other: &Collider<'_, S2, T2>) -> Option<Vec3>
     where
-        S: Support,
-        S2: Shape + Support,
+        S2: Shape,
         T2: Transformation3d,
     {
         crate::interactions::generic::penetrates(self, other)
@@ -79,8 +85,7 @@ impl<'a, S: Shape, I: Transformation3d> Collider<'a, S, I> {
     #[inline(always)]
     pub fn toi<S2, T2>(&self, other: &Collider<'_, S2, T2>, vel: Vec3) -> Option<f32>
     where
-        S: Support,
-        S2: Shape + Support,
+        S2: Shape,
         T2: Transformation3d,
     {
         crate::interactions::cast::toi(self, other, vel)
@@ -113,8 +118,7 @@ impl<'a, S: Shape, I: Transformation3d> Collider<'a, S, I> {
     /// ```
     pub fn cast<S2, T2>(&self, other: &Collider<'_, S2, T2>, vel: Vec3) -> Option<CastHit>
     where
-        S: Support,
-        S2: Shape + Support,
+        S2: Shape,
         T2: Transformation3d,
     {
         crate::interactions::cast::hit(self, other, vel)
@@ -149,21 +153,9 @@ impl<'a, S: Shape, I: Transformation3d> Collider<'a, S, I> {
         vel: Vec3,
     ) -> Option<(f32, f32)>
     where
-        S: Support,
-        S2: Shape + Support,
+        S2: Shape,
         T2: Transformation3d,
     {
         crate::interactions::cast::toi_and_exit(self, other, vel)
-    }
-}
-
-impl<S: Shape, I: Transformation3d> Support for Collider<'_, S, I>
-where
-    S: Support,
-{
-    fn support(&self, dir: Vec3) -> Vec3 {
-        let local_dir = self.isometry.support_direction(dir);
-        let local_support = self.shape.support(local_dir);
-        self.isometry.apply(local_support)
     }
 }

@@ -1,15 +1,14 @@
 //! Casts between the built-in shapes, worked out by hand.
 
 use auburn2d::prelude::*;
-use std::sync::Arc;
 
 fn unit_square() -> Poly2d {
-    Poly2d::new(Arc::new(vec![
+    Poly2d::new([
         Vec2::new(-1.0, -1.0),
         Vec2::new(1.0, -1.0),
         Vec2::new(1.0, 1.0),
         Vec2::new(-1.0, 1.0),
-    ]))
+    ])
 }
 
 /// Polygons placed by a `Vec2`.
@@ -408,11 +407,7 @@ mod every_pair {
         use bevy::prelude::Transform;
         // A right triangle with its right angle at the origin, mirrored in x: its long edge
         // faces the point coming from the left.
-        let triangle = Poly2d::new(Arc::new(vec![
-            Vec2::ZERO,
-            Vec2::new(2.0, 0.0),
-            Vec2::new(0.0, 2.0),
-        ]));
+        let triangle = Poly2d::new([Vec2::ZERO, Vec2::new(2.0, 0.0), Vec2::new(0.0, 2.0)]);
         let tr = Transform::from_scale(auburn2d::Vec3::new(-1.0, 1.0, 1.0));
         let start = Vec2::new(-5.0, 0.5);
         let got = Point.at(&start).toi_and_exit(&triangle.at(&tr), Vec2::X);
@@ -440,12 +435,6 @@ mod every_pair {
     struct Diamond;
 
     impl Shape for Diamond {
-        fn area(&self) -> f32 {
-            2.0
-        }
-    }
-
-    impl Support for Diamond {
         fn support(&self, dir: Vec2) -> Vec2 {
             if dir.x.abs() >= dir.y.abs() {
                 Vec2::new(dir.x.signum(), 0.0)

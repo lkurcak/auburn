@@ -1,5 +1,4 @@
 use crate::Vec2;
-use crate::property::support::Support;
 
 use super::Shape;
 
@@ -44,6 +43,11 @@ impl Box2d {
         Self::new(Vec2::new(half_size, half_size))
     }
 
+    /// The box's area.
+    pub fn area(&self) -> f32 {
+        self.half_size.x * self.half_size.y * 4.0
+    }
+
     /// Returns the top-right corner in local coordinates.
     pub fn top_right(&self) -> Vec2 {
         self.half_size
@@ -74,20 +78,14 @@ impl Box2d {
 }
 
 impl Shape for Box2d {
-    fn area(&self) -> f32 {
-        self.half_size.x * self.half_size.y * 4.0
-    }
-
-    fn primitive(&self) -> super::Primitive<'_> {
-        super::Primitive::Box2d(self)
-    }
-}
-
-impl Support for Box2d {
     fn support(&self, dir: Vec2) -> Vec2 {
         Vec2::new(
             self.half_size.x.copysign(dir.x),
             self.half_size.y.copysign(dir.y),
         )
+    }
+
+    fn primitive(&self) -> super::Primitive<'_> {
+        super::Primitive::Box2d(self)
     }
 }

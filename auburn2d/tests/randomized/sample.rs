@@ -10,7 +10,6 @@ use auburn2d::transformation::pos2d::Pos2d;
 use glam::DVec2;
 use std::cmp::Ordering;
 use std::fmt::Debug;
-use std::sync::Arc;
 
 /// xorshift64*.
 pub struct Rng(u64);
@@ -306,7 +305,7 @@ impl Place for bevy::prelude::Transform {
 }
 
 /// A shape the checks can sample and describe exactly.
-pub trait Sample: Shape + Support + Debug + Sized {
+pub trait Sample: Shape + Debug + Sized {
     const NAME: &'static str;
     fn sample(rng: &mut Rng, cfg: &Config) -> Self;
     fn geometry(&self, place: &impl Place) -> Geometry;
@@ -390,7 +389,7 @@ impl Sample for Poly2d {
         if rng.chance(0.5) {
             points.reverse();
         }
-        Poly2d::new(Arc::new(points))
+        Poly2d::new(points)
     }
     fn geometry(&self, place: &impl Place) -> Geometry {
         Geometry {

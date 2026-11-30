@@ -1,14 +1,21 @@
-use crate::{prelude::Collider, transformation::Transformation3d};
+use crate::{Vec3, prelude::Collider, transformation::Transformation3d};
 
 pub mod ball;
 pub mod box3d;
 pub mod point;
 
+/// A convex shape, in its own frame, that a [`Collider`] puts somewhere.
+///
+/// A shape of the game's own implements [`support`](Self::support), and every query works with
+/// it through that alone. The built-in shapes have exact formulas against each other as well:
+/// see [`primitive`](Self::primitive).
 pub trait Shape {
-    fn volume(&self) -> f32;
+    /// The point of the shape furthest along `dir`, in the shape's own frame: any of them where
+    /// there are several, as along a box's face. `dir` need not be of unit length.
+    fn support(&self, dir: Vec3) -> Vec3;
 
-    /// The built-in shape this is, if it is one: casts between some pairs of built-in shapes
-    /// have exact formulas, and the rest go through the shapes' support functions.
+    /// The built-in shape this is, if it is one: the queries have exact formulas for some pairs
+    /// of built-in shapes, and the rest go through the shapes' support functions.
     ///
     /// The default, [`Primitive::Other`], always works. A shape that wraps a built-in one can
     /// hand it out to get its formulas.
@@ -24,7 +31,7 @@ pub trait Shape {
     }
 }
 
-/// What a shape is, for the casts: see [`Shape::primitive`].
+/// What a shape is, for the queries' formulas: see [`Shape::primitive`].
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 pub enum Primitive<'a> {

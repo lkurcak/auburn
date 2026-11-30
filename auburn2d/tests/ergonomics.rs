@@ -2,6 +2,7 @@ use auburn2d::Vec2;
 use auburn2d::shape::ball::Ball;
 use auburn2d::shape::box2d::Box2d;
 use auburn2d::shape::point::Point;
+use auburn2d::shape::poly2d::Poly2d;
 use auburn2d::shape::shape2d::Shape2d;
 
 // NOTE: We are intentionally NOT importing any traits here.
@@ -55,4 +56,33 @@ fn inherent_query_methods() {
     let toi = c3.toi(&c1, vel);
     assert!(toi.is_some());
     assert!(toi.unwrap() > 0.0);
+}
+
+/// `area` was `Shape`'s one required method, which no query called. It is the built-in shapes'
+/// own now, and needs no trait.
+#[test]
+fn inherent_area() {
+    assert_eq!(Point.area(), 0.0);
+    assert_eq!(Box2d::new(Vec2::new(1.0, 2.0)).area(), 8.0);
+    assert_eq!(Ball::new(1.0).area(), std::f32::consts::PI);
+    assert_eq!(Shape2d::square(1.0).area(), 4.0);
+    assert_eq!(Poly2d::from(Box2d::square(1.0)).area(), 4.0);
+}
+
+/// `Poly2d::new` took an `Arc<Vec<Vec2>>`, so every caller wrote `Arc::new(vec![..])`.
+#[test]
+fn poly2d_takes_any_list_of_points() {
+    let corners = [
+        Vec2::new(-1.0, -1.0),
+        Vec2::new(1.0, -1.0),
+        Vec2::new(1.0, 1.0),
+        Vec2::new(-1.0, 1.0),
+    ];
+    let from_array = Poly2d::new(corners);
+    let from_vec = Poly2d::new(corners.to_vec());
+    let from_slice = Poly2d::new(&corners[..]);
+    for poly in [from_array, from_vec, from_slice] {
+        assert_eq!(*poly.points, corners);
+        assert_eq!(poly.area(), 4.0);
+    }
 }

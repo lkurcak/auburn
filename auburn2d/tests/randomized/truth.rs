@@ -1,4 +1,4 @@
-//! Exact ground truth, computed in f64 without the library: no `Support`, no GJK.
+//! Exact ground truth, computed in f64 without the library: no support functions, no GJK.
 //!
 //! Every shape is a convex vertex set in world space, inflated by a radius. The Minkowski
 //! difference of two such shapes is the convex hull of all vertex differences, inflated by the

@@ -303,7 +303,7 @@ impl Place for bevy::prelude::Transform {
 }
 
 /// A shape the checks can sample and describe exactly.
-pub trait Sample: Shape + Support + Debug + Sized {
+pub trait Sample: Shape + Debug + Sized {
     const NAME: &'static str;
     fn sample(rng: &mut Rng, cfg: &Config) -> Self;
     fn geometry(&self, place: &impl Place) -> Geometry;

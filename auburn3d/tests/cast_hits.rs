@@ -35,12 +35,6 @@ fn turned(at: Vec3, axis: Vec3, angle: f32) -> Transform3d {
 struct Crate(Vec3);
 
 impl Shape for Crate {
-    fn volume(&self) -> f32 {
-        8.0 * self.0.x * self.0.y * self.0.z
-    }
-}
-
-impl Support for Crate {
     fn support(&self, dir: Vec3) -> Vec3 {
         self.0.copysign(dir)
     }

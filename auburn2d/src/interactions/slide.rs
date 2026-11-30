@@ -15,7 +15,6 @@ use crate::Vec2;
 use crate::algorithm::toi::{Radii, nearest_to_origin, sweep};
 use crate::cast::{CastHit, is_at_rest};
 use crate::collider::Collider;
-use crate::property::support::Support;
 use crate::shape::Shape;
 use crate::slide::{Slide, SlideHit};
 use crate::transformation::Transformation2d;
@@ -44,9 +43,9 @@ pub(crate) fn move_and_slide<'b, S1, T1, S2, T2, I>(
     time: f32,
 ) -> Slide
 where
-    S1: Shape + Support,
+    S1: Shape,
     T1: Transformation2d,
-    S2: Shape + Support + 'b,
+    S2: Shape + 'b,
     T2: Transformation2d + 'b,
     I: IntoIterator<Item = Collider<'b, S2, T2>>,
     I::IntoIter: Clone,
@@ -115,7 +114,7 @@ where
 }
 
 /// The skin of collider `a`, whose form is `x`.
-fn skin<S: Shape + Support, T: Transformation2d>(a: &Collider<'_, S, T>, x: &Form<'_>) -> f32 {
+fn skin<S: Shape, T: Transformation2d>(a: &Collider<'_, S, T>, x: &Form<'_>) -> f32 {
     let size = match x {
         Form::Point(_) => 0.0,
         Form::Ball(_, radius) => *radius,
@@ -180,8 +179,8 @@ fn grown_hit<S1, S2, T1, T2>(
     vel: Vec2,
 ) -> Option<CastHit>
 where
-    S1: Shape + Support,
-    S2: Shape + Support,
+    S1: Shape,
+    S2: Shape,
     T1: Transformation2d,
     T2: Transformation2d,
 {
@@ -220,7 +219,7 @@ where
 /// For a hit of the shape at its form `x` moved by `shift`, which it touches already but for
 /// less than [`TOUCHING`] of the skin: the point where it would touch `b`, but for the skin,
 /// moving straight into it along the normal, instead of on along `vel` as far as `hit` has it.
-fn touching_point<S: Shape + Support, T: Transformation2d>(
+fn touching_point<S: Shape, T: Transformation2d>(
     x: &Form<'_>,
     shift: Vec2,
     b: &Collider<'_, S, T>,
@@ -250,8 +249,8 @@ fn grown_way_out<S1, S2, T1, T2>(
     skin: f32,
 ) -> Option<(Vec2, f32)>
 where
-    S1: Shape + Support,
-    S2: Shape + Support,
+    S1: Shape,
+    S2: Shape,
     T1: Transformation2d,
     T2: Transformation2d,
 {
