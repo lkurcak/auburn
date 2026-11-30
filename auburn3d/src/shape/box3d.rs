@@ -1,9 +1,8 @@
 use crate::Vec3;
-use crate::property::support::Support;
 
 use super::Shape;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 #[cfg_attr(feature = "bevy", derive(bevy::prelude::Component))]
 /// A 3D box (cuboid) defined by its half-size (extents).
 ///
@@ -23,6 +22,11 @@ impl Box3d {
         Self::new(Vec3::new(half_size, half_size, half_size))
     }
 
+    /// The box's volume.
+    pub fn volume(&self) -> f32 {
+        self.half_size.x * self.half_size.y * self.half_size.z * 8.0
+    }
+
     /// Creates a `Collider` with this shape at a given position (isometry).
     pub fn at<'a, I: crate::transformation::Transformation3d>(
         &'a self,
@@ -33,21 +37,15 @@ impl Box3d {
 }
 
 impl Shape for Box3d {
-    fn volume(&self) -> f32 {
-        self.half_size.x * self.half_size.y * self.half_size.z * 8.0
-    }
-
-    fn primitive(&self) -> super::Primitive<'_> {
-        super::Primitive::Box3d(self)
-    }
-}
-
-impl Support for Box3d {
     fn support(&self, dir: Vec3) -> Vec3 {
         Vec3::new(
             self.half_size.x.copysign(dir.x),
             self.half_size.y.copysign(dir.y),
             self.half_size.z.copysign(dir.z),
         )
+    }
+
+    fn primitive(&self) -> super::Primitive<'_> {
+        super::Primitive::Box3d(self)
     }
 }

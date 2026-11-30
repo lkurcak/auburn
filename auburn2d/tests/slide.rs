@@ -319,7 +319,7 @@ mod tiles {
     /// Runs `shape` at `run` along x from `at`, with gravity pulling it down at 30, for
     /// `steps`: where it ends, and whether every step after the first `landing` hit only the
     /// floor's top, and nothing else, below the shape or where the step took it.
-    fn run<S: Shape + Support>(
+    fn run<S: Shape>(
         shape: &S,
         at: Vec2,
         run: f32,

@@ -3,7 +3,6 @@
 
 use auburn2d::prelude::*;
 use std::f32::consts::FRAC_PI_4;
-use std::sync::Arc;
 
 #[track_caller]
 fn assert_near(got: Vec2, want: Vec2) {
@@ -164,11 +163,11 @@ mod boxes_and_polygons {
     #[test]
     fn point_meets_a_slanted_side() {
         // The triangle's right side is on the line x + y = 1.
-        let triangle = Poly2d::new(Arc::new(vec![
+        let triangle = Poly2d::new([
             Vec2::new(-1.0, 0.0),
             Vec2::new(1.0, 0.0),
             Vec2::new(0.0, 1.0),
-        ]));
+        ]);
         let hit = Point
             .at(&Vec2::new(0.5, 3.0))
             .cast(&triangle.at(&Vec2::ZERO), Vec2::new(0.0, -2.0));

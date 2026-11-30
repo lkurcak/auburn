@@ -31,7 +31,6 @@ use crate::collider::Collider;
 use crate::interactions::generic::{
     in_ball, in_cuboid, in_rounded_aabb, length_and_direction, outside_aabb, penetration,
 };
-use crate::property::support::Support;
 use crate::shape::{Primitive, Shape};
 use crate::transformation::Transformation3d;
 use crate::{Quat, Vec3};
@@ -43,8 +42,8 @@ pub(crate) fn toi_and_exit<S1, S2, T1, T2>(
     vel: Vec3,
 ) -> Option<(f32, f32)>
 where
-    S1: Shape + Support,
-    S2: Shape + Support,
+    S1: Shape,
+    S2: Shape,
     T1: Transformation3d,
     T2: Transformation3d,
 {
@@ -59,8 +58,8 @@ pub(crate) fn toi<S1, S2, T1, T2>(
     vel: Vec3,
 ) -> Option<f32>
 where
-    S1: Shape + Support,
-    S2: Shape + Support,
+    S1: Shape,
+    S2: Shape,
     T1: Transformation3d,
     T2: Transformation3d,
 {
@@ -79,8 +78,8 @@ fn span<S1, S2, T1, T2>(
     vel: Vec3,
 ) -> Option<(f32, f32)>
 where
-    S1: Shape + Support,
-    S2: Shape + Support,
+    S1: Shape,
+    S2: Shape,
     T1: Transformation3d,
     T2: Transformation3d,
 {
@@ -102,8 +101,8 @@ fn support_span<S1, S2, T1, T2>(
     vel: Vec3,
 ) -> Option<(f32, f32)>
 where
-    S1: Shape + Support,
-    S2: Shape + Support,
+    S1: Shape,
+    S2: Shape,
     T1: Transformation3d,
     T2: Transformation3d,
 {
@@ -120,8 +119,8 @@ pub(crate) fn hit<S1, S2, T1, T2>(
     vel: Vec3,
 ) -> Option<CastHit>
 where
-    S1: Shape + Support,
-    S2: Shape + Support,
+    S1: Shape,
+    S2: Shape,
     T1: Transformation3d,
     T2: Transformation3d,
 {
@@ -155,8 +154,8 @@ fn support_hit<S1, S2, T1, T2>(
     vel: Vec3,
 ) -> Option<CastHit>
 where
-    S1: Shape + Support,
-    S2: Shape + Support,
+    S1: Shape,
+    S2: Shape,
     T1: Transformation3d,
     T2: Transformation3d,
 {
@@ -418,10 +417,7 @@ impl Form {
 impl Form {
     /// Where its core is measured from in a cast through support functions, as `b`: a point's
     /// or a ball's centre, a box's, or where `collider` puts its origin.
-    fn origin<S: Shape + Support, T: Transformation3d>(
-        &self,
-        collider: &Collider<'_, S, T>,
-    ) -> Vec3 {
+    fn origin<S: Shape, T: Transformation3d>(&self, collider: &Collider<'_, S, T>) -> Vec3 {
         match self {
             Form::Point(p) | Form::Ball(p, _) => *p,
             Form::Cuboid(cuboid) => cuboid.centre,
@@ -435,7 +431,7 @@ impl Form {
     /// Shapes with a form are measured from their own centre first, so that they are as precise
     /// far from the origin as near it. Any other shape goes through `collider`'s support
     /// function, in world space.
-    fn core<'s, S: Shape + Support, T: Transformation3d>(
+    fn core<'s, S: Shape, T: Transformation3d>(
         &'s self,
         collider: &'s Collider<'_, S, T>,
         origin: Vec3,

@@ -1,9 +1,8 @@
 use crate::Vec3;
-use crate::property::support::Support;
 
 use super::Shape;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 #[cfg_attr(feature = "bevy", derive(bevy::prelude::Component))]
 /// A ball (sphere) shape defined by a radius.
 pub struct Ball {
@@ -16,6 +15,11 @@ impl Ball {
         Self { radius }
     }
 
+    /// The ball's volume.
+    pub fn volume(&self) -> f32 {
+        (4.0 / 3.0) * std::f32::consts::PI * self.radius * self.radius * self.radius
+    }
+
     /// Creates a `Collider` with this shape at a given position (isometry).
     pub fn at<'a, I: crate::transformation::Transformation3d>(
         &'a self,
@@ -26,17 +30,11 @@ impl Ball {
 }
 
 impl Shape for Ball {
-    fn volume(&self) -> f32 {
-        (4.0 / 3.0) * std::f32::consts::PI * self.radius * self.radius * self.radius
+    fn support(&self, dir: Vec3) -> Vec3 {
+        dir.normalize_or_zero() * self.radius
     }
 
     fn primitive(&self) -> super::Primitive<'_> {
         super::Primitive::Ball(self)
-    }
-}
-
-impl Support for Ball {
-    fn support(&self, dir: Vec3) -> Vec3 {
-        dir.normalize_or_zero() * self.radius
     }
 }

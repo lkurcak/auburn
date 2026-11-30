@@ -139,8 +139,8 @@ mod auburn {
 
     impl<A, B, T> Queries for Of<A, B, T>
     where
-        A: Shape + Support,
-        B: Shape + Support,
+        A: Shape,
+        B: Shape,
         T: Transformation3d,
     {
         #[inline(always)]

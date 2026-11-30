@@ -1,6 +1,5 @@
 use super::Shape;
 use crate::Vec2;
-use crate::property::support::Support;
 
 #[derive(Debug, Clone, Copy, Default)]
 #[cfg_attr(feature = "bevy", derive(bevy::prelude::Component))]
@@ -22,6 +21,11 @@ impl Ball {
     /// Creates a new `Ball` with the given radius.
     pub const fn new(radius: f32) -> Self {
         Self { radius }
+    }
+
+    /// The ball's area.
+    pub fn area(&self) -> f32 {
+        std::f32::consts::PI * self.radius * self.radius
     }
 
     /// Creates a `Collider` with this shape at a given position (isometry).
@@ -47,17 +51,11 @@ impl Ball {
 }
 
 impl Shape for Ball {
-    fn area(&self) -> f32 {
-        std::f32::consts::PI * self.radius * self.radius
+    fn support(&self, dir: Vec2) -> Vec2 {
+        dir.normalize_or_zero() * self.radius
     }
 
     fn primitive(&self) -> super::Primitive<'_> {
         super::Primitive::Ball(self)
-    }
-}
-
-impl Support for Ball {
-    fn support(&self, dir: Vec2) -> Vec2 {
-        dir.normalize_or_zero() * self.radius
     }
 }

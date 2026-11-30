@@ -66,7 +66,7 @@ fn close(got: Option<f32>, want: Option<f32>) -> bool {
 /// in it and moving along +y at speed 1, first touches the box at the origin at `want`. Checked
 /// for `toi`, and for `toi_and_exit`'s entry if `span` is set, as its span is exact for points and
 /// boxes, both ways round.
-fn check<S: Shape + Support>(
+fn check<S: Shape>(
     what: &str,
     x: f32,
     z: f32,

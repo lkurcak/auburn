@@ -5,7 +5,6 @@ pub mod cast;
 mod collider;
 pub mod derive_type;
 pub mod interactions;
-pub mod property;
 pub mod rotor2d;
 pub mod shape;
 pub mod slide;
@@ -20,7 +19,6 @@ pub mod prelude {
     pub use crate::Vec2;
     pub use crate::cast::CastHit;
     pub use crate::collider::Collider;
-    pub use crate::property::support::Support;
     pub use crate::rotor2d::Rotor2d;
     pub use crate::shape::Shape;
     pub use crate::shape::ball::Ball;

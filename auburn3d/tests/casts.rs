@@ -67,12 +67,6 @@ fn bevy_transform_stretches_a_ball() {
 struct Octahedron;
 
 impl Shape for Octahedron {
-    fn volume(&self) -> f32 {
-        4.0 / 3.0
-    }
-}
-
-impl Support for Octahedron {
     fn support(&self, dir: Vec3) -> Vec3 {
         let a = dir.abs();
         if a.x >= a.y && a.x >= a.z {

@@ -19,7 +19,6 @@ use crate::algorithm::{epa, gjk};
 use crate::cast::{against, unit};
 use crate::collider::Collider;
 use crate::interactions::cast::{Cuboid, Form};
-use crate::property::support::Support;
 use crate::shape::Shape;
 use crate::transformation::Transformation3d;
 
@@ -29,8 +28,8 @@ const GJK_MAX_ITERATIONS: usize = 30;
 #[inline]
 pub(crate) fn collides<S1, S2, T1, T2>(a: &Collider<'_, S1, T1>, b: &Collider<'_, S2, T2>) -> bool
 where
-    S1: Shape + Support,
-    S2: Shape + Support,
+    S1: Shape,
+    S2: Shape,
     T1: Transformation3d,
     T2: Transformation3d,
 {
@@ -52,8 +51,8 @@ pub(crate) fn penetrates<S1, S2, T1, T2>(
     b: &Collider<'_, S2, T2>,
 ) -> Option<Vec3>
 where
-    S1: Shape + Support,
-    S2: Shape + Support,
+    S1: Shape,
+    S2: Shape,
     T1: Transformation3d,
     T2: Transformation3d,
 {

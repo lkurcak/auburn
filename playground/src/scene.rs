@@ -457,8 +457,8 @@ fn ask<S1, S2>(
     vel: Vec2,
 ) -> Answer
 where
-    S1: Shape + Support,
-    S2: Shape + Support,
+    S1: Shape,
+    S2: Shape,
 {
     match query {
         Query::Collides => Answer::Collides(a.collides(b)),

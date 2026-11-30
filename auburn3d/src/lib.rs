@@ -4,7 +4,6 @@ pub mod algorithm;
 pub mod cast;
 mod collider;
 pub mod interactions;
-pub mod property;
 pub mod shape;
 pub mod transformation;
 
@@ -17,7 +16,6 @@ pub mod prelude {
     pub use crate::Vec3;
     pub use crate::cast::CastHit;
     pub use crate::collider::Collider;
-    pub use crate::property::support::Support;
     pub use crate::shape::Shape;
     pub use crate::shape::ball::Ball;
     pub use crate::shape::box3d::Box3d;

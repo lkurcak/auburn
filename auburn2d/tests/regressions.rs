@@ -6,7 +6,6 @@
 
 use auburn2d::prelude::*;
 use auburn2d::transformation::Transformation2d;
-use std::sync::Arc;
 
 fn near(got: Option<f32>, want: f32) -> bool {
     got.is_some_and(|t| (t - want).abs() < 1e-3)
@@ -72,7 +71,6 @@ fn ball_poly_exit_both_ways() {
 mod bevy_transform {
     use super::*;
     use bevy::prelude::{Quat, Transform, Vec3};
-    use std::sync::Arc;
 
     #[test]
     fn uneven_scale_box() {
@@ -93,11 +91,11 @@ mod bevy_transform {
 
     #[test]
     fn mirrored_triangle() {
-        let triangle = Poly2d::new(Arc::new(vec![
+        let triangle = Poly2d::new([
             Vec2::new(0.0, 0.0),
             Vec2::new(2.0, 0.0),
             Vec2::new(0.0, 1.0),
-        ]));
+        ]);
         let t = Transform::from_scale(Vec3::new(-1.0, 1.0, 1.0));
         let inside = Transform::from_xyz(-1.5, 0.2, 0.0);
         assert!(Point.at(&inside).collides(&triangle.at(&t)));
@@ -136,11 +134,11 @@ mod bevy_transform {
         assert!(Point.at(&Vec2::new(0.4, 0.9)).collides(&square.at(&t)));
         assert!(!Point.at(&Vec2::new(0.6, 0.0)).collides(&square.at(&t)));
         // A half turn about y mirrors x.
-        let triangle = Poly2d::new(Arc::new(vec![
+        let triangle = Poly2d::new([
             Vec2::new(0.0, 0.0),
             Vec2::new(2.0, 0.0),
             Vec2::new(0.0, 1.0),
-        ]));
+        ]);
         let t = Transform::from_rotation(Quat::from_rotation_y(std::f32::consts::PI));
         assert!(Point.at(&Vec2::new(-1.5, 0.2)).collides(&triangle.at(&t)));
         assert!(!Point.at(&Vec2::new(1.5, 0.2)).collides(&triangle.at(&t)));
@@ -215,7 +213,7 @@ fn regular_polygons_are_counter_clockwise() {
 fn clockwise_polygons_cast() {
     // The square [-1, 1]², clockwise, at (3, 0).
     let corners = [(-1.0, -1.0), (-1.0, 1.0), (1.0, 1.0), (1.0, -1.0)];
-    let cw = Poly2d::new(Arc::new(corners.map(|(x, y)| Vec2::new(x, y)).to_vec()));
+    let cw = Poly2d::new(corners.map(|(x, y)| Vec2::new(x, y)));
     let (z, c) = (Vec2::ZERO, Vec2::new(3.0, 0.0));
     assert_eq!(Point.at(&c).toi(&cw.at(&c), Vec2::ZERO), Some(0.0));
     assert!(near(Point.at(&z).toi(&cw.at(&c), Vec2::X), 2.0));
@@ -262,10 +260,13 @@ fn poly2d_area() {
     assert!((square_poly(1.0).area() - 4.0).abs() < 1e-6);
     let hexagon = 1.5 * 3f32.sqrt();
     assert!((Poly2d::regular(6, 1.0).area() - hexagon).abs() < 1e-5);
-    let mut far = (*square_poly(1.0).points).clone();
-    far.reverse();
-    let far = far.into_iter().map(|p| p + Vec2::new(1e4, -1e4)).collect();
-    assert!((Poly2d::new(Arc::new(far)).area() - 4.0).abs() < 1e-6);
+    let far: Vec<_> = square_poly(1.0)
+        .points
+        .iter()
+        .rev()
+        .map(|&p| p + Vec2::new(1e4, -1e4))
+        .collect();
+    assert!((Poly2d::new(far).area() - 4.0).abs() < 1e-6);
 }
 
 /// An empty `Poly2d`, as from `Default`, panicked in `support`. It is a point at its origin
@@ -296,8 +297,7 @@ fn empty_poly2d_is_a_point_at_its_origin() {
 #[test]
 #[cfg(debug_assertions)]
 fn poly2d_new_checks_convexity_in_debug_builds() {
-    let panics =
-        |points: Vec<Vec2>| std::panic::catch_unwind(|| Poly2d::new(Arc::new(points))).is_err();
+    let panics = |points: Vec<Vec2>| std::panic::catch_unwind(|| Poly2d::new(points)).is_err();
     let arrowhead = [(0.0, 2.0), (-1.0, 0.0), (0.0, 0.5), (1.0, 0.0)];
     assert!(panics(arrowhead.map(|(x, y)| Vec2::new(x, y)).to_vec()));
     let pentagon = Poly2d::regular(5, 1.0).points;
@@ -306,10 +306,10 @@ fn poly2d_new_checks_convexity_in_debug_builds() {
         "star"
     );
     // Either way round, nearly flat, on a line, or fewer than three points.
-    let mut cw = (*square_poly(1.0).points).clone();
+    let mut cw = square_poly(1.0).points.to_vec();
     cw.reverse();
     assert!(!panics(cw));
-    assert!(!panics((*Poly2d::regular(1000, 1e-3).points).clone()));
+    assert!(!panics(Poly2d::regular(1000, 1e-3).points.to_vec()));
     assert!(!panics(vec![Vec2::ZERO, Vec2::X, 2.0 * Vec2::X]));
     assert!(!panics(vec![Vec2::ZERO, Vec2::X]));
     assert!(!panics(vec![]));

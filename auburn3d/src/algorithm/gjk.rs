@@ -1,6 +1,6 @@
 /// Gilbert-Johnson-Keerthi (GJK) algorithm for collision detection.
 /// This is a general-purpose collision detection algorithm that works with any convex shape
-/// that implements the Support trait.
+/// that has a support function.
 use crate::Vec3;
 
 /// A simplex is a set of up to 4 points that we use to determine if the origin is contained

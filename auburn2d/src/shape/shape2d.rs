@@ -33,6 +33,15 @@ impl Shape2d {
         Self::Box2d(Box2d::new(Vec2::new(half_width, half_height)))
     }
 
+    /// The shape's area.
+    pub fn area(&self) -> f32 {
+        match self {
+            Shape2d::Ball(ball) => ball.area(),
+            Shape2d::Box2d(box2d) => box2d.area(),
+            Shape2d::Point(point) => point.area(),
+        }
+    }
+
     pub fn at<'a, I: crate::transformation::Transformation2d>(
         &'a self,
         isometry: &'a I,
@@ -42,30 +51,20 @@ impl Shape2d {
 }
 
 impl Shape for Shape2d {
-    fn area(&self) -> f32 {
-        match self {
-            Shape2d::Ball(ball) => ball.area(),
-            Shape2d::Box2d(box2d) => box2d.area(),
-            Shape2d::Point(point) => point.area(),
-        }
-    }
-
-    /// The variant's shape, so that casts use its exact formulas.
-    fn primitive(&self) -> Primitive<'_> {
-        match self {
-            Shape2d::Ball(ball) => ball.primitive(),
-            Shape2d::Box2d(box2d) => box2d.primitive(),
-            Shape2d::Point(point) => point.primitive(),
-        }
-    }
-}
-
-impl Support for Shape2d {
     fn support(&self, dir: Vec2) -> Vec2 {
         match self {
             Shape2d::Ball(ball) => ball.support(dir),
             Shape2d::Box2d(box2d) => box2d.support(dir),
             Shape2d::Point(point) => point.support(dir),
+        }
+    }
+
+    /// The variant's shape, so that the queries use its exact formulas.
+    fn primitive(&self) -> Primitive<'_> {
+        match self {
+            Shape2d::Ball(ball) => ball.primitive(),
+            Shape2d::Box2d(box2d) => box2d.primitive(),
+            Shape2d::Point(point) => point.primitive(),
         }
     }
 }
