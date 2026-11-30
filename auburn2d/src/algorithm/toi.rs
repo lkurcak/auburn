@@ -3,9 +3,9 @@
 //! A shape `a` moving at `vel` overlaps a shape `b` at time `t` when `t * vel` is in the
 //! Minkowski difference `b - a`: the offsets by which `a` would have to move to touch `b`.
 //! That set is convex, so the times form one interval, where the line through the origin along
-//! `vel` crosses it. [`shape_cast`] finds both ends of it with a GJK ray cast (G. van den
-//! Bergen, "Ray Casting against General Convex Objects with Application to Continuous
-//! Collision Detection", 2004), one from each side.
+//! `vel` crosses it. [`rounded_shape_cast`] finds both ends of it with a GJK ray cast
+//! (G. van den Bergen, "Ray Casting against General Convex Objects with Application to
+//! Continuous Collision Detection", 2004), one from each side.
 //!
 //! The pairs with a ball cast it as its centre and its radius. The set is then the other
 //! shape's, rounded by that radius: the cast resolves a polygon exactly and steps onto the
@@ -31,32 +31,6 @@ const ROUNDING_TOLERANCE: f32 = 16.0 * f32::EPSILON;
 /// fraction of the set's size.
 const STALL_TOLERANCE: f32 = 1e-3;
 
-/// When shape `a`, moving at `vel`, overlaps shape `b`, over all of time (touching counts):
-/// from when to when, or `None` if never.
-///
-/// `support_a` and `support_b` are the shapes' support functions at time 0, in the same frame
-/// as `vel`. At rest, shapes that overlap do so for all of time, from −∞ to ∞.
-///
-/// # Examples
-///
-/// ```
-/// use auburn2d::Vec2;
-/// use auburn2d::algorithm::shape_cast;
-///
-/// // A unit ball at the origin, moving right at 2, and a unit ball at (10, 0).
-/// let a = |dir: Vec2| dir.normalize_or_zero();
-/// let b = |dir: Vec2| Vec2::new(10.0, 0.0) + dir.normalize_or_zero();
-/// let (entry, exit) = shape_cast(a, b, Vec2::new(2.0, 0.0)).unwrap();
-/// assert!((entry - 4.0).abs() < 1e-4 && (exit - 6.0).abs() < 1e-4);
-/// ```
-pub fn shape_cast<F1, F2>(support_a: F1, support_b: F2, vel: Vec2) -> Option<(f32, f32)>
-where
-    F1: Fn(Vec2) -> Vec2,
-    F2: Fn(Vec2) -> Vec2,
-{
-    rounded_shape_cast(support_a, support_b, Radii::NONE, vel)
-}
-
 /// How far shapes `a` and `b` are rounded: each is a core, which its support function
 /// describes, and the points within its radius of that. A ball is a point rounded by its
 /// radius.
@@ -67,14 +41,17 @@ pub(crate) struct Radii {
 }
 
 impl Radii {
-    pub const NONE: Self = Self { a: 0.0, b: 0.0 };
-
     fn sum(self) -> f32 {
         self.a + self.b
     }
 }
 
-/// [`shape_cast`] for shapes rounded by `radii`, with `support_a` and `support_b` their cores.
+/// When shape `a`, moving at `vel`, overlaps shape `b`, over all of time (touching counts):
+/// from when to when, or `None` if never.
+///
+/// Each shape is a core rounded by its radius in `radii`. `support_a` and `support_b` are the
+/// cores' support functions at time 0, in the same frame as `vel`. At rest, shapes that
+/// overlap do so for all of time, from −∞ to ∞.
 pub(crate) fn rounded_shape_cast<F1, F2>(
     support_a: F1,
     support_b: F2,
@@ -418,6 +395,15 @@ impl Simplex {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The cast of two shapes that aren't rounded.
+    fn shape_cast<F1, F2>(a: F1, b: F2, vel: Vec2) -> Option<(f32, f32)>
+    where
+        F1: Fn(Vec2) -> Vec2,
+        F2: Fn(Vec2) -> Vec2,
+    {
+        rounded_shape_cast(a, b, Radii { a: 0.0, b: 0.0 }, vel)
+    }
 
     fn ball(centre: Vec2, radius: f32) -> impl Fn(Vec2) -> Vec2 {
         move |dir: Vec2| centre + dir.normalize_or_zero() * radius

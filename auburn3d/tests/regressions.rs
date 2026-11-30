@@ -72,27 +72,6 @@ fn turned_boxes_that_overlap_part() {
 
 // Fixed bugs.
 
-/// The generic cast stalled short of a box that a point's path misses by 0.0029, and took it
-/// for a graze: what it reached was within its stall tolerance, 1e-3 of the box's size. It
-/// gave up on the first step that got no nearer, which rounding can make of one that does.
-/// Points against boxes have an exact cast, so this calls `shape_cast` itself.
-#[test]
-fn shape_cast_near_miss() {
-    let point = Vec3::new(-1.8623064, -0.6821871, -2.0441236);
-    let cube = Box3d::new(Vec3::new(1.5448021, 1.4674568, 0.23566282));
-    let tr = Transform3d {
-        translation: Vec3::new(-0.5543475, -0.4805994, 2.0603495),
-        rotation: auburn3d::Quat::from_xyzw(-0.53891766, -0.26493365, 0.40215093, 0.69112414),
-        scale: 1.0,
-    };
-    let vel = Vec3::new(4.1491265, 0.48336107, 10.507398);
-    let got = auburn3d::algorithm::shape_cast(|_| point, |dir| cube.at(&tr).support(dir), vel);
-    assert_eq!(got, None);
-    // The exact cast gets it right, either way along the line.
-    assert_eq!(Point.at(&point).toi_and_exit(&cube.at(&tr), vel), None);
-    assert_eq!(Point.at(&point).toi_and_exit(&cube.at(&tr), -vel), None);
-}
-
 /// 3D casts involving boxes used conservative advancement, which stopped at t = 1, stalled once
 /// the shapes' projections along the motion overlapped, stepped exit times by 0.01 and never
 /// went below 0. They are a GJK ray cast now.
