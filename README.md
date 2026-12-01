@@ -25,10 +25,10 @@ with its step.
 ```rust
 use auburn2d::prelude::*;
 
-// A ball of radius 1, and a wall 2 thick whose left side is at x = 1.5.
+// A ball of radius 1, and a wall 1 thick whose left side is at x = 1.5.
 let ball = Ball::new(1.0);
-let wall = Box2d::new(Vec2::new(1.0, 4.0));
-let wall_at = Vec2::new(2.5, 0.0);
+let wall = Box2d::new(Vec2::new(0.5, 4.0));
+let wall_at = Vec2::new(2.0, 0.0);
 
 // At x = 1, the ball is 0.5 into the wall, and moving it left by 0.5 parts them.
 let ball_at = Vec2::new(1.0, 0.0);
@@ -49,9 +49,9 @@ assert!(toi.is_some_and(|t| t <= dt));
 let hit = ball.at(&ball_at).cast(&wall.at(&wall_at), vel).unwrap();
 assert_eq!((hit.point, hit.normal), (Vec2::new(1.5, 0.0), Vec2::NEG_X));
 
-// Going on through, it is out the other side after 0.09 s, once it has moved by 4.5.
+// Going on through, it is out the other side after 0.07 s, once it has moved by 3.5.
 let (entry, exit) = ball.at(&ball_at).toi_and_exit(&wall.at(&wall_at), vel).unwrap();
-assert_eq!((entry, exit), (0.01, 0.09));
+assert_eq!((entry, exit), (0.01, 0.07));
 ```
 
 auburn3d's queries are the same in 3D. In 2D, `move_and_slide` moves a character at a velocity

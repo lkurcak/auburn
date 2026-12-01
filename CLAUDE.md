@@ -49,7 +49,10 @@ default branch, so it has to be true there.
   wider than the callee's stores, as `black_box` makes for an `Option`, stalls for about
   5 ns, whatever the query. The benchmarks' own closures and wrappers, and the formulas, are
   `#[inline(always)]` (`benches/common.rs`), so that only auburn and parry decide what of
-  theirs is inlined: keep new ones so.
+  theirs is inlined: keep new ones so. A formula goes in as `formula!(f)`, a closure: passed as
+  itself, a function goes through the shim that makes it a `Fn`, which LLVM left out of line
+  for the larger ones, though the function is `#[inline(always)]`. `rg 'callq.*formula'` in the
+  loops' assembly finds any that are called.
 - To see why a query is slower than the formula, read the loop that times it:
   `cargo rustc -p auburn-benches --bench queries2d --profile bench --target-dir <scratch> --
   --emit asm -C symbol-mangling-version=v0`, then `rustfilt` the `.s` under

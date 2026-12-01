@@ -41,7 +41,7 @@ macro_rules! query {
         |a, b, v| Hit::Time(a.toi(b, v))
     };
     (ToiAndExit) => {
-        |a, b, v| Hit::Span(a.toi_and_exit(b, v))
+        |a, b, v| Hit::Span(a.toi_and_exit(b, v), a.toi(b, v))
     };
     (Cast) => {
         |a, b, v| Hit::Contact(a.cast(b, v), a.toi(b, v))

@@ -176,3 +176,24 @@ fn run<R>(b: &mut Bencher<'_>, query: &impl Fn(usize) -> R) {
         },
     );
 }
+
+/// A formula as a closure that the benchmark's loop inlines, as a game writes its formula into
+/// its loop: `formula!(f)` for `collides` and `penetrates`, and `formula!(f, vel)` for the
+/// casts. The references are typed, so that the closure takes any lifetimes, as the function
+/// does.
+///
+/// Passed as itself, a function goes through the shim that makes it a `Fn`, which isn't
+/// `#[inline(always)]` though the function is, and LLVM kept the larger formulas out of line:
+/// a ball's casts against a box in 2D, and a box's `cast` in both, among them. Their times took
+/// in a call, and their answers came back through memory.
+macro_rules! formula {
+    ($f:path) => {
+        #[inline(always)]
+        |a: &_, b: &_| $f(a, b)
+    };
+    ($f:path, vel) => {
+        #[inline(always)]
+        |a: &_, b: &_, vel| $f(a, b, vel)
+    };
+}
+pub(crate) use formula;

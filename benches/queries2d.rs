@@ -15,7 +15,7 @@ use auburn2d::Vec2;
 use auburn2d::prelude::*;
 use criterion::{Criterion, criterion_group, criterion_main};
 
-use common::{PAIRS, Rng, compare};
+use common::{PAIRS, Rng, compare, formula};
 use formula2d::Body;
 
 /// A pair: `a` moves at the velocity, `b` stands still.
@@ -470,11 +470,11 @@ fn at_positions(c: &mut Criterion) {
         pairs,
         &auburn::of::<Point, Ball, Vec2>(pairs),
         &parry::point_and::<ParryBall>(pairs),
-        Some(point_ball_collides),
-        Some(point_ball_penetrates),
-        Some(point_ball_toi),
-        Some(point_ball_cast),
-        Some(point_ball_toi_and_exit),
+        Some(formula!(point_ball_collides)),
+        Some(formula!(point_ball_penetrates)),
+        Some(formula!(point_ball_toi, vel)),
+        Some(formula!(point_ball_cast, vel)),
+        Some(formula!(point_ball_toi_and_exit, vel)),
     );
     queries(
         c,
@@ -482,11 +482,11 @@ fn at_positions(c: &mut Criterion) {
         pairs,
         &auburn::of::<Point, Box2d, Vec2>(pairs),
         &parry::point_and::<Cuboid>(pairs),
-        Some(point_box_collides),
-        Some(point_box_penetrates),
-        Some(point_box_toi),
-        Some(point_box_cast),
-        Some(point_box_toi_and_exit),
+        Some(formula!(point_box_collides)),
+        Some(formula!(point_box_penetrates)),
+        Some(formula!(point_box_toi, vel)),
+        Some(formula!(point_box_cast, vel)),
+        Some(formula!(point_box_toi_and_exit, vel)),
     );
     queries(
         c,
@@ -494,11 +494,11 @@ fn at_positions(c: &mut Criterion) {
         pairs,
         &auburn::of::<Ball, Ball, Vec2>(pairs),
         &parry::of::<ParryBall, ParryBall>(pairs),
-        Some(ball_ball_collides),
-        Some(ball_ball_penetrates),
-        Some(ball_ball_toi),
-        Some(ball_ball_cast),
-        Some(ball_ball_toi_and_exit),
+        Some(formula!(ball_ball_collides)),
+        Some(formula!(ball_ball_penetrates)),
+        Some(formula!(ball_ball_toi, vel)),
+        Some(formula!(ball_ball_cast, vel)),
+        Some(formula!(ball_ball_toi_and_exit, vel)),
     );
     queries(
         c,
@@ -506,11 +506,11 @@ fn at_positions(c: &mut Criterion) {
         pairs,
         &auburn::of::<Ball, Box2d, Vec2>(pairs),
         &parry::of::<ParryBall, Cuboid>(pairs),
-        Some(ball_box_collides),
-        Some(ball_box_penetrates),
-        Some(ball_box_toi),
-        Some(ball_box_cast),
-        Some(ball_box_toi_and_exit),
+        Some(formula!(ball_box_collides)),
+        Some(formula!(ball_box_penetrates)),
+        Some(formula!(ball_box_toi, vel)),
+        Some(formula!(ball_box_cast, vel)),
+        Some(formula!(ball_box_toi_and_exit, vel)),
     );
     queries(
         c,
@@ -518,11 +518,11 @@ fn at_positions(c: &mut Criterion) {
         pairs,
         &auburn::of::<Box2d, Box2d, Vec2>(pairs),
         &parry::of::<Cuboid, Cuboid>(pairs),
-        Some(box_box_collides),
-        Some(box_box_penetrates),
-        Some(box_box_toi),
-        Some(box_box_cast),
-        Some(box_box_toi_and_exit),
+        Some(formula!(box_box_collides)),
+        Some(formula!(box_box_penetrates)),
+        Some(formula!(box_box_toi, vel)),
+        Some(formula!(box_box_cast, vel)),
+        Some(formula!(box_box_toi_and_exit, vel)),
     );
 }
 
@@ -539,11 +539,11 @@ fn turned(c: &mut Criterion) {
         pairs,
         &auburn::of::<Point, Ball, Transform2d>(pairs),
         &parry::point_and::<ParryBall>(pairs),
-        Some(point_ball_collides),
-        Some(point_ball_penetrates),
-        Some(point_ball_toi),
-        Some(point_ball_cast),
-        Some(point_ball_toi_and_exit),
+        Some(formula!(point_ball_collides)),
+        Some(formula!(point_ball_penetrates)),
+        Some(formula!(point_ball_toi, vel)),
+        Some(formula!(point_ball_cast, vel)),
+        Some(formula!(point_ball_toi_and_exit, vel)),
     );
     queries(
         c,
@@ -551,11 +551,11 @@ fn turned(c: &mut Criterion) {
         pairs,
         &auburn::of::<Point, Box2d, Transform2d>(pairs),
         &parry::point_and::<Cuboid>(pairs),
-        Some(point_turned_box_collides),
-        Some(point_turned_box_penetrates),
-        Some(point_turned_box_toi),
-        Some(point_turned_box_cast),
-        Some(point_turned_box_toi_and_exit),
+        Some(formula!(point_turned_box_collides)),
+        Some(formula!(point_turned_box_penetrates)),
+        Some(formula!(point_turned_box_toi, vel)),
+        Some(formula!(point_turned_box_cast, vel)),
+        Some(formula!(point_turned_box_toi_and_exit, vel)),
     );
     queries(
         c,
@@ -563,11 +563,11 @@ fn turned(c: &mut Criterion) {
         pairs,
         &auburn::of::<Ball, Ball, Transform2d>(pairs),
         &parry::of::<ParryBall, ParryBall>(pairs),
-        Some(ball_ball_collides),
-        Some(ball_ball_penetrates),
-        Some(ball_ball_toi),
-        Some(ball_ball_cast),
-        Some(ball_ball_toi_and_exit),
+        Some(formula!(ball_ball_collides)),
+        Some(formula!(ball_ball_penetrates)),
+        Some(formula!(ball_ball_toi, vel)),
+        Some(formula!(ball_ball_cast, vel)),
+        Some(formula!(ball_ball_toi_and_exit, vel)),
     );
     queries(
         c,
@@ -575,11 +575,11 @@ fn turned(c: &mut Criterion) {
         pairs,
         &auburn::of::<Ball, Box2d, Transform2d>(pairs),
         &parry::of::<ParryBall, Cuboid>(pairs),
-        Some(ball_turned_box_collides),
-        Some(ball_turned_box_penetrates),
-        Some(ball_turned_box_toi),
-        Some(ball_turned_box_cast),
-        Some(ball_turned_box_toi_and_exit),
+        Some(formula!(ball_turned_box_collides)),
+        Some(formula!(ball_turned_box_penetrates)),
+        Some(formula!(ball_turned_box_toi, vel)),
+        Some(formula!(ball_turned_box_cast, vel)),
+        Some(formula!(ball_turned_box_toi_and_exit, vel)),
     );
     // Two boxes turned different ways have no short formula.
     queries(

@@ -8,34 +8,34 @@
 //!
 //! [`Collider::toi`] and [`Collider::cast`] look only forward, from now on, and only for the
 //! first touch, as a game's own formula would: [`touch`] gives it, with the contact's normal,
-//! which `toi` doesn't use and the compiler leaves out. [`Collider::toi_and_exit`] reads its
-//! answer off [`span`]: when `a`, moving at `vel`, overlaps `b`, over all of time. A ball against
-//! a box has a formula only for `toi` and `cast` so far, and its span goes through
-//! [`rounded_shape_cast`].
+//! which `toi` doesn't use and the compiler leaves out. [`Collider::toi_and_exit`] looks
+//! forward too, by [`entry_and_exit`]: it finds the entry as `touch` does, so that it is
+//! `toi`'s, and the exit with it.
 //!
 //! If the shapes overlap already, [`Collider::cast`] parts them by the shortest move instead, as
 //! [`Collider::penetrates`] does, in [`generic`](super::generic). Either way, [`contact_point`]
 //! finds where they touch.
 //!
 //! The formulas are `#[inline]`: without it they aren't inlined into the crate that casts.
-//! `toi` itself, the formulas of `toi` and `cast` for the basic pairs, the matches on the
-//! pair's forms and the forms themselves are `#[inline(always)]`, as in 2D: LLVM keeps some of
-//! them as calls otherwise, `toi` among them when it was only `#[inline]`. A call hides which
-//! pair it is, so every other pair's code stays too. What only a ball that meets a box's edge
-//! or corner needs is kept out of line.
+//! `toi` and `toi_and_exit` themselves, the formulas of the casts for the basic pairs, the
+//! matches on the pair's forms and the forms themselves are `#[inline(always)]`, as in 2D: LLVM
+//! keeps some of them as calls otherwise, `toi` among them when it was only `#[inline]`. A call
+//! hides which pair it is, so every other pair's code stays too. What only a ball that meets a
+//! box's edge or corner needs is kept out of line.
 
 use crate::algorithm::toi::{Radii, nearest_to_origin, rounded_shape_cast, sweep};
 use crate::algorithm::{epa, gjk};
 use crate::cast::{CastHit, against, direction_and_speed, from_span, is_at_rest, unit};
 use crate::collider::Collider;
 use crate::interactions::generic::{
-    in_ball, in_cuboid, in_rounded_aabb, length_and_direction, outside_aabb, penetration,
+    in_rounded_aabb, length_and_direction, outside_aabb, penetration,
 };
 use crate::shape::{Primitive, Shape};
 use crate::transformation::Transformation3d;
 use crate::{Quat, Vec3};
 
 /// [`Collider::toi_and_exit`].
+#[inline(always)]
 pub(crate) fn toi_and_exit<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
     b: &Collider<'_, S2, T2>,
@@ -47,7 +47,11 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    from_span::toi_and_exit(span(a, b, vel))
+    let (x, y) = (Form::of(a), Form::of(b));
+    match entry_and_exit(&x, &y, vel) {
+        Some(entry_and_exit) => entry_and_exit,
+        None => from_span::toi_and_exit(support_span(a, b, vel)),
+    }
 }
 
 /// [`Collider::toi`].
@@ -70,28 +74,9 @@ where
     }
 }
 
-/// When `a`, moving at `vel`, overlaps `b`, over all of time (touching counts): from when to
-/// when, or `None` if never.
-fn span<S1, S2, T1, T2>(
-    a: &Collider<'_, S1, T1>,
-    b: &Collider<'_, S2, T2>,
-    vel: Vec3,
-) -> Option<(f32, f32)>
-where
-    S1: Shape,
-    S2: Shape,
-    T1: Transformation3d,
-    T2: Transformation3d,
-{
-    let (x, y) = (Form::of(a), Form::of(b));
-    match exact(&x, &y, vel) {
-        Some(span) => span,
-        None => support_span(a, b, vel),
-    }
-}
-
-/// [`span`] through the support functions of the colliders' cores, a ball's being its centre,
-/// rounded by its radius.
+/// When `a`, moving at `vel`, overlaps `b`, over all of time (touching counts), through the
+/// support functions of the colliders' cores, a ball's being its centre, rounded by its radius:
+/// from when to when, or `None` if never.
 ///
 /// It finds the forms again, rather than taking the caller's: out of line, it wouldn't know
 /// them, and every pair would have the code of all three casts, which made GJK slower.
@@ -340,24 +325,27 @@ impl Touch {
     }
 }
 
-/// When `a`, moving at `vel`, overlaps `b`, over all of time, by the pair's exact formula:
-/// `None` if it has none, and `Some(None)` if they never overlap.
-#[inline]
-fn exact(a: &Form, b: &Form, vel: Vec3) -> Option<Option<(f32, f32)>> {
+/// When `a`, moving at `vel`, first touches `b` from now on, as [`touch`] finds it, and when
+/// it last does, by the pair's exact formula: `None` if it has none, and `Some(None)` if they
+/// never touch from now on.
+#[inline(always)]
+fn entry_and_exit(a: &Form, b: &Form, vel: Vec3) -> Option<Option<(f32, f32)>> {
     use Form::{Ball, Cuboid, Point};
     Some(match (a, b) {
-        (Point(p), Point(q)) => point_point(*p, *q, vel),
-        (Point(p), Ball(q, r)) | (Ball(p, r), Point(q)) => point_ball(*p - *q, *r, vel),
-        (Ball(p, r), Ball(q, s)) => point_ball(*p - *q, r + s, vel),
-        (Point(p), Cuboid(cuboid)) => point_cuboid(*p, cuboid, vel),
+        (Point(p), Point(q)) => from_span::toi_and_exit(point_point(*p, *q, vel)),
+        (Point(p), Ball(q, r)) | (Ball(p, r), Point(q)) => {
+            point_ball_entry_and_exit(*p - *q, *r, vel)
+        }
+        (Ball(p, r), Ball(q, s)) => point_ball_entry_and_exit(*p - *q, r + s, vel),
+        (Point(p), Cuboid(cuboid)) => aligned_entry_and_exit(*p, cuboid.half, cuboid, vel),
         // `b` moving at `-vel` is `a` moving at `vel`.
-        (Cuboid(cuboid), Point(p)) => point_cuboid(*p, cuboid, -vel),
+        (Cuboid(cuboid), Point(p)) => aligned_entry_and_exit(*p, cuboid.half, cuboid, -vel),
+        (Ball(p, r), Cuboid(cuboid)) => ball_cuboid_entry_and_exit(*p, *r, cuboid, vel),
+        (Cuboid(cuboid), Ball(p, r)) => ball_cuboid_entry_and_exit(*p, *r, cuboid, -vel),
+        // Turned the same way, `a` overlaps `b` while its centre is in a box with both half
+        // sizes.
         (Cuboid(a), Cuboid(b)) if a.turned_as(b) => {
-            let sum = self::Cuboid {
-                half: a.half + b.half,
-                ..*b
-            };
-            point_cuboid(a.centre, &sum, vel)
+            aligned_entry_and_exit(a.centre, a.half + b.half, b, vel)
         }
         _ => return None,
     })
@@ -556,27 +544,6 @@ fn point_point_touch(a: Vec3, b: Vec3, vel: Vec3) -> Option<Touch> {
     })
 }
 
-/// When a point at `p`, relative to the centre of a ball of `radius`, is in the ball while it
-/// moves at `vel`, over all of time (touching counts): from when to when, or `None` if never.
-/// At rest, a point in the ball is in it forever.
-#[inline]
-fn point_ball(p: Vec3, radius: f32, vel: Vec3) -> Option<(f32, f32)> {
-    if is_at_rest(vel) {
-        return in_ball(p, radius).then_some((f32::NEG_INFINITY, f32::INFINITY));
-    }
-    // Along the path, in units of distance: the point passes closest to the centre at
-    // `-along`, `miss` away from it, and is in the ball for a half chord either side.
-    let (dir, speed) = direction_and_speed(vel);
-    let along = p.dot(dir);
-    let miss = p - dir * along;
-    let half_chord_squared = radius * radius - miss.length_squared();
-    if half_chord_squared < 0.0 {
-        return None;
-    }
-    let half_chord = half_chord_squared.sqrt();
-    Some(((-along - half_chord) / speed, (-along + half_chord) / speed))
-}
-
 /// How a point at `p`, relative to the center of a ball of `radius`, first touches it from now
 /// on, while it moves at `vel`.
 ///
@@ -588,7 +555,7 @@ fn point_ball_touch(p: Vec3, radius: f32, vel: Vec3) -> Option<Touch> {
     if c <= 0.0 {
         return Some(Touch::NOW);
     }
-    let time = point_ball_entry(p, c, radius, vel)?;
+    let (time, _) = point_ball_times(p, c, radius, vel)?;
     // Where it enters, out from the center.
     let normal = match length_and_direction(p + vel * time) {
         Some((_, normal)) => normal,
@@ -597,19 +564,30 @@ fn point_ball_touch(p: Vec3, radius: f32, vel: Vec3) -> Option<Touch> {
     Some(Touch { time, normal })
 }
 
-/// When a point at `p` outside a ball of `radius` enters it, moving at `vel`, from now on:
-/// [`point_ball_touch`], with `c` the square of its distance from the center less the
-/// radius's.
+/// When a point at `p`, relative to the center of a ball of `radius`, first touches it from now
+/// on, while it moves at `vel`, as [`point_ball_touch`] finds it, and when it last does.
 #[inline(always)]
-fn point_ball_entry(p: Vec3, c: f32, radius: f32, vel: Vec3) -> Option<f32> {
-    let speed_squared = vel.length_squared();
-    if !speed_squared.is_normal() {
-        return point_ball_entry_scaled(p, c, radius, vel);
-    }
-    chord_entry(p, c, radius, vel, speed_squared)
+fn point_ball_entry_and_exit(p: Vec3, radius: f32, vel: Vec3) -> Option<(f32, f32)> {
+    point_ball_times(p, p.length_squared() - radius * radius, radius, vel)
 }
 
-/// [`point_ball_entry`] at a speed whose square isn't a normal number: too slow or too fast,
+/// When a point at `p`, relative to the center of a ball of `radius`, is in it from now on,
+/// while it moves at `vel` (touching counts): from when it first touches it, 0 if it is in it
+/// already, to when it last does, or `None` if never. At rest, a point in the ball is in it
+/// forever. `c` is the square of its distance from the center less the radius's.
+///
+/// The times are the roots of the quadratic of [`point_ball_touch`]. Where only the entry is
+/// wanted, the compiler leaves the exit out.
+#[inline(always)]
+fn point_ball_times(p: Vec3, c: f32, radius: f32, vel: Vec3) -> Option<(f32, f32)> {
+    let speed_squared = vel.length_squared();
+    if !speed_squared.is_normal() {
+        return point_ball_times_scaled(p, c, radius, vel);
+    }
+    chord_times(p, c, radius, vel, speed_squared)
+}
+
+/// [`point_ball_times`] at a speed whose square isn't a normal number: too slow or too fast,
 /// so in units of its largest component, or at rest.
 ///
 /// It is inlined, as in 2D, though it is hardly ever taken. A `Vec3` goes to a function out
@@ -617,26 +595,29 @@ fn point_ball_entry(p: Vec3, c: f32, radius: f32, vel: Vec3) -> Option<f32> {
 /// for the hot path too, with loads that span two of the stores that wrote it: each waits for
 /// the stores, and point–ball `toi` took 17.5 ns instead of 5.3.
 #[inline(always)]
-fn point_ball_entry_scaled(p: Vec3, c: f32, radius: f32, vel: Vec3) -> Option<f32> {
+fn point_ball_times_scaled(p: Vec3, c: f32, radius: f32, vel: Vec3) -> Option<(f32, f32)> {
     if is_at_rest(vel) {
-        return None;
+        return (c <= 0.0).then_some((0.0, f32::INFINITY));
     }
     let largest = vel.abs().max_element();
     let vel = vel / largest;
-    Some(chord_entry(p, c, radius, vel, vel.length_squared())? / largest)
+    let (entry, exit) = chord_times(p, c, radius, vel, vel.length_squared())?;
+    Some((entry / largest, exit / largest))
 }
 
-/// [`point_ball_entry`], with `speed_squared` the square of the speed, a normal number.
+/// [`point_ball_times`], with `speed_squared` the square of the speed, a normal number.
 ///
-/// It answers as soon as it can, as a game's own formula does: the square root and the
-/// division are only for a path that enters. Worked out first and picked from, as LLVM had
-/// them, they took point–ball `toi` 5.3 ns instead of 3.1.
+/// It answers as soon as it can, as a game's own formula does: from outside, the square root
+/// and the divisions are only for a path that enters. Worked out first and picked from, as LLVM
+/// had them, they took point–ball `toi` 5.3 ns instead of 3.1.
 #[inline(always)]
-fn chord_entry(p: Vec3, c: f32, radius: f32, vel: Vec3, speed_squared: f32) -> Option<f32> {
+fn chord_times(p: Vec3, c: f32, radius: f32, vel: Vec3, speed_squared: f32) -> Option<(f32, f32)> {
+    // The same test as the caller's, if it has one, so that the compiler knows its answer.
+    let inside = c <= 0.0;
     let along = p.dot(vel);
-    // Moving away from the center, or across, it never gets nearer.
+    // From outside, moving away from the center, or across, it never gets nearer.
     let nearer = along < 0.0;
-    if !nearer {
+    if !inside && !nearer {
         return None;
     }
     // The square of the half chord, times `speed_squared`. The distance by which the path
@@ -645,34 +626,24 @@ fn chord_entry(p: Vec3, c: f32, radius: f32, vel: Vec3, speed_squared: f32) -> O
     let miss = p.cross(vel);
     let half_chord_squared = speed_squared * (radius * radius) - miss.length_squared();
     let enters = half_chord_squared >= 0.0;
-    if !enters {
+    if !inside && !enters {
         return None;
     }
-    // The smaller root, in the form that doesn't cancel.
-    Some(c / (half_chord_squared.sqrt() - along))
+    // The larger root is `far / speed_squared`, and as the roots multiply to
+    // `c / speed_squared`, the smaller one is `c / far`, a form that doesn't cancel. From
+    // inside, the half chord is negative only by rounding, as the point leaves at once, and its
+    // NaN gives that.
+    let far = half_chord_squared.sqrt() - along;
+    let entry = if inside { 0.0 } else { c / far };
+    Some((entry, later(entry, far / speed_squared)))
 }
 
 /// When a point at `p`, moving at `vel`, first touches the box at the origin with half size
 /// `half`, from now on (touching counts): the time, 0 if it is in the box already, and the
 /// normal out of the face it enters through then. `None` if never.
-///
-/// It is the slab test, read from now on: the point is in the box while it is between the
-/// two faces of each axis, and it reaches first the face it moves towards. Along an axis it
-/// doesn't move along, the reciprocal of its velocity is infinite, and so is the time to each
-/// face, but where it starts on a face, 0 × ∞ is NaN, which is skipped: it touches that face
-/// all along. Which face is which goes by the velocity's sign, zeros too, with no branch:
-/// random signs would mispredict one.
-///
-/// [`later`] and [`sooner`] skip the NaN in one instruction each. `f32::max` and `f32::min`
-/// skip it too, but where either side can be NaN, each takes five on x86. Taken per axis
-/// first, as 2D's are, LLVM turned them into branches.
 #[inline(always)]
 fn point_aabb_entry(p: Vec3, half: Vec3, vel: Vec3) -> Option<(f32, Vec3)> {
-    let inv = vel.recip();
-    let side = half.copysign(inv);
-    let (near, far) = ((-side - p) * inv, (side - p) * inv);
-    // From now on, and NaN skipped. At rest outside the box, every time is infinite: `f32::MAX`
-    // keeps the entry from fitting before the exit.
+    let (near, far) = slab_times(p, half, vel);
     let entry = later(later(later(0.0, near.x), near.y), near.z);
     let exit = sooner(sooner(sooner(f32::MAX, far.x), far.y), far.z);
     if entry > exit {
@@ -680,7 +651,7 @@ fn point_aabb_entry(p: Vec3, half: Vec3, vel: Vec3) -> Option<(f32, Vec3)> {
     }
     // Out of the face it enters through, against its velocity: the one whose time the entry
     // is, if it isn't 0.
-    let out = -Vec3::ONE.copysign(inv);
+    let out = -Vec3::ONE.copysign(vel);
     let normal = if entry == near.x {
         Vec3::new(out.x, 0.0, 0.0)
     } else if entry == near.y {
@@ -689,6 +660,64 @@ fn point_aabb_entry(p: Vec3, half: Vec3, vel: Vec3) -> Option<(f32, Vec3)> {
         Vec3::new(0.0, 0.0, out.z)
     };
     Some((entry, normal))
+}
+
+/// When a point at `p`, moving at `vel`, first touches the box at the origin with half size
+/// `half`, from now on, as [`point_aabb_entry`] finds it, and when it last does: `f32::MAX` if
+/// it never leaves, as at rest, which [`unbounded`] makes ∞. `None` if never.
+///
+/// The exit is the soonest time to a farther face, as `point_aabb_entry` has it, but found as
+/// minus the latest of their negations: LLVM puts the two chains side by side in vectors, and
+/// with `sooner` beside `later`, it picked lane by lane, and point–box `toi_and_exit` took
+/// 6.6 ns instead of 3.4. The negations are worked out as such: negated after, LLVM made the
+/// first `later` a compare and a pick, and it took 3.9. With `toi`'s own exit found so, `toi`
+/// took 0.4 ns more.
+#[inline(always)]
+fn point_aabb_entry_and_exit(p: Vec3, half: Vec3, vel: Vec3) -> Option<(f32, f32)> {
+    let (near, _) = slab_times(p, half, vel);
+    // Minus the times to the farther faces: `p - side` is exactly `-(side - p)`.
+    let back = (p - half.copysign(vel)) * vel.recip();
+    let entry = later(later(later(0.0, near.x), near.y), near.z);
+    let exit = -later(later(later(-f32::MAX, back.x), back.y), back.z);
+    if entry > exit {
+        return None;
+    }
+    Some((entry, exit))
+}
+
+/// An exit of `f32::MAX`, where no face bounds it, as ∞: it never leaves.
+///
+/// Only for the answer. Worked out before a test of where the exit is, the test waited for it,
+/// and 2D ball–box `toi_and_exit` took 0.5 ns more.
+#[inline(always)]
+fn unbounded(exit: f32) -> f32 {
+    if exit < f32::MAX { exit } else { f32::INFINITY }
+}
+
+/// When a point at `p`, moving at `vel`, reaches the two faces of each axis of the box at the
+/// origin with half size `half`: the nearer face, and the farther. It is between them all from
+/// the latest of the first, and of 0, to the soonest of the second, and of `f32::MAX`, where no
+/// face bounds it.
+///
+/// It is the slab test, read from now on: the point is in the box while it is between the
+/// two faces of each axis, and it reaches first the face it moves towards. Along an axis it
+/// doesn't move along, the reciprocal of its velocity is infinite, and so is the time to each
+/// face, but where it starts on a face, 0 × ∞ is NaN, which is skipped: it touches that face
+/// all along. Which face is which goes by the velocity's sign, zeros too, with no branch:
+/// random signs would mispredict one. It is the sign of the velocity itself, which is its
+/// reciprocal's, so that the faces don't wait for the division.
+///
+/// [`later`] and [`sooner`] skip the NaN in one instruction each. `f32::max` and `f32::min`
+/// skip it too, but where either side can be NaN, each takes five on x86. Taken per axis
+/// first, as 2D's are, LLVM turned them into branches.
+///
+/// Each caller takes those from now on, and skips the NaN. At rest outside the box, every time
+/// is infinite: `f32::MAX` keeps the entry from fitting before the exit.
+#[inline(always)]
+fn slab_times(p: Vec3, half: Vec3, vel: Vec3) -> (Vec3, Vec3) {
+    let inv = vel.recip();
+    let side = half.copysign(vel);
+    ((-side - p) * inv, (side - p) * inv)
 }
 
 /// The later of the times `t` and `then`, which isn't NaN: `then` if `t` is.
@@ -715,6 +744,16 @@ fn aligned_touch(p: Vec3, half: Vec3, cuboid: &Cuboid, vel: Vec3) -> Option<Touc
     })
 }
 
+/// When a point at `p`, moving at `vel`, first touches a box turned as `cuboid` is, at its
+/// centre, with half size `half`, from now on, as [`aligned_touch`] finds it, and when it last
+/// does.
+#[inline(always)]
+fn aligned_entry_and_exit(p: Vec3, half: Vec3, cuboid: &Cuboid, vel: Vec3) -> Option<(f32, f32)> {
+    let (p, vel) = cuboid.in_frame(p, vel);
+    let (entry, exit) = point_aabb_entry_and_exit(p, half, vel)?;
+    Some((entry, unbounded(exit)))
+}
+
 /// How a ball at `centre`, moving at `vel`, first touches `cuboid` from now on.
 ///
 /// Its centre then enters the box rounded by `radius`: the box widened by `radius` along every
@@ -735,8 +774,7 @@ fn ball_cuboid_touch(centre: Vec3, radius: f32, cuboid: &Cuboid, vel: Vec3) -> O
     }
     let (time, face) = point_aabb_entry(p, half + radius, vel)?;
     let q = p + vel * time;
-    let outside = q.abs().cmpgt(half).bitmask();
-    let time = if outside & outside.wrapping_sub(1) != 0 {
+    let time = if beside_edge(q, half) {
         // Taken apart and put together again, so that LLVM knows that the call gives `Some` or
         // `None`. Otherwise it can't tell that from `touch`'s `None`, for a pair without a
         // formula, and the caller keeps the code for those.
@@ -751,6 +789,62 @@ fn ball_cuboid_touch(centre: Vec3, radius: f32, cuboid: &Cuboid, vel: Vec3) -> O
     };
     let normal = unit(outside_aabb(p + vel * time, half)).unwrap_or(face);
     Some(cuboid.touch_in_world(Touch { time, normal }))
+}
+
+/// When a ball at `centre`, moving at `vel`, first touches `cuboid` from now on, as
+/// [`ball_cuboid_touch`] finds it, and when it last does.
+///
+/// Its centre leaves the rounded box as it enters it, the other way round: where it leaves the
+/// box widened by `radius`, unless it is then beside an edge or a corner, where
+/// [`rounded_edges_exit`] has it.
+#[inline(always)]
+fn ball_cuboid_entry_and_exit(
+    centre: Vec3,
+    radius: f32,
+    cuboid: &Cuboid,
+    vel: Vec3,
+) -> Option<(f32, f32)> {
+    let half = cuboid.half;
+    let (p, vel) = cuboid.in_frame(centre, vel);
+    // As `collides` has it, so that casts at rest agree with it.
+    let inside = in_rounded_aabb(p, half, radius);
+    let Some((entry, exit)) = point_aabb_entry_and_exit(p, half + radius, vel) else {
+        // In the rounded box only by rounding, on its face: leaving at once, unless at rest.
+        let exit = if is_at_rest(vel) { f32::INFINITY } else { 0.0 };
+        return inside.then_some((0.0, exit));
+    };
+    let entry = if inside {
+        0.0
+    } else {
+        let q = p + vel * entry;
+        if beside_edge(q, half) {
+            rounded_edges_touch(p, half, radius, vel, q)?
+        } else if entry == 0.0 && is_at_rest(vel) {
+            // In front of a face, it is in the widened box at time 0 only by rounding: at
+            // rest, apart, as `collides` finds it.
+            return None;
+        } else {
+            entry
+        }
+    };
+    let q = p + vel * exit;
+    // Unless it never leaves, as at rest.
+    let exit = if exit < f32::MAX && beside_edge(q, half) {
+        // Its path goes through the rounded box there, as it enters it. Rounding can make it
+        // miss a graze, which enters and exits at once.
+        rounded_edges_exit(p, half, radius, vel, q).unwrap_or(entry)
+    } else {
+        unbounded(exit)
+    };
+    Some((entry, later(entry, exit)))
+}
+
+/// Whether `q` is outside the box at the origin with half size `half` along two axes or all
+/// three: beside an edge, or a corner.
+#[inline(always)]
+fn beside_edge(q: Vec3, half: Vec3) -> bool {
+    let outside = q.abs().cmpgt(half).bitmask();
+    outside & outside.wrapping_sub(1) != 0
 }
 
 /// When a point at `p`, moving at `vel`, first touches the box at the origin with half size
@@ -781,6 +875,30 @@ fn rounded_edges_touch(p: Vec3, half: Vec3, radius: f32, vel: Vec3, q: Vec3) -> 
     first
 }
 
+/// When a point at `p`, moving at `vel`, last touches the box at the origin with half size
+/// `half` rounded by `radius`, if it leaves the widened box at `q`, outside the box along two
+/// axes or all three: [`rounded_edges_touch`], the other way round. `None` if it touches none
+/// of those capsules from now on, which happens only by rounding.
+///
+/// Both are loops: with an iterator of the edges for both, LLVM made ball–box `toi` take
+/// 12.8 ns instead of 9.8.
+#[inline(never)]
+fn rounded_edges_exit(p: Vec3, half: Vec3, radius: f32, vel: Vec3, q: Vec3) -> Option<f32> {
+    let outside = q.abs().cmpgt(half);
+    let corner = half.copysign(q);
+    let mut last: Option<f32> = None;
+    for along in 0..3 {
+        if outside.test((along + 1) % 3) && outside.test((along + 2) % 3) {
+            let mut middle = corner;
+            middle[along] = 0.0;
+            if let Some(time) = capsule_exit(p - middle, along, half[along], radius, vel) {
+                last = Some(last.map_or(time, |last| last.max(time)));
+            }
+        }
+    }
+    last
+}
+
 /// When a point at `p`, moving at `vel`, first touches a capsule of `radius` at the origin from
 /// now on, whose segment runs `half_length` either way along the axis `along`.
 ///
@@ -796,7 +914,7 @@ fn capsule_touch(p: Vec3, along: usize, half_length: f32, radius: f32, vel: Vec3
     let time = if c <= 0.0 {
         0.0
     } else {
-        point_ball_entry(across, c, radius, vel_across)?
+        point_ball_times(across, c, radius, vel_across)?.0
     };
     let at = p[along] + vel[along] * time;
     if at.abs() <= half_length {
@@ -807,47 +925,24 @@ fn capsule_touch(p: Vec3, along: usize, half_length: f32, radius: f32, vel: Vec3
     point_ball_touch(p - end, radius, vel).map(|touch| touch.time)
 }
 
-/// When a point at `p`, moving at `vel`, is in `cuboid`, over all of time (touching counts):
-/// from when to when, or `None` if never. That is where its path is between every pair of
-/// opposite faces.
-#[inline]
-fn point_cuboid(p: Vec3, cuboid: &Cuboid, vel: Vec3) -> Option<(f32, f32)> {
-    if is_at_rest(vel) {
-        return in_cuboid(p, cuboid).then_some((f32::NEG_INFINITY, f32::INFINITY));
-    }
-    let offset = p - cuboid.centre;
-    let axes = [Vec3::X, Vec3::Y, Vec3::Z].map(|axis| cuboid.rot * axis);
-    let (mut entry, mut exit) = (f32::NEG_INFINITY, f32::INFINITY);
-    for axis in axes {
-        // The box's half span along `axis`, which works for axes of any length.
-        let reach = axes
-            .iter()
-            .zip(cuboid.half.to_array())
-            .map(|(&edge, half)| half * axis.dot(edge).abs())
-            .sum::<f32>();
-        let d = offset.dot(axis);
-        let (axis_entry, axis_exit) = slab(-reach - d, reach - d, vel.dot(axis))?;
-        entry = entry.max(axis_entry);
-        exit = exit.min(axis_exit);
-        if entry > exit {
-            return None;
-        }
-    }
-    Some((entry, exit))
-}
-
-/// When something moving at `vel` along one axis is within `lo..=hi` of where it starts: from
-/// when to when (unbounded in both directions if it doesn't move), or `None` if never.
+/// When a point at `p`, moving at `vel`, last touches a capsule of `radius` at the origin, whose
+/// segment runs `half_length` either way along the axis `along`, if it touches it from now on:
+/// [`capsule_touch`], the other way round. Not at rest.
 ///
-/// A velocity too small for its reciprocal to be finite (zero of either sign, or subnormal)
-/// counts as not moving: the slab method would otherwise multiply 0 by infinity where the
-/// motion starts exactly on `lo` or `hi`.
-#[inline]
-fn slab(lo: f32, hi: f32, vel: f32) -> Option<(f32, f32)> {
-    let inv_vel = 1.0 / vel;
-    if !inv_vel.is_finite() {
-        return (lo <= 0.0 && 0.0 <= hi).then_some((f32::NEG_INFINITY, f32::INFINITY));
+/// It leaves the capsule no later than the infinite cylinder around its axis. If it is then
+/// past an end of the segment, it leaves the capsule through the ball at that end.
+#[inline(always)]
+fn capsule_exit(p: Vec3, along: usize, half_length: f32, radius: f32, vel: Vec3) -> Option<f32> {
+    let (mut across, mut vel_across) = (p, vel);
+    across[along] = 0.0;
+    vel_across[along] = 0.0;
+    // ∞ if it moves along the axis, and so past an end then.
+    let (_, time) = point_ball_entry_and_exit(across, radius, vel_across)?;
+    let at = p[along] + vel[along] * time;
+    if at.abs() <= half_length {
+        return Some(time);
     }
-    let (a, b) = (lo * inv_vel, hi * inv_vel);
-    if a <= b { Some((a, b)) } else { Some((b, a)) }
+    let mut end = Vec3::ZERO;
+    end[along] = half_length.copysign(at);
+    point_ball_entry_and_exit(p - end, radius, vel).map(|(_, exit)| exit)
 }
