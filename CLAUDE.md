@@ -99,6 +99,16 @@ The casts (agent, 29 Nov 2026, #49):
   short to reach the skin counts the cast's hit as touching if the character is within a sliver
   of the skin of it along the normal, however far ahead along `vel` the cast found it.
 
+Two 3D boxes turned different ways (agent, 1 Dec 2026, #67):
+
+- They go through the separating axis test, in `b`'s frame, where the cross product of one of
+  `b`'s edges with one of `a`'s is exact. Each span is worked out along the axis as computed,
+  with no tolerance added: an axis that rounding turns, as two nearly parallel edges' is, still
+  tests the boxes as they are, and the cast's slab across it stays as wide as theirs. The
+  usual shortcut, which takes those spans from the rotation's other entries and pads them
+  against rounding, widens that slab by the padding over the sine of the edges' angle: where
+  two nearly parallel edges meet first, it would bring the hit early.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 
