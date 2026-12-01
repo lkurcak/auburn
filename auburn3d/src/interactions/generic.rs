@@ -4,8 +4,9 @@
 //!
 //! Built-in shapes that their transformations keep as they are (see [`Shape::primitive`] and
 //! [`Transformation3d::rotation_and_scale`]) have exact formulas: points, balls and boxes
-//! against each other, except two boxes turned different ways. Every other pair goes through
-//! GJK, and EPA for the way out, on the colliders' support functions.
+//! against each other, and two boxes turned different ways by the separating axis test, in
+//! [`separating_axes`]. Every other pair goes through GJK, and EPA for the way out, on the
+//! colliders' support functions.
 //!
 //! `collides` and `penetrates` are `#[inline]`, as the methods that call them are, so that a
 //! generic instance is in every codegen unit that calls it, and the match on the pair's forms,
@@ -19,6 +20,7 @@ use crate::algorithm::{epa, gjk};
 use crate::cast::{against, unit};
 use crate::collider::Collider;
 use crate::interactions::cast::{Cuboid, Form};
+use crate::interactions::separating_axes;
 use crate::shape::Shape;
 use crate::transformation::Transformation3d;
 
@@ -85,6 +87,7 @@ fn overlaps(a: &Form, b: &Form) -> Option<bool> {
         // Turned the same way, `a` overlaps `b` while its centre is in a box with both half
         // sizes.
         (Cuboid(a), Cuboid(b)) if a.turned_as(b) => in_aabb(b.local(a.centre), a.half + b.half),
+        (Cuboid(a), Cuboid(b)) => separating_axes::overlap(a, b),
         _ => return None,
     })
 }
@@ -133,7 +136,7 @@ pub(super) fn outside_aabb(p: Vec3, half: Vec3) -> Vec3 {
 /// How to part `a` from `b`, which it overlaps now, by the shortest move: the unit normal out
 /// of `b`, and how far. Where every direction parts them as soon, as for a point at a ball's
 /// centre or on another point, the normal is against `vel`, or +x at rest. Only for pairs with
-/// an exact formula, and boxes turned the same way.
+/// an exact formula.
 #[inline(always)]
 pub(super) fn penetration(a: &Form, b: &Form, vel: Vec3) -> (Vec3, f32) {
     use Form::{Ball, Cuboid, Point};
@@ -151,8 +154,11 @@ pub(super) fn penetration(a: &Form, b: &Form, vel: Vec3) -> (Vec3, f32) {
             let (normal, depth) = ball_cuboid_penetration(*p, *r, cuboid);
             (-normal, depth)
         }
-        // Out of the box with both half sizes.
-        (Cuboid(a), Cuboid(b)) => aligned_penetration(a.centre, a.half + b.half, b),
+        // Turned the same way, out of the box with both half sizes.
+        (Cuboid(a), Cuboid(b)) if a.turned_as(b) => {
+            aligned_penetration(a.centre, a.half + b.half, b)
+        }
+        (Cuboid(a), Cuboid(b)) => separating_axes::penetration(a, b),
         _ => unreachable!("the pair has no formula"),
     }
 }

@@ -2,9 +2,9 @@
 //!
 //! Built-in shapes that their transformations keep as they are (see [`Shape::primitive`] and
 //! [`Transformation3d::rotation_and_scale`]) have exact formulas: points, balls and boxes
-//! against each other, except two boxes turned different ways. Every other pair goes through
-//! [`rounded_shape_cast`], on the colliders' support functions, with a ball as its centre
-//! rounded by its radius.
+//! against each other, and two boxes turned different ways by the separating axis test, in
+//! [`separating_axes`]. Every other pair goes through [`rounded_shape_cast`], on the colliders'
+//! support functions, with a ball as its centre rounded by its radius.
 //!
 //! [`Collider::toi`] and [`Collider::cast`] look only forward, from now on, and only for the
 //! first touch, as a game's own formula would: [`touch`] gives it, with the contact's normal,
@@ -21,7 +21,7 @@
 //! matches on the pair's forms and the forms themselves are `#[inline(always)]`, as in 2D: LLVM
 //! keeps some of them as calls otherwise, `toi` among them when it was only `#[inline]`. A call
 //! hides which pair it is, so every other pair's code stays too. What only a ball that meets a
-//! box's edge or corner needs is kept out of line.
+//! box's edge or corner needs is kept out of line, and so is the separating axis test.
 
 use crate::algorithm::toi::{Radii, nearest_to_origin, rounded_shape_cast, sweep};
 use crate::algorithm::{epa, gjk};
@@ -30,6 +30,7 @@ use crate::collider::Collider;
 use crate::interactions::generic::{
     in_rounded_aabb, length_and_direction, outside_aabb, penetration,
 };
+use crate::interactions::separating_axes;
 use crate::shape::{Primitive, Shape};
 use crate::transformation::Transformation3d;
 use crate::{Quat, Vec3};
@@ -174,8 +175,18 @@ fn touch(a: &Form, b: &Form, vel: Vec3) -> Option<Option<Touch>> {
         (Cuboid(a), Cuboid(b)) if a.turned_as(b) => {
             aligned_touch(a.centre, a.half + b.half, b, vel)
         }
+        (Cuboid(a), Cuboid(b)) => turned_cuboid_touch(a, b, vel),
         _ => return None,
     })
+}
+
+/// How box `a`, moving at `vel`, first touches box `b`, turned a different way, from now on, by
+/// the separating axis test. Taken apart and put together again, as in [`ball_cuboid_touch`], so
+/// that LLVM knows that it gives `Some` or `None`.
+#[inline(always)]
+fn turned_cuboid_touch(a: &Cuboid, b: &Cuboid, vel: Vec3) -> Option<Touch> {
+    let (time, normal) = separating_axes::touch(a, b, vel)?;
+    Some(Touch { time, normal })
 }
 
 /// A point where `a`, moved by `shift`, touches `b`, with `normal` the contact's normal. Only
@@ -188,7 +199,7 @@ fn contact_point(a: &Form, b: &Form, shift: Vec3, normal: Vec3) -> Vec3 {
         (Point(p), _) => *p + shift,
         (_, Ball(q, r)) => *q + normal * *r,
         (Ball(p, r), _) => *p + shift - normal * *r,
-        (Cuboid(a), Cuboid(b)) => {
+        (Cuboid(a), Cuboid(b)) if a.turned_as(b) => {
             // Turned the same way, in `b`'s frame, the middle of where they overlap: on its
             // face, as they touch.
             let centre = b.local(a.centre + shift);
@@ -196,6 +207,7 @@ fn contact_point(a: &Form, b: &Form, shift: Vec3, normal: Vec3) -> Vec3 {
             let hi = (centre + a.half).min(b.half);
             b.centre + b.in_world(0.5 * (lo + hi))
         }
+        (Cuboid(a), Cuboid(b)) => separating_axes::contact_point(a, b, shift, normal),
         _ => unreachable!("the pair has no formula"),
     }
 }
@@ -347,8 +359,18 @@ fn entry_and_exit(a: &Form, b: &Form, vel: Vec3) -> Option<Option<(f32, f32)>> {
         (Cuboid(a), Cuboid(b)) if a.turned_as(b) => {
             aligned_entry_and_exit(a.centre, a.half + b.half, b, vel)
         }
+        (Cuboid(a), Cuboid(b)) => turned_cuboid_entry_and_exit(a, b, vel),
         _ => return None,
     })
+}
+
+/// When box `a`, moving at `vel`, first touches box `b`, turned a different way, from now on,
+/// and when it last does, by the separating axis test: taken apart and put together again, as
+/// [`turned_cuboid_touch`] is.
+#[inline(always)]
+fn turned_cuboid_entry_and_exit(a: &Cuboid, b: &Cuboid, vel: Vec3) -> Option<(f32, f32)> {
+    let (entry, exit) = separating_axes::entry_and_exit(a, b, vel)?;
+    Some((entry, exit))
 }
 
 /// A collider in world space, in a form with exact casts if it has one.
@@ -472,6 +494,16 @@ impl Cuboid {
     #[inline(always)]
     pub(super) fn in_world(&self, v: Vec3) -> Vec3 {
         if self.upright() { v } else { self.rot * v }
+    }
+
+    /// A vector `v` in the world, turned into the box's frame.
+    #[inline(always)]
+    pub(super) fn turned_in(&self, v: Vec3) -> Vec3 {
+        if self.upright() {
+            v
+        } else {
+            self.rot.inverse() * v
+        }
     }
 
     /// A touch whose normal is in the box's frame, with the normal turned back into the world.

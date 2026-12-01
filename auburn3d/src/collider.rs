@@ -56,7 +56,7 @@ impl<'a, S: Shape, T: Transformation3d> Collider<'a, S, T> {
     /// only touch collide.
     ///
     /// Points, balls and boxes have exact formulas against each other, under the crate's
-    /// transformations, but for a ball that one stretches and two boxes turned different ways.
+    /// transformations, but for a ball that one stretches.
     /// For those pairs, [`penetrates`](Self::penetrates) gives a vector exactly when `collides`
     /// is true.
     ///

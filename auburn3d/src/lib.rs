@@ -99,6 +99,11 @@ pub use bevy::prelude::{Quat, Vec3};
 #[cfg(not(feature = "bevy"))]
 pub use glam::{Quat, Vec3};
 
+#[cfg(feature = "bevy")]
+use bevy::prelude::{Mat3, Vec2, Vec3Swizzles};
+#[cfg(not(feature = "bevy"))]
+use glam::{Mat3, Vec2, Vec3Swizzles};
+
 pub mod prelude {
     pub use crate::Vec3;
     pub use crate::cast::CastHit;

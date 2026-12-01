@@ -2,10 +2,7 @@
 
 ## Now
 
-1. 3D boxes turned different ways: `collides`, `penetrates` and the casts by the separating
-   axis test, as 2D has them. They go through GJK and EPA, at 323, 702 and 2,360 ns (`toi`)
-   against parry's 114, 993 and 1,220. `toi` took 2,160 before #45, which changed only where
-   the code lands.
+1. [Second review: the API, and what #58 to #67 chose](backlog/second-review.md)
 1. Segment shape and a ray query API.
 1. Capsule shape in 2D and 3D: a segment rounded by a radius, as a ball is a point.
 
@@ -54,8 +51,9 @@
   uneven bevy scale or a custom curved shape, in 2D and 3D: the normal comes from the ray
   cast's last separating line or plane, so at a curved contact it can be off by about the
   square root of the cast's tolerance. The randomized suites sample no such shape.
-- [3D ray cast stalls short of the set](backlog/ray-cast-near-miss.md): at 1000 times the
-  cases, two boxes turned different ways get 1 in 300,000 of two checks wrong.
+- [3D ray cast stalls short of the set](backlog/ray-cast-near-miss.md): two boxes with only a
+  support function, turned different ways, part 0.06 late, as two `Box3d`s did at 1000 times
+  the cases before they had the separating axis test (#67).
 - `penetrates` through EPA, for a ball under an uneven scale or a curved shape of the game's
   own, is off on the curve by about the square root of EPA's tolerance: up to 3e-3 rad in 2D.
   A ball could go as its centre and radius, as the casts do.
@@ -81,6 +79,7 @@
 
 ## Done
 
+- 3D boxes turned different ways go through the separating axis test, as 2D's do: `collides` takes 33 ns, `penetrates` 59, `toi` 68, `cast` 142 and `toi_and_exit` 75, from 327, 707, 2,542, 4,184 and 2,539 through GJK and EPA, against parry's 114, 959, 1,245, 1,234 and 1,680. A cast's point is where the faces, edges or corners that face each other overlap. The two cases on which the ray cast stalled pass, and the randomized suites are clean at 1000 times the cases (#67)
 - `toi_and_exit` has formulas of its own for the basic pairs, inlined as `toi`'s are, that find the entry as `toi` does, to the bit, as the randomized suites now check, and the exit with it: 1.9 to 5.4 ns in 2D and 3.4 to 4.2 in 3D at positions, from 14 to 39, within 0.1 to 1.1 ns of the formula, where `toi` is within 0.8. A 3D ball against a box leaves the rounded box through its edges and corners, at 20 ns from 925. The README's example has a wall 1 thick, where the exit is exact. The benchmarks pass every formula as a closure: passed as a function, LLVM called 13 of them out of line, at a cost of up to 4% (#66)
 - The benchmarks time 3D `cast`, and `toi_and_exit` in 2D and 3D, next to parry and the formula, for points, balls and boxes at positions and turned. parry has no exit, so its `toi_and_exit` is a second cast, back from past the other shape. auburn agrees with the formulas on every pair, and with parry but where a 3D ball cast against a turned box hits an edge on one pair, and parry stops 4e-4 short (#65)
 - Released 0.5.0 on crates.io: casts that look only forward, with `toi_and_exit` (#49), 2D `move_and_slide` (#50, #56), and the API the first review settled: the queries as `Collider`'s methods, one `Shape` trait, one name for a transformation, and only what a game calls public (#57 to #62) (#64)
@@ -90,4 +89,3 @@
 - One trait for a shape: `Shape`'s one required method is `support`, and the `Support` trait and the `property` module are gone from both crates. `area` and `volume` are the built-in shapes' own methods, a collider's support function is `Collider::support`, and 3D's shapes derive `Default`. `Poly2d::new` takes a `Vec`, an array or a slice, and its points are an `Arc<[Vec2]>`, one pointer from them where there were two (#59)
 - The queries are `Collider`'s methods alone: `Collides`, `Penetrates`, `TimeOfImpact`, `TimeOfImpactAndExit` and `Cast` are gone from both crates, with `relation`, and the methods take another collider, bounding its shape and transformation as `move_and_slide` does. `CastHit` and the casts' conventions are in a public `cast` module, and the docs the traits had are on the methods (#58)
 - The first review of the public API, and of what #37 to #56 chose. Before 0.5.0, the queries become `Collider`'s methods alone, a shape one trait and a transformation one name, and GJK and EPA private. The casts keep `vel` alone, `toi_and_exit` its tuple, `penetrates` its name and `move_and_slide` its fixed skin. Through the ray cast, `toi` still looks for the exit, and `toi_and_exit` is in no benchmark: both under Later (#57)
-- 2D `move_and_slide` hits the floor that a character stands on on every step that pulls it down, however short: what `vel` would take it into the skin of counts as touching if it is within 1/8 of the skin beyond it, along the contact's normal, and the character moves no nearer. Steps shorter than about 1/700 s, where gravity pulled it in by less than the step back after a hit, missed it: 97% of them at 10,000 steps a second (#56)

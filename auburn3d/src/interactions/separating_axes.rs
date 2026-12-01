@@ -1,0 +1,423 @@
+//! Two boxes turned different ways, by the separating axis test: whether they overlap, the
+//! shortest move that parts them, the casts, and where a cast's boxes touch, as 2D has them for
+//! its turned boxes and polygons.
+//!
+//! Two convex shapes overlap while their spans overlap along every axis that could separate
+//! them. For two boxes, those are fifteen: the normals of the faces of each, three each, and
+//! the cross products of an edge of each, nine. They are the normals of the faces of the set of
+//! the moves that put `a` onto `b`, so `a`, moving at `vel`, overlaps `b` while it is between
+//! the two faces of that set across each of them: a ray through slabs, as a point through a box.
+//!
+//! It works in `b`'s frame, where `b`'s edges run along X, Y and Z, so that the cross product of
+//! one of them with one of `a`'s is exact. Each span is worked out along the axis as found: where
+//! rounding turns an axis, as it does the cross product of two edges that are nearly parallel,
+//! the test is still one of the boxes as they are, along that axis. Two parallel edges give an
+//! axis of zero, along which the boxes always overlap, and the faces' axes test them.
+//!
+//! It is out of line, as only two turned boxes need it.
+
+use crate::cast::{against, from_span, is_at_rest, unit};
+use crate::interactions::cast::Cuboid;
+use crate::interactions::generic::length_and_direction;
+use crate::{Mat3, Vec2, Vec3, Vec3Swizzles};
+
+/// Whether box `a` overlaps box `b`, turned a different way (touching counts).
+pub(super) fn overlap(a: &Cuboid, b: &Cuboid) -> bool {
+    Pair::new(a, b)
+        .each_axis(Vec3::ZERO, |_, lo, hi, _| {
+            (lo <= 0.0 && 0.0 <= hi).then_some(())
+        })
+        .is_some()
+}
+
+/// How to part box `a` from box `b`, turned a different way, which it overlaps, by the shortest
+/// move: along the axis on which their spans overlap the least, the first of those that overlap
+/// as little. The unit normal out of `b`, and how far.
+pub(super) fn penetration(a: &Cuboid, b: &Cuboid) -> (Vec3, f32) {
+    let mut best = (Vec3::X, f32::INFINITY);
+    Pair::new(a, b).each_axis(Vec3::ZERO, |axis, lo, hi, _| {
+        // An axis too short to have a direction is that of two parallel edges.
+        if let Some((length, axis)) = length_and_direction(axis) {
+            for way in [(axis, hi / length), (-axis, -lo / length)] {
+                if way.1 < best.1 {
+                    best = way;
+                }
+            }
+        }
+        Some(())
+    });
+    (b.in_world(best.0), best.1)
+}
+
+/// How box `a`, moving at `vel`, first touches box `b`, turned a different way, from now on:
+/// when, and the contact's normal then, a unit vector out of `b`. A time of 0 is now: they
+/// overlap already, and the normal is zero. `None` if they never touch from now on.
+pub(super) fn touch(a: &Cuboid, b: &Cuboid, vel: Vec3) -> Option<(f32, Vec3)> {
+    let span = span(a, b, vel).filter(|span| span.exit >= 0.0)?;
+    if span.entry <= 0.0 {
+        return Some((0.0, Vec3::ZERO));
+    }
+    let normal = match unit(span.normal) {
+        Some(normal) => b.in_world(normal),
+        None => against(vel),
+    };
+    Some((span.entry, normal))
+}
+
+/// When box `a`, moving at `vel`, first touches box `b`, turned a different way, from now on, as
+/// [`touch`] finds it, and when it last does. `None` if they never touch from now on.
+pub(super) fn entry_and_exit(a: &Cuboid, b: &Cuboid, vel: Vec3) -> Option<(f32, f32)> {
+    from_span::toi_and_exit(span(a, b, vel).map(|span| (span.entry, span.exit)))
+}
+
+/// When `a`, moving at `vel`, overlaps `b`, over all of time.
+struct Span {
+    entry: f32,
+    exit: f32,
+    /// Along the contact's normal at `entry`, out of `b`, in `b`'s frame, of any length.
+    normal: Vec3,
+}
+
+/// When box `a`, moving at `vel`, overlaps box `b`, over all of time: from the latest time it
+/// enters the slab across an axis to the soonest it leaves one, or `None` if never.
+fn span(a: &Cuboid, b: &Cuboid, vel: Vec3) -> Option<Span> {
+    // At rest is at rest along every axis, however long.
+    let vel = if is_at_rest(vel) {
+        Vec3::ZERO
+    } else {
+        b.turned_in(vel)
+    };
+    let mut span = Span {
+        entry: f32::NEG_INFINITY,
+        exit: f32::INFINITY,
+        normal: Vec3::ZERO,
+    };
+    Pair::new(a, b).each_axis(vel, |axis, lo, hi, speed| {
+        let (entry, exit) = slab(lo, hi, speed)?;
+        if entry > span.entry {
+            span.entry = entry;
+            // `a` enters through the side of the slab that it moves away from.
+            span.normal = if speed > 0.0 { -axis } else { axis };
+        }
+        span.exit = span.exit.min(exit);
+        (span.entry <= span.exit).then_some(())
+    })?;
+    Some(span)
+}
+
+/// When something moving at `speed` along an axis is within `lo..=hi` of where it starts: from
+/// when to when, unbounded both ways if it doesn't move, or `None` if never. A speed too small
+/// for its reciprocal to be finite counts as not moving, as in 2D.
+fn slab(lo: f32, hi: f32, speed: f32) -> Option<(f32, f32)> {
+    let inv = 1.0 / speed;
+    if !inv.is_finite() {
+        return (lo <= 0.0 && 0.0 <= hi).then_some((f32::NEG_INFINITY, f32::INFINITY));
+    }
+    let (a, b) = (lo * inv, hi * inv);
+    Some(if a <= b { (a, b) } else { (b, a) })
+}
+
+/// A point where box `a`, moved by `shift`, touches box `b`, turned a different way, with
+/// `normal` the contact's normal, out of `b`: where the face, edge or corner of each that faces
+/// the other overlap, on `b`.
+///
+/// Where either is a corner, it is that corner. Where `b`'s is a face, `a`'s edge or face is
+/// clipped to it, in its plane, and it is the middle of what is left, or for a face, the mean of
+/// its corners. So too for `b`'s edge against `a`'s face. Two edges meet where they cross, or
+/// for edges parallel, in the middle of where they run side by side. A face or an edge is as
+/// found within rounding, as for 2D's polygons, so the point is within that of both boxes.
+pub(super) fn contact_point(a: &Cuboid, b: &Cuboid, shift: Vec3, normal: Vec3) -> Vec3 {
+    let moved = Cuboid {
+        centre: a.centre + shift,
+        ..*a
+    };
+    let pair = Pair::new(&moved, b);
+    let normal = b.turned_in(normal);
+    let on_b = Facing::of(pair.half_b, normal);
+    let on_a = Facing::of(pair.half_a, -pair.vector_in_a(normal));
+    let p = pair.touching(&on_b, &on_a);
+    b.centre + b.in_world(p.clamp(-pair.half_b, pair.half_b))
+}
+
+/// Two boxes, `a` and `b`, in `b`'s frame.
+struct Pair {
+    /// From `b`'s centre to `a`'s.
+    offset: Vec3,
+    /// Where `a` turns X, Y and Z: along its edges.
+    axes: [Vec3; 3],
+    half_a: Vec3,
+    half_b: Vec3,
+}
+
+impl Pair {
+    #[inline(always)]
+    fn new(a: &Cuboid, b: &Cuboid) -> Self {
+        let turn = Mat3::from_quat(b.rot.inverse() * a.rot);
+        Self {
+            offset: b.local(a.centre),
+            axes: [turn.x_axis, turn.y_axis, turn.z_axis],
+            half_a: a.half,
+            half_b: b.half,
+        }
+    }
+
+    /// Each axis that could separate the boxes, with how far `a` can move along it from where it
+    /// is, times its length, and still overlap `b`: from `lo` to `hi`, and how fast it moves
+    /// along it at `vel`, in `b`'s frame, times its length too. Each goes to `along` until it
+    /// gives `None`, which this then gives too.
+    ///
+    /// `b`'s faces come first, then `a`'s, then the edges, so that where several axes give as
+    /// much, the normal chosen is a face's, of length 1.
+    ///
+    /// The numbers are worked out three axes at a time: `a`'s three, and for each of `b`'s
+    /// edges, its cross products with `a`'s three. They come from `rows`, `b`'s axes in `a`'s
+    /// frame: the `j`th component of `rows[i]` is the `i`th of `a`'s axis `j`.
+    #[inline(always)]
+    fn each_axis(
+        &self,
+        vel: Vec3,
+        mut along: impl FnMut(Vec3, f32, f32, f32) -> Option<()>,
+    ) -> Option<()> {
+        let Pair {
+            offset,
+            axes,
+            half_a,
+            half_b,
+        } = *self;
+        let rows = Mat3::from_cols(axes[0], axes[1], axes[2]).transpose();
+        let rows = [rows.x_axis, rows.y_axis, rows.z_axis];
+        // `reach` is how far the two boxes reach along `axis` together, and `d` how far `a`'s
+        // centre is along it from `b`'s, both times its length.
+        let mut test =
+            |axis: Vec3, reach: f32, d: f32, speed: f32| along(axis, -reach - d, reach - d, speed);
+        // Along each of `b`'s axes, `a` reaches as far as its own axes take it.
+        for i in 0..3 {
+            let reach = half_b[i] + half_a.dot(rows[i].abs());
+            test(Vec3::AXES[i], reach, offset[i], vel[i])?;
+        }
+        let [x, y, z] = rows;
+        let reach_b = half_b.x * x.abs() + half_b.y * y.abs() + half_b.z * z.abs();
+        let d = offset.x * x + offset.y * y + offset.z * z;
+        let speed = vel.x * x + vel.y * y + vel.z * z;
+        for j in 0..3 {
+            test(axes[j], half_a[j] + reach_b[j], d[j], speed[j])?;
+        }
+        for i in 0..3 {
+            // The cross product of `b`'s axis `i` with `a`'s axis `j` is exact, as `b`'s is X, Y
+            // or Z: it is `-v[j]` along `b`'s axis `i1` and `u[j]` along `i2`.
+            let (i1, i2) = ((i + 1) % 3, (i + 2) % 3);
+            let (u, v) = (rows[i1], rows[i2]);
+            let d = offset[i2] * u - offset[i1] * v;
+            let speed = vel[i2] * u - vel[i1] * v;
+            let reach_b = half_b[i1] * v.abs() + half_b[i2] * u.abs();
+            // Along the cross product, `a`'s axis `j1` reaches `u × v` at `j2`, and its axis
+            // `j2` reaches it at `j1`: `u[j] v[j1] - u[j1] v[j]` is the dot product.
+            let c = u.cross(v).abs();
+            let reach_a = half_a.yzx() * c.zxy() + half_a.zxy() * c.yzx();
+            for j in 0..3 {
+                let mut axis = Vec3::ZERO;
+                (axis[i1], axis[i2]) = (-v[j], u[j]);
+                test(axis, reach_b[j] + reach_a[j], d[j], speed[j])?;
+            }
+        }
+        Some(())
+    }
+
+    /// A point of `a`'s frame in `b`'s.
+    fn point_of_a(&self, p: Vec3) -> Vec3 {
+        self.offset + self.vector_of_a(p)
+    }
+
+    /// A vector of `a`'s frame in `b`'s.
+    fn vector_of_a(&self, v: Vec3) -> Vec3 {
+        self.axes[0] * v.x + self.axes[1] * v.y + self.axes[2] * v.z
+    }
+
+    /// A vector of `b`'s frame in `a`'s.
+    fn vector_in_a(&self, v: Vec3) -> Vec3 {
+        Vec3::from_array(self.axes.map(|axis| axis.dot(v)))
+    }
+
+    /// Where `b`'s face, edge or corner `on_b` overlaps `a`'s `on_a`, which touch, as
+    /// [`contact_point`] has it: in `b`'s frame.
+    fn touching(&self, on_b: &Facing, on_a: &Facing) -> Vec3 {
+        let (at_b, at_a) = (on_b.centre, self.point_of_a(on_a.centre));
+        match (on_b.spans, on_a.spans) {
+            (Spans::Corner, _) => at_b,
+            (_, Spans::Corner) => at_a,
+            (Spans::Face(u, w), _) => {
+                let fixed = 3 - u - w;
+                let limits = [(u, self.half_b[u]), (w, self.half_b[w])];
+                let mut p = match on_a.spans {
+                    Spans::Edge(j) => {
+                        let dir = self.axes[j];
+                        at_a + dir * clip_middle(at_a, dir, self.half_a[j], limits)
+                    }
+                    _ => {
+                        let (x, y) = on_a.sides(self.half_a);
+                        let (x, y) = (self.vector_of_a(x), self.vector_of_a(y));
+                        let corners = [x + y, y - x, -x - y, x - y]
+                            .map(|corner| at_a + corner)
+                            .map(|corner| Vec2::new(corner[u], corner[w]));
+                        let half = Vec2::new(self.half_b[u], self.half_b[w]);
+                        let middle =
+                            overlap_middle(corners, half).unwrap_or(Vec2::new(at_a[u], at_a[w]));
+                        let mut p = Vec3::ZERO;
+                        (p[u], p[w]) = (middle.x, middle.y);
+                        p
+                    }
+                };
+                // On `b`'s face.
+                p[fixed] = at_b[fixed];
+                p
+            }
+            (Spans::Edge(k), Spans::Face(j1, j2)) => {
+                // In `a`'s frame, where its face runs along two of its axes.
+                let from = self.vector_in_a(at_b - self.offset);
+                let dir = self.vector_in_a(Vec3::AXES[k]);
+                let limits = [(j1, self.half_a[j1]), (j2, self.half_a[j2])];
+                at_b + Vec3::AXES[k] * clip_middle(from, dir, self.half_b[k], limits)
+            }
+            (Spans::Edge(k), Spans::Edge(j)) => {
+                let (dir, reach) = (self.axes[j], self.half_a[j]);
+                at_b + Vec3::AXES[k] * edges_meet(k, at_b, self.half_b[k], at_a, dir, reach)
+            }
+        }
+    }
+}
+
+/// As found within rounding, as a fraction of a box's size: as for 2D's polygons.
+const TOLERANCE: f32 = 1e-5;
+
+/// The face, edge or corner of a box that faces a direction, in the box's frame.
+struct Facing {
+    spans: Spans,
+    centre: Vec3,
+}
+
+/// Which of a box's axes its face, edge or corner runs along.
+#[derive(Clone, Copy)]
+enum Spans {
+    Corner,
+    Edge(usize),
+    Face(usize, usize),
+}
+
+impl Facing {
+    /// The face, edge or corner of a box of half size `half` that faces the unit vector `m`, in
+    /// its frame.
+    ///
+    /// It runs along an axis if the box's two faces across that axis are as far along `m`, within
+    /// rounding: but never along the axis along which the box reaches the farthest, so that a
+    /// box as flat as rounding still has a face.
+    fn of(half: Vec3, m: Vec3) -> Self {
+        let reach = half * m.abs();
+        let (flat, farthest) = (TOLERANCE * half.max_element(), reach.max_element());
+        let runs = |k: usize| 2.0 * reach[k] <= flat && reach[k] < farthest;
+        let spans = match [0, 1, 2].map(runs) {
+            [false, false, false] => Spans::Corner,
+            [true, false, false] => Spans::Edge(0),
+            [false, true, false] => Spans::Edge(1),
+            [false, false, true] => Spans::Edge(2),
+            [true, true, _] => Spans::Face(0, 1),
+            [true, false, true] => Spans::Face(0, 2),
+            [false, true, true] => Spans::Face(1, 2),
+        };
+        let centre =
+            Vec3::from_array([0, 1, 2].map(|k| if runs(k) { 0.0 } else { half[k].copysign(m[k]) }));
+        Self { spans, centre }
+    }
+
+    /// For a face, the half sides along its two axes, in the box's frame.
+    fn sides(&self, half: Vec3) -> (Vec3, Vec3) {
+        let Spans::Face(u, w) = self.spans else {
+            unreachable!("not a face")
+        };
+        (Vec3::AXES[u] * half[u], Vec3::AXES[w] * half[w])
+    }
+}
+
+/// The middle of the part of the segment through `from` along `dir`, `half` either way, whose
+/// coordinate `k` is within `limit` of 0, for each `(k, limit)` of `limits`: how far along `dir`
+/// it is. Where rounding leaves no part, it is between where the part would start and end, and
+/// never past the segment's ends.
+fn clip_middle(from: Vec3, dir: Vec3, half: f32, limits: [(usize, f32); 2]) -> f32 {
+    let (mut lo, mut hi) = (-half, half);
+    for (k, limit) in limits {
+        // Square on to the coordinate, the segment is within the limit all along, as they
+        // touch.
+        if dir[k] != 0.0 {
+            let (s, t) = ((-limit - from[k]) / dir[k], (limit - from[k]) / dir[k]);
+            lo = lo.max(s.min(t));
+            hi = hi.min(s.max(t));
+        }
+    }
+    (0.5 * (lo + hi)).max(-half).min(half)
+}
+
+/// The middle of where the convex quadrilateral through `corners` overlaps the rectangle at the
+/// origin with half size `half`: the mean of the corners of the overlap, or `None` where
+/// rounding leaves none.
+///
+/// The quadrilateral is clipped by each side of the rectangle in turn, which adds a corner at
+/// most.
+fn overlap_middle(corners: [Vec2; 4], half: Vec2) -> Option<Vec2> {
+    let mut polygon = [Vec2::ZERO; 8];
+    polygon[..4].copy_from_slice(&corners);
+    let mut len = 4;
+    for (k, side) in [(0, 1.0), (0, -1.0), (1, 1.0), (1, -1.0)] {
+        // How far a point is beyond the side.
+        let beyond = |p: Vec2| side * p[k] - half[k];
+        let mut clipped = [Vec2::ZERO; 8];
+        let mut n = 0;
+        // A corner more than a convex polygon would have is rounding's, and is dropped.
+        let mut keep = |p: Vec2| {
+            if n < clipped.len() {
+                clipped[n] = p;
+                n += 1;
+            }
+        };
+        for i in 0..len {
+            let (p, q) = (polygon[i], polygon[(i + 1) % len]);
+            let (dp, dq) = (beyond(p), beyond(q));
+            if dp <= 0.0 {
+                keep(p);
+            }
+            if (dp < 0.0 && dq > 0.0) || (dp > 0.0 && dq < 0.0) {
+                keep(p + (q - p) * (dp / (dp - dq)));
+            }
+        }
+        (polygon, len) = (clipped, n);
+        if len == 0 {
+            return None;
+        }
+    }
+    Some(polygon[..len].iter().sum::<Vec2>() / len as f32)
+}
+
+/// Where `b`'s edge along its axis `k`, through `at_b`, `half` either way, meets `a`'s edge,
+/// through `from` along the unit vector `dir`, `reach` either way, both in `b`'s frame: how far
+/// along `b`'s edge.
+///
+/// That is the point of `b`'s edge nearest to `a`'s, which they cross at as they touch, kept to
+/// where `a`'s edge runs beside `b`'s: for edges parallel to within rounding, the middle of that.
+fn edges_meet(k: usize, at_b: Vec3, half: f32, from: Vec3, dir: Vec3, reach: f32) -> f32 {
+    let r = from - at_b;
+    let along = dir[k];
+    let (lo, hi) = (
+        (r[k] - reach * along.abs()).max(-half),
+        (r[k] + reach * along.abs()).min(half),
+    );
+    if lo > hi {
+        return 0.5 * (lo + hi);
+    }
+    // Square on to `b`'s edge, `a`'s runs as far as the sine of the angle between them.
+    let (k1, k2) = ((k + 1) % 3, (k + 2) % 3);
+    let sine_squared = dir[k1] * dir[k1] + dir[k2] * dir[k2];
+    if sine_squared <= (4.0 * f32::EPSILON).powi(2) {
+        return 0.5 * (lo + hi);
+    }
+    // Along `a`'s edge, to the point nearest to `b`'s, from what is square on to `b`'s alone.
+    let s = -(r[k1] * dir[k1] + r[k2] * dir[k2]) / sine_squared;
+    (r[k] + along * s).clamp(lo, hi)
+}

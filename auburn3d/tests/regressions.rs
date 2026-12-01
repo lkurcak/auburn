@@ -18,12 +18,31 @@ const X5: Vec3 = Vec3::new(5.0, 0.0, 0.0);
 
 // Known bugs.
 
+/// A box with only a support function, so that its casts go through the support functions.
+struct Crate(Vec3);
+
+impl Shape for Crate {
+    fn support(&self, dir: Vec3) -> Vec3 {
+        self.0.copysign(dir)
+    }
+}
+
 /// The GJK ray cast stalls short of the set for two boxes turned different ways, and takes what
 /// it reached for the exit: 0.4796, 0.06 further along the path than where they part. Found by
-/// the randomized suite at 1000 times the cases.
+/// the randomized suite at 1000 times the cases, for two `Box3d`s, which have the separating
+/// axis test now: see `turned_boxes_part_where_they_do`.
 #[test]
 #[ignore = "backlog/ray-cast-near-miss.md"]
-fn turned_boxes_part_where_they_do() {
+fn ray_cast_parts_turned_boxes_where_they_do() {
+    let (a, ta, b, tb, vel) = parting_boxes();
+    let r = Crate(a.half_size)
+        .at(&ta)
+        .toi_and_exit(&Crate(b.half_size).at(&tb), vel);
+    assert!(near_span(r, (0.0, 0.469_951)), "{r:?}");
+}
+
+/// The boxes of [`ray_cast_parts_turned_boxes_where_they_do`], and how the first moves.
+fn parting_boxes() -> (Box3d, Transform3d, Box3d, Transform3d, Vec3) {
     let a = Box3d::new(Vec3::new(0.402_245_94, 1.393_772_2, 1.127_872_1));
     let ta = Transform3d {
         translation: Vec3::new(-1.616_545_6, 0.069_453_72, -0.310_398_58),
@@ -41,16 +60,25 @@ fn turned_boxes_part_where_they_do() {
         rotation: auburn3d::Quat::from_xyzw(0.0, 0.0, 0.707_106_77, 0.707_106_77),
         scale: 1.0,
     };
-    let vel = Vec3::new(-6.136_607_6, -0.0, 0.0);
+    (a, ta, b, tb, Vec3::new(-6.136_607_6, -0.0, 0.0))
+}
+
+// Fixed bugs.
+
+/// Two boxes turned different ways went through the GJK ray cast, which stalled short of the set
+/// and took what it reached for the exit: 0.4796, 0.06 further along the path than where they
+/// part. They have the separating axis test now.
+#[test]
+fn turned_boxes_part_where_they_do() {
+    let (a, ta, b, tb, vel) = parting_boxes();
     let r = a.at(&ta).toi_and_exit(&b.at(&tb), vel);
     assert!(near_span(r, (0.0, 0.469_951)), "{r:?}");
 }
 
-/// The same stall, for two turned boxes that overlap now: the exit's ray cast stops 0.0125 from
-/// the set, which is 11.7 across, and the cast gives `None`.
+/// The same stall, for two turned boxes that overlap now: the exit's ray cast stopped 0.0125
+/// from the set, which is 11.7 across, and the cast gave `None`.
 #[cfg(feature = "bevy")]
 #[test]
-#[ignore = "backlog/ray-cast-near-miss.md"]
 fn turned_boxes_that_overlap_part() {
     use bevy::prelude::{Quat, Transform};
     let a = Box3d::new(Vec3::new(1.526_616_1, 1.875_923_4, 1.510_261));
@@ -69,8 +97,6 @@ fn turned_boxes_that_overlap_part() {
     let r = a.at(&ta).toi_and_exit(&b.at(&tb), vel);
     assert!(near_span(r, (0.0, 0.656_837)), "{r:?}");
 }
-
-// Fixed bugs.
 
 /// 3D casts involving boxes used conservative advancement, which stopped at t = 1, stalled once
 /// the shapes' projections along the motion overlapped, stepped exit times by 0.01 and never
