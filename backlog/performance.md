@@ -30,7 +30,7 @@ a change here with a benchmark of the pair it speeds up.
   1e-6. As in 3D, only balls under an uneven scale or against a shape of the game's own get
   there: treating such a shape as its core plus a radius, as the casts do, would make them
   exact in a step.
-- 3D boxes turned different ways (#67): `cast` takes twice `toi`'s time, 142 ns against 68, as
+- 3D boxes turned different ways (#67): `cast` takes twice `toi`'s time, 147 ns against 69, as
   the contact point works out the pair of boxes in `b`'s frame again, and for boxes that
   overlap now, so does the way out. The slabs take a division each, fifteen. Done three axes at
   a time, as `collides` works out the spans, the speeds along the axes took `toi` from 82 ns to

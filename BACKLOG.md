@@ -41,6 +41,10 @@
 - At a seam of a tiled floor, a ball's hit on a shallow path can come from the next tile's
   rounded corner instead, by rounding, with its normal turned by up to 3e-4 rad, and its point
   as far below the floor: on 1 step in 10,000 at 10,000 steps a second. Boxes don't show it.
+- The benchmarks' 1024 pairs are few enough for the branch predictor to learn, at some
+  addresses: 3D box–box `penetrates` at `Vec3` took 1.5 ns or 6.5 with the same loop (#67).
+  With 65,536 pairs it took 12.8 ns to the formula's 6.0, though so many pairs don't fit in L2.
+  More pairs that fit, or a new order on each pass, would time what a game sees.
 - `move_and_slide` in the benchmarks: a character running on a floor of tiles, with gravity.
   Measured by hand on a busy machine, a box or a ball standing on the floor and running takes
   about 70 ns a call on one tile and 330 ns on 16, about 7 ns a tile each time it goes through
@@ -79,7 +83,7 @@
 
 ## Done
 
-- 3D boxes turned different ways go through the separating axis test, as 2D's do: `collides` takes 33 ns, `penetrates` 59, `toi` 68, `cast` 142 and `toi_and_exit` 75, from 327, 707, 2,542, 4,184 and 2,539 through GJK and EPA, against parry's 114, 959, 1,245, 1,234 and 1,680. A cast's point is where the faces, edges or corners that face each other overlap. The two cases on which the ray cast stalled pass, and the randomized suites are clean at 1000 times the cases (#67)
+- 3D boxes turned different ways go through the separating axis test, as 2D's do, out of line, where the other pairs' code doesn't see it: `collides` takes 28 ns, `penetrates` 61, `toi` 69, `cast` 147 and `toi_and_exit` 68, from 326, 713, 2,440, 4,150 and 2,420 through GJK and EPA, against parry's 115, 947, 1,272, 1,259 and 1,635. A cast's point is where the faces, edges or corners that face each other overlap. The two cases on which the ray cast stalled pass, and the randomized suites are clean at 1000 times the cases. `penetrates` is `#[inline(always)]`, as LLVM left it a call in some basic pairs' loops (#67)
 - `toi_and_exit` has formulas of its own for the basic pairs, inlined as `toi`'s are, that find the entry as `toi` does, to the bit, as the randomized suites now check, and the exit with it: 1.9 to 5.4 ns in 2D and 3.4 to 4.2 in 3D at positions, from 14 to 39, within 0.1 to 1.1 ns of the formula, where `toi` is within 0.8. A 3D ball against a box leaves the rounded box through its edges and corners, at 20 ns from 925. The README's example has a wall 1 thick, where the exit is exact. The benchmarks pass every formula as a closure: passed as a function, LLVM called 13 of them out of line, at a cost of up to 4% (#66)
 - The benchmarks time 3D `cast`, and `toi_and_exit` in 2D and 3D, next to parry and the formula, for points, balls and boxes at positions and turned. parry has no exit, so its `toi_and_exit` is a second cast, back from past the other shape. auburn agrees with the formulas on every pair, and with parry but where a 3D ball cast against a turned box hits an edge on one pair, and parry stops 4e-4 short (#65)
 - Released 0.5.0 on crates.io: casts that look only forward, with `toi_and_exit` (#49), 2D `move_and_slide` (#50, #56), and the API the first review settled: the queries as `Collider`'s methods, one `Shape` trait, one name for a transformation, and only what a game calls public (#57 to #62) (#64)

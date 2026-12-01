@@ -16,7 +16,7 @@
 //!
 //! It is out of line, as only two turned boxes need it.
 
-use crate::cast::{against, from_span, is_at_rest, unit};
+use crate::cast::{CastHit, against, is_at_rest, unit};
 use crate::interactions::cast::Cuboid;
 use crate::interactions::generic::length_and_direction;
 use crate::{Mat3, Vec2, Vec3, Vec3Swizzles};
@@ -30,10 +30,19 @@ pub(super) fn overlap(a: &Cuboid, b: &Cuboid) -> bool {
         .is_some()
 }
 
+/// [`Collider::penetrates`](crate::collider::Collider::penetrates) for box `a` against box `b`,
+/// turned a different way.
+pub(super) fn penetrates(a: &Cuboid, b: &Cuboid) -> Option<Vec3> {
+    overlap(a, b).then(|| {
+        let (normal, depth) = penetration(a, b);
+        normal * depth
+    })
+}
+
 /// How to part box `a` from box `b`, turned a different way, which it overlaps, by the shortest
 /// move: along the axis on which their spans overlap the least, the first of those that overlap
 /// as little. The unit normal out of `b`, and how far.
-pub(super) fn penetration(a: &Cuboid, b: &Cuboid) -> (Vec3, f32) {
+fn penetration(a: &Cuboid, b: &Cuboid) -> (Vec3, f32) {
     let mut best = (Vec3::X, f32::INFINITY);
     Pair::new(a, b).each_axis(Vec3::ZERO, |axis, lo, hi, _| {
         // An axis too short to have a direction is that of two parallel edges.
@@ -49,25 +58,42 @@ pub(super) fn penetration(a: &Cuboid, b: &Cuboid) -> (Vec3, f32) {
     (b.in_world(best.0), best.1)
 }
 
-/// How box `a`, moving at `vel`, first touches box `b`, turned a different way, from now on:
-/// when, and the contact's normal then, a unit vector out of `b`. A time of 0 is now: they
-/// overlap already, and the normal is zero. `None` if they never touch from now on.
-pub(super) fn touch(a: &Cuboid, b: &Cuboid, vel: Vec3) -> Option<(f32, Vec3)> {
-    let span = span(a, b, vel).filter(|span| span.exit >= 0.0)?;
-    if span.entry <= 0.0 {
-        return Some((0.0, Vec3::ZERO));
-    }
-    let normal = match unit(span.normal) {
-        Some(normal) => b.in_world(normal),
-        None => against(vel),
-    };
-    Some((span.entry, normal))
+/// When box `a`, moving at `vel`, overlaps box `b`, turned a different way, over all of time:
+/// from when to when, or `None` if never. `toi` and `toi_and_exit` take theirs from it.
+pub(super) fn span(a: &Cuboid, b: &Cuboid, vel: Vec3) -> Option<(f32, f32)> {
+    slabs(a, b, vel).map(|span| (span.entry, span.exit))
 }
 
-/// When box `a`, moving at `vel`, first touches box `b`, turned a different way, from now on, as
-/// [`touch`] finds it, and when it last does. `None` if they never touch from now on.
-pub(super) fn entry_and_exit(a: &Cuboid, b: &Cuboid, vel: Vec3) -> Option<(f32, f32)> {
-    from_span::toi_and_exit(span(a, b, vel).map(|span| (span.entry, span.exit)))
+/// [`Collider::cast`](crate::collider::Collider::cast) for box `a`, moving at `vel`, against box
+/// `b`, turned a different way: when they first touch from now on, as [`span`] has it, the
+/// normal of the slab that `a` enters last, and where they touch. If they overlap now, they part
+/// by the shortest move instead.
+pub(super) fn hit(a: &Cuboid, b: &Cuboid, vel: Vec3) -> Option<CastHit> {
+    let span = ahead(a, b, vel)?;
+    if span.entry > 0.0 {
+        let normal = match unit(span.normal) {
+            Some(normal) => b.in_world(normal),
+            None => against(vel),
+        };
+        let time = span.entry;
+        let point = contact_point(a, b, time * vel, normal);
+        return Some(CastHit {
+            time,
+            normal,
+            point,
+        });
+    }
+    let (normal, depth) = penetration(a, b);
+    Some(CastHit {
+        time: 0.0,
+        normal,
+        point: contact_point(a, b, depth * normal, normal),
+    })
+}
+
+/// [`slabs`], if they touch from now on.
+fn ahead(a: &Cuboid, b: &Cuboid, vel: Vec3) -> Option<Span> {
+    slabs(a, b, vel).filter(|span| span.exit >= 0.0)
 }
 
 /// When `a`, moving at `vel`, overlaps `b`, over all of time.
@@ -80,7 +106,7 @@ struct Span {
 
 /// When box `a`, moving at `vel`, overlaps box `b`, over all of time: from the latest time it
 /// enters the slab across an axis to the soonest it leaves one, or `None` if never.
-fn span(a: &Cuboid, b: &Cuboid, vel: Vec3) -> Option<Span> {
+fn slabs(a: &Cuboid, b: &Cuboid, vel: Vec3) -> Option<Span> {
     // At rest is at rest along every axis, however long.
     let vel = if is_at_rest(vel) {
         Vec3::ZERO
@@ -126,7 +152,7 @@ fn slab(lo: f32, hi: f32, speed: f32) -> Option<(f32, f32)> {
 /// its corners. So too for `b`'s edge against `a`'s face. Two edges meet where they cross, or
 /// for edges parallel, in the middle of where they run side by side. A face or an edge is as
 /// found within rounding, as for 2D's polygons, so the point is within that of both boxes.
-pub(super) fn contact_point(a: &Cuboid, b: &Cuboid, shift: Vec3, normal: Vec3) -> Vec3 {
+fn contact_point(a: &Cuboid, b: &Cuboid, shift: Vec3, normal: Vec3) -> Vec3 {
     let moved = Cuboid {
         centre: a.centre + shift,
         ..*a

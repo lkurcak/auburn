@@ -45,6 +45,11 @@ default branch, so it has to be true there.
   first.
 - Times of a few nanoseconds move by up to one when unrelated code changes, the formula's too,
   as the code lands elsewhere in the benchmark: rerun before reading a change that small.
+- A loop that branches on the pairs can move by more: at some addresses the branch predictor
+  learns the 1024 pairs' pattern. 3D box–box `penetrates` at `Vec3` took 1.5 ns on `main` and
+  6.5 on #67's branch, with the loop the same to the byte. Before reading a change in such a
+  loop, diff its assembly with the baseline's, and if it is the same, the change is where it
+  landed.
 - A query that the loop calls out of line hands its answer back through memory, and a load
   wider than the callee's stores, as `black_box` makes for an `Option`, stalls for about
   5 ns, whatever the query. The benchmarks' own closures and wrappers, and the formulas, are
