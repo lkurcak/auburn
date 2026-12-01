@@ -4,21 +4,30 @@
 //!
 //! Built-in shapes that their transformations keep as they are (see [`Shape::primitive`] and
 //! [`Transformation3d::rotation_and_scale`]) have exact formulas: points, balls and boxes
-//! against each other, except two boxes turned different ways. Every other pair goes through
-//! GJK, and EPA for the way out, on the colliders' support functions.
+//! against each other, and two boxes turned different ways by the separating axis test, in
+//! [`separating_axes`]. Every other pair goes through GJK, and EPA for the way out, on the
+//! colliders' support functions.
 //!
-//! `collides` and `penetrates` are `#[inline]`, as the methods that call them are, so that a
-//! generic instance is in every codegen unit that calls it, and the match on the pair's forms,
-//! with the formulas and ways out for the basic pairs, is `#[inline(always)]`, as in 2D. A call
+//! `collides` is `#[inline]`, as the methods that call it are, so that a generic instance is in
+//! every codegen unit that calls it, and the match on the pair's forms, with the formulas and
+//! ways out for the basic pairs, is `#[inline(always)]`, as in 2D. So is `penetrates`: as
+//! `#[inline]`, LLVM left it a call in the benchmarks' loops of ball–ball under `Transform3d`
+//! and of ball–box, and which pairs it left so changed with code that they never run. A call
 //! left in the caller hides which pair it is, so every other pair's code stays, and it hands its
 //! answer back through memory: a caller that reads it with a load wider than the callee's stores
 //! stalls, for about 5 ns.
+//!
+//! Two boxes turned different ways take the separating axis test, in [`separating_axes`], out
+//! of line: `collides` from its match on the pair's forms, and `penetrates` before its own.
+//! Either way, the other pairs' code is as it was without them, which [`turned_boxes`] says is
+//! not a given.
 
 use crate::Vec3;
 use crate::algorithm::{epa, gjk};
 use crate::cast::{against, unit};
 use crate::collider::Collider;
-use crate::interactions::cast::{Cuboid, Form};
+use crate::interactions::cast::{Cuboid, Form, turned_boxes};
+use crate::interactions::separating_axes;
 use crate::shape::Shape;
 use crate::transformation::Transformation3d;
 
@@ -45,7 +54,7 @@ where
 }
 
 /// [`Collider::penetrates`].
-#[inline]
+#[inline(always)]
 pub(crate) fn penetrates<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
     b: &Collider<'_, S2, T2>,
@@ -57,6 +66,9 @@ where
     T2: Transformation3d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
+    if let Some((a, b)) = turned_boxes(&x, &y) {
+        return separating_axes::penetrates(a, b);
+    }
     let Some(overlaps) = overlaps(&x, &y) else {
         let (support_a, support_b) = (|dir| a.support(dir), |dir| b.support(dir));
         let simplex = gjk(support_a, support_b, GJK_MAX_ITERATIONS)?;
@@ -85,6 +97,7 @@ fn overlaps(a: &Form, b: &Form) -> Option<bool> {
         // Turned the same way, `a` overlaps `b` while its centre is in a box with both half
         // sizes.
         (Cuboid(a), Cuboid(b)) if a.turned_as(b) => in_aabb(b.local(a.centre), a.half + b.half),
+        (Cuboid(a), Cuboid(b)) => separating_axes::overlap(a, b),
         _ => return None,
     })
 }
@@ -151,7 +164,7 @@ pub(super) fn penetration(a: &Form, b: &Form, vel: Vec3) -> (Vec3, f32) {
             let (normal, depth) = ball_cuboid_penetration(*p, *r, cuboid);
             (-normal, depth)
         }
-        // Out of the box with both half sizes.
+        // Turned the same way, out of the box with both half sizes.
         (Cuboid(a), Cuboid(b)) => aligned_penetration(a.centre, a.half + b.half, b),
         _ => unreachable!("the pair has no formula"),
     }

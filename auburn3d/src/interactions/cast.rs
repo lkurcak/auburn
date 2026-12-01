@@ -2,7 +2,8 @@
 //!
 //! Built-in shapes that their transformations keep as they are (see [`Shape::primitive`] and
 //! [`Transformation3d::rotation_and_scale`]) have exact formulas: points, balls and boxes
-//! against each other, except two boxes turned different ways. Every other pair goes through
+//! against each other, and two boxes turned different ways by the separating axis test, in
+//! [`separating_axes`], out of line, as [`turned_boxes`] says. Every other pair goes through
 //! [`rounded_shape_cast`], on the colliders' support functions, with a ball as its centre
 //! rounded by its radius.
 //!
@@ -30,6 +31,7 @@ use crate::collider::Collider;
 use crate::interactions::generic::{
     in_rounded_aabb, length_and_direction, outside_aabb, penetration,
 };
+use crate::interactions::separating_axes;
 use crate::shape::{Primitive, Shape};
 use crate::transformation::Transformation3d;
 use crate::{Quat, Vec3};
@@ -50,7 +52,7 @@ where
     let (x, y) = (Form::of(a), Form::of(b));
     match entry_and_exit(&x, &y, vel) {
         Some(entry_and_exit) => entry_and_exit,
-        None => from_span::toi_and_exit(support_span(a, b, vel)),
+        None => from_span::toi_and_exit(out_of_line_span(a, b, vel)),
     }
 }
 
@@ -70,17 +72,33 @@ where
     let (x, y) = (Form::of(a), Form::of(b));
     match touch(&x, &y, vel) {
         Some(touch) => touch.map(|touch| touch.time),
-        None => from_span::toi(support_span(a, b, vel)),
+        None => from_span::toi(out_of_line_span(a, b, vel)),
     }
 }
 
-/// When `a`, moving at `vel`, overlaps `b`, over all of time (touching counts), through the
-/// support functions of the colliders' cores, a ball's being its centre, rounded by its radius:
-/// from when to when, or `None` if never.
+/// Two boxes turned different ways, if `a` and `b` are: they take the separating axis test,
+/// out of line, where the pairs without a formula go.
+///
+/// The casts' matches on the pair's forms leave them out, as they did when they went through
+/// GJK. As an arm of those, after the one for boxes turned the same way, which boxes at `Vec3`
+/// positions always are, or as a test before them, the separating axis test never ran for those
+/// boxes, but LLVM laid their `cast` out otherwise, and it took 7.5 ns instead of 6.8.
+#[inline(always)]
+pub(super) fn turned_boxes<'f>(a: &'f Form, b: &'f Form) -> Option<(&'f Cuboid, &'f Cuboid)> {
+    match (a, b) {
+        (Form::Cuboid(a), Form::Cuboid(b)) if !a.turned_as(b) => Some((a, b)),
+        _ => None,
+    }
+}
+
+/// When `a`, moving at `vel`, overlaps `b`, over all of time (touching counts), for a pair that
+/// the matches on the forms leave out: two boxes turned different ways by the separating axis
+/// test, and any other pair through the support functions of the colliders' cores, a ball's
+/// being its centre, rounded by its radius. From when to when, or `None` if never.
 ///
 /// It finds the forms again, rather than taking the caller's: out of line, it wouldn't know
 /// them, and every pair would have the code of all three casts, which made GJK slower.
-fn support_span<S1, S2, T1, T2>(
+fn out_of_line_span<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
     b: &Collider<'_, S2, T2>,
     vel: Vec3,
@@ -92,6 +110,9 @@ where
     T2: Transformation3d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
+    if let Some((a, b)) = turned_boxes(&x, &y) {
+        return separating_axes::span(a, b, vel);
+    }
     let origin = y.origin(b);
     rounded_shape_cast(x.core(a, origin), y.core(b, origin), radii(&x, &y), vel)
 }
@@ -111,7 +132,7 @@ where
 {
     let (x, y) = (Form::of(a), Form::of(b));
     let Some(touch) = touch(&x, &y, vel) else {
-        return support_hit(a, b, vel);
+        return out_of_line_hit(a, b, vel);
     };
     let Touch { time, normal } = touch?;
     Some(if time > 0.0 {
@@ -131,9 +152,9 @@ where
     })
 }
 
-/// [`hit`] through the support functions of the colliders' cores, as [`support_span`] has
-/// them, so that the time is `toi`'s. It finds the forms again, as that does.
-fn support_hit<S1, S2, T1, T2>(
+/// [`hit`] for a pair that the matches on the forms leave out, as [`out_of_line_span`] has it, so
+/// that the time is `toi`'s. It finds the forms again, as that does.
+fn out_of_line_hit<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
     b: &Collider<'_, S2, T2>,
     vel: Vec3,
@@ -145,6 +166,9 @@ where
     T2: Transformation3d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
+    if let Some((a, b)) = turned_boxes(&x, &y) {
+        return separating_axes::hit(a, b, vel);
+    }
     let origin = y.origin(b);
     let hit = cores_hit(x.core(a, origin), y.core(b, origin), radii(&x, &y), vel)?;
     Some(CastHit {
@@ -472,6 +496,16 @@ impl Cuboid {
     #[inline(always)]
     pub(super) fn in_world(&self, v: Vec3) -> Vec3 {
         if self.upright() { v } else { self.rot * v }
+    }
+
+    /// A vector `v` in the world, turned into the box's frame.
+    #[inline(always)]
+    pub(super) fn turned_in(&self, v: Vec3) -> Vec3 {
+        if self.upright() {
+            v
+        } else {
+            self.rot.inverse() * v
+        }
     }
 
     /// A touch whose normal is in the box's frame, with the normal turned back into the world.
