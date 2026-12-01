@@ -214,7 +214,8 @@ pub enum Kind {
 #[derive(Clone, Copy, Debug)]
 pub enum Hit {
     Time(Option<f32>),
-    Span(Option<(f32, f32)>),
+    /// `toi_and_exit`'s span, and the time `toi` gives, which should be its entry.
+    Span(Option<(f32, f32)>, Option<f32>),
     /// `cast`'s hit, and the time `toi` gives, which should be the hit's.
     Contact(Option<CastHit>, Option<f32>),
 }
@@ -224,6 +225,17 @@ impl Hit {
     fn time(self) -> Option<Option<f32>> {
         match self {
             Hit::Contact(hit, _) => Some(hit.map(|hit| hit.time)),
+            _ => None,
+        }
+    }
+
+    /// Why `toi_and_exit` doesn't enter when `toi` says, to the bit, if it doesn't. That holds
+    /// for every case, grazes too.
+    fn entry_error(self) -> Option<String> {
+        match self {
+            Hit::Span(span, toi) if span.map(|(entry, _)| entry) != toi => {
+                Some(format!("toi_and_exit gives {span:?}, but toi {toi:?}"))
+            }
             _ => None,
         }
     }
@@ -293,6 +305,9 @@ pub fn cast<A: Sample, B: Sample, TA: Place, TB: Place>(
             s.tb.apply_to_origin(),
         );
         let got = query(&s.a.at(&s.ta), &s.b.at(&s.tb), vel);
+        if let Some(error) = got.entry_error() {
+            out.fail(format!("{}, vel = {vel:?}: {error}", s.describe()));
+        }
         let sweep = s.truth().sweep(wide(vel));
         let slack = 5.0 * tol / wide(vel).length();
         // A graze, or a cast that starts just as the shapes separate, could go either way.
@@ -315,7 +330,7 @@ pub fn cast<A: Sample, B: Sample, TA: Place, TB: Place>(
         let mut error = None;
         let ok = match got {
             Hit::Time(t) => time(t),
-            Hit::Span(span) => match (span, want) {
+            Hit::Span(span, _) => match (span, want) {
                 (None, None) => true,
                 (Some((entry, exit)), Some((want_entry, want_exit))) => {
                     close(entry, want_entry, slack) && close(exit, want_exit, slack)
@@ -355,6 +370,9 @@ pub fn cast_at_rest<A: Sample, B: Sample, TA: Place, TB: Place>(
         let s = Scene::<A, B, TA, TB>::sample(&mut rng, cfg);
         let vel = Vec2::new(rng.zero(), rng.zero());
         let got = query(&s.a.at(&s.ta), &s.b.at(&s.tb), vel);
+        if let Some(error) = got.entry_error() {
+            out.fail(format!("{}, vel = {vel:?}: {error}", s.describe()));
+        }
         let depth = s.truth().depth(DVec2::ZERO);
         if depth.abs() < tol {
             out.skipped += 1;
@@ -365,7 +383,7 @@ pub fn cast_at_rest<A: Sample, B: Sample, TA: Place, TB: Place>(
         let mut error = None;
         let ok = match got {
             Hit::Time(t) => t == want.map(|(entry, _)| entry),
-            Hit::Span(span) => span == want,
+            Hit::Span(span, _) => span == want,
             Hit::Contact(hit, toi) => {
                 let shapes = (&s.a.geometry(&s.ta), &s.b.geometry(&s.tb));
                 error = hit.and_then(|hit| contact_error(hit, vel, &s.truth(), shapes, tol));

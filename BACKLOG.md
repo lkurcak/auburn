@@ -2,10 +2,6 @@
 
 ## Now
 
-1. `toi_and_exit` as fast as the formula for the basic pairs, as `toi` is. It takes 4 to 11
-   times as long, 14 to 45 ns against 2 to 8: the loop calls `span` out of line and
-   `from_span::toi_and_exit` across crates. A 3D ball against a box goes through the ray cast,
-   at 916 ns (977 turned), where `toi` has the rounded box.
 1. 3D boxes turned different ways: `collides`, `penetrates` and the casts by the separating
    axis test, as 2D has them. They go through GJK and EPA, at 323, 702 and 2,360 ns (`toi`)
    against parry's 114, 993 and 1,220. `toi` took 2,160 before #45, which changed only where
@@ -68,7 +64,11 @@
   overlap test and for the way out, as LLVM doesn't share a value computed behind
   `Rect::local`'s branch on whether the box turns. `toi` takes up to 1.35 times (3D point–box
   under `Transform3d`), where it also checks whether the box turns and whether the velocity
-  is at rest, and `cast` 1.5 times there, 13.4 ns against 8.9.
+  is at rest, and `cast` 1.5 times there, 13.4 ns against 8.9. `toi_and_exit` takes 1.3 times
+  there, 10.7 ns against 8.2, and 1.2 times for 2D ball–box under `Transform2d`, 8.6 against
+  7.2. Taking the sign of the velocity rather than its reciprocal in the slab test (#66) made
+  2D point–box `toi` under `Transform2d` 0.35 ns slower, 4.6 ns, and four other casts against
+  turned boxes as much faster.
 - A formula for a 3D ball's casts against a box in the benchmarks, through the rounded box's
   edges and corners, so that they check auburn's against one, as for the other basic pairs.
 
@@ -81,6 +81,7 @@
 
 ## Done
 
+- `toi_and_exit` has formulas of its own for the basic pairs, inlined as `toi`'s are, that find the entry as `toi` does, to the bit, as the randomized suites now check, and the exit with it: 1.9 to 5.4 ns in 2D and 3.4 to 4.2 in 3D at positions, from 14 to 39, within 0.1 to 1.1 ns of the formula, where `toi` is within 0.8. A 3D ball against a box leaves the rounded box through its edges and corners, at 20 ns from 925. The README's example has a wall 1 thick, where the exit is exact. The benchmarks pass every formula as a closure: passed as a function, LLVM called 13 of them out of line, at a cost of up to 4% (#66)
 - The benchmarks time 3D `cast`, and `toi_and_exit` in 2D and 3D, next to parry and the formula, for points, balls and boxes at positions and turned. parry has no exit, so its `toi_and_exit` is a second cast, back from past the other shape. auburn agrees with the formulas on every pair, and with parry but where a 3D ball cast against a turned box hits an edge on one pair, and parry stops 4e-4 short (#65)
 - Released 0.5.0 on crates.io: casts that look only forward, with `toi_and_exit` (#49), 2D `move_and_slide` (#50, #56), and the API the first review settled: the queries as `Collider`'s methods, one `Shape` trait, one name for a transformation, and only what a game calls public (#57 to #62) (#64)
 - The front pages: crate-level docs in both crates, and the same examples in the three READMEs, run as doctests: a shape `at` a transformation, each query, and 2D's `move_and_slide`. The `cast` module says that a cast takes a velocity and answers in the unit of time it is per, so a game compares `toi` with its step, as the bullet hell's `hits` and the `toi_and_exit` examples now do. 3D's `collides`, `penetrates` and `toi` have examples (#62)
@@ -90,4 +91,3 @@
 - The queries are `Collider`'s methods alone: `Collides`, `Penetrates`, `TimeOfImpact`, `TimeOfImpactAndExit` and `Cast` are gone from both crates, with `relation`, and the methods take another collider, bounding its shape and transformation as `move_and_slide` does. `CastHit` and the casts' conventions are in a public `cast` module, and the docs the traits had are on the methods (#58)
 - The first review of the public API, and of what #37 to #56 chose. Before 0.5.0, the queries become `Collider`'s methods alone, a shape one trait and a transformation one name, and GJK and EPA private. The casts keep `vel` alone, `toi_and_exit` its tuple, `penetrates` its name and `move_and_slide` its fixed skin. Through the ray cast, `toi` still looks for the exit, and `toi_and_exit` is in no benchmark: both under Later (#57)
 - 2D `move_and_slide` hits the floor that a character stands on on every step that pulls it down, however short: what `vel` would take it into the skin of counts as touching if it is within 1/8 of the skin beyond it, along the contact's normal, and the character moves no nearer. Steps shorter than about 1/700 s, where gravity pulled it in by less than the step back after a hit, missed it: 97% of them at 10,000 steps a second (#56)
-- Playground: a jump off a wall needs the wall beside the character's lower half, from its bottom to its center, within 0.175 tiles, where it was 0.15. The box casts its lower half; the ball casts whole and counts only what it touches below its center. Pushing against a wall with only the upper half no longer wall-jumps (#55)

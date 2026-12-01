@@ -121,10 +121,12 @@ pub(crate) fn against(vel: Vec3) -> Vec3 {
 /// The casts' answers from `span`, the times between which the shapes overlap over all of time,
 /// as if `a` had always moved at `vel` (`None` if never).
 pub(crate) mod from_span {
+    #[inline]
     pub fn toi(span: Option<(f32, f32)>) -> Option<f32> {
         toi_and_exit(span).map(|(entry, _)| entry)
     }
 
+    #[inline]
     pub fn toi_and_exit(span: Option<(f32, f32)>) -> Option<(f32, f32)> {
         span.filter(|&(_, exit)| exit >= 0.0)
             .map(|(entry, exit)| (entry.max(0.0), exit))
