@@ -44,12 +44,18 @@ default branch, so it has to be true there.
 - Run them on a quiet machine: another busy process inflates every time. `cat /proc/loadavg`
   first.
 - Times of a few nanoseconds move by up to one when unrelated code changes, the formula's too,
-  as the code lands elsewhere in the benchmark: rerun before reading a change that small.
-- A loop that branches on the pairs can move by more: at some addresses the branch predictor
-  learns the 1024 pairs' pattern. 3D box–box `penetrates` at `Vec3` took 1.5 ns before #67 and
-  6.5 since, with the loop the same to the byte, where the formula takes 1.66. Before reading a
-  change in such a loop, diff its assembly with the baseline's, and if it is the same, the
-  change is where it landed.
+  as the code lands elsewhere in the benchmark: rerun before reading a change that small, and
+  diff the loop's assembly with the baseline's. If it is the same, the change is where it
+  landed.
+- The pairs come in an order drawn as the loop goes, which never comes round again (`Order` in
+  `benches/common.rs`). Taken in turn, the branch predictor learned which pairs hit, as far as
+  where the loop landed let it: 3D box–box `penetrates` at `Vec3` took 1.5 ns before #67 and
+  6.4 since, with the loop the same to the byte, and 15.9 now. A branch on the pairs costs what
+  it would in a game: the formula's `penetrates` takes 8.2 ns there to its `collides`' 1.4,
+  though it branches only on whether the boxes overlap, one pair in four, and on the face. So a
+  query slower than the formula branches where the formula doesn't: count the conditional
+  jumps in their loops. Times taken before #70, as in the notes below and the code's comments,
+  had the pairs in turn.
 - A query that the loop calls out of line hands its answer back through memory, and a load
   wider than the callee's stores, as `black_box` makes for an `Option`, stalls for about
   5 ns, whatever the query. The benchmarks' own closures and wrappers, and the formulas, are
