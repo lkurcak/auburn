@@ -30,6 +30,7 @@ use crate::interactions::cast::{Cuboid, Form, turned_boxes};
 use crate::interactions::separating_axes;
 use crate::shape::Shape;
 use crate::transformation::Transformation3d;
+use std::hint::select_unpredictable;
 
 const GJK_MAX_ITERATIONS: usize = 30;
 
@@ -69,15 +70,33 @@ where
     if let Some((a, b)) = turned_boxes(&x, &y) {
         return separating_axes::penetrates(a, b);
     }
-    let Some(overlaps) = overlaps(&x, &y) else {
+    let Some(way_out) = way_out(&x, &y) else {
         let (support_a, support_b) = (|dir| a.support(dir), |dir| b.support(dir));
         let simplex = gjk(support_a, support_b, GJK_MAX_ITERATIONS)?;
         // EPA's vector pushes `b` away from `a`.
         return Some(-epa(simplex, support_a, support_b));
     };
-    overlaps.then(|| {
-        let (normal, depth) = penetration(&x, &y, Vec3::ZERO);
-        normal * depth
+    way_out.map(|(normal, depth)| normal * depth)
+}
+
+/// How to part `a` from `b` by the shortest move, if it overlaps it (touching counts), by the
+/// pair's exact formula: the unit normal out of `b`, and how far. `None` if the pair has none.
+///
+/// A point is in a box if it is no less than 0 deep through the face it is the least deep
+/// through, which is the way out: so [`aligned_way_out`] tests the least depth, once, where
+/// [`overlaps`] tests every axis. With that test, LLVM branched on each axis, which a point at
+/// random passes as often as not, and 3D point–box `penetrates` took 7.6 ns instead of 2.2.
+#[inline(always)]
+fn way_out(a: &Form, b: &Form) -> Option<Option<(Vec3, f32)>> {
+    use Form::{Cuboid, Point};
+    Some(match (a, b) {
+        (Point(p), Cuboid(cuboid)) => aligned_way_out(*p, cuboid.half, cuboid),
+        (Cuboid(cuboid), Point(p)) => {
+            aligned_way_out(*p, cuboid.half, cuboid).map(|(normal, depth)| (-normal, depth))
+        }
+        // Turned the same way, out of the box with both half sizes.
+        (Cuboid(a), Cuboid(b)) if a.turned_as(b) => aligned_way_out(a.centre, a.half + b.half, b),
+        _ => overlaps(a, b)?.then(|| penetration(a, b, Vec3::ZERO)),
     })
 }
 
@@ -188,6 +207,18 @@ fn aligned_penetration(p: Vec3, half: Vec3, cuboid: &Cuboid) -> (Vec3, f32) {
     (cuboid.in_world(normal), depth)
 }
 
+/// [`aligned_penetration`], if the box holds the point (touching counts): `None` if it doesn't.
+#[inline(always)]
+fn aligned_way_out(p: Vec3, half: Vec3, cuboid: &Cuboid) -> Option<(Vec3, f32)> {
+    let p = cuboid.local(p);
+    let depth = half - p.abs();
+    let least = depth.min_element();
+    if least < 0.0 {
+        return None;
+    }
+    Some((cuboid.in_world(nearest_face(p, depth)), least))
+}
+
 /// How to part a ball at `centre` from `cuboid`, which it overlaps, by the shortest move: out
 /// from the nearest point of the box, or if the centre is in the box, through its nearest face.
 #[inline(always)]
@@ -212,14 +243,23 @@ fn ball_cuboid_penetration(centre: Vec3, radius: f32, cuboid: &Cuboid) -> (Vec3,
 fn out_of_aabb(p: Vec3, half: Vec3) -> (Vec3, f32) {
     // `half.x - |p.x|` is the depth through the nearer of the two faces along x, exactly.
     let depth = half - p.abs();
-    let side = Vec3::select(p.cmplt(Vec3::ZERO), Vec3::NEG_ONE, Vec3::ONE);
-    if depth.x <= depth.y && depth.x <= depth.z {
-        (Vec3::new(side.x, 0.0, 0.0), depth.x)
-    } else if depth.y <= depth.z {
-        (Vec3::new(0.0, side.y, 0.0), depth.y)
-    } else {
-        (Vec3::new(0.0, 0.0, side.z), depth.z)
-    }
+    (nearest_face(p, depth), depth.min_element())
+}
+
+/// The normal out of the face of [`out_of_aabb`]'s box nearest to a point at `p`, which is
+/// `depth` deep along each axis, through the nearer face.
+///
+/// Which face that is is a toss-up for a point at random, so it is picked without a branch, as
+/// in 2D: by selects between 1 and 0, on comparisons that differ, `<=` and `<`. LLVM put two
+/// alike into one vector comparison and branched on each lane of its answer.
+#[inline(always)]
+fn nearest_face(p: Vec3, depth: Vec3) -> Vec3 {
+    // `+ 0.0` makes -0 +0, which is on the side of +x, +y and +z.
+    let side = Vec3::ONE.copysign(p + 0.0);
+    let x = select_unpredictable(depth.x <= depth.y.min(depth.z), 1.0, 0.0);
+    let z = (1.0 - x) * select_unpredictable(depth.z < depth.y, 1.0, 0.0);
+    // `+ 0.0` again, so that the other axes are +0, not -0 from a negative side.
+    side * Vec3::new(x, 1.0 - x - z, z) + 0.0
 }
 
 /// The length of `v` and its direction, a unit vector, or `None` if it is too short to have a

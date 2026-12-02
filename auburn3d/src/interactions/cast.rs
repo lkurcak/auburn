@@ -35,6 +35,7 @@ use crate::interactions::separating_axes;
 use crate::shape::{Primitive, Shape};
 use crate::transformation::Transformation3d;
 use crate::{Quat, Vec3};
+use std::hint::select_unpredictable;
 
 /// [`Collider::toi_and_exit`].
 #[inline(always)]
@@ -70,8 +71,8 @@ where
     T2: Transformation3d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
-    match touch(&x, &y, vel) {
-        Some(touch) => touch.map(|touch| touch.time),
+    match entry(&x, &y, vel) {
+        Some(entry) => entry,
         None => from_span::toi(out_of_line_span(a, b, vel)),
     }
 }
@@ -346,6 +347,24 @@ impl Touch {
             normal: -self.normal,
             ..self
         }
+    }
+}
+
+/// When `a`, moving at `vel`, first touches `b` from now on, as [`touch`] finds it, by the
+/// pair's exact formula: `None` if it has none, and `Some(None)` if they never touch from now on.
+///
+/// Against a ball, it is [`entry_and_exit`]'s entry, which the compiler finds without the exit,
+/// and which is 0 for a point in the ball by a select. [`touch`] branches first on whether the
+/// point is in the ball, as its normal needs: two balls in the benchmarks overlap in two pairs
+/// in five, and 2D ball–ball `toi` took 14.4 ns that way, where it takes 7.8 this way.
+#[inline(always)]
+fn entry(a: &Form, b: &Form, vel: Vec3) -> Option<Option<f32>> {
+    use Form::{Ball, Point};
+    match (a, b) {
+        (Point(_) | Ball(..), Ball(..)) | (Ball(..), Point(_)) => {
+            Some(entry_and_exit(a, b, vel)?.map(|(entry, _)| entry))
+        }
+        _ => Some(touch(a, b, vel)?.map(|touch| touch.time)),
     }
 }
 
@@ -641,35 +660,47 @@ fn point_ball_times_scaled(p: Vec3, c: f32, radius: f32, vel: Vec3) -> Option<(f
 
 /// [`point_ball_times`], with `speed_squared` the square of the speed, a normal number.
 ///
-/// It answers as soon as it can, as a game's own formula does: from outside, the square root
-/// and the divisions are only for a path that enters. Worked out first and picked from, as LLVM
-/// had them, they took point–ball `toi` 5.3 ns instead of 3.1.
+/// It branches once, on whether a path from outside misses the ball, as most do, and answers
+/// then, as a game's own formula does: the square root and the divisions are only for a path
+/// that goes through it. Whether that path is ahead is a toss-up, and whether the point is in
+/// the ball already can be, as for two balls, so the rest is picked by selects. With a branch
+/// on each, which LLVM tested before whether the path misses, point–ball `toi_and_exit` took
+/// 12.0 ns instead of 5.5, and 2D ball–ball's, where the balls overlap in two pairs in five,
+/// 15.2 instead of 7.9.
 #[inline(always)]
 fn chord_times(p: Vec3, c: f32, radius: f32, vel: Vec3, speed_squared: f32) -> Option<(f32, f32)> {
-    // The same test as the caller's, if it has one, so that the compiler knows its answer.
-    let inside = c <= 0.0;
-    let along = p.dot(vel);
-    // From outside, moving away from the center, or across, it never gets nearer.
-    let nearer = along < 0.0;
-    if !inside && !nearer {
-        return None;
-    }
     // The square of the half chord, times `speed_squared`. The distance by which the path
     // misses the center is from the cross product, which stays precise however far away the
     // point starts.
     let miss = p.cross(vel);
     let half_chord_squared = speed_squared * (radius * radius) - miss.length_squared();
-    let enters = half_chord_squared >= 0.0;
-    if !inside && !enters {
+    // From outside (`0 < c`), a path that misses the ball (`half_chord_squared < 0`, or NaN)
+    // never touches it: when the lesser of `c` and `-half_chord_squared` is positive, a test
+    // with no fixup for NaN, which `f32::min` has.
+    let lesser = if -half_chord_squared < c {
+        -half_chord_squared
+    } else {
+        c
+    };
+    if lesser > 0.0 {
         return None;
     }
+    let along = p.dot(vel);
     // The larger root is `far / speed_squared`, and as the roots multiply to
     // `c / speed_squared`, the smaller one is `c / far`, a form that doesn't cancel. From
     // inside, the half chord is negative only by rounding, as the point leaves at once, and its
     // NaN gives that.
     let far = half_chord_squared.sqrt() - along;
-    let entry = if inside { 0.0 } else { c / far };
-    Some((entry, later(entry, far / speed_squared)))
+    // `c / far` from outside, and 0 from inside, where `far` can be 0 or less by rounding.
+    let entry = later(0.0, c.max(0.0) / far);
+    // From outside, moving away from the center, or across, it never gets nearer. `c <= 0.0` is
+    // the caller's own test, if it has one, so that the compiler knows its answer.
+    let ahead = (c <= 0.0) | (along < 0.0);
+    select_unpredictable(
+        ahead,
+        Some((entry, later(entry, far / speed_squared))),
+        None,
+    )
 }
 
 /// When a point at `p`, moving at `vel`, first touches the box at the origin with half size

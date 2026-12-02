@@ -50,12 +50,12 @@ default branch, so it has to be true there.
 - The pairs come in an order drawn as the loop goes, which never comes round again (`Order` in
   `benches/common.rs`). Taken in turn, the branch predictor learned which pairs hit, as far as
   where the loop landed let it: 3D box–box `penetrates` at `Vec3` took 1.5 ns before #67 and
-  6.4 since, with the loop the same to the byte, and 15.9 now. A branch on the pairs costs what
-  it would in a game: the formula's `penetrates` takes 8.2 ns there to its `collides`' 1.4,
-  though it branches only on whether the boxes overlap, one pair in four, and on the face. So a
-  query slower than the formula branches where the formula doesn't: count the conditional
-  jumps in their loops. Times taken before #70, as in the notes below and the code's comments,
-  had the pairs in turn.
+  6.4 since, with the loop the same to the byte, and 15.9 at random, until #71 took out the
+  branches the formula doesn't have. A branch on the pairs costs what it would in a game: the
+  formula's `penetrates` takes 8.2 ns there to its `collides`' 1.4, though it branches only on
+  whether the boxes overlap, one pair in four, and on the face. So a query slower than the
+  formula branches where the formula doesn't: count the conditional jumps in their loops.
+  Times taken before #70, as in some of the code's comments, had the pairs in turn.
 - A query that the loop calls out of line hands its answer back through memory, and a load
   wider than the callee's stores, as `black_box` makes for an `Option`, stalls for about
   5 ns, whatever the query. The benchmarks' own closures and wrappers, and the formulas, are
@@ -73,9 +73,21 @@ default branch, so it has to be true there.
   -mcpu=znver4` on a loop's body estimates its cycles. A call left in it hides which pair it
   is, so every other pair's code stays, and a branch on a sign mispredicts on random inputs.
 - A rare path kept as a call, `#[cold]` or not, slows the loop though it is never taken: 2D
-  point–ball `toi` took 3.7 ns with one, 2.2 with it inlined. So does a costly value worked out
-  on every path and picked by a `select`: 3D point–ball `toi` took 5.3 ns until it returned
-  as early as the formula does, 3.1 since.
+  ball–ball `toi` takes 10.1 ns with `point_ball_times_scaled` a `#[cold]` call, and 7.8 with
+  it inlined.
+- Branch where most pairs go one way, and answer there, as a game's formula does: a path from
+  outside that misses a ball. Where they split about evenly, as which face of a box a point is
+  nearest, whether a path that meets a ball is ahead, or whether two balls overlap, pick by
+  `std::hint::select_unpredictable` between 1 and 0, and weigh by it: LLVM makes a select
+  between two vectors a branch, splits `all()` and `&&` into a branch for each part, tested in
+  the order their inputs are ready, puts alike comparisons into one vector comparison and
+  branches on each lane of it, and `f32::min` adds a fixup for NaN. Count the loop's jumps
+  after each change. So 2D box–box `penetrates` takes 8.3 ns, where the formula's, which
+  branches on the face, takes 10.0, and 2D ball–ball `toi` 7.8, where it took 14.4 with a
+  branch on whether the balls overlap.
+- To time `main` beside a branch, give a worktree of `main` a target dir of its own. In this
+  one's, cargo took the build of one checkout as fresh for the other, as it hashes a
+  workspace's crates by their path within it, and both runs timed `main`.
 
 ## Design
 
