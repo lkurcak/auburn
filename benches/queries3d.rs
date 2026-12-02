@@ -1,7 +1,9 @@
 //! auburn3d's basic queries, next to parry3d's and the formulas a game would write by hand.
 //!
-//! As in 2D, every benchmark answers one query for each of [`PAIRS`] pairs of shapes in turn,
-//! the same pairs on every run. Its id says which:
+//! As in 2D, every benchmark answers one query at a time for [`PAIRS`] pairs of shapes, the same
+//! pairs on every run, in an order that never comes round again. With a third axis to part
+//! them, a point is in the other shape in one pair in thirty to sixty, and two balls or boxes
+//! overlap in one in six to one in four. Its id says which:
 //! `3d/<query>/<moving shape>-<other shape>/<transformation>/<implementation>`, the
 //! transformation being a `Vec3` position or a turned `Transform3d`.
 

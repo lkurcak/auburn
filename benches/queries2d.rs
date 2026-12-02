@@ -1,10 +1,11 @@
 //! auburn2d's basic queries, next to parry2d's and the formulas a game would write by hand.
 //!
-//! Every benchmark answers one query for each of [`PAIRS`] pairs of shapes in turn, the same
-//! pairs on every run. A point is in the other shape in about one pair in eight, two balls or
-//! boxes overlap in about two in five, and from a quarter to two thirds of the casts hit. Its
-//! id says which: `2d/<query>/<moving shape>-<other shape>/<transformation>/<implementation>`,
-//! the transformation being a `Vec2` position or a turned `Transform2d`.
+//! Every benchmark answers one query at a time for [`PAIRS`] pairs of shapes, the same pairs on
+//! every run, in an order that never comes round again. A point is in the other shape in about
+//! one pair in eight, two balls or boxes overlap in about two in five, and from a quarter to two
+//! thirds of the casts hit. Its id says which:
+//! `2d/<query>/<moving shape>-<other shape>/<transformation>/<implementation>`, the
+//! transformation being a `Vec2` position or a turned `Transform2d`.
 
 mod common;
 mod formula2d;

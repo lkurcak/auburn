@@ -18,10 +18,15 @@ with `auburn`, `parry` or `formula` last. The time criterion gives is for one qu
 
 ## What they time
 
-- **The pairs.** 1024 of each kind, drawn the same on every run, are queried one after
-  another, so the hits and misses don't fall into a pattern the branch predictor learns. A
-  point is in the other shape in about one pair in eight, and two balls or boxes overlap in
-  about two in five. From a quarter to two thirds of the casts hit.
+- **The pairs.** 1024 of each kind, drawn the same on every run, are queried in an order drawn
+  as the loop goes, which never comes round again, as a game's pairs don't. In an order that
+  comes round, even 8192 pairs in turn, the branch predictor learns which pairs hit, as far as
+  where the loop lands lets it, and a query that branches on them took the time of what it had
+  learned. Drawn so, a branch on the pairs costs what it would in a game, and a query that
+  branches on them takes several times one that doesn't, the formula's too. Drawing the pair
+  costs about 0.2 ns of each time. In 2D, a point is in the other shape in about one pair in
+  eight, and two balls or boxes overlap in about two in five; in 3D, in one in thirty to sixty,
+  and one in six to one in four. From a quarter to two thirds of the casts hit.
 - **auburn** through its public API, as a game calls it: `a.at(&pos).collides(&b.at(&pos))`.
 - **parry** 0.31 through its public query functions: `intersection_test`, `contact`, and
   `cast_shapes` for `toi` and `cast`, or a point query and a ray cast for a point, as parry

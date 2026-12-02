@@ -7,10 +7,10 @@ use std::time::Duration;
 
 use criterion::{Bencher, Criterion};
 
-/// How many pairs each benchmark draws and goes through in turn: few enough to stay in the
-/// cache, as a game's hot loop would, and enough that the hits and misses don't repeat in a
-/// pattern the branch predictor could learn.
+/// How many pairs each benchmark draws: few enough to stay in the cache, as a game's hot loop
+/// would. A power of two, so that [`Order`] draws one with a shift.
 pub const PAIRS: usize = 1024;
+const _: () = assert!(PAIRS.is_power_of_two());
 
 /// Criterion's settings for every benchmark: these are short, steady loops, and there are a
 /// couple of hundred of them.
@@ -156,7 +156,7 @@ pub fn compare<R: Close + Debug>(
     group.finish();
 }
 
-/// Times `query` over the pairs in turn, one pair per iteration.
+/// Times `query` over the pairs in an [`Order`], one pair per iteration.
 ///
 /// The loop and each query's closure are `#[inline(always)]`, so that the loop compiles to
 /// what a game's own loop would: the query's code in it, inlined or called as the
@@ -165,16 +165,44 @@ pub fn compare<R: Close + Debug>(
 /// `black_box` takes them whole: a load that spans the separate stores of an `Option`'s tag and
 /// fields stalls, and that took 4.5 ns.
 fn run<R>(b: &mut Bencher<'_>, query: &impl Fn(usize) -> R) {
-    let mut i = 0;
+    let mut order = Order(0);
     b.iter(
         #[inline(always)]
         || {
-            i = (i + 1) % PAIRS;
             // Through `*query` rather than `query`, which would go through `&F`'s own `Fn`, a
             // call that isn't inlined.
-            (*query)(black_box(i))
+            (*query)(black_box(order.next()))
         },
     );
+}
+
+/// The order in which [`run`] queries the pairs: drawn as it goes, the same on every run, and
+/// never round again in the same order, as a game's pairs don't come round.
+///
+/// In an order that comes round, the branch predictor learns which pairs hit, as far as where
+/// the loop lands lets it, and a query that branches on them takes the time of what it learned.
+/// Taken in turn, 3D box–box `penetrates` at `Vec3` took 1.5 ns at some addresses and 6.4 at
+/// others, with the loop the same to the byte, and the formula's 1.7: the predictor learned
+/// 8192 pairs in turn as well. Through a table of 64 orders of the 1024, the formula's took
+/// from 2.0 ns to 6.8 from one run of the same binary to the next. Drawn as they go, they take
+/// 15.9 and 8.2, run after run: a branch on the pairs costs what it would in a game.
+///
+/// The top bits of a linear congruential generator: a multiply and an add on each query, a
+/// chain of 4 cycles, shorter than any query's. With the loads from anywhere among the pairs,
+/// it costs about 0.2 ns: the formula's `collides` of two 3D boxes, which doesn't branch on
+/// them, takes 1.42 ns, where it took 1.24 in turn.
+struct Order(u64);
+
+impl Order {
+    #[inline(always)]
+    fn next(&mut self) -> usize {
+        // Knuth's MMIX.
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (self.0 >> (64 - PAIRS.trailing_zeros())) as usize
+    }
 }
 
 /// A formula as a closure that the benchmark's loop inlines, as a game writes its formula into

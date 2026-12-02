@@ -2,11 +2,12 @@
 
 ## Now
 
-1. [Pairs the branch predictor can't learn](backlog/benchmark-pairs.md): 3D box–box
-   `penetrates` at `Vec3` reads 6.5 ns on `main` against the formula's 1.66, with the loop it
-   had at 1.5, so the benchmarks can't tell whether a basic pair keeps up with the formula.
+1. [Branches the formula doesn't take](backlog/branches.md): with pairs the predictor can't
+   learn, `penetrates` of a point against a box takes 2.1 to 3.4 times the formula's time, 3D
+   box–box `penetrates` at `Vec3` 1.9 times, and 3D point–ball `toi_and_exit` 2.2 times.
 1. [2D boxes turned different ways, by a test of their own](backlog/turned-boxes-2d.md), in
-   `b`'s frame as 3D's: through the polygons' test, `collides` takes 19.6 ns to parry's 17.0.
+   `b`'s frame as 3D's: through the polygons' test, they take 28 to 140 ns, and 3D's test of
+   fifteen axes only 1.3 to 1.6 times as long.
 1. [One path for each public type, and 2D and 3D alike](backlog/one-path.md): the modules of
    one type go private, `Rotor2d` is `Rotation2d` at the root, `auburn2d::Vec3` and `Box2d`'s
    corners go, and 3D's prelude has `Quat`.
@@ -72,16 +73,16 @@
 - `penetrates` through EPA, for a ball under an uneven scale or a curved shape of the game's
   own, is off on the curve by about the square root of EPA's tolerance: up to 3e-3 rad in 2D.
   A ball could go as its centre and radius, as the casts do.
-- `penetrates` of a point or a ball against a turned box takes up to 1.6 times the formula's
-  time (2D ball–box under `Transform2d`): the centre goes into the box's frame twice, for the
-  overlap test and for the way out, as LLVM doesn't share a value computed behind
-  `Rect::local`'s branch on whether the box turns. `toi` takes up to 1.35 times (3D point–box
-  under `Transform3d`), where it also checks whether the box turns and whether the velocity
-  is at rest, and `cast` 1.5 times there, 13.4 ns against 8.9. `toi_and_exit` takes 1.3 times
-  there, 10.7 ns against 8.2, and 1.2 times for 2D ball–box under `Transform2d`, 8.6 against
-  7.2. Taking the sign of the velocity rather than its reciprocal in the slab test (#66) made
-  2D point–box `toi` under `Transform2d` 0.35 ns slower, 4.6 ns, and four other casts against
-  turned boxes as much faster.
+- A point or a ball against a turned box takes up to 1.3 times the formula's time (#70).
+  `toi` of a point takes 1.2 times in 2D, 4.9 ns against 4.1, and 1.3 in 3D, 11.3 against 8.8,
+  where it also checks whether the box turns and whether the velocity is at rest, and
+  `toi_and_exit` 1.2 times in 3D, 13.8 against 11.4. `penetrates` of a ball takes 1.24 times in
+  3D, 14.9 against 12.0: the centre goes into the box's frame twice, for the overlap test and
+  for the way out, as LLVM doesn't share a value computed behind `local`'s branch on whether
+  the box turns. `collides` of two balls under `Transform2d` takes 1.25 times, 1.23 ns against
+  0.98. Taking the sign of the velocity rather than its reciprocal in the slab test (#66) made
+  2D point–box `toi` under `Transform2d` 0.35 ns slower, with the pairs in turn, and four
+  other casts against turned boxes as much faster.
 - A formula for a 3D ball's casts against a box in the benchmarks, through the rounded box's
   edges and corners, so that they check auburn's against one, as for the other basic pairs.
 
@@ -94,6 +95,7 @@
 
 ## Done
 
+- The benchmarks draw the pairs in an order that never comes round again: the branch predictor learned 1024 pairs in turn, 8192 as well, and a table of 64 orders of them in part, as far as where the loop landed let it. A branch on the pairs costs what it would in a game: 3D box–box `penetrates` at `Vec3` takes 15.9 ns and the formula's 8.2, run after run, where they took 6.4 and 1.7, and a query that doesn't branch on them about 0.2 ns more. auburn is slower than the formula where it branches more, which Now has (#70)
 - The second review of the public API, and of what #58 to #67 chose. Under Now: benchmark pairs that the branch predictor can't learn, as 3D box–box `penetrates` at `Vec3` reads 4 times the formula on `main` with the loop it had at 1.5 ns; 2D boxes turned different ways by a test of their own, as their `collides` is slower than parry's through the polygons' test; and one path for each public type, with 2D and 3D alike, before the segment and the capsule. The front pages, the benchmarks' tolerances, the slab test's sign of the velocity and 3D's test in `b`'s frame held up, and Design says why 2D's works in the world (#68)
 - 3D boxes turned different ways go through the separating axis test, as 2D's do, out of line, where the other pairs' code doesn't see it: `collides` takes 28 ns, `penetrates` 61, `toi` 69, `cast` 147 and `toi_and_exit` 68, from 326, 713, 2,440, 4,150 and 2,420 through GJK and EPA, against parry's 115, 947, 1,272, 1,259 and 1,635. A cast's point is where the faces, edges or corners that face each other overlap. The two cases on which the ray cast stalled pass, and the randomized suites are clean at 1000 times the cases. `penetrates` is `#[inline(always)]`, as LLVM left it a call in some basic pairs' loops (#67)
 - `toi_and_exit` has formulas of its own for the basic pairs, inlined as `toi`'s are, that find the entry as `toi` does, to the bit, as the randomized suites now check, and the exit with it: 1.9 to 5.4 ns in 2D and 3.4 to 4.2 in 3D at positions, from 14 to 39, within 0.1 to 1.1 ns of the formula, where `toi` is within 0.8. A 3D ball against a box leaves the rounded box through its edges and corners, at 20 ns from 925. The README's example has a wall 1 thick, where the exit is exact. The benchmarks pass every formula as a closure: passed as a function, LLVM called 13 of them out of line, at a cost of up to 4% (#66)
@@ -103,4 +105,3 @@
 - Only what a game calls is public: `algorithm` (GJK, EPA and the ray cast) and `interactions` are private in both crates, and 2D's `derive_type::Wrapper`, deprecated since 0.1.0, is gone. `shape_cast` went with them, and 3D's near-miss test of the ray cast is in the crate (#61)
 - One name for a transformation: `Collider`'s `isometry` is `transformation`, and `Transform2d`'s and `Transform3d`'s `pos` and `rot` are `translation` and `rotation`. `Transformation2d` and `Transformation3d` ask only for what the queries call: `support_direction` has no default, and `inverse` and `compose` are the built-in types' own methods. The built-in transformations are `Copy`, and `Pos2d` and `Pos3d` are gone: a `Vec2` or a `Vec3` is the same (#60)
 - One trait for a shape: `Shape`'s one required method is `support`, and the `Support` trait and the `property` module are gone from both crates. `area` and `volume` are the built-in shapes' own methods, a collider's support function is `Collider::support`, and 3D's shapes derive `Default`. `Poly2d::new` takes a `Vec`, an array or a slice, and its points are an `Arc<[Vec2]>`, one pointer from them where there were two (#59)
-- The queries are `Collider`'s methods alone: `Collides`, `Penetrates`, `TimeOfImpact`, `TimeOfImpactAndExit` and `Cast` are gone from both crates, with `relation`, and the methods take another collider, bounding its shape and transformation as `move_and_slide` does. `CastHit` and the casts' conventions are in a public `cast` module, and the docs the traits had are on the methods (#58)
