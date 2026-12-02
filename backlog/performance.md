@@ -12,10 +12,8 @@ a change here with a benchmark of the pair it speeds up.
   overlap now from shapes left behind. That is a 2D ball against a polygon, and any shape
   without a formula, as a ball under an uneven scale or a shape of the game's own (API review,
   #57).
-- In #32, two casts were slower than the hand-written casts it replaced: Box2d–Poly2d (1.2×)
-  and two Box2d at different angles (1.35×). Those casts are gone, so the ratios can't be
-  measured again. Two turned boxes have come down since, from 44 ns to 39 for `toi` (#43,
-  #46), and take 84 for `cast`.
+- In #32, Box2d–Poly2d casts took 1.2 times as long as the hand-written ones they replaced,
+  which are gone. Two 2D boxes turned different ways have an item of their own.
 - 3D GJK under `Transform3d` takes about 7 times as long as at `Vec3`: `collides` for a point
   and a ball took 146 ns against 21 before it had a formula (benchmarks under load, 28 Nov
   2026). Each support call turns the direction and the point by the quaternion. Since #67, only

@@ -46,10 +46,10 @@ default branch, so it has to be true there.
 - Times of a few nanoseconds move by up to one when unrelated code changes, the formula's too,
   as the code lands elsewhere in the benchmark: rerun before reading a change that small.
 - A loop that branches on the pairs can move by more: at some addresses the branch predictor
-  learns the 1024 pairs' pattern. 3D box–box `penetrates` at `Vec3` took 1.5 ns on `main` and
-  6.5 on #67's branch, with the loop the same to the byte. Before reading a change in such a
-  loop, diff its assembly with the baseline's, and if it is the same, the change is where it
-  landed.
+  learns the 1024 pairs' pattern. 3D box–box `penetrates` at `Vec3` took 1.5 ns before #67 and
+  6.5 since, with the loop the same to the byte, where the formula takes 1.66. Before reading a
+  change in such a loop, diff its assembly with the baseline's, and if it is the same, the
+  change is where it landed.
 - A query that the loop calls out of line hands its answer back through memory, and a load
   wider than the callee's stores, as `black_box` makes for an `Option`, stalls for about
   5 ns, whatever the query. The benchmarks' own closures and wrappers, and the formulas, are
@@ -139,6 +139,24 @@ out in 0.5.0:
   beside `collides`.
 - `move_and_slide`'s skin stays 1/256 of the shape's size: the platformer needed no other. A
   parameter comes with a game that needs one.
+
+From the second review (agent, 2 Dec 2026, #68). The paths it moves go out with the next
+release that breaks the API:
+
+- Each public type has one path: a shape, and `Primitive`, in `shape`, a transformation in
+  `transformation`, `CastHit` in `cast`, `Slide` in `slide`, and `Rotor2d` at the root beside
+  `Vec2`, as `Quat` is in 3D. A module of one type, or of trait impls alone, is private. The
+  prelude has what a game names.
+- 2D and 3D have the same API, but for what only one of them has: `Rotor2d` and angles in 2D,
+  `area` and `volume`, `square` and `cube`, and `Poly2d`, `Shape2d` and `move_and_slide` until
+  3D has its own. A method or a constructor that one has, the other has too, by the same name,
+  and in its prelude if the other's is.
+- `Collider::new` stays beside a shape's `at`: it is a `const fn`, for a collider in a
+  `static`, and `at` calls it.
+- 3D's separating axis test works in `b`'s frame, for the cross products of its edges (#67).
+  2D's axes are the shapes' own edges' normals, with no cross products, so its test, in the
+  world from `b`'s anchor, is as exact, and polygons keep it. A pair that the polygons' test
+  makes slow, as two turned boxes, can have a test of its own in `b`'s frame, for speed.
 
 ## Reviews
 
