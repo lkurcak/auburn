@@ -8,7 +8,8 @@
 1. [2D boxes turned different ways, by a test of their own](backlog/turned-boxes-2d.md), in
    `b`'s frame as 3D's: through the polygons' test, `collides` takes 19.6 ns to parry's 17.0.
 1. [One path for each public type, and 2D and 3D alike](backlog/one-path.md): the modules of
-   one type go private, `auburn2d::Vec3` and `Box2d`'s corners go, and 3D's prelude has `Quat`.
+   one type go private, `Rotor2d` is `Rotation2d` at the root, `auburn2d::Vec3` and `Box2d`'s
+   corners go, and 3D's prelude has `Quat`.
 1. Segment shape and a ray query API.
 1. Capsule shape in 2D and 3D: a segment rounded by a radius, as a ball is a point.
 
@@ -22,6 +23,14 @@
   the casts' `Rect` and `Cuboid`, and in older comments.
 - [Performance](backlog/performance.md): GJK, EPA and the casts that have no formula.
 - [Docs: missing docs, and older ones in another voice](backlog/docs.md)
+- Playground: the platformer's character clings to a wall, sliding down it no faster than
+  `WALL_SLIDE`, only while the wall is beside its lower half, as a jump off it needs since #55.
+  Now any wall that stops it slows its fall, though only its upper half is beside it, as below
+  the end of a wall that hangs down (owner, 2 Dec 2026).
+- Playground: one-way platforms in the platformer, which the character jumps up through and
+  lands on. A game passes such a platform to `move_and_slide` only once the character's bottom
+  is above its top: if it takes more than that filter, the base layer is missing something
+  (owner, 2 Dec 2026).
 - Playground: step through GJK and EPA, drawing the simplex and the polytope at each
   iteration. Needs hooks in the algorithms.
 - Playground in 3D.
