@@ -184,8 +184,8 @@ fn run<R>(b: &mut Bencher<'_>, query: &impl Fn(usize) -> R) {
 /// Taken in turn, 3D box–box `penetrates` at `Vec3` took 1.5 ns at some addresses and 6.4 at
 /// others, with the loop the same to the byte, and the formula's 1.7: the predictor learned
 /// 8192 pairs in turn as well. Through a table of 64 orders of the 1024, the formula's took
-/// from 2.0 ns to 6.8 from one run of the same binary to the next. Drawn as they go, they take
-/// 15.9 and 8.2, run after run: a branch on the pairs costs what it would in a game.
+/// from 2.0 ns to 6.8 from one run of the same binary to the next. Drawn as they go, they took
+/// 15.9 and 8.2 in #70, run after run: a branch on the pairs costs what it would in a game.
 ///
 /// The top bits of a linear congruential generator: a multiply and an add on each query, a
 /// chain of 4 cycles, shorter than any query's. With the loads from anywhere among the pairs,

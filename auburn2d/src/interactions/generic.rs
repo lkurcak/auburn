@@ -21,6 +21,7 @@ use crate::collider::Collider;
 use crate::interactions::cast::{Form, Rect, each_axis, overlap};
 use crate::shape::Shape;
 use crate::transformation::Transformation2d;
+use std::hint::select_unpredictable;
 
 const GJK_MAX_ITERATIONS: usize = 30;
 
@@ -57,15 +58,32 @@ where
     T2: Transformation2d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
-    let Some(overlaps) = overlaps(&x, &y) else {
+    let Some(way_out) = way_out(&x, &y) else {
         let (support_a, support_b) = (|dir| a.support(dir), |dir| b.support(dir));
         let simplex = gjk(support_a, support_b, GJK_MAX_ITERATIONS)?;
         // EPA's vector pushes `b` away from `a`.
         return Some(-epa(simplex, support_a, support_b));
     };
-    overlaps.then(|| {
-        let (normal, depth) = penetration(&x, &y, Vec2::ZERO);
-        normal * depth
+    way_out.map(|(normal, depth)| normal * depth)
+}
+
+/// How to part `a` from `b` by the shortest move, if it overlaps it (touching counts), by the
+/// pair's exact formula: the unit normal out of `b`, and how far. `None` if the pair has none.
+///
+/// A point is in a box if it is no less than 0 deep through the side it is the least deep
+/// through, which is the way out: so [`aligned_way_out`] tests the least depth, once, where
+/// [`overlaps`] tests every axis, as in 3D.
+#[inline(always)]
+fn way_out(a: &Form<'_>, b: &Form<'_>) -> Option<Option<(Vec2, f32)>> {
+    use Form::{Point, Rect};
+    Some(match (a, b) {
+        (Point(p), Rect(rect)) => aligned_way_out(*p, rect.half, rect),
+        (Rect(rect), Point(p)) => {
+            aligned_way_out(*p, rect.half, rect).map(|(normal, depth)| (-normal, depth))
+        }
+        // Turned the same way, out of the box with both half sizes.
+        (Rect(r), Rect(s)) if r.rot == s.rot => aligned_way_out(r.centre, r.half + s.half, s),
+        _ => overlaps(a, b)?.then(|| penetration(a, b, Vec2::ZERO)),
     })
 }
 
@@ -191,6 +209,18 @@ fn aligned_penetration(p: Vec2, half: Vec2, rect: &Rect) -> (Vec2, f32) {
     (rect.in_world(normal), depth)
 }
 
+/// [`aligned_penetration`], if the box holds the point (touching counts): `None` if it doesn't.
+#[inline(always)]
+fn aligned_way_out(p: Vec2, half: Vec2, rect: &Rect) -> Option<(Vec2, f32)> {
+    let p = rect.local(p);
+    let depth = half - p.abs();
+    let least = depth.min_element();
+    if least < 0.0 {
+        return None;
+    }
+    Some((rect.in_world(nearest_side(p, depth)), least))
+}
+
 /// How to part a ball at `centre` from `rect`, which it overlaps, by the shortest move: out
 /// from the nearest point of the box, or if the centre is in the box, through its nearest side.
 #[inline(always)]
@@ -215,12 +245,23 @@ fn ball_rect_penetration(centre: Vec2, radius: f32, rect: &Rect) -> (Vec2, f32) 
 fn out_of_aabb(p: Vec2, half: Vec2) -> (Vec2, f32) {
     // `half.x - |p.x|` is the depth through the nearer of the two sides along x, exactly.
     let depth = half - p.abs();
-    let side = Vec2::select(p.cmplt(Vec2::ZERO), Vec2::NEG_ONE, Vec2::ONE);
-    if depth.x <= depth.y {
-        (Vec2::new(side.x, 0.0), depth.x)
-    } else {
-        (Vec2::new(0.0, side.y), depth.y)
-    }
+    (nearest_side(p, depth), depth.min_element())
+}
+
+/// The normal out of the side of [`out_of_aabb`]'s box nearest to a point at `p`, which is
+/// `depth` deep along each axis, through the nearer side.
+///
+/// Which side that is is a toss-up for a point at random, so it is picked without a branch: by
+/// a select between 1 and 0, which LLVM keeps as one, where it made a select between the two
+/// sides' normals a branch. With the branch, 2D box–box `penetrates` took 12.9 ns instead of
+/// 8.3, and the formula's, which branches there too, 10.0.
+#[inline(always)]
+fn nearest_side(p: Vec2, depth: Vec2) -> Vec2 {
+    // `+ 0.0` makes -0 +0, which is on the side of +x and +y.
+    let side = Vec2::ONE.copysign(p + 0.0);
+    let along_x = select_unpredictable(depth.x <= depth.y, 1.0, 0.0);
+    // `+ 0.0` again, so that the other axis is +0, not -0 from a negative side.
+    side * Vec2::new(along_x, 1.0 - along_x) + 0.0
 }
 
 /// How to part `a` from `b`, which it overlaps, by the shortest move, by the separating axis
