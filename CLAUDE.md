@@ -144,10 +144,10 @@ From the second review (agent, 2 Dec 2026, #68). The paths it moves go out with 
 release that breaks the API:
 
 - Each public type has one path: a shape, and `Primitive`, in `shape`, a transformation in
-  `transformation`, `CastHit` in `cast`, `Slide` in `slide`, and `Rotor2d` at the root beside
-  `Vec2`, as `Quat` is in 3D. A module of one type, or of trait impls alone, is private. The
+  `transformation`, `CastHit` in `cast`, `Slide` in `slide`, and `Rotation2d` at the root
+  beside `Vec2`, as `Quat` is in 3D. A module of one type, or of trait impls alone, is private. The
   prelude has what a game names.
-- 2D and 3D have the same API, but for what only one of them has: `Rotor2d` and angles in 2D,
+- 2D and 3D have the same API, but for what only one of them has: `Rotation2d` and angles in 2D,
   `area` and `volume`, `square` and `cube`, and `Poly2d`, `Shape2d` and `move_and_slide` until
   3D has its own. A method or a constructor that one has, the other has too, by the same name,
   and in its prelude if the other's is.
@@ -157,6 +157,10 @@ release that breaks the API:
   2D's axes are the shapes' own edges' normals, with no cross products, so its test, in the
   world from `b`'s anchor, is as exact, and polygons keep it. A pair that the polygons' test
   makes slow, as two turned boxes, can have a test of its own in `b`'s frame, for speed.
+- 2D's rotation is `Rotation2d`, which was `Rotor2d`: the type of a `rotation`, in plain words,
+  with auburn2d's `2d`. Not `Complex`, as it is always of unit length, and not `Quat`'s style:
+  that is glam's name, and auburn3d takes glam's type as it is. bevy's `Rot2` is a type of its
+  own, which auburn2d can't take as it takes bevy's `Vec2`.
 
 ## Reviews
 
