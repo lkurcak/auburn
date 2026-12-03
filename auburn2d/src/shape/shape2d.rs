@@ -9,6 +9,7 @@ pub enum Shape2d {
     Ball(Ball),
     Box2d(Box2d),
     Segment(Segment),
+    Capsule(Capsule),
 }
 
 impl Default for Shape2d {
@@ -39,6 +40,11 @@ impl Shape2d {
         Self::Segment(Segment::new(a, b))
     }
 
+    /// A capsule of `radius` around the segment from `a` to `b`.
+    pub fn capsule(a: Vec2, b: Vec2, radius: f32) -> Self {
+        Self::Capsule(Capsule::new(a, b, radius))
+    }
+
     /// The shape's area.
     pub fn area(&self) -> f32 {
         match self {
@@ -46,6 +52,7 @@ impl Shape2d {
             Shape2d::Box2d(box2d) => box2d.area(),
             Shape2d::Point(point) => point.area(),
             Shape2d::Segment(segment) => segment.area(),
+            Shape2d::Capsule(capsule) => capsule.area(),
         }
     }
 
@@ -64,6 +71,7 @@ impl Shape for Shape2d {
             Shape2d::Box2d(box2d) => box2d.support(dir),
             Shape2d::Point(point) => point.support(dir),
             Shape2d::Segment(segment) => segment.support(dir),
+            Shape2d::Capsule(capsule) => capsule.support(dir),
         }
     }
 
@@ -74,6 +82,7 @@ impl Shape for Shape2d {
             Shape2d::Box2d(box2d) => box2d.primitive(),
             Shape2d::Point(point) => point.primitive(),
             Shape2d::Segment(segment) => segment.primitive(),
+            Shape2d::Capsule(capsule) => capsule.primitive(),
         }
     }
 }

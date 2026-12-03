@@ -411,14 +411,31 @@ impl Sample for Segment {
     }
 }
 
+impl Sample for Capsule {
+    const NAME: &'static str = "Capsule";
+    /// A segment as [`Segment`] samples it, along an axis a quarter of the time, as an upright
+    /// character's is, rounded by a radius from `min_size` to `max_size`.
+    fn sample(rng: &mut Rng, cfg: &Config) -> Self {
+        let Segment { a, b } = Segment::sample(rng, cfg);
+        Capsule::new(a, b, rng.range(cfg.min_size, cfg.max_size))
+    }
+    fn geometry(&self, place: &impl Place) -> Geometry {
+        Geometry {
+            points: vec![place.world(self.a), place.world(self.b)],
+            radius: f64::from(self.radius) * place.length_scale(),
+        }
+    }
+}
+
 impl Sample for Shape2d {
     const NAME: &'static str = "Shape2d";
     fn sample(rng: &mut Rng, cfg: &Config) -> Self {
-        match rng.below(4) {
+        match rng.below(5) {
             0 => Shape2d::Point(Point),
             1 => Shape2d::Ball(Ball::sample(rng, cfg)),
             2 => Shape2d::Box2d(Box2d::sample(rng, cfg)),
-            _ => Shape2d::Segment(Segment::sample(rng, cfg)),
+            3 => Shape2d::Segment(Segment::sample(rng, cfg)),
+            _ => Shape2d::Capsule(Capsule::sample(rng, cfg)),
         }
     }
     fn geometry(&self, place: &impl Place) -> Geometry {
@@ -427,6 +444,7 @@ impl Sample for Shape2d {
             Shape2d::Ball(s) => s.geometry(place),
             Shape2d::Box2d(s) => s.geometry(place),
             Shape2d::Segment(s) => s.geometry(place),
+            Shape2d::Capsule(s) => s.geometry(place),
         }
     }
 }

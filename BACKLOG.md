@@ -2,7 +2,9 @@
 
 ## Now
 
-1. Capsule shape in 2D and 3D: a segment rounded by a radius, as a ball is a point.
+1. Capsule shape in 3D, as 2D's (#76): a segment rounded by a radius, as a ball is a point. A
+   ball against a segment takes its formula, a point's against a capsule, where it goes through
+   support functions: its `toi` takes 567 ns, against parry's 1201 (#75).
 
 ## Later
 
@@ -80,14 +82,25 @@
 - 2D ball–box `cast` takes 1.1 times the formula's time, 18.9 ns against 17.2 at `Vec2` and
   23.3 against 21.2 under `Transform2d`, and 2D ball–ball `penetrates` under `Transform2d` 1.13
   times, 7.8 against 6.9 (#71).
-- Segments in the benchmarks, next to parry and the formula. Timed once by hand, in 2D: a
-  ray's `toi` against a segment takes 17.4 ns, against the formula's 15.8 and parry's 27.2, and
-  its `cast` 18.8, against 16.1 and 28.3. A box's `toi` takes 64 ns, against parry's 257, and
-  its `collides` 25, against 120 (#74). In 3D, turned, a segment's `toi` against a box takes 87
-  ns, against parry's 525, and against a segment 46, against 248 (#75).
-- A ball against a segment goes through support functions, in 2D and 3D: its `toi` takes 235 ns
-  in 2D, against parry's 407 (#74), and 567 in 3D, against parry's 1201 (#75). Its formula is a
-  point's against a capsule, which the capsule needs too.
+- Segments and capsules in the benchmarks, next to parry and the formula. Timed once by hand, in
+  2D: a ray's `toi` against a segment takes 17.4 ns, against the formula's 15.8 and parry's
+  27.2, and its `cast` 18.8, against 16.1 and 28.3. A box's `toi` takes 64 ns, against parry's
+  257, and its `collides` 25, against 120 (#74). In 3D, turned, a segment's `toi` against a box
+  takes 87 ns, against parry's 525, and against a segment 46, against 248 (#75). In 2D, at
+  `Vec2`, an upright capsule's `toi` against a box takes 18.6 ns, against the formula's 17.2 and
+  parry's 608, and a ball's against a segment 15.7, against 18.9 and 371 (#76). parry's
+  `penetrates` of two capsules is short where their ends meet, on 3 pairs of 1024 at `Vec2`,
+  as of a capsule and a box turned different ways on 4: compare with the formula there.
+- A 2D capsule at `Vec2` is slower than the formula in `collides`, `penetrates` and `cast` (#76):
+  `collides` takes 3.7 ns against a ball, 5.9 against a box and 11.1 against a capsule, to the
+  formula's 1.3 to 1.6, `penetrates` 12.7, 18.9 and 19.0, to 9.5, 13.6 and 8.3, and `cast`
+  24.5, 36.5 and 39.6, to 17.6, 12.9 and 15.1, where the way out and the contact point are
+  calls. `toi` is within 1.4 ns of it, but for two capsules: 20.6, to 13.7.
+- A 2D capsule against a shape turned another way, or a polygon, casts through support
+  functions (#76): against a box, `toi` takes 314 ns and `cast` 582, against parry's 608 and
+  591, and against a capsule 293 and 518, against 766 and 784. `collides` and `penetrates` take
+  the separating axis test, 74 and 138 ns against a box. A test of their own, as two turned
+  boxes have (#72), could give them a formula.
 - Two 3D segments that are parallel, or that move in the plane of both, cast through support
   functions (#75): as rods end to end, or a plank that falls flat onto a floor, they hit within
   1e-5 of the time. A point along a segment's line has a formula of its own.
@@ -106,6 +119,7 @@
 
 ## Done
 
+- A 2D `Capsule` from `a` to `b` in its own frame, with a radius, in the prelude and `Shape2d`, and in the platformer. A point, a ball, and a capsule against a box, a segment or a capsule turned the same way go by the formula of a ball against a box, as a ball against a segment now does, whose `toi` takes 15.7 ns from 235. Other pairs take the separating axis test with the radii, and the casts support functions, which at rest take `collides`' answer, as a ball's against a polygon now does. `move_and_slide` grows a box into a rounded box, with a capsule's casts. The randomized suite has capsules in every pair and passes at 20 times the cases. The basic pairs' loops are `main`'s, but for three `collides` reordered, which take as long (#76)
 - A 3D `Segment` from `a` to `b` in its own frame, in the prelude. Against a box, it takes the separating axis test on six axes, in the box's frame, which shares the turned boxes' sweeps. A point or a segment touches one only where it is on it; moving, a point's path through one hits it within rounding, and a segment hits one at the moment it sweeps across it. A ball's casts against it, and two parallel segments', go through support functions. The randomized suite has segments in every pair, against an exact sweep of a segment across another, and passes at 20 times the cases. The basic pairs' loops are `main`'s (#75)
 - A 2D `Segment` from `a` to `b` in its own frame, in the prelude and in `Shape2d`. A point or a segment moving against one goes by where their lines cross: the polygons' test took that moment across two flat slabs, which rounding put apart, and missed. Other pairs take it as a polygon of two vertices. A ray is a point's cast, as both crates' `cast` docs now say, and rustdoc finds `cast` by `ray`. The randomized suites have segments in every pair, against an exact sweep of a point across a segment. The basic pairs' loops are `main`'s (#74)
 - One path for each public type: the shapes and `Primitive` in `shape`, the transformations in `transformation`, and 2D's rotation at the root beside `Vec2`, renamed from `Rotor2d` to `Rotation2d`. The modules of one type, or of trait impls alone, are private. `auburn2d::Vec3` and `Box2d`'s corners went, as nothing used them. 2D and 3D alike: 3D's prelude has `Quat`, `ScaleTranslate3d` has `with_scale` and `with_translation`, the transformations' constructors are `const fn` in both, and 2D's types no longer multiply by reference (#73)
@@ -115,4 +129,3 @@
 - The second review of the public API, and of what #58 to #67 chose. Under Now: benchmark pairs that the branch predictor can't learn, as 3D box–box `penetrates` at `Vec3` reads 4 times the formula on `main` with the loop it had at 1.5 ns; 2D boxes turned different ways by a test of their own, as their `collides` is slower than parry's through the polygons' test; and one path for each public type, with 2D and 3D alike, before the segment and the capsule. The front pages, the benchmarks' tolerances, the slab test's sign of the velocity and 3D's test in `b`'s frame held up, and Design says why 2D's works in the world (#68)
 - 3D boxes turned different ways go through the separating axis test, as 2D's do, out of line, where the other pairs' code doesn't see it: `collides` takes 28 ns, `penetrates` 61, `toi` 69, `cast` 147 and `toi_and_exit` 68, from 326, 713, 2,440, 4,150 and 2,420 through GJK and EPA, against parry's 115, 947, 1,272, 1,259 and 1,635. A cast's point is where the faces, edges or corners that face each other overlap. The two cases on which the ray cast stalled pass, and the randomized suites are clean at 1000 times the cases. `penetrates` is `#[inline(always)]`, as LLVM left it a call in some basic pairs' loops (#67)
 - `toi_and_exit` has formulas of its own for the basic pairs, inlined as `toi`'s are, that find the entry as `toi` does, to the bit, as the randomized suites now check, and the exit with it: 1.9 to 5.4 ns in 2D and 3.4 to 4.2 in 3D at positions, from 14 to 39, within 0.1 to 1.1 ns of the formula, where `toi` is within 0.8. A 3D ball against a box leaves the rounded box through its edges and corners, at 20 ns from 925. The README's example has a wall 1 thick, where the exit is exact. The benchmarks pass every formula as a closure: passed as a function, LLVM called 13 of them out of line, at a cost of up to 4% (#66)
-- The benchmarks time 3D `cast`, and `toi_and_exit` in 2D and 3D, next to parry and the formula, for points, balls and boxes at positions and turned. parry has no exit, so its `toi_and_exit` is a second cast, back from past the other shape. auburn agrees with the formulas on every pair, and with parry but where a 3D ball cast against a turned box hits an edge on one pair, and parry stops 4e-4 short (#65)

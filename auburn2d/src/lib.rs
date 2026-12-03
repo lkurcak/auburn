@@ -15,8 +15,9 @@
 //!
 //! A shape is in its own frame: a [`Point`](prelude::Point) at its origin, a
 //! [`Ball`](prelude::Ball) by its radius and a [`Box2d`](prelude::Box2d) by its half size, around
-//! it, a [`Segment`](prelude::Segment) by its two ends, a convex [`Poly2d`](prelude::Poly2d) by
-//! its vertices, or a shape of the game's own, which implements [`Shape`](prelude::Shape).
+//! it, a [`Segment`](prelude::Segment) by its two ends, a [`Capsule`](prelude::Capsule) by the
+//! ends of its segment and its radius, a convex [`Poly2d`](prelude::Poly2d) by its vertices, or
+//! a shape of the game's own, which implements [`Shape`](prelude::Shape).
 //! [`Shape2d`](prelude::Shape2d) is any of the built-in ones but a polygon.
 //!
 //! A shape's `at` puts it somewhere, as a [`Collider`](prelude::Collider): at a `Vec2`, or
@@ -145,7 +146,7 @@ pub use rotation2d::Rotation2d;
 pub mod prelude {
     pub use crate::cast::CastHit;
     pub use crate::collider::Collider;
-    pub use crate::shape::{Ball, Box2d, Point, Poly2d, Segment, Shape, Shape2d};
+    pub use crate::shape::{Ball, Box2d, Capsule, Point, Poly2d, Segment, Shape, Shape2d};
     pub use crate::slide::{Slide, SlideHit};
     pub use crate::transformation::{ScaleTranslate2d, Transform2d, Transformation2d};
     pub use crate::{Rotation2d, Vec2};

@@ -2,12 +2,16 @@
 //!
 //! Built-in shapes that their transformations keep as they are (see [`Shape::primitive`] and
 //! [`Transformation2d::rotation_and_scale`]) have exact formulas: points, balls and boxes
-//! against each other, polygons and segments against points, boxes, polygons and segments, and a
+//! against each other, polygons and segments against points, boxes, polygons and segments, a
 //! point or a segment that moves against a segment by where it crosses it, as a game's own ray
-//! does. Every other pair goes through [`rounded_shape_cast`], on the colliders' support
-//! functions, with a ball as its center rounded by its radius: a ball against a polygon or a
-//! segment, and any shape without a primitive or under a transformation without a rotation and
-//! scale.
+//! does, and the pairs of a [`RoundedPair`] by the formula of a ball against a box: a ball
+//! against a segment or a capsule, and a capsule against a box, a segment or a capsule turned
+//! the same way. Every other pair goes through [`rounded_shape_cast`], on the colliders' support
+//! functions, with a ball as its center rounded by its radius, and a capsule as its segment
+//! rounded by its own: a ball or a capsule against a polygon, a capsule against a shape turned
+//! another way, and any shape without a primitive or under a transformation without a rotation
+//! and scale. Those but the last take [`overlaps`]' answer at rest, so that a cast at rest finds
+//! them overlapping exactly when `collides` does.
 //!
 //! [`Collider::toi`] and [`Collider::cast`] look only forward, from now on, and only for the
 //! first touch, as a game's own formula would: [`touch`] gives it, with the contact's normal,
@@ -30,7 +34,8 @@
 //! So are the basic pairs' rare paths: as a call, even one that isn't made, ball–ball `toi`
 //! took 10.1 ns instead of 7.8. What only polygons need is kept out of line. Two boxes turned
 //! different ways have a test of their own, in [`turned_boxes`], which says what of it is
-//! inlined.
+//! inlined. A capsule's casts are inlined as a ball's against a box are, and how they are
+//! written moves the basic pairs' code around: see [`pair_with_capsule`].
 
 use crate::Rotation2d;
 use crate::Vec2;
@@ -38,7 +43,10 @@ use crate::algorithm::toi::{Radii, nearest_to_origin, rounded_shape_cast, sweep}
 use crate::algorithm::{epa, gjk};
 use crate::cast::{CastHit, against, direction_and_speed, from_span, is_at_rest, unit};
 use crate::collider::Collider;
-use crate::interactions::generic::{in_rounded_aabb, length_and_direction, penetration};
+use crate::interactions::generic::{
+    ball_in_rect, ball_rect_penetration, in_rounded_aabb, length_and_direction, overlaps,
+    penetration,
+};
 use crate::interactions::turned_boxes;
 use crate::shape::{Primitive, Shape};
 use crate::transformation::Transformation2d;
@@ -150,7 +158,7 @@ where
 /// `None` if it has none, and `Some(None)` if they never touch from now on.
 #[inline(always)]
 pub(super) fn touch(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<Touch>> {
-    use Form::{Ball, Point, Polygon, Rect, Segment};
+    use Form::{Ball, Point, Polygon, Rect, Rounded, Segment};
     Some(match (a, b) {
         (Point(p), Point(q)) => Touch::from_span(point_point(*p, *q, vel), vel),
         (Point(p), Ball(q, r)) | (Ball(p, r), Point(q)) => point_ball_touch(*p - *q, *r, vel),
@@ -168,8 +176,29 @@ pub(super) fn touch(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<Touc
             Point(_) | Rect(_) | Polygon(_) | Segment(_),
             Point(_) | Rect(_) | Polygon(_) | Segment(_),
         ) => Touch::from_span(separating_axes(a, b, vel), vel),
+        (Ball(p, r), Segment(s)) => ball_rect_touch(*p, *r, &s.as_box(), vel),
+        (Segment(s), Ball(p, r)) => ball_rect_touch(*p, *r, &s.as_box(), -vel).map(Touch::swapped),
+        (Rounded(..), _) | (_, Rounded(..)) => match pair_with_capsule(a, b) {
+            Some(pair) => pair.touch(vel),
+            None => at_rest(a, b, vel)?.then_some(Touch::Overlapping),
+        },
+        (Ball(..), Polygon(_)) | (Polygon(_), Ball(..)) => {
+            at_rest(a, b, vel)?.then_some(Touch::Overlapping)
+        }
         _ => return None,
     })
+}
+
+/// Whether `a` overlaps `b`, for a pair that is cast through support functions, as
+/// [`overlaps`] finds it, if `vel` is at rest: a cast at rest finds them overlapping exactly
+/// when `collides` does. `None` if `vel` isn't at rest, or the pair has no formula for it.
+#[inline(always)]
+fn at_rest(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<bool> {
+    if is_at_rest(vel) {
+        overlaps(a, b)
+    } else {
+        None
+    }
 }
 
 /// When `a`, moving at `vel`, first touches `b` from now on, as [`touch`] finds it, by the
@@ -195,7 +224,7 @@ fn entry(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<f32>> {
 /// never touch from now on.
 #[inline(always)]
 fn entry_and_exit(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<(f32, f32)>> {
-    use Form::{Ball, Point, Polygon, Rect, Segment};
+    use Form::{Ball, Point, Polygon, Rect, Rounded, Segment};
     Some(match (a, b) {
         (Point(p), Point(q)) => Span::forward(point_point(*p, *q, vel)),
         (Point(p), Ball(q, r)) | (Ball(p, r), Point(q)) => {
@@ -215,6 +244,15 @@ fn entry_and_exit(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<(f32, 
             Point(_) | Rect(_) | Polygon(_) | Segment(_),
             Point(_) | Rect(_) | Polygon(_) | Segment(_),
         ) => Span::forward(separating_axes(a, b, vel)),
+        (Ball(p, r), Segment(s)) => ball_rect_entry_and_exit(*p, *r, &s.as_box(), vel),
+        (Segment(s), Ball(p, r)) => ball_rect_entry_and_exit(*p, *r, &s.as_box(), -vel),
+        (Rounded(..), _) | (_, Rounded(..)) => match pair_with_capsule(a, b) {
+            Some(pair) => pair.entry_and_exit(vel),
+            None => at_rest(a, b, vel)?.then_some((0.0, f32::INFINITY)),
+        },
+        (Ball(..), Polygon(_)) | (Polygon(_), Ball(..)) => {
+            at_rest(a, b, vel)?.then_some((0.0, f32::INFINITY))
+        }
         _ => return None,
     })
 }
@@ -223,15 +261,34 @@ fn entry_and_exit(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<(f32, 
 /// for pairs with an exact formula.
 #[inline(always)]
 pub(super) fn contact_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec2) -> Vec2 {
-    use Form::{Ball, Point, Rect};
+    use Form::{Ball, Point, Rect, Rounded};
     match (a, b) {
         (_, Point(q)) => *q,
         (Point(p), _) => *p + shift,
         (_, Ball(q, r)) => *q + normal * *r,
         (Ball(p, r), _) => *p + shift - normal * *r,
         (Rect(r), Rect(s)) => rect_contact_point(r, s, shift, normal),
+        (Rounded(..), _) | (_, Rounded(..)) => rounded_contact_point(a, b, shift, normal),
         _ => facing_point(a, b, shift, normal),
     }
+}
+
+/// [`contact_point`] for a capsule against a box, a polygon, a segment or a capsule: where the
+/// box that each capsule rounds would touch the other's, once it has moved towards it, along
+/// the normal, by its radius. A capsule's point is that far out from its box's.
+fn rounded_contact_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec2) -> Vec2 {
+    let core = |form: &Form<'_>| match form {
+        Form::Rounded(rect, r) => (Some(Form::Rect(*rect)), *r),
+        _ => (None, 0.0),
+    };
+    let ((core_a, radius_a), (core_b, radius_b)) = (core(a), core(b));
+    let (a, b) = (core_a.as_ref().unwrap_or(a), core_b.as_ref().unwrap_or(b));
+    let shift = shift - normal * (radius_a + radius_b);
+    let point = match (a, b) {
+        (Form::Rect(r), Form::Rect(s)) => rect_contact_point(r, s, shift, normal),
+        _ => facing_point(a, b, shift, normal),
+    };
+    point + normal * radius_b
 }
 
 /// [`contact_point`] for two boxes.
@@ -260,10 +317,10 @@ fn facing_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec2) -> Vec2 {
 }
 
 /// The radii that round the cores of `a` and `b` in a cast through support functions: a
-/// ball's, and none for any other shape.
+/// ball's and a capsule's, and none for any other shape.
 pub(super) fn radii(a: &Form<'_>, b: &Form<'_>) -> Radii {
     let radius = |form: &Form<'_>| match form {
-        Form::Ball(_, r) => *r,
+        Form::Ball(_, r) | Form::Rounded(_, r) => *r,
         _ => 0.0,
     };
     Radii {
@@ -462,6 +519,9 @@ pub(super) enum Form<'a> {
     Rect(Rect),
     Polygon(Polygon<'a>),
     Segment(Segment),
+    /// A box rounded by a radius: a capsule is the box of no width along its segment, rounded by
+    /// its radius, as a ball is its center rounded by its own. See [`RoundedPair`].
+    Rounded(Rect, f32),
     /// Anything else, cast through its support function.
     Other,
 }
@@ -487,9 +547,104 @@ pub(super) struct Polygon<'a> {
 /// A point or a segment that moves crosses it as a game's ray would, by [`point_segment`] and
 /// [`segment_segment`]. Otherwise, the polygons' test takes it as a polygon of two vertices, its
 /// ends.
+#[derive(Clone, Copy)]
 pub(super) struct Segment {
     origin: Vec2,
     ends: [Vec2; 2],
+}
+
+impl Segment {
+    /// The segment as a box of no width along it, which a ball rounds by its radius, as it
+    /// rounds a capsule's: see [`RoundedPair`].
+    #[inline(always)]
+    fn as_box(&self) -> Rect {
+        let [p, q] = self.ends;
+        Rect::along(self.origin + 0.5 * (p + q), q - p, Rotation2d::IDENTITY)
+    }
+}
+
+/// A pair of shapes as a point that moves against a box rounded by a radius: the ball–box
+/// formulas, at the point, with the sum of the radii. A ball or a point against a capsule, or a
+/// ball against a segment, is its center against the capsule's box, or the segment as a box of
+/// no width. A capsule against a box, a segment or a capsule turned the same way, as an upright
+/// character against a level's walls, is `a`'s center against `b`'s box widened by `a`'s, as for
+/// two boxes.
+#[derive(Clone, Copy)]
+pub(super) struct RoundedPair {
+    point: Vec2,
+    radius: f32,
+    rect: Rect,
+    /// Whether the point is `b`'s, and the box `a`'s: `b` moving at `-vel` is `a` moving at
+    /// `vel`, with the normal out of the other shape.
+    swapped: bool,
+}
+
+impl RoundedPair {
+    /// The pair, if it is one of those: `None` for any other, as for a capsule against a box
+    /// turned another way.
+    #[inline(always)]
+    pub(super) fn of(a: &Form<'_>, b: &Form<'_>) -> Option<Self> {
+        let pair = |point, radius, segment: &Segment, swapped| {
+            Some(Self {
+                point,
+                radius,
+                rect: segment.as_box(),
+                swapped,
+            })
+        };
+        match (a, b) {
+            (Form::Ball(p, r), Form::Segment(segment)) => pair(*p, *r, segment, false),
+            (Form::Segment(segment), Form::Ball(q, r)) => pair(*q, *r, segment, true),
+            _ => pair_with_capsule(a, b),
+        }
+    }
+
+    /// Whether the forms are one of the pairs of [`of`](Self::of), or a capsule's pair that
+    /// has no formula.
+    #[inline(always)]
+    pub(super) fn is_pair(a: &Form<'_>, b: &Form<'_>) -> bool {
+        use Form::{Ball, Rounded, Segment};
+        matches!(
+            (a, b),
+            (Rounded(..), _) | (_, Rounded(..)) | (Ball(..), Segment(_)) | (Segment(_), Ball(..))
+        )
+    }
+
+    /// Whether the shapes overlap (touching counts).
+    #[inline(always)]
+    pub(super) fn overlaps(&self) -> bool {
+        ball_in_rect(self.point, self.radius, &self.rect)
+    }
+
+    /// How to part `a` from `b`, which it overlaps, by the shortest move: the unit normal out of
+    /// `b`, and how far.
+    #[inline(always)]
+    pub(super) fn penetration(&self) -> (Vec2, f32) {
+        let (normal, depth) = ball_rect_penetration(self.point, self.radius, &self.rect);
+        if self.swapped {
+            (-normal, depth)
+        } else {
+            (normal, depth)
+        }
+    }
+
+    /// How `a`, moving at `vel`, first touches `b` from now on.
+    #[inline(always)]
+    fn touch(&self, vel: Vec2) -> Option<Touch> {
+        if self.swapped {
+            ball_rect_touch(self.point, self.radius, &self.rect, -vel).map(Touch::swapped)
+        } else {
+            ball_rect_touch(self.point, self.radius, &self.rect, vel)
+        }
+    }
+
+    /// When `a`, moving at `vel`, first touches `b` from now on, as [`touch`](Self::touch)
+    /// finds it, and when it last does.
+    #[inline(always)]
+    fn entry_and_exit(&self, vel: Vec2) -> Option<(f32, f32)> {
+        let vel = if self.swapped { -vel } else { vel };
+        ball_rect_entry_and_exit(self.point, self.radius, &self.rect, vel)
+    }
 }
 
 impl<'a> Form<'a> {
@@ -512,12 +667,7 @@ impl<'a> Form<'a> {
                 Form::Ball(at, ball.radius * scale.x.abs())
             }
             // Mirroring a box leaves it as it was.
-            Primitive::Box2d(b) => Form::Rect(Rect {
-                centre: at,
-                rot,
-                axes: [rot * Vec2::X, rot * Vec2::Y],
-                half: b.half_size * scale.abs(),
-            }),
+            Primitive::Box2d(b) => Form::Rect(Rect::new(at, rot, b.half_size * scale.abs())),
             Primitive::Poly2d(poly) => {
                 let local = poly.vertices();
                 let vertices = if rot == Rotation2d::IDENTITY && scale == Vec2::ONE {
@@ -541,6 +691,21 @@ impl<'a> Form<'a> {
                 };
                 Form::Segment(Segment { origin: at, ends })
             }
+            // As a ball, a capsule stays one only if it is scaled the same along both axes.
+            Primitive::Capsule(capsule) if scale.x.abs().to_bits() == scale.y.abs().to_bits() => {
+                let (middle, e) = (0.5 * (capsule.a + capsule.b), capsule.b - capsule.a);
+                let (center, e) = if rot == Rotation2d::IDENTITY && scale == Vec2::ONE {
+                    (at + middle, e)
+                } else {
+                    (at + rot * (scale * middle), scale * e)
+                };
+                let radius = capsule.radius * scale.x.abs();
+                // A capsule of one point is a ball, with the ball's formulas against every shape.
+                if e == Vec2::ZERO {
+                    return Form::Ball(center, radius);
+                }
+                Form::Rounded(Rect::along(center, e, rot), radius)
+            }
             _ => Form::Other,
         }
     }
@@ -554,7 +719,8 @@ impl<'a> Form<'a> {
             Form::Polygon(Polygon { origin, .. }) | Form::Segment(Segment { origin, .. }) => {
                 *origin
             }
-            Form::Other => unreachable!("not a point, ball, box, polygon or segment"),
+            Form::Rounded(rect, _) => rect.centre,
+            Form::Other => unreachable!("not a point, ball, box, polygon, segment or capsule"),
         }
     }
 
@@ -578,14 +744,35 @@ impl<'a> Form<'a> {
                 (-reach, reach)
             }
             Form::Rect(rect) => {
-                let [x, y] = rect.axes;
-                let reach = rect.half.x * axis.dot(x).abs() + rect.half.y * axis.dot(y).abs();
+                let reach = rect.reach(axis);
                 (-reach, reach)
             }
             Form::Polygon(Polygon { vertices, .. }) => project(vertices, axis),
             Form::Segment(Segment { ends, .. }) => project(ends, axis),
-            Form::Other => unreachable!("not a point, ball, box, polygon or segment"),
+            Form::Rounded(rect, r) => {
+                let reach = rect.reach(axis) + r * axis.length();
+                (-reach, reach)
+            }
+            Form::Other => unreachable!("not a point, ball, box, polygon, segment or capsule"),
         }
+    }
+
+    /// Calls `f` with each corner of a point, ball, box, polygon, segment or capsule, measured
+    /// from its anchor: a ball's center, a polygon's or a segment's vertices, and the corners
+    /// of a box, or of the box a capsule rounds, where they are at once.
+    fn each_corner(&self, mut f: impl FnMut(Vec2)) {
+        match self {
+            Form::Point(_) | Form::Ball(..) => f(Vec2::ZERO),
+            Form::Rect(rect) | Form::Rounded(rect, _) => rect.corners().into_iter().for_each(f),
+            Form::Polygon(Polygon { vertices, .. }) => vertices.iter().copied().for_each(f),
+            Form::Segment(Segment { ends, .. }) => ends.iter().copied().for_each(f),
+            Form::Other => unreachable!("not a point, ball, box, polygon, segment or capsule"),
+        }
+    }
+
+    /// Whether it is rounded by a radius: a ball or a capsule.
+    fn is_rounded(&self) -> bool {
+        matches!(self, Form::Ball(..) | Form::Rounded(..))
     }
 
     /// Where its core is measured from in a cast through support functions, as `b`: its anchor,
@@ -600,12 +787,13 @@ impl<'a> Form<'a> {
             Form::Polygon(Polygon { origin, .. }) | Form::Segment(Segment { origin, .. }) => {
                 *origin
             }
+            Form::Rounded(rect, _) => rect.centre,
             Form::Other => collider.transformation.apply_to_origin(),
         }
     }
 
-    /// The support function of its core, measured from `origin`: a ball is its centre, rounded
-    /// by its radius, and any other shape is its own core.
+    /// The support function of its core, measured from `origin`: a ball is its center, and a
+    /// capsule its segment, rounded by its radius, and any other shape is its own core.
     ///
     /// Shapes with a form are measured from their own anchor first, so that they are as precise
     /// far from the origin as near it. Any other shape goes through `collider`'s support
@@ -617,7 +805,7 @@ impl<'a> Form<'a> {
     ) -> impl Fn(Vec2) -> Vec2 + Copy + 's {
         move |dir: Vec2| match self {
             Form::Point(p) | Form::Ball(p, _) => *p - origin,
-            Form::Rect(rect) => {
+            Form::Rect(rect) | Form::Rounded(rect, _) => {
                 let [x, y] = rect.axes;
                 let x = x * rect.half.x.copysign(dir.dot(x));
                 let y = y * rect.half.y.copysign(dir.dot(y));
@@ -634,18 +822,59 @@ impl<'a> Form<'a> {
     fn facing(&self, m: Vec2, across: Vec2) -> (f32, f32, f32) {
         match self {
             Form::Point(_) => (0.0, 0.0, 0.0),
-            Form::Rect(rect) => {
-                let [x, y] = [rect.axes[0] * rect.half.x, rect.axes[1] * rect.half.y];
-                facing(&[x + y, y - x, -x - y, x - y], m, across)
-            }
+            Form::Rect(rect) => facing(&rect.corners(), m, across),
             Form::Polygon(Polygon { vertices, .. }) => facing(vertices, m, across),
             Form::Segment(Segment { ends, .. }) => facing(ends, m, across),
-            Form::Ball(..) | Form::Other => unreachable!("not a point, box, polygon or segment"),
+            Form::Ball(..) | Form::Rounded(..) | Form::Other => {
+                unreachable!("not a point, box, polygon or segment")
+            }
         }
     }
 }
 
 impl Rect {
+    /// A box at `center`, turned by `rot`, of half size `half` along its own axes.
+    #[inline(always)]
+    pub(super) fn new(center: Vec2, rot: Rotation2d, half: Vec2) -> Self {
+        Self {
+            centre: center,
+            rot,
+            axes: [rot * Vec2::X, rot * Vec2::Y],
+            half,
+        }
+    }
+
+    /// The box of no width at `center`, along `e`, in `rot`'s frame: a segment of that length,
+    /// as a capsule rounds it. Along an axis of `rot`'s frame, as an upright capsule's segment
+    /// is, it is turned as `rot` is, so that it is turned as the boxes in that frame are, and
+    /// otherwise as `e` points.
+    #[inline(always)]
+    pub(super) fn along(center: Vec2, e: Vec2, rot: Rotation2d) -> Self {
+        if e.y == 0.0 {
+            Rect::new(center, rot, Vec2::new(0.5 * e.x.abs(), 0.0))
+        } else if e.x == 0.0 {
+            Rect::new(center, rot, Vec2::new(0.0, 0.5 * e.y.abs()))
+        } else {
+            let e = rot * e;
+            let length = e.length();
+            let rot = Rotation2d::turning_x_to(e / length);
+            Rect::new(center, rot, Vec2::new(0.5 * length, 0.0))
+        }
+    }
+
+    /// How far the box reaches from its center along `axis`, times its length.
+    #[inline(always)]
+    fn reach(&self, axis: Vec2) -> f32 {
+        let [x, y] = self.axes;
+        self.half.x * axis.dot(x).abs() + self.half.y * axis.dot(y).abs()
+    }
+
+    /// Its corners, measured from its center.
+    fn corners(&self) -> [Vec2; 4] {
+        let [x, y] = [self.axes[0] * self.half.x, self.axes[1] * self.half.y];
+        [x + y, y - x, -x - y, x - y]
+    }
+
     /// The box moved by `shift`.
     #[inline(always)]
     pub(super) fn shifted(&self, shift: Vec2) -> Rect {
@@ -1204,8 +1433,10 @@ pub(super) fn each_axis(
     let mut x_and_y = false;
     for shape in [a, b] {
         match shape {
-            Form::Rect(rect) if rect.rot == Rotation2d::IDENTITY => x_and_y = true,
-            Form::Rect(rect) => {
+            Form::Rect(rect) | Form::Rounded(rect, _) if rect.rot == Rotation2d::IDENTITY => {
+                x_and_y = true;
+            }
+            Form::Rect(rect) | Form::Rounded(rect, _) => {
                 along(rect.axes[0])?;
                 along(rect.axes[1])?;
             }
@@ -1223,13 +1454,26 @@ pub(super) fn each_axis(
         along(Vec2::X)?;
         along(Vec2::Y)?;
     }
-    if let (Form::Ball(centre, _), polygon) | (polygon, Form::Ball(centre, _)) = (a, b)
-        && let Some(vertices) = polygon.vertices()
-    {
-        let centre = *centre - polygon.anchor();
-        along(nearest_vertex(vertices, centre) - centre)?;
+    if a.is_rounded() || b.is_rounded() {
+        along(nearest_corners(a, b))?;
     }
     Some(())
+}
+
+/// From the corner of `a` nearest to one of `b`'s, to that one: see [`Form::each_corner`].
+fn nearest_corners(a: &Form<'_>, b: &Form<'_>) -> Vec2 {
+    let offset = a.anchor() - b.anchor();
+    let mut nearest = (f32::INFINITY, Vec2::ZERO);
+    a.each_corner(|p| {
+        let p = p + offset;
+        b.each_corner(|q| {
+            let d = q - p;
+            if d.length_squared() < nearest.0 {
+                nearest = (d.length_squared(), d);
+            }
+        });
+    });
+    nearest.1
 }
 
 /// How far along `axis`, times its length, `a` can move from where it is and still overlap
@@ -1306,14 +1550,6 @@ fn furthest(vertices: &[Vec2], dir: Vec2) -> Vec2 {
     *furthest.expect("a polygon has vertices")
 }
 
-/// The vertex of `vertices` nearest to `p`.
-fn nearest_vertex(vertices: &[Vec2], p: Vec2) -> Vec2 {
-    let nearest = vertices
-        .iter()
-        .min_by(|q, r| q.distance_squared(p).total_cmp(&r.distance_squared(p)));
-    *nearest.expect("a polygon has vertices")
-}
-
 /// The span of `vertices` along `axis`.
 fn project(vertices: &[Vec2], axis: Vec2) -> (f32, f32) {
     vertices
@@ -1322,4 +1558,45 @@ fn project(vertices: &[Vec2], axis: Vec2) -> (f32, f32) {
             let d = p.dot(axis);
             (lo.min(d), hi.max(d))
         })
+}
+
+/// [`RoundedPair::of`], for a pair with a capsule: `None` for any other pair.
+///
+/// [`touch`] and [`entry_and_exit`] take a ball against a segment in arms of their own, and a
+/// capsule's pair by this: with both in one match, LLVM laid out the loop of 2D ball–box `cast`
+/// under `Transform2d` otherwise, though it takes neither, and it took 23.5 ns instead of 23.1.
+/// So it did with this a method of `RoundedPair`, or a function named `capsule_pair` or
+/// `with_capsule`: the name alone moved it. After a change here, diff the basic pairs' loops
+/// with `main`'s.
+#[inline(always)]
+fn pair_with_capsule(a: &Form<'_>, b: &Form<'_>) -> Option<RoundedPair> {
+    use Form::{Ball, Point, Rounded};
+    let pair = |point, radius, rect, swapped| {
+        Some(RoundedPair {
+            point,
+            radius,
+            rect,
+            swapped,
+        })
+    };
+    // `c`'s center against `d` widened by `c`, if they turn alike.
+    let aligned = |c: &Rect, d: &Rect, radius| {
+        (c.rot == d.rot).then(|| RoundedPair {
+            point: c.centre,
+            radius,
+            rect: d.widened(c.half),
+            swapped: false,
+        })
+    };
+    match (a, b) {
+        (Point(p), Rounded(rect, r)) => pair(*p, *r, *rect, false),
+        (Ball(p, s), Rounded(rect, r)) => pair(*p, s + r, *rect, false),
+        (Rounded(rect, r), Point(q)) => pair(*q, *r, *rect, true),
+        (Rounded(rect, r), Ball(q, s)) => pair(*q, r + s, *rect, true),
+        (Rounded(c, r), Rounded(d, s)) => aligned(c, d, r + s),
+        (Rounded(c, r), Form::Rect(d)) | (Form::Rect(c), Rounded(d, r)) => aligned(c, d, *r),
+        (Rounded(c, r), Form::Segment(segment)) => aligned(c, &segment.as_box(), *r),
+        (Form::Segment(segment), Rounded(d, r)) => aligned(&segment.as_box(), d, *r),
+        _ => None,
+    }
 }

@@ -52,9 +52,15 @@ const SIGNS: [(Vec2, &str); 7] = [
 /// A tile, at its center.
 static TILE: Box2d = Box2d::square(0.5);
 
-/// The character: a box 0.8 wide and 1.5 tall, or a ball 0.9 across.
+/// The character: a box 0.8 wide and 1.5 tall, a ball 0.9 across, or a capsule as wide and as
+/// tall as the box.
 static BOX: Shape2d = Shape2d::Box2d(Box2d::new(Vec2::new(0.4, 0.75)));
 static BALL: Shape2d = Shape2d::Ball(Ball::new(0.45));
+static CAPSULE: Shape2d = Shape2d::Capsule(Capsule::new(
+    Vec2::new(0.0, -0.35),
+    Vec2::new(0.0, 0.35),
+    0.4,
+));
 
 /// How fast the character runs, in tiles a second, and how fast it gets there, in tiles a
 /// second a second: on the floor, and in the air.
@@ -147,13 +153,19 @@ pub fn on_wall(slide: &Slide) -> Option<f32> {
 /// if it's on the left, 1 if it's on the right. Its lower half
 /// is cast that far each way, to see what it hits.
 pub fn wall_near(level: &Level, body: &Shape2d, pos: Vec2, reach: f32) -> Option<f32> {
-    // A box's lower half is a box. A ball is cast whole, and
-    // only what it touches below its center counts.
+    // A box's lower half is a box, and a capsule's is the capsule
+    // around the lower half of its segment. A ball is cast whole.
+    // Only what they touch below the center counts.
     let (half, at) = match *body {
         Shape2d::Box2d(b) => {
             let size = b.half_size * Vec2::new(1.0, 0.5);
             let below = pos - Vec2::new(0.0, size.y);
             (Shape2d::Box2d(Box2d::new(size)), below)
+        }
+        Shape2d::Capsule(c) => {
+            let bottom = if c.a.y <= c.b.y { c.a } else { c.b };
+            let middle = 0.5 * (c.a + c.b);
+            (Shape2d::capsule(bottom, middle, c.radius), pos)
         }
         shape => (shape, pos),
     };
@@ -288,6 +300,7 @@ impl Contact {
 enum Body {
     Box,
     Ball,
+    Capsule,
 }
 
 impl Body {
@@ -295,6 +308,7 @@ impl Body {
         match self {
             Self::Box => &BOX,
             Self::Ball => &BALL,
+            Self::Capsule => &CAPSULE,
         }
     }
 }
@@ -553,6 +567,7 @@ impl Platformer {
             ui.horizontal(|ui| {
                 ui.selectable_value(&mut self.body, Body::Box, "Box");
                 ui.selectable_value(&mut self.body, Body::Ball, "Ball");
+                ui.selectable_value(&mut self.body, Body::Capsule, "Capsule");
             });
             ui.end_row();
             ui.label("Steps a second").on_hover_text(
@@ -758,6 +773,21 @@ impl Platformer {
                 let ends = [s.a, s.b].map(|end| view.screen(self.pos + end));
                 painter.line_segment(ends, stroke);
             }
+            Shape2d::Capsule(c) => {
+                // Half a circle around each end, the far side of each from the other end.
+                let along = (c.b - c.a).normalize_or(Vec2::Y);
+                let outline = [(c.b, along), (c.a, -along)]
+                    .into_iter()
+                    .flat_map(|(end, out)| {
+                        (0..=16).map(move |i| {
+                            let angle = std::f32::consts::PI * (i as f32 / 16.0 - 0.5);
+                            let dir = Rotation2d::radians(angle) * out;
+                            view.screen(self.pos + end + dir * c.radius)
+                        })
+                    });
+                let shape = egui::Shape::convex_polygon(outline.collect(), fill, stroke);
+                painter.add(shape);
+            }
         }
         // How far it would go in a tenth of a second.
         let vel = view.screen_vec(self.vel * 0.1);
@@ -912,7 +942,7 @@ mod tests {
 
     /// Each body, at each rate the side panel offers.
     fn bodies_and_rates() -> impl Iterator<Item = (Body, u32)> {
-        [Body::Box, Body::Ball]
+        [Body::Box, Body::Ball, Body::Capsule]
             .into_iter()
             .flat_map(|body| RATES.map(|rate| (body, rate)))
     }
@@ -952,6 +982,7 @@ mod tests {
             Shape2d::Ball(b) => Vec2::splat(b.radius),
             Shape2d::Point(_) => Vec2::ZERO,
             Shape2d::Segment(s) => s.a.abs().max(s.b.abs()),
+            Shape2d::Capsule(c) => c.a.abs().max(c.b.abs()) + c.radius,
         }
     }
 
@@ -1008,7 +1039,7 @@ mod tests {
 
     #[test]
     fn it_lands_and_stands_still() {
-        for body in [Body::Box, Body::Ball] {
+        for body in [Body::Box, Body::Ball, Body::Capsule] {
             let mut game = landed(body);
             let half = half_size(body);
             let at = game.pos;
@@ -1034,7 +1065,7 @@ mod tests {
 
     #[test]
     fn it_runs_over_the_seams_without_a_bump() {
-        for body in [Body::Box, Body::Ball] {
+        for body in [Body::Box, Body::Ball, Body::Capsule] {
             let mut game = landed(body);
             let y = game.pos.y;
             for step in 0..steps(1.0) {
@@ -1149,7 +1180,7 @@ mod tests {
 
     #[test]
     fn it_slides_down_a_wall_of_tiles_without_catching() {
-        for body in [Body::Box, Body::Ball] {
+        for body in [Body::Box, Body::Ball, Body::Capsule] {
             let mut game = Platformer {
                 body,
                 ..Platformer::default()
@@ -1182,7 +1213,7 @@ mod tests {
 
     #[test]
     fn it_jumps_off_a_wall_it_is_next_to() {
-        for body in [Body::Box, Body::Ball] {
+        for body in [Body::Box, Body::Ball, Body::Capsule] {
             let mut game = Platformer {
                 body,
                 ..Platformer::default()
@@ -1229,7 +1260,11 @@ mod tests {
         let level = Level::read(MAP);
         // A twentieth of a tile right of the shaft's left wall, whose right side is at x = 51,
         // and which runs from y = 4 to 12.
-        for (body, shape) in [(Body::Box, &BOX), (Body::Ball, &BALL)] {
+        for (body, shape) in [
+            (Body::Box, &BOX),
+            (Body::Ball, &BALL),
+            (Body::Capsule, &CAPSULE),
+        ] {
             let x = 51.05 + half_size(body).x;
             let near = |y: f32| wall_near(&level, shape, Vec2::new(x, y), WALL_NEAR);
             // Its center is below the wall's foot: only its upper half is beside it.

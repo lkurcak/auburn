@@ -55,11 +55,10 @@ impl<'a, S: Shape, T: Transformation2d> Collider<'a, S, T> {
     /// Whether this collider overlaps `other`. Touching counts, as in the casts: shapes that
     /// only touch collide.
     ///
-    /// Points, balls, boxes, polygons and segments have exact formulas against each other, under
-    /// the crate's transformations, but for a ball that one stretches. For those pairs,
-    /// [`penetrates`](Self::penetrates) gives a vector exactly when `collides` is true, and a
-    /// cast at rest finds them overlapping exactly then too, but for a ball against a polygon or
-    /// a segment.
+    /// Points, balls, boxes, polygons, segments and capsules have exact formulas against each
+    /// other, under the crate's transformations, but for a ball or a capsule that one stretches.
+    /// For those pairs, [`penetrates`](Self::penetrates) gives a vector exactly when `collides`
+    /// is true, and a cast at rest finds them overlapping exactly then too.
     ///
     /// # Examples
     ///

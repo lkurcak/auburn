@@ -180,6 +180,33 @@ Segments in 3D (agent, 3 Dec 2026, #75):
   ordered the rest of the out-of-line span otherwise, and two turned boxes' `toi` took 148 ns
   instead of 140. The basic pairs' loops, and auburn3d's functions, are `main`'s.
 
+Capsules in 2D (agent, 3 Dec 2026, #76):
+
+- A capsule is a box of no width along its segment, rounded by its radius, as a ball is its
+  center rounded by its own. So a point or a ball against one, a ball against a segment, and a
+  capsule against a box, a segment or a capsule turned the same way, as an upright character
+  against a level's walls, are a point against a rounded box: the formula of a ball against a
+  box, with the radii summed and `b`'s box widened by `a`'s. A capsule of one point is a ball.
+- Against a shape turned another way, or a polygon, `collides` and `penetrates` take the
+  separating axis test with each span widened by the radii, and one more axis, between the
+  cores' nearest corners, where two rounded ends meet: exact, as the randomized suite checks.
+  The casts go through support functions, and at rest take `collides`' answer, so that the two
+  agree, as a ball's against a polygon now does too.
+- `move_and_slide` grows a box by its skin into a box rounded by it, so a box against a capsule
+  or a segment has a capsule's exact casts.
+- Where the capsules' cases go moves the basic pairs' code, which never takes them. Inlined into
+  the matches of `collides` and `penetrates`, they changed twelve of the basic pairs' loops, and
+  left some `penetrates` a call. Out of line, taking the forms, a capsule's `collides` took 11 to
+  13 ns, against the formula's 1.4 to 1.6, as the call read the forms back with loads wider
+  than the stores that wrote them. So `collides` and `penetrates` take a capsule's pairs, and a
+  ball against a segment, first, to functions of the colliders that build the forms again,
+  which LLVM leaves out for the other pairs: the three basic `collides` loops that it reorders
+  take what `main`'s do, within 0.02 ns. In the casts, a ball against a segment in one match
+  with the capsules' pairs laid out 2D ball–box `cast` under `Transform2d` otherwise, 0.45 ns
+  slower, and so did a function of the capsules' pairs named `capsule_pair` or `with_capsule`,
+  where `pair_with_capsule` didn't: the name alone moved it. After a change there, diff the
+  basic pairs' loops with `main`'s.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 

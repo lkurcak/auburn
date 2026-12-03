@@ -21,8 +21,9 @@ frame, or its [platformer](https://lkurcak.github.io/auburn/#platformer), which 
 ## Shapes, and where they are
 
 A shape is in its own frame: a `Point` at its origin, a `Ball` by its radius and a `Box2d` by its
-half size, around it, a `Segment` by its two ends, a convex `Poly2d` by its vertices, or a shape
-of the game's own, which implements `Shape`. `Shape2d` is any of the built-in ones but a polygon.
+half size, around it, a `Segment` by its two ends, a `Capsule` by the ends of its segment and its
+radius, a convex `Poly2d` by its vertices, or a shape of the game's own, which implements `Shape`.
+`Shape2d` is any of the built-in ones but a polygon.
 
 A shape's `at` puts it somewhere, as a `Collider`: at a `Vec2`, or under a `ScaleTranslate2d`,
 which scales it too, or a `Transform2d`, which turns it as well. A collider borrows the two, so

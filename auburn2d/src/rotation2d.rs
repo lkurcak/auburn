@@ -58,6 +58,11 @@ impl Rotation2d {
         }
     }
 
+    /// The rotation that turns X onto `dir`, a unit vector.
+    pub(crate) const fn turning_x_to(dir: Vec2) -> Self {
+        Self { a: dir }
+    }
+
     /// Get the angle of the rotation in radians.
     ///
     /// The returned angle is in the range [-PI, PI].

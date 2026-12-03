@@ -3,8 +3,11 @@
 //! Growing a shape by the skin rounds it by that radius. For the basic pairs, the grown pair is
 //! a pair the casts have exact formulas for: the one that is a point or a ball takes the skin,
 //! and two boxes turned the same way are a ball the size of the skin, at the moving box's
-//! center, against a box with both half sizes. Every other pair goes through the support
-//! functions, with the skin added to the moving shape's rounding.
+//! center, against a box with both half sizes. A moving capsule takes the skin on its radius,
+//! and a moving box grown by it is a box rounded by it, as a capsule is its segment rounded by
+//! its radius: so a point, a ball, a box or a capsule against a capsule or a segment has the
+//! casts of a capsule's pairs. Every other pair goes through the support functions, with the
+//! skin added to the moving shape's rounding.
 //!
 //! A cast of the grown pair stops the shape a skin away from what it hits, and moving it back
 //! along the normal by the skin, from there, makes it touch: [`contact_point`] finds where.
@@ -119,6 +122,8 @@ fn skin<S: Shape, T: Transformation2d>(a: &Collider<'_, S, T>, x: &Form<'_>) -> 
         Form::Point(_) => 0.0,
         Form::Ball(_, radius) => *radius,
         Form::Rect(rect) => rect.half.min_element(),
+        // How far it reaches across its segment.
+        Form::Rounded(rect, radius) => rect.half.min_element() + radius,
         Form::Polygon(_) | Form::Segment(_) | Form::Other => {
             let width = a.support(Vec2::X).x - a.support(Vec2::NEG_X).x;
             let height = a.support(Vec2::Y).y - a.support(Vec2::NEG_Y).y;
@@ -139,21 +144,35 @@ fn goes_into(vel: Vec2, normal: Vec2) -> bool {
     vel.dot(normal) < -ALONG * vel.length()
 }
 
-/// The form of a point, ball or box moved by `shift`, or `None` for any other.
+/// The form of a point, ball, box or capsule moved by `shift`, or `None` for any other.
 fn shifted(x: &Form<'_>, shift: Vec2) -> Option<Form<'static>> {
     Some(match x {
         Form::Point(p) => Form::Point(*p + shift),
         Form::Ball(p, r) => Form::Ball(*p + shift, *r),
         Form::Rect(rect) => Form::Rect(rect.shifted(shift)),
+        Form::Rounded(rect, r) => Form::Rounded(rect.shifted(shift), *r),
         Form::Polygon(_) | Form::Segment(_) | Form::Other => return None,
     })
 }
 
 /// The pair `a` and `b`, with `a` grown by `skin`, as two forms with exact casts, or `None` if
-/// it has none.
+/// it has none. A box grown by the skin is a box rounded by it, as a capsule is its box rounded
+/// by its radius: against a capsule or a segment, it has exact casts where a capsule would.
 fn grown(a: &Form<'_>, b: &Form<'_>, skin: f32) -> Option<(Form<'static>, Form<'static>)> {
-    use Form::{Ball, Point, Rect};
+    use Form::{Ball, Point, Rect, Rounded, Segment};
+    let copied = match b {
+        Point(q) => Point(*q),
+        Ball(q, s) => Ball(*q, *s),
+        Rect(s) => Rect(*s),
+        Rounded(s, r) => Rounded(*s, *r),
+        Segment(s) => Segment(*s),
+        Form::Polygon(_) | Form::Other => return None,
+    };
     Some(match (a, b) {
+        (Point(p), Rounded(..) | Segment(_)) => (Ball(*p, skin), copied),
+        (Ball(p, r), Rounded(..) | Segment(_)) => (Ball(*p, r + skin), copied),
+        (Rounded(c, r), _) => (Rounded(*c, r + skin), copied),
+        (Rect(c), Rounded(..) | Segment(_)) => (Rounded(*c, skin), copied),
         (Point(p), Point(q)) => (Ball(*p, skin), Point(*q)),
         (Point(p), Ball(q, s)) => (Ball(*p, skin), Ball(*q, *s)),
         (Point(p), Rect(s)) => (Ball(*p, skin), Rect(*s)),
