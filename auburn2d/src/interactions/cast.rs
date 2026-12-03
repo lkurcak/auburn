@@ -861,7 +861,8 @@ impl Rect {
         } else {
             let e = rot * e;
             let length = e.length();
-            let rot = Rotation2d::turning_x_to(e / length);
+            let dir = e / length;
+            let rot = Rotation2d::from_cos_sin(dir.x, dir.y);
             Rect::new(center, rot, Vec2::new(0.5 * length, 0.0))
         }
     }

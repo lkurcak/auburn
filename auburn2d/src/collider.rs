@@ -58,7 +58,9 @@ impl<'a, S: Shape, T: Transformation2d> Collider<'a, S, T> {
     /// Points, balls, boxes, polygons, segments and capsules have exact formulas against each
     /// other, under the crate's transformations, but for a ball or a capsule that one stretches.
     /// For those pairs, [`penetrates`](Self::penetrates) gives a vector exactly when `collides`
-    /// is true, and a cast at rest finds them overlapping exactly then too.
+    /// is true, and a cast at rest finds them overlapping exactly then too. A point or a segment
+    /// touches a segment only where it is on it, as computed: see
+    /// [`Segment`](crate::prelude::Segment).
     ///
     /// # Examples
     ///

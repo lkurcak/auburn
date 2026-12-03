@@ -11,8 +11,10 @@ use crate::Vec2;
 /// world, as for a level's walls, and under a [`Transform2d`](crate::prelude::Transform2d) it
 /// turns about its frame's origin, as a sword does about the hand that holds it.
 ///
-/// Touching counts, as for every shape: a point that crosses a segment touches it then, and
-/// [`toi`](crate::prelude::Collider::toi) gives when.
+/// Touching counts, as for every shape. A segment has no width, so a point touches one only
+/// where it is on it, and two segments only where they cross or meet, as two points do where
+/// they coincide: a ray moving across one, or a segment moving across a parallel one, touches
+/// it at one moment, which [`toi`](crate::prelude::Collider::toi) gives.
 ///
 /// # Examples
 ///

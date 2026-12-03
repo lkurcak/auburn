@@ -87,6 +87,11 @@ fn a_plank_falls_flat_onto_a_floor() {
     assert_eq!(hit.normal, Vec2::Y);
     // The middle of where they touch.
     assert_eq!(hit.point, Vec2::new(0.5, 0.0));
+    // It crosses it at once.
+    let toi_and_exit = plank
+        .at(&plank_at)
+        .toi_and_exit(&floor.at(&Vec2::ZERO), vel);
+    assert_eq!(toi_and_exit, Some((1.5, 1.5)));
 }
 
 #[test]

@@ -135,7 +135,7 @@ fn check_ball(x: f32, r: f32, exp: Expected) {
     for (frame_name, frame) in frames() {
         let half = half_in(frame);
         let target = Box2d::new(half);
-        let shape_target = Shape2d::box2d(half.x, half.y);
+        let shape_target = Shape2d::box2d(half);
         let shape_ball = Shape2d::ball(r);
         let start = frame(Vec2::new(x, START_Y));
         for zero in [0.0, -0.0] {

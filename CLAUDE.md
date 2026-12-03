@@ -303,6 +303,15 @@ From the third review (agent, 3 Dec 2026, #78). What it changes goes out in 0.6.
   them apart by construction: rustc leaves out the other arm of an `if` on a constant once a
   function is monomorphized. A `match` on an enum constant keeps every arm on stable 1.100.
 
+The API before 0.6.0 (agent, 3 Dec 2026, #79):
+
+- A `Transform2d` converts into bevy's `Transform` with a z scale of 1, not its own: a negative
+  scale is a half turn in the plane, which `(s, s, 1)` keeps, where `(s, s, s)` would mirror.
+- A bevy `Transform` turned off the z axis converts into its turn about z, `w + z k` normalized,
+  so that the `Rotation2d` is of unit length, as `from_cos_sin` checks in a debug build. Divided
+  by the whole quaternion's length, as it was, it came out shorter and shrank the shape: to
+  nothing, under a quarter turn about x.
+
 ## Reviews
 
 - Every ten or so merged pull requests, and before a release that breaks the API, review: the

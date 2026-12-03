@@ -154,6 +154,34 @@ mod bevy_transform {
         // Uneven: the larger magnitude, which covers a ball.
         assert_eq!(scale(1.0, -3.0, 9.0), 3.0);
     }
+
+    /// Into bevy's `Transform`, as 3D's converts into it, a `Transform2d` places a shape where
+    /// it does, and comes back as it was. A negative scale is a half turn, and stays one.
+    #[test]
+    fn from_transform2d() {
+        let near_half_turn = std::f32::consts::PI - 2.0 * f32::EPSILON;
+        for angle in [0.0, 0.5, 2.0, near_half_turn, std::f32::consts::PI, -1.0] {
+            for scale in [1.0, 2.5, -1.0] {
+                let at = Vec2::new(3.0, -1.0);
+                let ours = Transform2d::from_translation(at)
+                    .with_angle(angle)
+                    .with_scale(scale);
+                let bevy = Transform::from(ours);
+                assert_eq!(bevy.translation, at.extend(0.0));
+                assert_eq!(bevy.scale, Vec3::new(scale, scale, 1.0));
+                for p in [Vec2::new(1.0, 0.0), Vec2::new(-0.5, 2.0)] {
+                    let off = (bevy.apply(p) - ours.apply(p)).length();
+                    assert!(off < 1e-5, "{angle}, {scale}: off by {off}");
+                }
+                let back = Transform2d::from(bevy);
+                assert_eq!((back.translation, back.scale), (at, scale));
+                let (cos, sin) = back.rotation.to_cos_sin();
+                let (want_cos, want_sin) = ours.rotation.to_cos_sin();
+                let off = Vec2::new(cos - want_cos, sin - want_sin).length();
+                assert!(off < 1e-6, "{angle}, {scale}: turned back by {off}");
+            }
+        }
+    }
 }
 
 /// `Poly2d::regular` went clockwise, and the Point–Poly2d casts at rest checked for a

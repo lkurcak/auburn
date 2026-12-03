@@ -42,17 +42,6 @@ impl Transformation2d for Transform2d {
     }
 }
 
-#[cfg(feature = "bevy")]
-impl From<Transform2d> for bevy::prelude::Isometry2d {
-    fn from(value: Transform2d) -> Self {
-        let (cos, sin) = value.rotation.to_cos_sin();
-        Self {
-            rotation: bevy::math::Rot2::from_sin_cos(sin, cos),
-            translation: value.translation,
-        }
-    }
-}
-
 impl Transform2d {
     pub const IDENTITY: Self = Self {
         translation: Vec2::ZERO,

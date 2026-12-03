@@ -19,29 +19,33 @@ impl Default for Shape2d {
 }
 
 impl Shape2d {
-    pub fn point() -> Self {
+    /// A point, as [`Point`].
+    pub const fn point() -> Self {
         Self::Point(Point)
     }
 
-    pub fn ball(radius: f32) -> Self {
+    /// A ball of `radius`, as [`Ball::new`].
+    pub const fn ball(radius: f32) -> Self {
         Self::Ball(Ball::new(radius))
     }
 
-    pub fn square(half_width: f32) -> Self {
-        Self::Box2d(Box2d::new(Vec2::new(half_width, half_width)))
+    /// A square box of `half_size` each way, as [`Box2d::square`].
+    pub const fn square(half_size: f32) -> Self {
+        Self::Box2d(Box2d::square(half_size))
     }
 
-    pub fn box2d(half_width: f32, half_height: f32) -> Self {
-        Self::Box2d(Box2d::new(Vec2::new(half_width, half_height)))
+    /// A box of `half_size`, as [`Box2d::new`].
+    pub const fn box2d(half_size: Vec2) -> Self {
+        Self::Box2d(Box2d::new(half_size))
     }
 
-    /// A segment from `a` to `b`.
-    pub fn segment(a: Vec2, b: Vec2) -> Self {
+    /// A segment from `a` to `b`, as [`Segment::new`].
+    pub const fn segment(a: Vec2, b: Vec2) -> Self {
         Self::Segment(Segment::new(a, b))
     }
 
-    /// A capsule of `radius` around the segment from `a` to `b`.
-    pub fn capsule(a: Vec2, b: Vec2, radius: f32) -> Self {
+    /// A capsule of `radius` around the segment from `a` to `b`, as [`Capsule::new`].
+    pub const fn capsule(a: Vec2, b: Vec2, radius: f32) -> Self {
         Self::Capsule(Capsule::new(a, b, radius))
     }
 

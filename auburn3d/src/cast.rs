@@ -76,10 +76,28 @@
 //!
 //! # Points
 //!
-//! Two points touch only where they coincide, as with [`collides`](Collider::collides). A point
-//! that moves through another one enters and exits it at the same time, and one that misses it,
-//! by more than rounding, gives `None`. So does a point that moves through a segment, or misses
-//! it, and a segment that sweeps across another one enters and exits it at the same time too.
+//! Two points touch only where they coincide, as with [`collides`](Collider::collides), and a
+//! point or a segment touches a [segment](crate::prelude::Segment) only where it is on it. So a
+//! point that moves through another one, or through a segment, touches it at one moment, as a
+//! segment does that sweeps across another one: [`toi_and_exit`](Collider::toi_and_exit) gives
+//! that moment as both the entry and the exit, `(t, t)`. A point that moves along a segment
+//! touches it from one end to the other, and one that misses either, by more than rounding,
+//! gives `None`.
+//!
+//! ```
+//! use auburn3d::prelude::*;
+//!
+//! // A pole from (2, -1, 0) to (2, 1, 0). A point moving along +x goes through it at x = 2, and
+//! // one moving along +z beside it, at x = 0, misses it.
+//! let pole = Segment::new(Vec3::new(2.0, -1.0, 0.0), Vec3::new(2.0, 1.0, 0.0));
+//! let pole = pole.at(&Vec3::ZERO);
+//! assert_eq!(Point.at(&Vec3::ZERO).toi_and_exit(&pole, Vec3::X), Some((2.0, 2.0)));
+//! assert_eq!(Point.at(&Vec3::ZERO).toi_and_exit(&pole, Vec3::Z), None);
+//!
+//! // From (2, -3, 0), along it, it touches it from y = -1 to y = 1.
+//! let below = Vec3::new(2.0, -3.0, 0.0);
+//! assert_eq!(Point.at(&below).toi_and_exit(&pole, Vec3::Y), Some((2.0, 4.0)));
+//! ```
 //!
 //! # Contact normals
 //!
