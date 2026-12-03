@@ -55,9 +55,9 @@ boxes at positions.
 1. 2D's `collides` first.
 2. Undo, on top of it, what #76 had to take out of the shared match. Inline a capsule's arms
    into `overlaps`, which changed twelve loops then. The basic pairs' loops should stay
-   `main`'s: diff them with the script from the item before this one. Build them with stable
-   too, as `cargo bench` here takes the default toolchain, nightly, and only stable keeps a
-   `match` on a constant whole.
+   `main`'s: `python3 benches/diff-loops.py`, and again with `--toolchain stable`, as
+   `cargo bench` here takes the default toolchain, nightly, and only stable keeps a `match` on
+   a constant whole.
 3. If they do, the other queries, and 3D. Then the notes in the code and in `CLAUDE.md`'s
    Design on where a test goes come down to the rule, and the workarounds they describe can
    go.

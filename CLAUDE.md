@@ -70,14 +70,17 @@ default branch, so it has to be true there.
   itself, a function goes through the shim that makes it a `Fn`, which LLVM left out of line
   for the larger ones, though the function is `#[inline(always)]`. `rg 'callq.*formula'` in the
   loops' assembly finds any that are called.
-- To see why a query is slower than the formula, read the loop that times it:
-  `cargo rustc -p auburn-benches --bench queries2d --profile bench --target-dir <scratch> --
-  --emit asm -C symbol-mangling-version=v0`, then `rustfilt` the `.s` under
-  `<scratch>/release/build/auburn-benches/*/out/`. Each loop is a `Bencher::iter` named after
-  its pair: auburn's `collides`, `penetrates`, `toi`, `cast` and `toi_and_exit` are closures
-  `#1`, `#4`, `#7`, `#10` and `#13` of `queries`, and a formula's is named after its function. `llvm-mca
-  -mcpu=znver4` on a loop's body estimates its cycles. A call left in it hides which pair it
-  is, so every other pair's code stays, and a branch on a sign mispredicts on random inputs.
+- After a change to the queries, `python3 benches/diff-loops.py` lists the benchmark loops it
+  moved, against `main` or another commit, and how: the instructions that came or went, the
+  jumps and the calls, and the functions they call that changed, auburn's out-of-line ones
+  included ([`benches/README.md`](benches/README.md)). Put what it says in the pull request.
+- To see why a query is slower than the formula, read the loop that times it: the script
+  writes each one to `target/loops/head/<id>.s`, by benchmark id, followed by the functions it
+  calls. `llvm-mca -mcpu=znver4` on a loop's body estimates its cycles. A call left in it hides
+  which pair it is, so every other pair's code stays, and a branch on a sign mispredicts on
+  random inputs. Each loop is a `Bencher::iter`, which LLVM merges with any other that is the
+  same to the byte, as parry's loops of a pair at `Vec2` and under `Transform2d` are: the
+  script finds each benchmark's from its pair's `queries`, through the calls and vtables.
 - A rare path kept as a call, `#[cold]` or not, slows the loop though it is never taken: 2D
   ball–ball `toi` takes 10.1 ns with `point_ball_times_scaled` a `#[cold]` call, and 7.8 with
   it inlined.

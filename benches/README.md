@@ -52,3 +52,26 @@ against a turned box hits it on an edge in pair 330, and parry stops 4e-4 short 
 its normal off by 0.03.
 
 Times depend on the machine and on what else runs on it, so there are none here: run them.
+
+## Which loops a change moved
+
+A change to one pair's code can move the loops of pairs that never run it, as LLVM inlines and
+lays out a query before it folds away the arms that a pair never takes.
+[`diff-loops.py`](diff-loops.py) builds the benchmarks' assembly for two versions of the code,
+and diffs the loop that times each benchmark with the other version's:
+
+```sh
+python3 benches/diff-loops.py                     # the working tree against main
+python3 benches/diff-loops.py HEAD~1 HEAD         # two commits
+python3 benches/diff-loops.py --bench 2d --diff   # 2D only, and print the diffs
+python3 benches/diff-loops.py --toolchain stable  # built by rustup's stable
+```
+
+It lists the loops that changed, by benchmark id, and how: how many instructions they have,
+their conditional jumps and calls where those changed, and which instructions came or went,
+or whether the same ones only moved. A loop that is the same but calls a function that
+changed, of auburn's or of the benchmark's own, is listed too. Each loop goes into
+`target/loops/base/<id>.s` and `target/loops/head/<id>.s`, followed by the functions it calls,
+for `diff -r`, or for `llvm-mca -mcpu=znver4` on its body. Building a commit takes a minute or
+two, once: its assembly is kept. It reads the x86-64 assembly of Linux, and needs `rustfilt`
+(`cargo install rustfilt`).
