@@ -1,0 +1,539 @@
+//! A capsule against any shape, and a ball against a segment: whether they overlap, the shortest
+//! move that parts them, and the casts. Each query takes these pairs, by [`is_pair`], to the
+//! functions here, which take the colliders and find their forms again: `penetrates` first,
+//! `collides` and `toi` from the arm of their match for the pairs without a formula, and `cast`
+//! and `toi_and_exit` from the functions out of line that theirs call. LLVM folds `is_pair` away
+//! for the other pairs, but where it is tested still moved their code: first in every query, it
+//! changed the benchmarks' loops of sixteen basic pairs' `collides`, `toi_and_exit` and `cast`.
+//! So did the inline attributes of functions here, which those pairs never call: `toi`'s test,
+//! first or in that arm, changed five `toi_and_exit` loops while [`toi`] was `#[inline]` or
+//! `#[inline(never)]`, as [`span_by_cores`] did as `#[inline(never)]`, and [`hit_by_cores`] six
+//! `cast` loops. As they are, the basic pairs' loops are `main`'s: diff them after a change
+//! here.
+//!
+//! A capsule is the box of no width along its segment, rounded by its radius, as a ball is its
+//! center rounded by its own, and against a ball, a segment is that box too. So a point or a
+//! ball against a capsule, a ball against a segment, and a capsule against a box, a segment or a
+//! capsule turned the same way, as an upright character against a level's walls and floors,
+//! are a point against a rounded box, as in 2D: the formulas of a ball against a box, with the
+//! radii summed, and `b`'s box widened by `a`'s, as for two boxes. See [`RoundedPair`].
+//!
+//! Turned another way, a capsule overlaps a shape while its segment is within its radius of it,
+//! and the way out is the segment's, by the radius more, or out from the shape's nearest point:
+//! against a segment or a capsule, by where the two segments are nearest, and against a box, by
+//! the separating axis test, if the segment is in the box, as in [`separating_axes`], and
+//! otherwise by the distance between them, by GJK, which is exact for two polytopes up to
+//! rounding. The casts go through support functions, with a capsule as its segment rounded by
+//! its radius, but at rest, where they take `collides`' answer, so that the two agree.
+//!
+//! [`separating_axes`]: super::separating_axes
+
+use crate::Vec3;
+use crate::algorithm::toi::{nearest_to_origin, rounded_shape_cast};
+use crate::algorithm::{epa, gjk};
+use crate::cast::{CastHit, from_span, is_at_rest};
+use crate::collider::Collider;
+use crate::interactions::cast::{
+    Cuboid, Form, Segment, Touch, ball_cuboid_entry_and_exit, ball_cuboid_touch, cores_hit, radii,
+};
+use crate::interactions::generic::{
+    ball_cuboid_penetration, in_rounded_aabb, length_and_direction,
+};
+use crate::interactions::segments::{across, between, nearest_between};
+use crate::interactions::separating_axes::{
+    segment_contact_point, segment_overlap, segment_penetration,
+};
+use crate::shape::Shape;
+use crate::transformation::Transformation3d;
+
+const GJK_MAX_ITERATIONS: usize = 30;
+
+/// Whether `a` and `b` are a capsule and any shape, or a ball and a segment: the pairs this
+/// takes.
+#[cfg_attr(not(debug_assertions), inline(always))]
+pub(super) fn is_pair(a: &Form, b: &Form) -> bool {
+    use Form::{Ball, Rounded, Segment};
+    matches!(
+        (a, b),
+        (Rounded(..), _) | (_, Rounded(..)) | (Ball(..), Segment(_)) | (Segment(_), Ball(..))
+    )
+}
+
+/// [`Collider::collides`] for a pair of [`is_pair`].
+#[inline(never)]
+pub(super) fn collides<S1, S2, T1, T2>(a: &Collider<'_, S1, T1>, b: &Collider<'_, S2, T2>) -> bool
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    match RoundedPair::of(&Form::of(a), &Form::of(b)) {
+        Some(pair) => pair.overlaps(),
+        None => collides_by_cores(a, b),
+    }
+}
+
+/// [`Collider::penetrates`] for a pair of [`is_pair`].
+#[inline(never)]
+pub(super) fn penetrates<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+) -> Option<Vec3>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    match RoundedPair::of(&Form::of(a), &Form::of(b)) {
+        Some(pair) => pair.overlaps().then(|| {
+            let (normal, depth) = pair.penetration();
+            normal * depth
+        }),
+        None => penetrates_by_cores(a, b),
+    }
+}
+
+/// [`Collider::toi`] for a pair of [`is_pair`]. Its inlining is left to LLVM: the module's
+/// docs say why.
+pub(super) fn toi<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+    vel: Vec3,
+) -> Option<f32>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    match RoundedPair::of(&Form::of(a), &Form::of(b)) {
+        Some(pair) => pair.touch(vel).map(|touch| touch.time),
+        None => from_span::toi(span_by_cores(a, b, vel)),
+    }
+}
+
+/// When `a`, moving at `vel`, overlaps `b`, a pair of [`is_pair`], for
+/// [`Collider::toi_and_exit`]: from when it first touches it from now on, as [`toi`] finds it,
+/// to when it last does, for a [`RoundedPair`], and over all of time for any other pair, as
+/// [`span_by_cores`] finds it. `None` if never.
+pub(super) fn span<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+    vel: Vec3,
+) -> Option<(f32, f32)>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    match RoundedPair::of(&Form::of(a), &Form::of(b)) {
+        Some(pair) => pair.entry_and_exit(vel),
+        None => span_by_cores(a, b, vel),
+    }
+}
+
+/// [`Collider::cast`] for a pair of [`is_pair`]: when and how `a`, moving at `vel`, first
+/// touches `b` from now on.
+pub(super) fn hit<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+    vel: Vec3,
+) -> Option<CastHit>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    let (x, y) = (Form::of(a), Form::of(b));
+    let Some(pair) = RoundedPair::of(&x, &y) else {
+        return hit_by_cores(a, b, vel);
+    };
+    let Touch { time, normal } = pair.touch(vel)?;
+    Some(if time > 0.0 {
+        CastHit {
+            time,
+            normal,
+            point: rounded_contact_point(&x, &y, time * vel, normal),
+        }
+    } else {
+        // They overlap now, touching counts: out by the shortest move.
+        let (normal, depth) = pair.penetration();
+        CastHit {
+            time: 0.0,
+            normal,
+            point: rounded_contact_point(&x, &y, depth * normal, normal),
+        }
+    })
+}
+
+// The pairs that aren't a `RoundedPair`, by their cores. Each finds the forms again, as the
+// queries' functions out of line do: with `way_out` in the functions above, which takes them by
+// reference, out of line, the forms stayed in memory, and the formulas read a capsule's rotation
+// back with a load wider than the stores that wrote it, and stalled. Ball–capsule `collides`
+// took 15.7 ns so. Those for the casts are left to LLVM to inline or not, as the module's docs
+// say why.
+
+/// [`collides`] for a pair that isn't a [`RoundedPair`]: by [`way_out`] if it has a formula,
+/// and otherwise by GJK.
+#[inline(never)]
+fn collides_by_cores<S1, S2, T1, T2>(a: &Collider<'_, S1, T1>, b: &Collider<'_, S2, T2>) -> bool
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    match way_out(&Form::of(a), &Form::of(b), Vec3::ZERO) {
+        Some(way_out) => way_out.is_some(),
+        None => gjk(
+            |dir| a.support(dir),
+            |dir| b.support(dir),
+            GJK_MAX_ITERATIONS,
+        )
+        .is_some(),
+    }
+}
+
+/// [`penetrates`] for a pair that isn't a [`RoundedPair`]: by [`way_out`] if it has a formula,
+/// and otherwise by GJK and EPA.
+#[inline(never)]
+fn penetrates_by_cores<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+) -> Option<Vec3>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    match way_out(&Form::of(a), &Form::of(b), Vec3::ZERO) {
+        Some(way_out) => way_out.map(|(normal, depth)| normal * depth),
+        None => {
+            let (support_a, support_b) = (|dir| a.support(dir), |dir| b.support(dir));
+            let simplex = gjk(support_a, support_b, GJK_MAX_ITERATIONS)?;
+            // EPA's vector pushes `b` away from `a`.
+            Some(-epa(simplex, support_a, support_b))
+        }
+    }
+}
+
+/// When `a`, moving at `vel`, overlaps `b`, over all of time (touching counts), for a pair of
+/// [`is_pair`] that isn't a [`RoundedPair`]: through the support functions of the colliders'
+/// cores, but at rest, where it takes `collides`' answer, if the pair has a formula for it. From
+/// when to when, or `None` if never.
+fn span_by_cores<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+    vel: Vec3,
+) -> Option<(f32, f32)>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    let (x, y) = (Form::of(a), Form::of(b));
+    if is_at_rest(vel)
+        && let Some(way_out) = way_out(&x, &y, vel)
+    {
+        return way_out.map(|_| (f32::NEG_INFINITY, f32::INFINITY));
+    }
+    let origin = y.origin(b);
+    rounded_shape_cast(x.core(a, origin), y.core(b, origin), radii(&x, &y), vel)
+}
+
+/// [`hit`] for a pair that isn't a [`RoundedPair`], as [`span_by_cores`] has it, so that the time
+/// is `toi`'s.
+fn hit_by_cores<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+    vel: Vec3,
+) -> Option<CastHit>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    let (x, y) = (Form::of(a), Form::of(b));
+    // At rest, as `collides` finds it.
+    if is_at_rest(vel)
+        && let Some(way_out) = way_out(&x, &y, vel)
+    {
+        let (normal, depth) = way_out?;
+        return Some(CastHit {
+            time: 0.0,
+            normal,
+            point: contact_point(&x, &y, depth * normal, normal),
+        });
+    }
+    let origin = y.origin(b);
+    let hit = cores_hit(x.core(a, origin), y.core(b, origin), radii(&x, &y), vel)?;
+    Some(CastHit {
+        point: hit.point + origin,
+        ..hit
+    })
+}
+
+/// A pair of shapes as a point that moves against a box rounded by a radius: the ball–box
+/// formulas, at the point, with the sum of the radii. A ball or a point against a capsule, or a
+/// ball against a segment, is its center against the capsule's box, or the segment as a box of
+/// no width. A capsule against a box, a segment or a capsule turned the same way, as an upright
+/// character against a level's walls, is `a`'s center against `b`'s box widened by `a`'s, as for
+/// two boxes.
+#[derive(Clone, Copy)]
+struct RoundedPair {
+    point: Vec3,
+    radius: f32,
+    cuboid: Cuboid,
+    /// Whether the point is `b`'s, and the box `a`'s: `b` moving at `-vel` is `a` moving at
+    /// `vel`, with the normal out of the other shape.
+    swapped: bool,
+}
+
+impl RoundedPair {
+    /// The pair, if it is one of those: `None` for any other, as for a capsule against a box
+    /// turned another way.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn of(a: &Form, b: &Form) -> Option<Self> {
+        use Form::{Ball, Point, Rounded};
+        let pair = |point, radius, cuboid, swapped| {
+            Some(Self {
+                point,
+                radius,
+                cuboid,
+                swapped,
+            })
+        };
+        // `c`'s center against `d` widened by `c`, if they turn alike.
+        let aligned = |c: &Cuboid, d: &Cuboid, radius| {
+            c.turned_as(d).then(|| Self {
+                point: c.centre,
+                radius,
+                cuboid: d.widened(c.half),
+                swapped: false,
+            })
+        };
+        match (a, b) {
+            (Point(p), Rounded(cuboid, r)) => pair(*p, *r, *cuboid, false),
+            (Ball(p, s), Rounded(cuboid, r)) => pair(*p, s + r, *cuboid, false),
+            (Rounded(cuboid, r), Point(q)) => pair(*q, *r, *cuboid, true),
+            (Rounded(cuboid, r), Ball(q, s)) => pair(*q, r + s, *cuboid, true),
+            (Ball(p, r), Form::Segment(segment)) => pair(*p, *r, segment.as_box(), false),
+            (Form::Segment(segment), Ball(q, r)) => pair(*q, *r, segment.as_box(), true),
+            (Rounded(c, r), Rounded(d, s)) => aligned(c, d, r + s),
+            (Rounded(c, r), Form::Cuboid(d)) | (Form::Cuboid(c), Rounded(d, r)) => {
+                aligned(c, d, *r)
+            }
+            (Rounded(c, r), Form::Segment(segment)) => aligned(c, &segment.as_box(), *r),
+            (Form::Segment(segment), Rounded(d, r)) => aligned(&segment.as_box(), d, *r),
+            _ => None,
+        }
+    }
+
+    /// Whether the shapes overlap (touching counts).
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn overlaps(&self) -> bool {
+        in_rounded_aabb(self.cuboid.local(self.point), self.cuboid.half, self.radius)
+    }
+
+    /// How to part `a` from `b`, which it overlaps, by the shortest move: the unit normal out of
+    /// `b`, and how far.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn penetration(&self) -> (Vec3, f32) {
+        let (normal, depth) = ball_cuboid_penetration(self.point, self.radius, &self.cuboid);
+        if self.swapped {
+            (-normal, depth)
+        } else {
+            (normal, depth)
+        }
+    }
+
+    /// How `a`, moving at `vel`, first touches `b` from now on.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn touch(&self, vel: Vec3) -> Option<Touch> {
+        if self.swapped {
+            ball_cuboid_touch(self.point, self.radius, &self.cuboid, -vel).map(Touch::swapped)
+        } else {
+            ball_cuboid_touch(self.point, self.radius, &self.cuboid, vel)
+        }
+    }
+
+    /// When `a`, moving at `vel`, first touches `b` from now on, as [`touch`](Self::touch)
+    /// finds it, and when it last does.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn entry_and_exit(&self, vel: Vec3) -> Option<(f32, f32)> {
+        let vel = if self.swapped { -vel } else { vel };
+        ball_cuboid_entry_and_exit(self.point, self.radius, &self.cuboid, vel)
+    }
+}
+
+/// A point where `a`, moved by `shift`, touches `b`, a [`RoundedPair`]'s shapes, with `normal`
+/// the contact's normal: where a point or a ball touches, or where the boxes that the two round
+/// would touch, turned the same way, once `a` has moved towards `b`, along the normal, by their
+/// radii. A capsule's point is that far out from its box's.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn rounded_contact_point(a: &Form, b: &Form, shift: Vec3, normal: Vec3) -> Vec3 {
+    use Form::{Ball, Point};
+    match (a, b) {
+        (_, Point(q)) => *q,
+        (Point(p), _) => *p + shift,
+        (_, Ball(q, r)) => *q + normal * *r,
+        (Ball(p, r), _) => *p + shift - normal * *r,
+        _ => {
+            let core = |form: &Form| match form {
+                Form::Rounded(cuboid, r) => (*cuboid, *r),
+                Form::Cuboid(cuboid) => (*cuboid, 0.0),
+                Form::Segment(segment) => (segment.as_box(), 0.0),
+                _ => unreachable!("not a box, a segment or a capsule"),
+            };
+            let ((core_a, radius_a), (core_b, radius_b)) = (core(a), core(b));
+            let shift = shift - normal * (radius_a + radius_b);
+            core_b.touching(&core_a, shift) + normal * radius_b
+        }
+    }
+}
+
+/// A capsule's core, a segment, or a box or a segment, and the radius that rounds it.
+struct Core {
+    shape: CoreShape,
+    radius: f32,
+}
+
+enum CoreShape {
+    Segment(Segment),
+    Cuboid(Cuboid),
+}
+
+impl Core {
+    /// The core of a capsule, a box or a segment: `None` for any other form.
+    fn of(form: &Form) -> Option<Self> {
+        let (shape, radius) = match form {
+            Form::Rounded(cuboid, r) => {
+                // Its segment, from its center to either end, as the box has it.
+                let end = cuboid.in_world(cuboid.half);
+                let segment = Segment {
+                    origin: cuboid.centre,
+                    ends: [-end, end],
+                };
+                (CoreShape::Segment(segment), *r)
+            }
+            Form::Cuboid(cuboid) => (CoreShape::Cuboid(*cuboid), 0.0),
+            Form::Segment(segment) => (CoreShape::Segment(*segment), 0.0),
+            _ => return None,
+        };
+        Some(Self { shape, radius })
+    }
+}
+
+/// How to part `a` from `b`, a pair of [`is_pair`] that isn't a [`RoundedPair`], by the
+/// shortest move, if it overlaps it (touching counts): the unit normal out of `b`, and how far.
+/// Where every way square on to the segments parts them as soon, as for two that cross, the
+/// normal is against `vel`, as far as that goes. `None` outside if the pair has no formula.
+fn way_out(a: &Form, b: &Form, vel: Vec3) -> Option<Option<(Vec3, f32)>> {
+    let (core_a, core_b) = (Core::of(a)?, Core::of(b)?);
+    let radius = core_a.radius + core_b.radius;
+    Some(match (&core_a.shape, &core_b.shape) {
+        (CoreShape::Segment(s), CoreShape::Segment(t)) => segments_way_out(s, t, radius, vel),
+        (CoreShape::Segment(s), CoreShape::Cuboid(c)) => segment_cuboid_way_out(s, c, radius),
+        (CoreShape::Cuboid(c), CoreShape::Segment(s)) => {
+            segment_cuboid_way_out(s, c, radius).map(|(normal, depth)| (-normal, depth))
+        }
+        (CoreShape::Cuboid(_), CoreShape::Cuboid(_)) => return None,
+    })
+}
+
+/// [`way_out`] for segments `a` and `b`, rounded by `radius` together: out from where they are
+/// nearest, or where they cross, square on to both.
+fn segments_way_out(a: &Segment, b: &Segment, radius: f32, vel: Vec3) -> Option<(Vec3, f32)> {
+    let (w, e, f) = between(a, b);
+    let (s, u) = nearest_between(w, e, f);
+    // From `b`'s nearest point to `a`'s. Near where they cross, it is short, and rounding in how
+    // far along each segment they are turns it: by 1e-3 rad, for segments 6 long 5e-4 apart. So
+    // within a segment, it is square on to it, and within both, along their cross product.
+    let within = |t: f32| 0.0 < t && t < 1.0;
+    let n = e.cross(f);
+    let near = w + e * s - f * u;
+    let near = match (within(s), within(u)) {
+        (true, true) if n.length_squared().is_normal() => n * (w.dot(n) / n.length_squared()),
+        (true, _) => near - e * (near.dot(e) / e.length_squared()),
+        (_, true) => near - f * (near.dot(f) / f.length_squared()),
+        _ => near,
+    };
+    match length_and_direction(near) {
+        Some((distance, normal)) => (distance <= radius).then_some((normal, radius - distance)),
+        None => {
+            let normal = match crate::cast::unit(e.cross(f)) {
+                Some(n) if n.dot(vel) > 0.0 => -n,
+                Some(n) => n,
+                // Parallel, or `a` of one point: square on to the one that isn't.
+                None => across(if e == Vec3::ZERO { f } else { e }, vel),
+            };
+            Some((normal, radius))
+        }
+    }
+}
+
+/// [`way_out`] for segment `a` and box `b`, rounded by `radius` together: the segment's way out
+/// of the box, by the separating axis test, and `radius` more, if it is in it, and otherwise out
+/// from the box's nearest point.
+fn segment_cuboid_way_out(a: &Segment, b: &Cuboid, radius: f32) -> Option<(Vec3, f32)> {
+    if segment_overlap(a, b) {
+        let (normal, depth) = segment_penetration(a, b);
+        return Some((normal, depth + radius));
+    }
+    // From the box's center, so that it is as precise far from the world's origin as near it.
+    let [p, q] = a.ends;
+    let from = a.origin - b.centre;
+    let segment = |dir: Vec3| from + if (q - p).dot(dir) > 0.0 { q } else { p };
+    let axes = [Vec3::X, Vec3::Y, Vec3::Z].map(|axis| b.in_world(axis));
+    let cuboid = |dir: Vec3| {
+        let [x, y, z] = axes;
+        let half = b.half;
+        x * half.x.copysign(dir.dot(x))
+            + y * half.y.copysign(dir.dot(y))
+            + z * half.z.copysign(dir.dot(z))
+    };
+    let Some((near, _)) = nearest_to_origin(segment, cuboid) else {
+        // In it by rounding, where the separating axis test has them apart: touching.
+        let (normal, _) = segment_penetration(a, b);
+        return Some((normal, radius));
+    };
+    // `near` is from the segment's nearest point to the box's.
+    let (distance, normal) = length_and_direction(-near)?;
+    (distance <= radius).then_some((normal, radius - distance))
+}
+
+/// A point where `a`, moved by `shift`, touches `b`, a pair that [`way_out`] has a formula for,
+/// with `normal` the contact's normal: where their cores would touch, once `a` has moved towards
+/// `b`, along the normal, by their radii, and `b`'s radius out from there.
+fn contact_point(a: &Form, b: &Form, shift: Vec3, normal: Vec3) -> Vec3 {
+    let (Some(core_a), Some(core_b)) = (Core::of(a), Core::of(b)) else {
+        unreachable!("not a capsule, a box or a segment");
+    };
+    let shift = shift - normal * (core_a.radius + core_b.radius);
+    let point = match (&core_a.shape, &core_b.shape) {
+        (CoreShape::Segment(s), CoreShape::Segment(t)) => {
+            let moved = Segment {
+                origin: s.origin + shift,
+                ..*s
+            };
+            let (w, e, f) = between(&moved, t);
+            let (_, u) = nearest_between(w, e, f);
+            t.origin + t.ends[0] + f * u
+        }
+        (CoreShape::Segment(s), CoreShape::Cuboid(c)) => segment_contact_point(s, c, shift, normal),
+        // The segment, moved the other way, against the box where it is: so the box has moved
+        // by `shift` where they touch.
+        (CoreShape::Cuboid(c), CoreShape::Segment(s)) => {
+            segment_contact_point(s, c, -shift, -normal) + shift
+        }
+        (CoreShape::Cuboid(_), CoreShape::Cuboid(_)) => unreachable!("not a capsule's pair"),
+    };
+    point + normal * core_b.radius
+}

@@ -213,6 +213,31 @@ Capsules in 2D (agent, 3 Dec 2026, #76):
   where `pair_with_capsule` didn't: the name alone moved it. After a change there, diff the
   basic pairs' loops with `main`'s.
 
+Capsules in 3D (agent, 3 Dec 2026, #77):
+
+- As in 2D, a capsule is a box of no width along its segment, rounded by its radius, and the
+  same pairs are a point against a rounded box, by the formulas of a ball against a box. A
+  segment along none of its frame's axes is a box turned to point along it, by a quaternion of
+  its own: glam's `from_rotation_arc` takes a turn within 7e-4 rad of none as none.
+- Turned another way, `collides` and `penetrates` are exact: two segments by where they are
+  nearest, and a segment against a box by the separating axis test if it is in the box, and by
+  GJK's distance if not. Where two segments nearly cross, rounding turns the short vector
+  between their nearest points, by 1e-3 rad at 5e-4 apart, and `a.penetrates(b)` and
+  `b.penetrates(a)` disagreed: the way out is the part of it square on to both segments, or to
+  the one whose inside the nearest point is in. The casts go through support functions, and at
+  rest take `collides`' answer.
+- Each query takes a capsule's pairs to functions of the colliders, which find the forms again.
+  Where it tests for them, and those functions' inline attributes, change the basic pairs'
+  loops, which never run them: tested first in every query, sixteen loops changed. `toi`'s
+  test, first or in the arm for the pairs without a formula, changed five `toi_and_exit` loops
+  while `capsules::toi` was `#[inline]` or `#[inline(never)]`, and `span_by_cores` as
+  `#[inline(never)]` did too, as `hit_by_cores` did to six `cast` loops. As they are, the basic
+  pairs' loops are `main`'s: diff them after a change there.
+- In those functions, the formulas' path takes nothing by reference. `way_out` did, out of line,
+  so the forms stayed in memory, and the formulas read a capsule's rotation back with a load
+  wider than the stores that wrote it: ball–capsule `collides` took 15.7 ns, where it takes
+  5.8. The pairs without a formula go to functions of their own, the `*_by_cores`.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 

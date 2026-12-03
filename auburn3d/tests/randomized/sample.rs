@@ -255,7 +255,7 @@ impl Place for ScaleTranslate3d {
 }
 
 /// The columns of a rotation, in f64. Balls and boxes are symmetric, so a mirroring scale needs
-/// no extra care for them; a segment's ends go through [`Place::world`].
+/// no extra care for them; a segment's and a capsule's ends go through [`Place::world`].
 fn columns(q: Quat) -> [DVec3; 3] {
     let q = DQuat::from_xyzw(
         f64::from(q.x),
@@ -390,9 +390,27 @@ impl Sample for Segment {
         Segment::new(middle - half, middle + half)
     }
     fn geometry(&self, place: &impl Place) -> Geometry {
-        Geometry::Segment {
+        Geometry::Capsule {
             a: place.world(self.a),
             b: place.world(self.b),
+            radius: 0.0,
+        }
+    }
+}
+
+impl Sample for Capsule {
+    const NAME: &'static str = "Capsule";
+    /// A segment as [`Segment`] samples it, along an axis a quarter of the time, as an upright
+    /// character's is, rounded by a radius from `min_size` to `max_size`.
+    fn sample(rng: &mut Rng, cfg: &Config) -> Self {
+        let Segment { a, b } = Segment::sample(rng, cfg);
+        Capsule::new(a, b, rng.range(cfg.min_size, cfg.max_size))
+    }
+    fn geometry(&self, place: &impl Place) -> Geometry {
+        Geometry::Capsule {
+            a: place.world(self.a),
+            b: place.world(self.b),
+            radius: f64::from(self.radius) * place.length_scale(),
         }
     }
 }
