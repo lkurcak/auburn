@@ -164,7 +164,7 @@ where
 /// A point is in a box if it is no less than 0 deep through the side it is the least deep
 /// through, which is the way out: so [`aligned_way_out`] tests the least depth, once, where
 /// [`overlaps`] tests every axis, as in 3D.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn way_out(a: &Form<'_>, b: &Form<'_>) -> Option<Option<(Vec2, f32)>> {
     use Form::{Point, Rect};
     Some(match (a, b) {
@@ -181,7 +181,7 @@ fn way_out(a: &Form<'_>, b: &Form<'_>) -> Option<Option<(Vec2, f32)>> {
 
 /// Whether `a` overlaps `b` (touching counts), by the pair's exact formula: `None` if it has
 /// none.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn overlaps(a: &Form<'_>, b: &Form<'_>) -> Option<bool> {
     use Form::{Ball, Other, Point, Rect};
     Some(match (a, b) {
@@ -237,7 +237,7 @@ pub(super) fn in_rounded_aabb(p: Vec2, half: Vec2, radius: f32) -> bool {
 
 /// How far a point at `p`, relative to the center of a box of half size `half` that doesn't
 /// turn, is outside it along each axis: from the nearest point of the box, or zero inside it.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn outside_aabb(p: Vec2, half: Vec2) -> Vec2 {
     p - p.max(-half).min(half)
 }
@@ -260,7 +260,7 @@ fn separating_axes_overlap(a: &Form<'_>, b: &Form<'_>) -> bool {
 /// of `b`, and how far. Where every direction parts them as soon, as for a point at a ball's
 /// centre or on another point, the normal is against `vel`, or +x at rest. Only for pairs with
 /// an exact formula.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn penetration(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> (Vec2, f32) {
     use Form::{Ball, Point, Rect};
     match (a, b) {
@@ -292,7 +292,7 @@ fn other_penetration(a: &Form<'_>, b: &Form<'_>) -> (Vec2, f32) {
 
 /// How to part a point at `p`, relative to the centre of a ball of `radius` that holds it, by
 /// the shortest move: straight out from the centre, or against `vel` from the centre itself.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn point_ball_penetration(p: Vec2, radius: f32, vel: Vec2) -> (Vec2, f32) {
     match length_and_direction(p) {
         Some((length, normal)) => (normal, radius - length),
@@ -301,7 +301,7 @@ fn point_ball_penetration(p: Vec2, radius: f32, vel: Vec2) -> (Vec2, f32) {
 }
 
 /// How to part box `a` from box `b`, which it overlaps, by the shortest move.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn rect_rect_penetration(a: &Rect, b: &Rect) -> (Vec2, f32) {
     if a.rot != b.rot {
         return turned_boxes::penetration(a, b);
@@ -312,14 +312,14 @@ fn rect_rect_penetration(a: &Rect, b: &Rect) -> (Vec2, f32) {
 
 /// How to part a point at `p` from a box turned as `rect` is, at its center, with half size
 /// `half`, which holds it, by the shortest move: through its nearest side.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn aligned_penetration(p: Vec2, half: Vec2, rect: &Rect) -> (Vec2, f32) {
     let (normal, depth) = out_of_aabb(rect.local(p), half);
     (rect.in_world(normal), depth)
 }
 
 /// [`aligned_penetration`], if the box holds the point (touching counts): `None` if it doesn't.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn aligned_way_out(p: Vec2, half: Vec2, rect: &Rect) -> Option<(Vec2, f32)> {
     let p = rect.local(p);
     let depth = half - p.abs();
@@ -332,7 +332,7 @@ fn aligned_way_out(p: Vec2, half: Vec2, rect: &Rect) -> Option<(Vec2, f32)> {
 
 /// How to part a ball at `centre` from `rect`, which it overlaps, by the shortest move: out
 /// from the nearest point of the box, or if the centre is in the box, through its nearest side.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn ball_rect_penetration(centre: Vec2, radius: f32, rect: &Rect) -> (Vec2, f32) {
     let p = rect.local(centre);
     let half = rect.half;
@@ -350,7 +350,7 @@ pub(super) fn ball_rect_penetration(centre: Vec2, radius: f32, rect: &Rect) -> (
 /// relative to its centre: through its nearest side, and how far. That is the side on `p`'s
 /// side of the centre along the axis where `p` is the least deep, the first of +x, -x, +y, -y
 /// where it is as deep along several.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn out_of_aabb(p: Vec2, half: Vec2) -> (Vec2, f32) {
     // `half.x - |p.x|` is the depth through the nearer of the two sides along x, exactly.
     let depth = half - p.abs();
@@ -364,7 +364,7 @@ fn out_of_aabb(p: Vec2, half: Vec2) -> (Vec2, f32) {
 /// a select between 1 and 0, which LLVM keeps as one, where it made a select between the two
 /// sides' normals a branch. With the branch, 2D box–box `penetrates` took 12.9 ns instead of
 /// 8.3, and the formula's, which branches there too, 10.0.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn nearest_side(p: Vec2, depth: Vec2) -> Vec2 {
     // `+ 0.0` makes -0 +0, which is on the side of +x and +y.
     let side = Vec2::ONE.copysign(p + 0.0);
@@ -392,7 +392,7 @@ fn separating_axes_penetration(a: &Form<'_>, b: &Form<'_>) -> (Vec2, f32) {
 
 /// The way out of `ways`, each a direction and how far to go that way, that goes the least far:
 /// the first of those that go as little.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn nearest<const N: usize>(ways: [(Vec2, f32); N]) -> (Vec2, f32) {
     // A loop, which LLVM inlines whole, where `reduce` leaves a call.
     let mut best = ways[0];
@@ -406,7 +406,7 @@ fn nearest<const N: usize>(ways: [(Vec2, f32); N]) -> (Vec2, f32) {
 
 /// The length of `v` and its direction, a unit vector, or `None` if it is too short to have a
 /// direction.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn length_and_direction(v: Vec2) -> Option<(f32, Vec2)> {
     let squared = v.length_squared();
     // A square that neither underflows nor overflows has an accurate root.

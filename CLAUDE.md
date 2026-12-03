@@ -34,6 +34,12 @@ default branch, so it has to be true there.
 - The randomized suites draw the same cases on every run. Check them at 20 times the cases
   before un-ignoring anything:
   `AUBURN_RANDOMIZED_SCALE=20 cargo test --release --all-features -- --ignored`.
+- auburn forces inlining by `#[cfg_attr(not(debug_assertions), inline(always))]`, never
+  `#[inline(always)]` alone. The randomized suites use each query for every pair under every
+  transformation, and in an unoptimized build nothing folds away the arms a pair never takes,
+  so each use carried them all. 2D's suite took 31 s and 10.8 GB to compile before capsules,
+  and 107 s and 27 GB with them, more than CI's runners have: it takes 14 s and 2.8 GB now. The
+  benchmarks' profile has no debug assertions, and their code is the same to the byte (#76).
 
 ## Benchmarks
 

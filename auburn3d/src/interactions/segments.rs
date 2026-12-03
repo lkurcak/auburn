@@ -23,7 +23,7 @@ use crate::interactions::separating_axes;
 
 /// Whether `a` and `b` are a segment and a point, a ball, a box or a segment: the pairs this
 /// has formulas for.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn is_pair(a: &Form, b: &Form) -> bool {
     use Form::{Ball, Cuboid, Point, Segment};
     matches!(

@@ -56,7 +56,7 @@ where
 }
 
 /// [`Collider::penetrates`].
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(crate) fn penetrates<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
     b: &Collider<'_, S2, T2>,
@@ -90,7 +90,7 @@ where
 /// through, which is the way out: so [`aligned_way_out`] tests the least depth, once, where
 /// [`overlaps`] tests every axis. With that test, LLVM branched on each axis, which a point at
 /// random passes as often as not, and 3D point–box `penetrates` took 7.6 ns instead of 2.2.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn way_out(a: &Form, b: &Form) -> Option<Option<(Vec3, f32)>> {
     use Form::{Cuboid, Point};
     Some(match (a, b) {
@@ -106,7 +106,7 @@ fn way_out(a: &Form, b: &Form) -> Option<Option<(Vec3, f32)>> {
 
 /// Whether `a` overlaps `b` (touching counts), by the pair's exact formula: `None` if it has
 /// none.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn overlaps(a: &Form, b: &Form) -> Option<bool> {
     use Form::{Ball, Cuboid, Point, Segment};
     Some(match (a, b) {
@@ -163,7 +163,7 @@ pub(super) fn in_rounded_aabb(p: Vec3, half: Vec3, radius: f32) -> bool {
 
 /// How far a point at `p`, relative to the center of a box of half size `half` that doesn't
 /// turn, is outside it along each axis: from the nearest point of the box, or zero inside it.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn outside_aabb(p: Vec3, half: Vec3) -> Vec3 {
     p - p.max(-half).min(half)
 }
@@ -172,7 +172,7 @@ pub(super) fn outside_aabb(p: Vec3, half: Vec3) -> Vec3 {
 /// of `b`, and how far. Where every direction parts them as soon, as for a point at a ball's
 /// centre or on another point, the normal is against `vel`, or +x at rest. Only for pairs with
 /// an exact formula, and boxes turned the same way.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn penetration(a: &Form, b: &Form, vel: Vec3) -> (Vec3, f32) {
     use Form::{Ball, Cuboid, Point};
     match (a, b) {
@@ -197,7 +197,7 @@ pub(super) fn penetration(a: &Form, b: &Form, vel: Vec3) -> (Vec3, f32) {
 
 /// How to part a point at `p`, relative to the centre of a ball of `radius` that holds it, by
 /// the shortest move: straight out from the centre, or against `vel` from the centre itself.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn out_of_ball(p: Vec3, radius: f32, vel: Vec3) -> (Vec3, f32) {
     match length_and_direction(p) {
         Some((length, normal)) => (normal, radius - length),
@@ -207,14 +207,14 @@ fn out_of_ball(p: Vec3, radius: f32, vel: Vec3) -> (Vec3, f32) {
 
 /// How to part a point at `p` from a box turned as `cuboid` is, at its centre, with half size
 /// `half`, which holds it, by the shortest move: through its nearest face.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn aligned_penetration(p: Vec3, half: Vec3, cuboid: &Cuboid) -> (Vec3, f32) {
     let (normal, depth) = out_of_aabb(cuboid.local(p), half);
     (cuboid.in_world(normal), depth)
 }
 
 /// [`aligned_penetration`], if the box holds the point (touching counts): `None` if it doesn't.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn aligned_way_out(p: Vec3, half: Vec3, cuboid: &Cuboid) -> Option<(Vec3, f32)> {
     let p = cuboid.local(p);
     let depth = half - p.abs();
@@ -227,7 +227,7 @@ fn aligned_way_out(p: Vec3, half: Vec3, cuboid: &Cuboid) -> Option<(Vec3, f32)> 
 
 /// How to part a ball at `centre` from `cuboid`, which it overlaps, by the shortest move: out
 /// from the nearest point of the box, or if the centre is in the box, through its nearest face.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn ball_cuboid_penetration(centre: Vec3, radius: f32, cuboid: &Cuboid) -> (Vec3, f32) {
     let p = cuboid.local(centre);
     let half = cuboid.half;
@@ -245,7 +245,7 @@ fn ball_cuboid_penetration(centre: Vec3, radius: f32, cuboid: &Cuboid) -> (Vec3,
 /// relative to its centre: through its nearest face, and how far. That is the face on `p`'s
 /// side of the centre along the axis where `p` is the least deep, the first of +x, -x, +y, -y,
 /// +z, -z where it is as deep along several.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn out_of_aabb(p: Vec3, half: Vec3) -> (Vec3, f32) {
     // `half.x - |p.x|` is the depth through the nearer of the two faces along x, exactly.
     let depth = half - p.abs();
@@ -258,7 +258,7 @@ fn out_of_aabb(p: Vec3, half: Vec3) -> (Vec3, f32) {
 /// Which face that is is a toss-up for a point at random, so it is picked without a branch, as
 /// in 2D: by selects between 1 and 0, on comparisons that differ, `<=` and `<`. LLVM put two
 /// alike into one vector comparison and branched on each lane of its answer.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn nearest_face(p: Vec3, depth: Vec3) -> Vec3 {
     // `+ 0.0` makes -0 +0, which is on the side of +x, +y and +z.
     let side = Vec3::ONE.copysign(p + 0.0);
@@ -270,7 +270,7 @@ fn nearest_face(p: Vec3, depth: Vec3) -> Vec3 {
 
 /// The length of `v` and its direction, a unit vector, or `None` if it is too short to have a
 /// direction.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn length_and_direction(v: Vec3) -> Option<(f32, Vec3)> {
     let squared = v.length_squared();
     // A square that neither underflows nor overflows has an accurate root.

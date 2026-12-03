@@ -36,6 +36,10 @@
 //! different ways have a test of their own, in [`turned_boxes`], which says what of it is
 //! inlined. A capsule's casts are inlined as a ball's against a box are, and how they are
 //! written moves the basic pairs' code around: see [`pair_with_capsule`].
+//!
+//! Inlining is forced only where `debug_assertions` is off, as in release builds and the
+//! benchmarks'. In an unoptimized build nothing folds away the arms a pair never takes, so each
+//! use of a query carried all of them, and the randomized suite took 27 GB to compile.
 
 use crate::Rotation2d;
 use crate::Vec2;
@@ -54,7 +58,7 @@ use std::borrow::Cow;
 use std::hint::select_unpredictable;
 
 /// [`Collider::toi_and_exit`].
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(crate) fn toi_and_exit<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
     b: &Collider<'_, S2, T2>,
@@ -74,7 +78,7 @@ where
 }
 
 /// [`Collider::toi`].
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(crate) fn toi<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
     b: &Collider<'_, S2, T2>,
@@ -115,7 +119,7 @@ where
 }
 
 /// [`Collider::cast`]: when and how `a`, moving at `vel`, first touches `b` from now on.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(crate) fn hit<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
     b: &Collider<'_, S2, T2>,
@@ -156,7 +160,7 @@ where
 
 /// How `a`, moving at `vel`, first touches `b` from now on, by the pair's exact formula:
 /// `None` if it has none, and `Some(None)` if they never touch from now on.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn touch(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<Touch>> {
     use Form::{Ball, Point, Polygon, Rect, Rounded, Segment};
     Some(match (a, b) {
@@ -192,7 +196,7 @@ pub(super) fn touch(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<Touc
 /// Whether `a` overlaps `b`, for a pair that is cast through support functions, as
 /// [`overlaps`] finds it, if `vel` is at rest: a cast at rest finds them overlapping exactly
 /// when `collides` does. `None` if `vel` isn't at rest, or the pair has no formula for it.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn at_rest(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<bool> {
     if is_at_rest(vel) {
         overlaps(a, b)
@@ -208,7 +212,7 @@ fn at_rest(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<bool> {
 /// and which is 0 for a point in the ball by a select. [`touch`] branches first on whether the
 /// point is in the ball, as its normal needs: two balls in the benchmarks overlap in two pairs
 /// in five, and 2D ball–ball `toi` took 14.4 ns that way, where it takes 7.8 this way.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn entry(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<f32>> {
     use Form::{Ball, Point};
     match (a, b) {
@@ -222,7 +226,7 @@ fn entry(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<f32>> {
 /// When `a`, moving at `vel`, first touches `b` from now on, as [`touch`] finds it, and when
 /// it last does, by the pair's exact formula: `None` if it has none, and `Some(None)` if they
 /// never touch from now on.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn entry_and_exit(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<(f32, f32)>> {
     use Form::{Ball, Point, Polygon, Rect, Rounded, Segment};
     Some(match (a, b) {
@@ -259,7 +263,7 @@ fn entry_and_exit(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<(f32, 
 
 /// A point where `a`, moved by `shift`, touches `b`, with `normal` the contact's normal. Only
 /// for pairs with an exact formula.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn contact_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec2) -> Vec2 {
     use Form::{Ball, Point, Rect, Rounded};
     match (a, b) {
@@ -292,7 +296,7 @@ fn rounded_contact_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec2) 
 }
 
 /// [`contact_point`] for two boxes.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn rect_contact_point(a: &Rect, b: &Rect, shift: Vec2, normal: Vec2) -> Vec2 {
     if a.rot != b.rot {
         return turned_boxes::contact_point(&Form::Rect(*a), &Form::Rect(*b), shift, normal);
@@ -462,7 +466,7 @@ impl Touch {
     /// a jump on the forms to every pair's code: a ray's `toi` took 21.2 ns, and 17.4 inlined.
     /// Inlined everywhere, it changed the loops of other pairs, and 2D box–box `cast` at `Vec2`
     /// took 13.1 ns instead of 12.6.
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn inlined_from_span(span: Option<Span>, vel: Vec2) -> Option<Self> {
         let span = span.filter(|span| span.exit >= 0.0)?;
         Some(if span.entry >= 0.0 {
@@ -495,14 +499,14 @@ impl Span {
 
     /// When a cast from now on first touches and when it last does, from its span over all
     /// of time.
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn forward(span: Option<Self>) -> Option<(f32, f32)> {
         from_span::toi_and_exit(span.map(|span| (span.entry, span.exit)))
     }
 
     /// The span of `b`, moving at `-vel`, against `a`, from that of `a`, moving at `vel`,
     /// against `b`: the same, with the normal out of the other shape.
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn swapped(self) -> Self {
         Self {
             normal: -self.normal,
@@ -556,7 +560,7 @@ pub(super) struct Segment {
 impl Segment {
     /// The segment as a box of no width along it, which a ball rounds by its radius, as it
     /// rounds a capsule's: see [`RoundedPair`].
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn as_box(&self) -> Rect {
         let [p, q] = self.ends;
         Rect::along(self.origin + 0.5 * (p + q), q - p, Rotation2d::IDENTITY)
@@ -582,7 +586,7 @@ pub(super) struct RoundedPair {
 impl RoundedPair {
     /// The pair, if it is one of those: `None` for any other, as for a capsule against a box
     /// turned another way.
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn of(a: &Form<'_>, b: &Form<'_>) -> Option<Self> {
         let pair = |point, radius, segment: &Segment, swapped| {
             Some(Self {
@@ -601,7 +605,7 @@ impl RoundedPair {
 
     /// Whether the forms are one of the pairs of [`of`](Self::of), or a capsule's pair that
     /// has no formula.
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn is_pair(a: &Form<'_>, b: &Form<'_>) -> bool {
         use Form::{Ball, Rounded, Segment};
         matches!(
@@ -611,14 +615,14 @@ impl RoundedPair {
     }
 
     /// Whether the shapes overlap (touching counts).
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn overlaps(&self) -> bool {
         ball_in_rect(self.point, self.radius, &self.rect)
     }
 
     /// How to part `a` from `b`, which it overlaps, by the shortest move: the unit normal out of
     /// `b`, and how far.
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn penetration(&self) -> (Vec2, f32) {
         let (normal, depth) = ball_rect_penetration(self.point, self.radius, &self.rect);
         if self.swapped {
@@ -629,7 +633,7 @@ impl RoundedPair {
     }
 
     /// How `a`, moving at `vel`, first touches `b` from now on.
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn touch(&self, vel: Vec2) -> Option<Touch> {
         if self.swapped {
             ball_rect_touch(self.point, self.radius, &self.rect, -vel).map(Touch::swapped)
@@ -640,7 +644,7 @@ impl RoundedPair {
 
     /// When `a`, moving at `vel`, first touches `b` from now on, as [`touch`](Self::touch)
     /// finds it, and when it last does.
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn entry_and_exit(&self, vel: Vec2) -> Option<(f32, f32)> {
         let vel = if self.swapped { -vel } else { vel };
         ball_rect_entry_and_exit(self.point, self.radius, &self.rect, vel)
@@ -648,7 +652,7 @@ impl RoundedPair {
 }
 
 impl<'a> Form<'a> {
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn of<S: Shape, T: Transformation2d>(c: &Collider<'a, S, T>) -> Self {
         let at = c.transformation.apply_to_origin();
         let shape = c.shape.primitive();
@@ -834,7 +838,7 @@ impl<'a> Form<'a> {
 
 impl Rect {
     /// A box at `center`, turned by `rot`, of half size `half` along its own axes.
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn new(center: Vec2, rot: Rotation2d, half: Vec2) -> Self {
         Self {
             centre: center,
@@ -848,7 +852,7 @@ impl Rect {
     /// as a capsule rounds it. Along an axis of `rot`'s frame, as an upright capsule's segment
     /// is, it is turned as `rot` is, so that it is turned as the boxes in that frame are, and
     /// otherwise as `e` points.
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn along(center: Vec2, e: Vec2, rot: Rotation2d) -> Self {
         if e.y == 0.0 {
             Rect::new(center, rot, Vec2::new(0.5 * e.x.abs(), 0.0))
@@ -863,7 +867,7 @@ impl Rect {
     }
 
     /// How far the box reaches from its center along `axis`, times its length.
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn reach(&self, axis: Vec2) -> f32 {
         let [x, y] = self.axes;
         self.half.x * axis.dot(x).abs() + self.half.y * axis.dot(y).abs()
@@ -876,7 +880,7 @@ impl Rect {
     }
 
     /// The box moved by `shift`.
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn shifted(&self, shift: Vec2) -> Rect {
         Rect {
             centre: self.centre + shift,
@@ -886,7 +890,7 @@ impl Rect {
 
     /// The box widened by `by` along each of its own axes, at each end: a box with both half
     /// sizes.
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn widened(&self, by: Vec2) -> Rect {
         Rect {
             half: self.half + by,
@@ -895,7 +899,7 @@ impl Rect {
     }
 
     /// The point `p` in the box's frame: from its centre, turned with it.
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn local(&self, p: Vec2) -> Vec2 {
         let p = p - self.centre;
         if self.rot == Rotation2d::IDENTITY {
@@ -906,7 +910,7 @@ impl Rect {
     }
 
     /// A vector `v` in the box's frame, turned back into the world.
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn in_world(&self, v: Vec2) -> Vec2 {
         if self.rot == Rotation2d::IDENTITY {
             v
@@ -917,7 +921,7 @@ impl Rect {
 
     /// The point `p` and the velocity `vel` in the box's frame: from its centre, turned with
     /// it.
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn in_frame(&self, p: Vec2, vel: Vec2) -> (Vec2, Vec2) {
         let p = p - self.centre;
         if self.rot == Rotation2d::IDENTITY {
@@ -957,7 +961,7 @@ fn point_point(a: Vec2, b: Vec2, vel: Vec2) -> Option<Span> {
 /// When `a`, a point or a segment moving at `vel`, overlaps segment `b`, or segment `a` overlaps
 /// point `b`, over all of time: by where one crosses the other, as a game's ray does, but where
 /// that has no answer, which the polygons' test has. See [`point_segment`].
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn crossing_span(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Span> {
     let crossed = match (a, b) {
         (Form::Point(p), Form::Segment(s)) => point_segment(*p, s, vel),
@@ -983,7 +987,7 @@ fn crossing_span(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Span> {
 /// `b - a` and with `vel`. A segment has no width, so the polygons' test takes the moment twice,
 /// across its normal and across X or Y, and where the two differ by rounding, as for a segment
 /// turned by a right angle that rounds, it misses.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn point_segment(p: Vec2, segment: &Segment, vel: Vec2) -> Option<Option<Span>> {
     // From the segment's anchor, so that it is as precise far from the origin as near it.
     crossing(p - segment.origin, segment.ends, vel)
@@ -991,7 +995,7 @@ fn point_segment(p: Vec2, segment: &Segment, vel: Vec2) -> Option<Option<Span>> 
 
 /// [`point_segment`], for a point at `p` and the segment from `a` to `b`, all from the segment's
 /// anchor.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn crossing(p: Vec2, [a, b]: [Vec2; 2], vel: Vec2) -> Option<Option<Span>> {
     let (w, e) = (p - a, b - a);
     let cross = vel.perp_dot(e);
@@ -1047,7 +1051,7 @@ fn segment_segment(a: &Segment, b: &Segment, vel: Vec2) -> Option<Option<Span>> 
 ///
 /// It is in the ball while `|p + vel t|² <= radius²`, and the smaller root of that quadratic
 /// is when it enters.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn point_ball_touch(p: Vec2, radius: f32, vel: Vec2) -> Option<Touch> {
     let c = p.length_squared() - radius * radius;
     if c <= 0.0 {
@@ -1064,7 +1068,7 @@ fn point_ball_touch(p: Vec2, radius: f32, vel: Vec2) -> Option<Touch> {
 
 /// When a point at `p`, relative to the center of a ball of `radius`, first touches it from now
 /// on, while it moves at `vel`, as [`point_ball_touch`] finds it, and when it last does.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn point_ball_entry_and_exit(p: Vec2, radius: f32, vel: Vec2) -> Option<(f32, f32)> {
     point_ball_times(p, p.length_squared() - radius * radius, radius, vel)
 }
@@ -1076,7 +1080,7 @@ fn point_ball_entry_and_exit(p: Vec2, radius: f32, vel: Vec2) -> Option<(f32, f3
 ///
 /// The times are the roots of the quadratic of [`point_ball_touch`]. Where only the entry is
 /// wanted, the compiler leaves the exit out.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn point_ball_times(p: Vec2, c: f32, radius: f32, vel: Vec2) -> Option<(f32, f32)> {
     let speed_squared = vel.length_squared();
     if !speed_squared.is_normal() {
@@ -1088,7 +1092,7 @@ fn point_ball_times(p: Vec2, c: f32, radius: f32, vel: Vec2) -> Option<(f32, f32
 /// [`point_ball_times`] at a speed whose square isn't a normal number: too slow or too fast,
 /// so in units of its largest component, or at rest. It is inlined, though it is hardly ever
 /// taken, as the module's documentation says.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn point_ball_times_scaled(p: Vec2, c: f32, radius: f32, vel: Vec2) -> Option<(f32, f32)> {
     if is_at_rest(vel) {
         return (c <= 0.0).then_some((0.0, f32::INFINITY));
@@ -1103,7 +1107,7 @@ fn point_ball_times_scaled(p: Vec2, c: f32, radius: f32, vel: Vec2) -> Option<(f
 ///
 /// It branches once, on whether a path from outside misses the ball, and picks the rest by
 /// selects, as in 3D.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn chord_times(p: Vec2, c: f32, radius: f32, vel: Vec2, speed_squared: f32) -> Option<(f32, f32)> {
     let half_chord_squared = half_chord_squared(p, radius, vel, speed_squared);
     // From outside (`0 < c`), a path that misses the ball (`half_chord_squared < 0`, or NaN)
@@ -1139,7 +1143,7 @@ fn chord_times(p: Vec2, c: f32, radius: f32, vel: Vec2, speed_squared: f32) -> O
 /// it moves at `vel`, if its path goes through it from now on: the larger root of
 /// [`point_ball_times`], without its tests of whether the path goes through and is ahead, as
 /// the caller knows. A path that misses by rounding gives NaN. Not at rest.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn point_ball_exit(p: Vec2, radius: f32, vel: Vec2) -> f32 {
     let exit = |vel: Vec2, speed_squared: f32| {
         let half_chord_squared = half_chord_squared(p, radius, vel, speed_squared);
@@ -1161,7 +1165,7 @@ fn point_ball_exit(p: Vec2, radius: f32, vel: Vec2) -> f32 {
 ///
 /// The distance by which the path misses the center is from the cross product, which stays
 /// precise however far away the point starts.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn half_chord_squared(p: Vec2, radius: f32, vel: Vec2, speed_squared: f32) -> f32 {
     let miss = p.perp_dot(vel);
     speed_squared * (radius * radius) - miss * miss
@@ -1170,7 +1174,7 @@ fn half_chord_squared(p: Vec2, radius: f32, vel: Vec2, speed_squared: f32) -> f3
 /// When a point at `p`, moving at `vel`, first touches the box at the origin with half size
 /// `half`, from now on (touching counts): the time, 0 if it is in the box already, and the
 /// normal out of the side it enters through then. `None` if never.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn point_aabb_entry(p: Vec2, half: Vec2, vel: Vec2) -> Option<(f32, Vec2)> {
     let (near, far) = slab_times(p, half, vel);
     let (entry, exit) = (near.max_element(), far.min_element());
@@ -1190,7 +1194,7 @@ fn point_aabb_entry(p: Vec2, half: Vec2, vel: Vec2) -> Option<(f32, Vec2)> {
 /// When a point at `p`, moving at `vel`, first touches the box at the origin with half size
 /// `half`, from now on, as [`point_aabb_entry`] finds it, and when it last does: `f32::MAX` if
 /// it never leaves, as at rest, which [`unbounded`] makes ∞. `None` if never.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn point_aabb_entry_and_exit(p: Vec2, half: Vec2, vel: Vec2) -> Option<(f32, f32)> {
     let (near, far) = slab_times(p, half, vel);
     let (entry, exit) = (near.max_element(), far.min_element());
@@ -1201,7 +1205,7 @@ fn point_aabb_entry_and_exit(p: Vec2, half: Vec2, vel: Vec2) -> Option<(f32, f32
 ///
 /// Only for the answer. Worked out before a test of where the exit is, the test waited for it,
 /// and 2D ball–box `toi_and_exit` took 0.5 ns more.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn unbounded(exit: f32) -> f32 {
     if exit < f32::MAX { exit } else { f32::INFINITY }
 }
@@ -1221,7 +1225,7 @@ pub(super) fn unbounded(exit: f32) -> f32 {
 /// [`at_least`] and [`at_most`] skip the NaN in an instruction or two, for both axes at once.
 /// `f32::max` and `f32::min` skip it too, but where either side can be NaN, each takes five on
 /// x86, for one axis.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn slab_times(p: Vec2, half: Vec2, vel: Vec2) -> (Vec2, Vec2) {
     let inv = vel.recip();
     let side = half.copysign(vel);
@@ -1235,27 +1239,27 @@ pub(super) fn slab_times(p: Vec2, half: Vec2, vel: Vec2) -> (Vec2, Vec2) {
 }
 
 /// The later of the times `t` and `then`, which isn't NaN: `then` if `t` is.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn later(then: f32, t: f32) -> f32 {
     if t > then { t } else { then }
 }
 
 /// `v`, or `floor` along each axis where `v` is less or NaN.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn at_least(v: Vec2, floor: Vec2) -> Vec2 {
     let at_least = |v: f32, floor: f32| if v > floor { v } else { floor };
     Vec2::new(at_least(v.x, floor.x), at_least(v.y, floor.y))
 }
 
 /// `v`, or `ceiling` along each axis where `v` is greater or NaN.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn at_most(v: Vec2, ceiling: Vec2) -> Vec2 {
     let at_most = |v: f32, ceiling: f32| if v < ceiling { v } else { ceiling };
     Vec2::new(at_most(v.x, ceiling.x), at_most(v.y, ceiling.y))
 }
 
 /// How box `a`, moving at `vel`, first touches box `b` from now on.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn rect_rect_touch(a: &Rect, b: &Rect, vel: Vec2) -> Option<Touch> {
     if a.rot != b.rot {
         return turned_boxes::touch(a, b, vel);
@@ -1266,7 +1270,7 @@ fn rect_rect_touch(a: &Rect, b: &Rect, vel: Vec2) -> Option<Touch> {
 
 /// When box `a`, moving at `vel`, first touches box `b` from now on, as [`rect_rect_touch`]
 /// finds it, and when it last does.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn rect_rect_entry_and_exit(a: &Rect, b: &Rect, vel: Vec2) -> Option<(f32, f32)> {
     if a.rot != b.rot {
         return turned_boxes::entry_and_exit(a, b, vel);
@@ -1277,7 +1281,7 @@ fn rect_rect_entry_and_exit(a: &Rect, b: &Rect, vel: Vec2) -> Option<(f32, f32)>
 
 /// How a point at `p`, moving at `vel`, first touches a box turned as `rect` is, at its center,
 /// with half size `half`, from now on.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn aligned_touch(p: Vec2, half: Vec2, rect: &Rect, vel: Vec2) -> Option<Touch> {
     let (p, vel) = rect.in_frame(p, vel);
     let (time, normal) = point_aabb_entry(p, half, vel)?;
@@ -1296,7 +1300,7 @@ fn aligned_touch(p: Vec2, half: Vec2, rect: &Rect, vel: Vec2) -> Option<Touch> {
 /// When a point at `p`, moving at `vel`, first touches a box turned as `rect` is, at its
 /// center, with half size `half`, from now on, as [`aligned_touch`] finds it, and when it last
 /// does.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn aligned_entry_and_exit(p: Vec2, half: Vec2, rect: &Rect, vel: Vec2) -> Option<(f32, f32)> {
     let (p, vel) = rect.in_frame(p, vel);
     let (entry, exit) = point_aabb_entry_and_exit(p, half, vel)?;
@@ -1310,7 +1314,7 @@ fn aligned_entry_and_exit(p: Vec2, half: Vec2, rect: &Rect, vel: Vec2) -> Option
 /// box's corner is in it. The center enters the widened box first, and if that is in a corner
 /// square, it enters the rounded box through the corner's disc, or not at all: it leaves the
 /// square for a side only through the disc.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn ball_rect_touch(center: Vec2, radius: f32, rect: &Rect, vel: Vec2) -> Option<Touch> {
     let half = rect.half;
     let (p, vel) = rect.in_frame(center, vel);
@@ -1341,7 +1345,7 @@ fn ball_rect_touch(center: Vec2, radius: f32, rect: &Rect, vel: Vec2) -> Option<
 /// Its center leaves the rounded box as it enters it, the other way round: where it leaves the
 /// box widened by `radius`, unless that is in a corner square, where it leaves through the
 /// corner's disc.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn ball_rect_entry_and_exit(
     center: Vec2,
     radius: f32,
@@ -1568,7 +1572,7 @@ fn project(vertices: &[Vec2], axis: Vec2) -> (f32, f32) {
 /// So it did with this a method of `RoundedPair`, or a function named `capsule_pair` or
 /// `with_capsule`: the name alone moved it. After a change here, diff the basic pairs' loops
 /// with `main`'s.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn pair_with_capsule(a: &Form<'_>, b: &Form<'_>) -> Option<RoundedPair> {
     use Form::{Ball, Point, Rounded};
     let pair = |point, radius, rect, swapped| {

@@ -133,7 +133,7 @@ impl<'a, S: Shape, T: Transformation2d> Collider<'a, S, T> {
     /// let toi = ball.at(&t1).toi(&ball.at(&t2), Vec2::new(5.0, 0.0));
     /// assert_eq!(toi, Some(0.4));
     /// ```
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub fn toi<S2, T2>(&self, other: &Collider<'_, S2, T2>, vel: Vec2) -> Option<f32>
     where
         S2: Shape,
