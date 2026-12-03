@@ -4,9 +4,10 @@
 //! [`Transformation3d::rotation_and_scale`]) have exact formulas: points, balls and boxes
 //! against each other, and two boxes turned different ways by the separating axis test, in
 //! [`separating_axes`], out of line, as [`turned_boxes`] says. A segment has formulas against a
-//! point, a box or another segment, out of line too, in [`segments`]. Every other pair goes
-//! through [`rounded_shape_cast`], on the colliders' support functions, with a ball as its centre
-//! rounded by its radius: a ball against a segment among them.
+//! point, a box or another segment, out of line too, in [`segments`], and so do a capsule and a
+//! ball against a segment, against the shapes turned the same way, in [`capsules`]. Every other
+//! pair goes through [`rounded_shape_cast`], on the colliders' support functions, with a ball as
+//! its center and a capsule as its segment, rounded by its radius.
 //!
 //! [`Collider::toi`] and [`Collider::cast`] look only forward, from now on, and only for the
 //! first touch, as a game's own formula would: [`touch`] gives it, with the contact's normal,
@@ -33,7 +34,7 @@ use crate::collider::Collider;
 use crate::interactions::generic::{
     in_rounded_aabb, length_and_direction, outside_aabb, penetration,
 };
-use crate::interactions::{segments, separating_axes};
+use crate::interactions::{capsules, segments, separating_axes};
 use crate::shape::{Primitive, Shape};
 use crate::transformation::Transformation3d;
 use crate::{Quat, Vec3};
@@ -75,6 +76,7 @@ where
     let (x, y) = (Form::of(a), Form::of(b));
     match entry(&x, &y, vel) {
         Some(entry) => entry,
+        None if capsules::is_pair(&x, &y) => capsules::toi(a, b, vel),
         None => from_span::toi(out_of_line_span(a, b, vel)),
     }
 }
@@ -113,6 +115,9 @@ where
     T2: Transformation3d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
+    if capsules::is_pair(&x, &y) {
+        return capsules::span(a, b, vel);
+    }
     if let Some((a, b)) = turned_boxes(&x, &y) {
         return separating_axes::span(a, b, vel);
     }
@@ -175,6 +180,9 @@ where
     T2: Transformation3d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
+    if capsules::is_pair(&x, &y) {
+        return capsules::hit(a, b, vel);
+    }
     if let Some((a, b)) = turned_boxes(&x, &y) {
         return separating_axes::hit(a, b, vel);
     }
@@ -226,23 +234,17 @@ fn contact_point(a: &Form, b: &Form, shift: Vec3, normal: Vec3) -> Vec3 {
         (Point(p), _) => *p + shift,
         (_, Ball(q, r)) => *q + normal * *r,
         (Ball(p, r), _) => *p + shift - normal * *r,
-        (Cuboid(a), Cuboid(b)) => {
-            // Turned the same way, in `b`'s frame, the middle of where they overlap: on its
-            // face, as they touch.
-            let centre = b.local(a.centre + shift);
-            let lo = (centre - a.half).max(-b.half);
-            let hi = (centre + a.half).min(b.half);
-            b.centre + b.in_world(0.5 * (lo + hi))
-        }
+        // Turned the same way.
+        (Cuboid(a), Cuboid(b)) => b.touching(a, shift),
         _ => unreachable!("the pair has no formula"),
     }
 }
 
 /// The radii that round the cores of `a` and `b` in a cast through support functions: a
-/// ball's, and none for any other shape.
-fn radii(a: &Form, b: &Form) -> Radii {
+/// ball's and a capsule's, and none for any other shape.
+pub(super) fn radii(a: &Form, b: &Form) -> Radii {
     let radius = |form: &Form| match form {
-        Form::Ball(_, r) => *r,
+        Form::Ball(_, r) | Form::Rounded(_, r) => *r,
         _ => 0.0,
     };
     Radii {
@@ -253,7 +255,7 @@ fn radii(a: &Form, b: &Form) -> Radii {
 
 /// [`hit`], through the support functions of shapes' cores, rounded by `radii`, with the point
 /// in the frame they are in.
-fn cores_hit<F1, F2>(core_a: F1, core_b: F2, radii: Radii, vel: Vec3) -> Option<CastHit>
+pub(super) fn cores_hit<F1, F2>(core_a: F1, core_b: F2, radii: Radii, vel: Vec3) -> Option<CastHit>
 where
     F1: Fn(Vec3) -> Vec3 + Copy,
     F2: Fn(Vec3) -> Vec3 + Copy,
@@ -340,14 +342,14 @@ where
 /// formula's to fill or not, as [`hit`] parts them by the shortest move instead. So `toi` reads
 /// the formula's time as it is, with no test for whether it is now.
 #[derive(Clone, Copy)]
-struct Touch {
-    time: f32,
-    normal: Vec3,
+pub(super) struct Touch {
+    pub(super) time: f32,
+    pub(super) normal: Vec3,
 }
 
 impl Touch {
     /// Now: they overlap already.
-    const NOW: Self = Self {
+    pub(super) const NOW: Self = Self {
         time: 0.0,
         normal: Vec3::ZERO,
     };
@@ -355,7 +357,7 @@ impl Touch {
     /// How `b`, moving at `-vel`, first touches `a`, from how `a`, moving at `vel`, first
     /// touches `b`: at the same time, with the normal out of the other shape.
     #[cfg_attr(not(debug_assertions), inline(always))]
-    fn swapped(self) -> Self {
+    pub(super) fn swapped(self) -> Self {
         Self {
             normal: -self.normal,
             ..self
@@ -414,6 +416,9 @@ pub(super) enum Form {
     Ball(Vec3, f32),
     Cuboid(Cuboid),
     Segment(Segment),
+    /// A box rounded by a radius: a capsule is the box of no width along its segment, rounded by
+    /// its radius, as a ball is its center rounded by its own. See [`capsules`].
+    Rounded(Cuboid, f32),
     /// Anything else, cast through its support function.
     Other,
 }
@@ -435,6 +440,16 @@ pub(super) struct Cuboid {
 pub(super) struct Segment {
     pub(super) origin: Vec3,
     pub(super) ends: [Vec3; 2],
+}
+
+impl Segment {
+    /// The segment as a box of no width along it, which a ball rounds by its radius, as it
+    /// rounds a capsule's: see [`capsules`].
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn as_box(&self) -> Cuboid {
+        let [p, q] = self.ends;
+        Cuboid::along(self.origin + 0.5 * (p + q), q - p, Quat::IDENTITY)
+    }
 }
 
 impl Form {
@@ -477,6 +492,24 @@ impl Form {
                 };
                 Form::Segment(Segment { origin: at, ends })
             }
+            // As a ball, a capsule stays one only if it is scaled the same along every axis.
+            // Mirrored, as a segment is.
+            Primitive::Capsule(capsule)
+                if s.x.to_bits() == s.y.to_bits() && s.y.to_bits() == s.z.to_bits() =>
+            {
+                let (middle, e) = (0.5 * (capsule.a + capsule.b), capsule.b - capsule.a);
+                let (center, e) = if same_rotation(rot, Quat::IDENTITY) && scale == Vec3::ONE {
+                    (at + middle, e)
+                } else {
+                    (at + rot * (scale * middle), scale * e)
+                };
+                let radius = capsule.radius * s.x;
+                // A capsule of one point is a ball, with the ball's formulas against every shape.
+                if e == Vec3::ZERO {
+                    return Form::Ball(center, radius);
+                }
+                Form::Rounded(Cuboid::along(center, e, rot), radius)
+            }
             _ => Form::Other,
         }
     }
@@ -484,35 +517,41 @@ impl Form {
 
 impl Form {
     /// Where its core is measured from in a cast through support functions, as `b`: a point's
-    /// or a ball's centre, a box's, or where `collider` puts its origin, as for a segment.
-    fn origin<S: Shape, T: Transformation3d>(&self, collider: &Collider<'_, S, T>) -> Vec3 {
+    /// or a ball's center, a box's or a capsule's, or where `collider` puts its origin, as for a
+    /// segment.
+    pub(super) fn origin<S: Shape, T: Transformation3d>(
+        &self,
+        collider: &Collider<'_, S, T>,
+    ) -> Vec3 {
         match self {
             Form::Point(p) | Form::Ball(p, _) => *p,
-            Form::Cuboid(cuboid) => cuboid.centre,
+            Form::Cuboid(cuboid) | Form::Rounded(cuboid, _) => cuboid.centre,
             Form::Segment(segment) => segment.origin,
             Form::Other => collider.transformation.apply_to_origin(),
         }
     }
 
-    /// The support function of its core, measured from `origin`: a ball is its centre, rounded
-    /// by its radius, and any other shape is its own core.
+    /// The support function of its core, measured from `origin`: a ball is its center, and a
+    /// capsule its segment, rounded by its radius, and any other shape is its own core.
     ///
     /// Shapes with a form are measured from their own centre first, so that they are as precise
     /// far from the origin as near it. Any other shape goes through `collider`'s support
     /// function, in world space.
-    fn core<'s, S: Shape, T: Transformation3d>(
+    pub(super) fn core<'s, S: Shape, T: Transformation3d>(
         &'s self,
         collider: &'s Collider<'_, S, T>,
         origin: Vec3,
     ) -> impl Fn(Vec3) -> Vec3 + Copy + 's {
         // Along the box's edges, worked out once rather than on every call.
         let axes = match self {
-            Form::Cuboid(cuboid) => [Vec3::X, Vec3::Y, Vec3::Z].map(|axis| cuboid.rot * axis),
+            Form::Cuboid(cuboid) | Form::Rounded(cuboid, _) => {
+                [Vec3::X, Vec3::Y, Vec3::Z].map(|axis| cuboid.rot * axis)
+            }
             _ => [Vec3::ZERO; 3],
         };
         move |dir: Vec3| match self {
             Form::Point(p) | Form::Ball(p, _) => *p - origin,
-            Form::Cuboid(cuboid) => {
+            Form::Cuboid(cuboid) | Form::Rounded(cuboid, _) => {
                 let [x, y, z] = axes;
                 let half = cuboid.half;
                 cuboid.centre - origin
@@ -530,6 +569,55 @@ impl Form {
 }
 
 impl Cuboid {
+    /// The box of no width at `center`, along `e`, in `rot`'s frame: a segment of that length,
+    /// as a capsule rounds it. Along an axis of `rot`'s frame, as an upright capsule's segment
+    /// is, it is turned as `rot` is, so that it is turned as the boxes in that frame are, and
+    /// otherwise as `e` points.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn along(center: Vec3, e: Vec3, rot: Quat) -> Self {
+        if e.cmpeq(Vec3::ZERO).bitmask().count_ones() >= 2 {
+            return Self {
+                centre: center,
+                rot,
+                half: 0.5 * e.abs(),
+            };
+        }
+        let e = rot * e;
+        let length = e.length();
+        // Either way along the segment gives the same box, so the way with `d.x` at least 0, and
+        // X turned onto it by `(X × d, 1 + X · d)`, normalized: twice the half turn's cosine, at
+        // least 1, which keeps it accurate however small the turn. glam's `from_rotation_arc`
+        // takes a turn within 7e-4 rad of none as none.
+        let d = e / length;
+        let d = if d.x < 0.0 { -d } else { d };
+        let rot = Quat::from_xyzw(0.0, -d.z, d.y, 1.0 + d.x).normalize();
+        Self {
+            centre: center,
+            rot,
+            half: Vec3::new(0.5 * length, 0.0, 0.0),
+        }
+    }
+
+    /// The box widened by `by` along each of its own axes, at each end: a box with both half
+    /// sizes.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn widened(&self, by: Vec3) -> Self {
+        Self {
+            half: self.half + by,
+            ..*self
+        }
+    }
+
+    /// Where box `a`, turned as this one is and moved by `shift`, touches it: in its frame, the
+    /// middle of where they overlap, on its face, as they touch.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn touching(&self, a: &Cuboid, shift: Vec3) -> Vec3 {
+        let center = self.local(a.centre + shift);
+        let lo = (center - a.half).max(-self.half);
+        let hi = (center + a.half).min(self.half);
+        self.centre + self.in_world(0.5 * (lo + hi))
+    }
+
     /// Whether it is turned the same way as `other`.
     #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn turned_as(&self, other: &Cuboid) -> bool {
@@ -872,7 +960,12 @@ fn aligned_entry_and_exit(p: Vec3, half: Vec3, cuboid: &Cuboid, vel: Vec3) -> Op
 /// The normal is out from the box's nearest point to where the centre is then: on the face,
 /// edge or corner that it touches.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn ball_cuboid_touch(centre: Vec3, radius: f32, cuboid: &Cuboid, vel: Vec3) -> Option<Touch> {
+pub(super) fn ball_cuboid_touch(
+    centre: Vec3,
+    radius: f32,
+    cuboid: &Cuboid,
+    vel: Vec3,
+) -> Option<Touch> {
     let half = cuboid.half;
     let (p, vel) = cuboid.in_frame(centre, vel);
     // As `collides` has it, so that casts at rest agree with it.
@@ -905,7 +998,7 @@ fn ball_cuboid_touch(centre: Vec3, radius: f32, cuboid: &Cuboid, vel: Vec3) -> O
 /// box widened by `radius`, unless it is then beside an edge or a corner, where
 /// [`rounded_edges_exit`] has it.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn ball_cuboid_entry_and_exit(
+pub(super) fn ball_cuboid_entry_and_exit(
     centre: Vec3,
     radius: f32,
     cuboid: &Cuboid,

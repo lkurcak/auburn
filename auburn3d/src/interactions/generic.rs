@@ -5,8 +5,9 @@
 //! Built-in shapes that their transformations keep as they are (see [`Shape::primitive`] and
 //! [`Transformation3d::rotation_and_scale`]) have exact formulas: points, balls and boxes
 //! against each other, and two boxes turned different ways by the separating axis test, in
-//! [`separating_axes`]. So does a segment against any of them or another segment, out of line,
-//! in [`segments`]. Every other pair goes through GJK, and EPA for the way out, on the colliders'
+//! [`separating_axes`]. So does a segment against a point, a box or another segment, out of
+//! line, in [`segments`], and a capsule against any of them, or a ball against a segment, in
+//! [`capsules`]. Every other pair goes through GJK, and EPA for the way out, on the colliders'
 //! support functions.
 //!
 //! `collides` is `#[inline]`, as the methods that call it are, so that a generic instance is in
@@ -28,7 +29,7 @@ use crate::algorithm::{epa, gjk};
 use crate::cast::{against, unit};
 use crate::collider::Collider;
 use crate::interactions::cast::{Cuboid, Form, turned_boxes};
-use crate::interactions::{segments, separating_axes};
+use crate::interactions::{capsules, segments, separating_axes};
 use crate::shape::Shape;
 use crate::transformation::Transformation3d;
 use std::hint::select_unpredictable;
@@ -46,6 +47,7 @@ where
 {
     match overlaps(&Form::of(a), &Form::of(b)) {
         Some(overlaps) => overlaps,
+        None if capsules::is_pair(&Form::of(a), &Form::of(b)) => capsules::collides(a, b),
         None => gjk(
             |dir| a.support(dir),
             |dir| b.support(dir),
@@ -68,6 +70,9 @@ where
     T2: Transformation3d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
+    if capsules::is_pair(&x, &y) {
+        return capsules::penetrates(a, b);
+    }
     if let Some((a, b)) = turned_boxes(&x, &y) {
         return separating_axes::penetrates(a, b);
     }
@@ -121,8 +126,9 @@ fn overlaps(a: &Form, b: &Form) -> Option<bool> {
         // sizes.
         (Cuboid(a), Cuboid(b)) if a.turned_as(b) => in_aabb(b.local(a.centre), a.half + b.half),
         (Cuboid(a), Cuboid(b)) => separating_axes::overlap(a, b),
-        (Segment(_), Point(_) | Ball(..) | Cuboid(_) | Segment(_))
-        | (Point(_) | Ball(..) | Cuboid(_), Segment(_)) => segments::overlap(a, b),
+        (Segment(_), Point(_) | Cuboid(_) | Segment(_)) | (Point(_) | Cuboid(_), Segment(_)) => {
+            segments::overlap(a, b)
+        }
         _ => return None,
     })
 }
@@ -228,7 +234,7 @@ fn aligned_way_out(p: Vec3, half: Vec3, cuboid: &Cuboid) -> Option<(Vec3, f32)> 
 /// How to part a ball at `centre` from `cuboid`, which it overlaps, by the shortest move: out
 /// from the nearest point of the box, or if the centre is in the box, through its nearest face.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn ball_cuboid_penetration(centre: Vec3, radius: f32, cuboid: &Cuboid) -> (Vec3, f32) {
+pub(super) fn ball_cuboid_penetration(centre: Vec3, radius: f32, cuboid: &Cuboid) -> (Vec3, f32) {
     let p = cuboid.local(centre);
     let half = cuboid.half;
     let (normal, depth) = match length_and_direction(outside_aabb(p, half)) {

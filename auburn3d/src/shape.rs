@@ -2,11 +2,13 @@ use crate::{Vec3, prelude::Collider, transformation::Transformation3d};
 
 mod ball;
 mod box3d;
+mod capsule;
 mod point;
 mod segment;
 
 pub use ball::Ball;
 pub use box3d::Box3d;
+pub use capsule::Capsule;
 pub use point::Point;
 pub use segment::Segment;
 
@@ -45,6 +47,7 @@ pub enum Primitive<'a> {
     Ball(&'a Ball),
     Box3d(&'a Box3d),
     Segment(&'a Segment),
+    Capsule(&'a Capsule),
     /// Any other shape.
     Other,
 }

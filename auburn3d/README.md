@@ -17,8 +17,8 @@ Part of the [`auburn`](https://github.com/lkurcak/auburn) workspace, with
 ## Shapes, and where they are
 
 A shape is in its own frame: a `Point` at its origin, a `Ball` by its radius and a `Box3d` by its
-half size, around it, a `Segment` by its two ends, or a shape of the game's own, which implements
-`Shape`.
+half size, around it, a `Segment` by its two ends, a `Capsule` by the ends of its segment and its
+radius, or a shape of the game's own, which implements `Shape`.
 
 A shape's `at` puts it somewhere, as a `Collider`: at a `Vec3`, or under a `ScaleTranslate3d`,
 which scales it too, or a `Transform3d`, which turns it as well. A collider borrows the two, so

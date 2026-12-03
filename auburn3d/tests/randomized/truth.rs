@@ -1,12 +1,13 @@
 //! Exact ground truth, computed in f64 without the library: no support functions, no GJK.
 //!
-//! Spheres (and points, as spheres of radius 0), oriented boxes and segments have closed forms:
-//! sphere against sphere by the distance between centres, sphere against box in the box's
-//! frame, sphere against segment by the distance from the segment, segment against segment by
-//! the distance between them, and box against box or segment by the separating axis theorem, on
-//! 15 axes and on 6. The last is exact for overlap depth and for whether they overlap; for
-//! separated shapes it gives no more than the distance, which keeps "too close to call"
-//! conservative.
+//! Spheres (and points, as spheres of radius 0), oriented boxes and capsules (and segments, as
+//! capsules of radius 0) have closed forms: sphere against sphere by the distance between
+//! centers, sphere against box in the box's frame, sphere against capsule by the distance from
+//! its segment, capsule against capsule by the distance between their segments, and box against
+//! box or capsule by the separating axis theorem, on 15 axes and on 6. That is exact for overlap
+//! depth and for whether they overlap; for separated shapes it gives no more than the distance,
+//! which keeps "too close to call" conservative. A capsule that rounds its segment needs the
+//! distance itself: the segment's from the box, by where along it that is least.
 
 use glam::{DVec2, DVec3};
 
@@ -23,10 +24,11 @@ pub enum Geometry {
         axes: [DVec3; 3],
         half: [f64; 3],
     },
-    /// From `a` to `b`.
-    Segment {
+    /// The points within `radius` of the segment from `a` to `b`: a segment if it is 0.
+    Capsule {
         a: DVec3,
         b: DVec3,
+        radius: f64,
     },
 }
 
@@ -48,7 +50,7 @@ impl Geometry {
     fn center(&self) -> DVec3 {
         match self {
             Geometry::Sphere { center, .. } | Geometry::Box { center, .. } => *center,
-            Geometry::Segment { a, b } => 0.5 * (*a + *b),
+            Geometry::Capsule { a, b, .. } => 0.5 * (*a + *b),
         }
     }
 
@@ -56,7 +58,7 @@ impl Geometry {
         match self {
             Geometry::Sphere { radius, .. } => *radius,
             Geometry::Box { half, .. } => DVec3::from(*half).length(),
-            Geometry::Segment { a, b } => 0.5 * (*b - *a).length(),
+            Geometry::Capsule { a, b, radius } => 0.5 * (*b - *a).length() + radius,
         }
     }
 
@@ -67,7 +69,15 @@ impl Geometry {
             Geometry::Box { axes, half, .. } => {
                 (0..3).map(|i| half[i] * axes[i].dot(n).abs()).sum()
             }
-            Geometry::Segment { a, b } => 0.5 * (*b - *a).dot(n).abs(),
+            Geometry::Capsule { a, b, radius } => 0.5 * (*b - *a).dot(n).abs() + radius,
+        }
+    }
+
+    /// How far it is rounded: a sphere's or a capsule's radius.
+    fn radius(&self) -> f64 {
+        match self {
+            Geometry::Sphere { radius, .. } | Geometry::Capsule { radius, .. } => *radius,
+            Geometry::Box { .. } => 0.0,
         }
     }
 
@@ -76,7 +86,7 @@ impl Geometry {
         let mut shape = self.clone();
         match &mut shape {
             Geometry::Sphere { center, .. } | Geometry::Box { center, .. } => *center += offset,
-            Geometry::Segment { a, b } => {
+            Geometry::Capsule { a, b, .. } => {
                 *a += offset;
                 *b += offset;
             }
@@ -84,8 +94,8 @@ impl Geometry {
         shape
     }
 
-    /// The point of its core nearest to `x`: a sphere's centre, or a box's or a segment's
-    /// nearest point.
+    /// The point of its core nearest to `x`: a sphere's center, or a box's or a capsule's
+    /// segment's nearest point.
     fn nearest_on_core(&self, x: DVec3) -> DVec3 {
         match self {
             Geometry::Sphere { center, .. } => *center,
@@ -95,8 +105,14 @@ impl Geometry {
                     q + axes[i] * d.dot(axes[i]).clamp(-half[i], half[i])
                 })
             }
-            Geometry::Segment { a, b } => nearest_on_segment(x, *a, *b),
+            Geometry::Capsule { a, b, .. } => nearest_on_segment(x, *a, *b),
         }
+    }
+
+    /// Its point nearest to `x`, outside it: out from its core's by its radius.
+    fn nearest(&self, x: DVec3) -> DVec3 {
+        let core = self.nearest_on_core(x);
+        core + (x - core).normalize_or_zero() * self.radius()
     }
 }
 
@@ -105,7 +121,7 @@ pub fn depth_of(p: DVec3, shape: &Geometry) -> f64 {
     match shape {
         Geometry::Sphere { center, radius } => radius - (p - *center).length(),
         Geometry::Box { center, axes, half } => -box_distance(p, *center, axes, half),
-        Geometry::Segment { a, b } => -(p - nearest_on_segment(p, *a, *b)).length(),
+        Geometry::Capsule { a, b, radius } => radius - (p - nearest_on_segment(p, *a, *b)).length(),
     }
 }
 
@@ -151,7 +167,7 @@ pub fn contact(a: &Geometry, b: &Geometry) -> Option<DVec3> {
             let towards = a.nearest_on_core(*center) - *center;
             Some(*center + towards.normalize_or_zero() * *radius)
         }
-        (Geometry::Sphere { center, .. }, _) => Some(b.nearest_on_core(*center)),
+        (Geometry::Sphere { center, .. }, _) => Some(b.nearest(*center)),
         _ => None,
     }
 }
@@ -185,6 +201,50 @@ fn segment_box_depth((p, q): (DVec3, DVec3), b: (DVec3, &[DVec3; 3], &[f64; 3]))
         .fold(f64::INFINITY, f64::min)
 }
 
+/// How far the segment from `p` to `q` is from a box: 0 if it is in it.
+///
+/// The square of the distance from a point of the segment to the box is convex along it, and a
+/// quadratic between the places where the point crosses a plane of one of the box's faces: the
+/// least of each quadratic, within its stretch, and the least of those.
+fn segment_box_distance((p, q): (DVec3, DVec3), b: (DVec3, &[DVec3; 3], &[f64; 3])) -> f64 {
+    let (center, axes, half) = b;
+    // In the box's frame: from `m` along `e`, for `s` from 0 to 1.
+    let m: [f64; 3] = std::array::from_fn(|i| (p - center).dot(axes[i]));
+    let e: [f64; 3] = std::array::from_fn(|i| (q - p).dot(axes[i]));
+    let mut cuts = vec![0.0, 1.0];
+    for i in 0..3 {
+        if e[i] != 0.0 {
+            for side in [-half[i], half[i]] {
+                let s = (side - m[i]) / e[i];
+                if 0.0 < s && s < 1.0 {
+                    cuts.push(s);
+                }
+            }
+        }
+    }
+    cuts.sort_by(f64::total_cmp);
+    let at = |s: f64| box_distance(p + (q - p) * s, center, axes, half).max(0.0);
+    let mut least = at(0.0).min(at(1.0));
+    for pair in cuts.windows(2) {
+        let (lo, hi) = (pair[0], pair[1]);
+        let mid = 0.5 * (lo + hi);
+        // Along each axis where the middle is beyond a face, the square of how far: `(c + e s)²`.
+        let (mut a, mut b) = (0.0, 0.0);
+        for i in 0..3 {
+            let x = m[i] + e[i] * mid;
+            if x.abs() > half[i] {
+                let c = m[i] - half[i].copysign(x);
+                a += e[i] * e[i];
+                b += c * e[i];
+            }
+        }
+        if a > 0.0 {
+            least = least.min(at((-b / a).clamp(lo, hi)));
+        }
+    }
+    least
+}
+
 /// The smallest overlap of two boxes over the separating axes; negative when one separates.
 fn box_box_depth(a: (DVec3, &[DVec3; 3], &[f64; 3]), b: (DVec3, &[DVec3; 3], &[f64; 3])) -> f64 {
     let ((ca, axa, ha), (cb, axb, hb)) = (a, b);
@@ -206,6 +266,23 @@ fn box_box_depth(a: (DVec3, &[DVec3; 3], &[f64; 3]), b: (DVec3, &[DVec3; 3], &[f
         .fold(f64::INFINITY, f64::min)
 }
 
+/// How deep a capsule around the segment from `p` to `q`, of `radius`, is in a box: the
+/// segment's depth by the separating axes, and `radius` more, or if the segment is apart from
+/// the box, `radius` less its distance. A segment, of radius 0, takes the separating axes'
+/// bound apart, too, as two boxes do.
+fn capsule_box_depth(
+    (p, q): (DVec3, DVec3),
+    radius: f64,
+    b: (DVec3, &[DVec3; 3], &[f64; 3]),
+) -> f64 {
+    let depth = segment_box_depth((p, q), b);
+    if depth >= 0.0 || radius == 0.0 {
+        depth + radius
+    } else {
+        radius - segment_box_distance((p, q), b)
+    }
+}
+
 impl Truth {
     pub fn new(a: &Geometry, b: &Geometry) -> Self {
         Self {
@@ -216,7 +293,7 @@ impl Truth {
 
     /// Signed depth after translating the first shape by `offset`.
     pub fn depth(&self, offset: DVec3) -> f64 {
-        use Geometry::{Box, Segment, Sphere};
+        use Geometry::{Box, Capsule, Sphere};
         match (&self.a, &self.b) {
             (
                 Sphere {
@@ -256,21 +333,30 @@ impl Truth {
                     half: hb,
                 },
             ) => box_box_depth((*ca + offset, aa, ha), (*cb, ab, hb)),
-            (Sphere { center, radius }, Segment { .. }) => {
+            (Sphere { center, radius }, Capsule { .. }) => {
                 depth_of(*center + offset, &self.b) + radius
             }
-            (Segment { .. }, Sphere { center, radius }) => {
+            (Capsule { .. }, Sphere { center, radius }) => {
                 depth_of(*center - offset, &self.a) + radius
             }
-            (Segment { a, b }, Box { center, axes, half }) => {
-                segment_box_depth((*a + offset, *b + offset), (*center, axes, half))
+            (Capsule { a, b, radius }, Box { center, axes, half }) => {
+                capsule_box_depth((*a + offset, *b + offset), *radius, (*center, axes, half))
             }
-            (Box { center, axes, half }, Segment { a, b }) => {
-                segment_box_depth((*a - offset, *b - offset), (*center, axes, half))
+            (Box { center, axes, half }, Capsule { a, b, radius }) => {
+                capsule_box_depth((*a - offset, *b - offset), *radius, (*center, axes, half))
             }
-            (Segment { a: p, b: q }, Segment { a: r, b: s }) => {
-                -segment_distance((*p + offset, *q + offset), (*r, *s))
-            }
+            (
+                Capsule {
+                    a: p,
+                    b: q,
+                    radius: r,
+                },
+                Capsule {
+                    a: u,
+                    b: v,
+                    radius: s,
+                },
+            ) => r + s - segment_distance((*p + offset, *q + offset), (*u, *v)),
         }
     }
 
@@ -288,8 +374,18 @@ impl Truth {
     /// The depth is concave in time, so a ternary search finds the deepest point and two
     /// bisections find where the depth crosses zero on either side of it.
     pub fn sweep(&self, vel: DVec3) -> Sweep {
-        if let (Geometry::Segment { a: p, b: q }, Geometry::Segment { a: r, b: s }) =
-            (&self.a, &self.b)
+        if let (
+            Geometry::Capsule {
+                a: p,
+                b: q,
+                radius: 0.0,
+            },
+            Geometry::Capsule {
+                a: r,
+                b: s,
+                radius: 0.0,
+            },
+        ) = (&self.a, &self.b)
         {
             return flat_sweep([*p - *r, *q - *r, *q - *s, *p - *s], vel);
         }
@@ -431,13 +527,15 @@ mod tests {
 
     #[test]
     fn depth_and_sweep_of_segments() {
-        let pole = Geometry::Segment {
+        let pole = Geometry::Capsule {
             a: DVec3::new(2.0, -1.0, 0.0),
             b: DVec3::new(2.0, 1.0, 0.0),
+            radius: 0.0,
         };
-        let rod = Geometry::Segment {
+        let rod = Geometry::Capsule {
             a: DVec3::new(5.0, 0.5, -1.0),
             b: DVec3::new(5.0, 0.5, 1.0),
+            radius: 0.0,
         };
         let t = Truth::new(&rod, &pole);
         assert!((t.depth(DVec3::ZERO) + 3.0).abs() < 1e-12);
@@ -458,6 +556,31 @@ mod tests {
             radius: 1.0,
         };
         assert!((Truth::new(&ball, &pole).depth(DVec3::ZERO) - 0.5).abs() < 1e-12);
+    }
+
+    #[test]
+    fn depth_of_capsules() {
+        // Upright, its segment from y = 2 to 4 above a cube 2 wide at the origin, 0.5 round.
+        let capsule = |a: DVec3, b: DVec3| Geometry::Capsule { a, b, radius: 0.5 };
+        let upright = capsule(DVec3::new(0.0, 2.0, 0.0), DVec3::new(0.0, 4.0, 0.0));
+        let t = Truth::new(&upright, &cube(DVec3::ZERO, 1.0));
+        assert!((t.depth(DVec3::ZERO) + 0.5).abs() < 1e-12);
+        // Beside the cube's edge along z, 1 out along x and y from it: √2 from it.
+        let beside = capsule(DVec3::new(2.0, 2.0, -5.0), DVec3::new(2.0, 2.0, 5.0));
+        let t = Truth::new(&beside, &cube(DVec3::ZERO, 1.0));
+        assert!((t.depth(DVec3::ZERO) - (0.5 - 2f64.sqrt())).abs() < 1e-12);
+        // Across that edge, along (1, -1, 0), through (2, 2, 0): √2 from it at its middle.
+        let across = capsule(DVec3::new(3.0, 1.0, 0.0), DVec3::new(1.0, 3.0, 0.0));
+        let t = Truth::new(&across, &cube(DVec3::ZERO, 1.0));
+        assert!((t.depth(DVec3::ZERO) - (0.5 - 2f64.sqrt())).abs() < 1e-12);
+        // Through it, its segment 1 deep from its top face: 1.5 to go up.
+        let through = capsule(DVec3::new(-3.0, 0.0, 0.0), DVec3::new(3.0, 0.0, 0.0));
+        let t = Truth::new(&through, &cube(DVec3::ZERO, 1.0));
+        assert!((t.depth(DVec3::ZERO) - 1.5).abs() < 1e-12);
+        // Two crossed at right angles, 0.6 apart: 0.4 deep.
+        let other = capsule(DVec3::new(-1.0, 0.6, 2.0), DVec3::new(1.0, 0.6, 2.0));
+        let along_z = capsule(DVec3::new(0.0, 0.0, 0.0), DVec3::new(0.0, 0.0, 4.0));
+        assert!((Truth::new(&other, &along_z).depth(DVec3::ZERO) - 0.4).abs() < 1e-12);
     }
 
     #[test]

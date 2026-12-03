@@ -1,5 +1,6 @@
-//! A segment against a point, a ball, a box or another segment: whether they overlap, the
-//! shortest move that parts them, and the casts, out of line, as only a segment needs them.
+//! A segment against a point, a box or another segment: whether they overlap, the shortest
+//! move that parts them, and the casts, out of line, as only a segment needs them. A segment
+//! against a ball or a capsule is in [`capsules`](super::capsules).
 //!
 //! A segment has no width, so a point touches one only where it is on it, and two segments only
 //! where they meet, as two points do where they coincide: by the formulas here, as computed,
@@ -9,41 +10,33 @@
 //! another at one moment too, where it sweeps across it, and that has no rounding to allow
 //! for: the moment comes from where `a`'s ends cross the plane through `b` along `vel`.
 //!
-//! A segment against a box goes by the separating axis test, in
-//! [`separating_axes`]. A ball's casts go through support functions,
-//! as in 2D: its formula is a point's against a capsule. So do a segment's casts against a
-//! segment where no single moment is where they cross: moving in the plane of both, or parallel
-//! to one another.
+//! A segment against a box goes by the separating axis test, in [`separating_axes`]. A
+//! segment's casts against a segment where no single moment is where they cross, moving in the
+//! plane of both, or parallel to one another, go through support functions.
 
 use crate::Vec3;
 use crate::cast::{CastHit, against, direction_and_speed, is_at_rest, unit};
 use crate::interactions::cast::{Form, Segment, point_point};
-use crate::interactions::generic::{in_ball, length_and_direction};
 use crate::interactions::separating_axes;
 
-/// Whether `a` and `b` are a segment and a point, a ball, a box or a segment: the pairs this
-/// has formulas for.
+/// Whether `a` and `b` are a segment and a point, a box or a segment: the pairs this has
+/// formulas for.
 #[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn is_pair(a: &Form, b: &Form) -> bool {
-    use Form::{Ball, Cuboid, Point, Segment};
+    use Form::{Cuboid, Point, Segment};
     matches!(
         (a, b),
-        (Segment(_), Point(_) | Ball(..) | Cuboid(_) | Segment(_))
-            | (Point(_) | Ball(..) | Cuboid(_), Segment(_))
+        (Segment(_), Point(_) | Cuboid(_) | Segment(_)) | (Point(_) | Cuboid(_), Segment(_))
     )
 }
 
 /// Whether `a` overlaps `b`, a segment's pair (touching counts).
 pub(super) fn overlap(a: &Form, b: &Form) -> bool {
-    use Form::{Ball, Cuboid, Point, Segment};
+    use Form::{Cuboid, Point, Segment};
     match (a, b) {
         (Point(p), Segment(s)) | (Segment(s), Point(p)) => {
             let (w, e) = from_start(*p, s);
             on_segment(w, e)
-        }
-        (Ball(p, r), Segment(s)) | (Segment(s), Ball(p, r)) => {
-            let (w, e) = from_start(*p, s);
-            in_ball(w - nearest_on(w, e), *r)
         }
         (Segment(s), Cuboid(c)) | (Cuboid(c), Segment(s)) => separating_axes::segment_overlap(s, c),
         (Segment(s), Segment(t)) => {
@@ -112,7 +105,7 @@ pub(super) fn hit(a: &Form, b: &Form, vel: Vec3) -> Option<Option<CastHit>> {
             CastHit {
                 time,
                 normal,
-                point: contact_point(a, b, time * vel, normal),
+                point: contact_point(a, b, time * vel),
             }
         } else {
             // They overlap now, touching counts: out by the shortest move.
@@ -120,7 +113,7 @@ pub(super) fn hit(a: &Form, b: &Form, vel: Vec3) -> Option<Option<CastHit>> {
             CastHit {
                 time: 0.0,
                 normal,
-                point: contact_point(a, b, depth * normal, normal),
+                point: contact_point(a, b, depth * normal),
             }
         }
     }))
@@ -256,19 +249,10 @@ fn segment_segment(a: &Segment, b: &Segment, vel: Vec3) -> Option<Option<Crossin
 /// any way across the segment parts them: against `vel`, as far as that goes, and for two
 /// segments, square on to both.
 fn penetration(a: &Form, b: &Form, vel: Vec3) -> (Vec3, f32) {
-    use Form::{Ball, Cuboid, Point, Segment};
+    use Form::{Cuboid, Point, Segment};
     match (a, b) {
         (Point(p), Segment(s)) => (across(from_start(*p, s).1, vel), 0.0),
         (Segment(s), Point(p)) => (-across(from_start(*p, s).1, -vel), 0.0),
-        (Ball(p, r), Segment(s)) => {
-            let (w, e) = from_start(*p, s);
-            out_of_segment(w, e, *r, vel)
-        }
-        (Segment(s), Ball(p, r)) => {
-            let (w, e) = from_start(*p, s);
-            let (normal, depth) = out_of_segment(w, e, *r, -vel);
-            (-normal, depth)
-        }
         (Segment(s), Cuboid(c)) => separating_axes::segment_penetration(s, c),
         (Cuboid(c), Segment(s)) => {
             let (normal, depth) = separating_axes::segment_penetration(s, c);
@@ -287,15 +271,13 @@ fn penetration(a: &Form, b: &Form, vel: Vec3) -> (Vec3, f32) {
     }
 }
 
-/// A point where `a`, moved by `shift`, touches `b`, a point, a ball or a segment and a segment,
-/// with `normal` the contact's normal: on `b`.
-fn contact_point(a: &Form, b: &Form, shift: Vec3, normal: Vec3) -> Vec3 {
-    use Form::{Ball, Point};
+/// A point where `a`, moved by `shift`, touches `b`, a point or a segment and a segment: on
+/// `b`.
+fn contact_point(a: &Form, b: &Form, shift: Vec3) -> Vec3 {
+    use Form::Point;
     match (a, b) {
         (_, Point(q)) => *q,
         (Point(p), _) => *p + shift,
-        (_, Ball(q, r)) => *q + normal * *r,
-        (Ball(p, r), _) => *p + shift - normal * *r,
         (Form::Segment(s), Form::Segment(t)) => {
             let moved = Segment {
                 origin: s.origin + shift,
@@ -305,7 +287,7 @@ fn contact_point(a: &Form, b: &Form, shift: Vec3, normal: Vec3) -> Vec3 {
             let (_, u) = nearest_between(w, e, f);
             t.origin + t.ends[0] + f * u
         }
-        _ => unreachable!("not a pair of a point, a ball or a segment and a segment"),
+        _ => unreachable!("not a pair of a point or a segment and a segment"),
     }
 }
 
@@ -319,7 +301,7 @@ fn from_start(p: Vec3, segment: &Segment) -> (Vec3, Vec3) {
 
 /// Segments `a` and `b`, from `b`'s first end: `a`'s first end, and from each one's first end
 /// to its second.
-fn between(a: &Segment, b: &Segment) -> (Vec3, Vec3, Vec3) {
+pub(super) fn between(a: &Segment, b: &Segment) -> (Vec3, Vec3, Vec3) {
     let w = a.origin - b.origin + a.ends[0] - b.ends[0];
     (w, a.ends[1] - a.ends[0], b.ends[1] - b.ends[0])
 }
@@ -351,20 +333,10 @@ fn segments_touch(w: Vec3, e: Vec3, f: Vec3) -> bool {
     w.dot(n) == 0.0 && within(f.cross(w).dot(n)) && within(e.cross(w).dot(n))
 }
 
-/// The point of the segment from the origin to `e` nearest to `p`.
-fn nearest_on(p: Vec3, e: Vec3) -> Vec3 {
-    let squared = e.length_squared();
-    if squared > 0.0 {
-        e * (p.dot(e) / squared).clamp(0.0, 1.0)
-    } else {
-        Vec3::ZERO
-    }
-}
-
 /// Where the segment from `w` to `w + e` and the one from the origin to `f` are nearest: how far
 /// along each, from 0 at its first end to 1 at its second (C. Ericson, "Real-Time Collision
 /// Detection", 5.1.9).
-fn nearest_between(w: Vec3, e: Vec3, f: Vec3) -> (f32, f32) {
+pub(super) fn nearest_between(w: Vec3, e: Vec3, f: Vec3) -> (f32, f32) {
     let (ee, ff) = (e.dot(e), f.dot(f));
     let (ew, fw) = (e.dot(w), f.dot(w));
     if ee == 0.0 {
@@ -396,19 +368,9 @@ fn nearest_between(w: Vec3, e: Vec3, f: Vec3) -> (f32, f32) {
     }
 }
 
-/// How to part a ball at `p`, of `radius`, from the segment from the origin to `e`, which it
-/// overlaps, by the shortest move: out from the segment's nearest point, or if its centre is on
-/// the segment, across it, against `vel` as far as that goes.
-fn out_of_segment(p: Vec3, e: Vec3, radius: f32, vel: Vec3) -> (Vec3, f32) {
-    match length_and_direction(p - nearest_on(p, e)) {
-        Some((length, normal)) => (normal, radius - length),
-        None => (across(e, vel), radius),
-    }
-}
-
 /// A unit vector square on to `e`, against `vel` as far as that goes: any such, where `vel`
 /// runs along `e` or is at rest, and against `vel` where `e` is zero, as for a point.
-fn across(e: Vec3, vel: Vec3) -> Vec3 {
+pub(super) fn across(e: Vec3, vel: Vec3) -> Vec3 {
     let Some(along) = unit(e) else {
         return against(vel);
     };

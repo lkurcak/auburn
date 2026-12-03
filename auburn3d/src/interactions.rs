@@ -1,3 +1,4 @@
+mod capsules;
 pub(crate) mod cast;
 pub mod generic;
 mod segments;
