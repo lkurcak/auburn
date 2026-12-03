@@ -2,7 +2,6 @@
 
 ## Now
 
-1. Release 0.6.0: #73's paths, the segments and the capsules, and #79's API.
 1. A script that diffs each benchmark loop's assembly with a ref's, as #72 to #77 did by hand with
    the commands under Benchmarks in `CLAUDE.md`: which loops a change moved, and how.
 1. [The pairs by their shapes' types](backlog/pairs-by-type.md). rustc leaves out the other arm
@@ -37,6 +36,8 @@
   failing randomized case.
 - glam 0.34, only once bevy depends on it. `forge deps` reports "Cargo.toml would have to change".
 - no_std. Tried and reverted in 2024; the CI no-std job exists but is skipped. Low priority.
+- `pin-project-lite` 0.2.18 in `Cargo.lock` is yanked, which `cargo publish` warns of: the
+  playground's eframe and bevy take it. `cargo update -p pin-project-lite` takes 0.2.19.
 - `cargo test --no-default-features --features bevy` doesn't compile: `tests/randomized` in both
   crates imports `glam` directly. CI doesn't run that combination.
 - With `--all-features`, cargo warns that the optional `glam` dependency is unused in both crates,
@@ -136,6 +137,7 @@
 
 ## Done
 
+- Released 0.6.0 on crates.io: one path for each public type (#73), 2D and 3D segments and capsules, and rays as a point's cast (#74 to #77), and the API the third review settled, with `Shape2d`'s `const fn` constructors and bevy's `Transform` in 2D as in 3D (#78, #79). Since 0.5.0, the basic pairs branch only where the formula does (#66, #70, #71), and two boxes turned different ways have a test of their own, in 2D and 3D (#67, #72) (#80)
 - The API before 0.6.0: `Shape2d`'s constructors are `const fn` and take what the shapes' `new` take, so `box2d` takes a `Vec2` half size, and the platformer's statics call them. With `bevy`, 2D converts a `Transform2d` into bevy's `Transform` as 3D does, with a z scale of 1, and the `Isometry2d` conversion went. `Quat` went from auburn2d's root with `Rotation2d`'s quaternion methods, and `Rotation2d::from_cos_sin` came in. A bevy `Transform` turned off the z axis converts into its turn about z, of unit length. The cast docs say, in both crates, that a point that crosses a segment enters and exits it at once, and 2D's `Segment` and `collides` say what 3D's do. The 2D benchmarks' code is `main`'s (#79)
 - The third review of the public API, and of what #69 to #77 chose. Under Now, before 0.6.0: `Shape2d::box2d` takes a `Vec2` as `Box2d::new` does, 2D converts into bevy's `Transform` as 3D does, auburn2d's `Quat` gives way to `Rotation2d::from_cos_sin`, and the cast docs say that a point that crosses a segment enters and exits it at once. Then the release, a script that diffs the benchmark loops, and the pairs by their shapes' types: once a function is monomorphized, rustc leaves out the arm of an `if` on a constant, so the other pairs' code, which moved the basic pairs' loops in #72, #76 and #77, would never reach them. The basic pairs time as #71 and #72 left them (#78)
 - A 3D `Capsule` from `a` to `b` in its own frame, with a radius, in the prelude. A point, a ball, and a capsule against a box, a segment or a capsule turned the same way go by the formula of a ball against a box, as a ball against a segment now does, whose `toi` takes 63.5 ns from 567, turned. Turned another way, `collides` and `penetrates` are exact, by the segments' nearest points, or the separating axis test and GJK's distance against a box, and the casts go through support functions, which at rest take `collides`' answer. The randomized suite has capsules in every pair and passes at 100 times the cases. The basic pairs' loops are `main`'s (#77)
