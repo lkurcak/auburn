@@ -132,6 +132,17 @@ Two 3D boxes turned different ways (agent, 1 Dec 2026, #67):
   against rounding, widens that slab by the padding over the sine of the edges' angle: where
   two nearly parallel edges meet first, it would bring the hit early.
 
+Two 2D boxes turned different ways (agent, 3 Dec 2026, #72):
+
+- They have a test of their own, from `b`'s frame: `a`'s centre is in a box along `b`'s axes
+  and in one along `a`'s, each of half size how far the two reach together, so each query is
+  the formula of a point and a box that doesn't turn, twice. Polygons keep the polygons' test.
+- It is inlined, where 3D's is out of line: out of line, the boxes reached it through memory,
+  read back with loads wider than the stores that wrote them, and `collides` took 16.8 ns
+  instead of 3.9. What changed the loops of other pairs, which never run it, stays a call:
+  `toi_and_exit`'s span, and the contact point, which takes the forms, as the polygons' does.
+  After a change to it, diff the other pairs' loops with `main`'s.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 
@@ -174,7 +185,7 @@ release that breaks the API:
 - 3D's separating axis test works in `b`'s frame, for the cross products of its edges (#67).
   2D's axes are the shapes' own edges' normals, with no cross products, so its test, in the
   world from `b`'s anchor, is as exact, and polygons keep it. A pair that the polygons' test
-  makes slow, as two turned boxes, can have a test of its own in `b`'s frame, for speed.
+  makes slow can have a test of its own, as two turned boxes have since #72.
 - 2D's rotation is `Rotation2d`, which was `Rotor2d`: the type of a `rotation`, in plain words,
   with auburn2d's `2d`. Not `Complex`, as it is always of unit length, and not `Quat`'s style:
   that is glam's name, and auburn3d takes glam's type as it is. bevy's `Rot2` is a type of its

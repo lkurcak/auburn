@@ -19,6 +19,7 @@ use crate::algorithm::{epa, gjk};
 use crate::cast::{against, unit};
 use crate::collider::Collider;
 use crate::interactions::cast::{Form, Rect, each_axis, overlap};
+use crate::interactions::turned_boxes;
 use crate::shape::Shape;
 use crate::transformation::Transformation2d;
 use std::hint::select_unpredictable;
@@ -83,6 +84,7 @@ fn way_out(a: &Form<'_>, b: &Form<'_>) -> Option<Option<(Vec2, f32)>> {
         }
         // Turned the same way, out of the box with both half sizes.
         (Rect(r), Rect(s)) if r.rot == s.rot => aligned_way_out(r.centre, r.half + s.half, s),
+        (Rect(r), Rect(s)) => turned_boxes::way_out(r, s),
         _ => overlaps(a, b)?.then(|| penetration(a, b, Vec2::ZERO)),
     })
 }
@@ -102,6 +104,7 @@ pub(super) fn overlaps(a: &Form<'_>, b: &Form<'_>) -> Option<bool> {
         // Turned the same way, `a` overlaps `b` while its centre is in a box with both half
         // sizes.
         (Rect(r), Rect(s)) if r.rot == s.rot => in_aabb(s.local(r.centre), r.half + s.half),
+        (Rect(r), Rect(s)) => turned_boxes::overlap(r, s),
         _ => separating_axes_overlap(a, b),
     })
 }
@@ -195,7 +198,7 @@ fn point_ball_penetration(p: Vec2, radius: f32, vel: Vec2) -> (Vec2, f32) {
 #[inline(always)]
 fn rect_rect_penetration(a: &Rect, b: &Rect) -> (Vec2, f32) {
     if a.rot != b.rot {
-        return separating_axes_penetration(&Form::Rect(*a), &Form::Rect(*b));
+        return turned_boxes::penetration(a, b);
     }
     // Out of the box with both half sizes.
     aligned_penetration(a.centre, a.half + b.half, b)
@@ -256,7 +259,7 @@ fn out_of_aabb(p: Vec2, half: Vec2) -> (Vec2, f32) {
 /// sides' normals a branch. With the branch, 2D box–box `penetrates` took 12.9 ns instead of
 /// 8.3, and the formula's, which branches there too, 10.0.
 #[inline(always)]
-fn nearest_side(p: Vec2, depth: Vec2) -> Vec2 {
+pub(super) fn nearest_side(p: Vec2, depth: Vec2) -> Vec2 {
     // `+ 0.0` makes -0 +0, which is on the side of +x and +y.
     let side = Vec2::ONE.copysign(p + 0.0);
     let along_x = select_unpredictable(depth.x <= depth.y, 1.0, 0.0);

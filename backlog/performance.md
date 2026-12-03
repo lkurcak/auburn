@@ -13,7 +13,11 @@ a change here with a benchmark of the pair it speeds up.
   without a formula, as a ball under an uneven scale or a shape of the game's own (API review,
   #57).
 - In #32, Box2d–Poly2d casts took 1.2 times as long as the hand-written ones they replaced,
-  which are gone. Two 2D boxes turned different ways have an item of their own.
+  which are gone. Two 2D boxes turned different ways have a test of their own since #72.
+- Two 2D boxes turned different ways (#72): `cast` takes 2.1 times `toi`'s time, 39.7 ns
+  against 18.5, much of it the contact point, which works out the pair in `b`'s frame again:
+  left out, `cast` took 28.5 ns, where it took 45 with it, before the far corners went
+  branch-free.
 - 3D GJK under `Transform3d` takes about 7 times as long as at `Vec3`: `collides` for a point
   and a ball took 146 ns against 21 before it had a formula (benchmarks under load, 28 Nov
   2026). Each support call turns the direction and the point by the quaternion. Since #67, only
@@ -34,4 +38,7 @@ a change here with a benchmark of the pair it speeds up.
   pairs in turn, done three axes at a time, as `collides` works out the spans, the speeds along
   the axes took `toi` from 82 ns to 68. Keeping the entry's axis as a number rather than a
   vector didn't help, nor did tests without an early exit, for `collides` (50.8 ns against
-  47.7) or the casts (82 against 68, at a load of 8).
+  47.7) or the casts (82 against 68, at a load of 8). The test is out of line, and the boxes
+  reach it through memory: in 2D, where the boxes were read back with loads wider than the
+  stores that wrote them, `collides` took 16.8 ns that way and 3.9 inlined (#72). Inline what
+  leaves the other pairs' loops as they are, as 2D does.
