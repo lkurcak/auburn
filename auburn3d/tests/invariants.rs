@@ -1,4 +1,3 @@
-use auburn3d::Quat;
 use auburn3d::prelude::*;
 use std::fmt::Debug;
 

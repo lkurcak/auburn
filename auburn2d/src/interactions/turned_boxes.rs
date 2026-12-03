@@ -27,11 +27,11 @@
 //! Inlined, the span changed the loops of 2D ball–ball and point–ball `toi`, which never run it,
 //! by a branch, and the contact point took 0.7 ns off `cast`, which took 45 then.
 
+use crate::Rotation2d;
 use crate::Vec2;
 use crate::cast::is_at_rest;
 use crate::interactions::cast::{Form, Rect, Touch, later, slab_times, unbounded};
 use crate::interactions::generic::nearest_side;
-use crate::rotor2d::Rotor2d;
 use std::hint::select_unpredictable;
 
 /// Whether box `a` overlaps box `b`, turned a different way (touching counts).
@@ -125,7 +125,7 @@ pub(super) fn contact_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec
     let (m, offset) = (to_b * normal, to_b * (a.centre + shift - b.centre));
     let across = m.perp();
     let turn = to_b * a.rot;
-    let (b_lo, b_hi, level) = facing(Rotor2d::IDENTITY, b.half, m, across);
+    let (b_lo, b_hi, level) = facing(Rotation2d::IDENTITY, b.half, m, across);
     let (a_lo, a_hi, _) = facing(turn, a.half, -m, across);
     let offset = offset.dot(across);
     let (lo, hi) = (greater(b_lo, a_lo + offset), lesser(b_hi, a_hi + offset));
@@ -143,7 +143,7 @@ pub(super) fn contact_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec
 /// The corner at the other end of a side is weighed in by 1 or 0, with no branch, and the span
 /// taken by [`lesser`] and [`greater`]: with a branch for each side and `f32::min` and `max`,
 /// `cast` took 45 ns instead of 39.
-fn facing(turn: Rotor2d, half: Vec2, m: Vec2, across: Vec2) -> (f32, f32, f32) {
+fn facing(turn: Rotation2d, half: Vec2, m: Vec2, across: Vec2) -> (f32, f32, f32) {
     /// As a fraction of the box's size: as for the polygons.
     const TOLERANCE: f32 = 1e-5;
     let axes = [turn * Vec2::X, turn * Vec2::Y];
@@ -172,7 +172,7 @@ fn facing(turn: Rotor2d, half: Vec2, m: Vec2, across: Vec2) -> (f32, f32, f32) {
 struct Pair {
     /// `a`'s rotation after the inverse of `b`'s: where it turns X and Y, along `a`'s axes, in
     /// `b`'s frame.
-    turn: Rotor2d,
+    turn: Rotation2d,
     /// From `b`'s centre to `a`'s, in `b`'s frame and in `a`'s.
     offset_b: Vec2,
     offset_a: Vec2,

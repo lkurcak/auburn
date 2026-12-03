@@ -8,14 +8,14 @@ use bevy::prelude::Transform;
 /// [`Box2d`] but drops a mirror. The z translation, the z scale and any rotation off the z
 /// axis are dropped.
 ///
-/// [`Ball`]: crate::shape::ball::Ball
-/// [`Box2d`]: crate::shape::box2d::Box2d
+/// [`Ball`]: crate::shape::Ball
+/// [`Box2d`]: crate::shape::Box2d
 impl From<Transform> for Transform2d {
     fn from(transform: Transform) -> Self {
         let (x, y) = (transform.scale.x, transform.scale.y);
         Self {
             translation: transform.translation.truncate(),
-            rotation: Rotor2d::from_quaternion(transform.rotation),
+            rotation: Rotation2d::from_quaternion(transform.rotation),
             scale: if x == y { x } else { x.abs().max(y.abs()) },
         }
     }
@@ -39,11 +39,11 @@ impl Transformation2d for Transform {
     }
 
     /// `None` unless it rotates only about the z axis, so that it keeps the plane `z = 0`.
-    fn rotation_and_scale(&self) -> Option<(Rotor2d, Vec2)> {
+    fn rotation_and_scale(&self) -> Option<(Rotation2d, Vec2)> {
         let about_z = self.rotation.x == 0.0 && self.rotation.y == 0.0;
         about_z.then(|| {
             (
-                Rotor2d::from_quaternion(self.rotation),
+                Rotation2d::from_quaternion(self.rotation),
                 self.scale.truncate(),
             )
         })

@@ -59,6 +59,18 @@ impl ScaleTranslate3d {
         }
     }
 
+    /// Returns a new transformation with the same translation but a new scale.
+    pub const fn with_scale(mut self, scale: f32) -> Self {
+        self.scale = scale;
+        self
+    }
+
+    /// Returns a new transformation with the same scale but a new translation.
+    pub const fn with_translation(mut self, translation: Vec3) -> Self {
+        self.translation = translation;
+        self
+    }
+
     /// Creates a new transformation with the given translation and scale.
     pub const fn new(translation: Vec3, scale: f32) -> Self {
         Self { translation, scale }
@@ -85,6 +97,8 @@ impl ScaleTranslate3d {
 impl Mul<ScaleTranslate3d> for ScaleTranslate3d {
     type Output = ScaleTranslate3d;
 
+    /// Compose two transformations.
+    /// `a * b` applies `b` first, then `a`.
     fn mul(self, rhs: ScaleTranslate3d) -> Self::Output {
         self.compose(&rhs)
     }
@@ -93,6 +107,7 @@ impl Mul<ScaleTranslate3d> for ScaleTranslate3d {
 impl Mul<Vec3> for ScaleTranslate3d {
     type Output = Vec3;
 
+    /// Apply the transformation to a point.
     fn mul(self, rhs: Vec3) -> Self::Output {
         self.apply(rhs)
     }

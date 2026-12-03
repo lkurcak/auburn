@@ -2,9 +2,6 @@
 
 ## Now
 
-1. [One path for each public type, and 2D and 3D alike](backlog/one-path.md): the modules of
-   one type go private, `Rotor2d` is `Rotation2d` at the root, `auburn2d::Vec3` and `Box2d`'s
-   corners go, and 3D's prelude has `Quat`.
 1. Segment shape and a ray query API.
 1. Capsule shape in 2D and 3D: a segment rounded by a radius, as a ball is a point.
 
@@ -99,6 +96,7 @@
 
 ## Done
 
+- One path for each public type: the shapes and `Primitive` in `shape`, the transformations in `transformation`, and 2D's rotation at the root beside `Vec2`, renamed from `Rotor2d` to `Rotation2d`. The modules of one type, or of trait impls alone, are private. `auburn2d::Vec3` and `Box2d`'s corners went, as nothing used them. 2D and 3D alike: 3D's prelude has `Quat`, `ScaleTranslate3d` has `with_scale` and `with_translation`, the transformations' constructors are `const fn` in both, and 2D's types no longer multiply by reference (#73)
 - Two 2D boxes turned different ways have a test of their own, from `b`'s frame: `a`'s centre in two boxes that don't turn, one along each box's axes, so that each query is the point–box formula twice. `collides` takes 3.8 ns, `penetrates` 15.4, `toi` 18.5, `cast` 39.7 and `toi_and_exit` 16.3, from 28.3, 55.7, 85.3, 139 and 83.2 through the polygons' test, against parry's 35.7, 236, 323, 330 and 475. It is inlined, as out of line the boxes reached it through memory and stalled. The other pairs' loops are `main`'s, but for a move fewer in five `penetrates`, and the order of some instructions or constants in four others. Two loops that are `main`'s to the byte take 0.5 ns more, where they landed (#72)
 - Branches the formula doesn't take: `penetrates` against a box tests the least depth once and picks the face by a select, the casts against a ball branch only on whether the path misses and pick the rest by selects, and `toi` against a ball is `toi_and_exit`'s entry. 3D point–box `penetrates` at `Vec3` takes 2.2 ns from 7.6, against the formula's 2.3, 3D box–box 7.5 from 16.0 (8.3), 2D ball–ball `toi` 7.9 from 13.3 (13.6), and 3D point–ball `toi_and_exit` 5.5 from 12.0 (5.4). The rare paths stay inlined: as a call, they still cost up to 4 ns (#71)
 - The benchmarks draw the pairs in an order that never comes round again: the branch predictor learned 1024 pairs in turn, 8192 as well, and a table of 64 orders of them in part, as far as where the loop landed let it. A branch on the pairs costs what it would in a game: 3D box–box `penetrates` at `Vec3` takes 15.9 ns and the formula's 8.2, run after run, where they took 6.4 and 1.7, and a query that doesn't branch on them about 0.2 ns more. auburn is slower than the formula where it branches more, which Now has (#70)
@@ -108,4 +106,3 @@
 - The benchmarks time 3D `cast`, and `toi_and_exit` in 2D and 3D, next to parry and the formula, for points, balls and boxes at positions and turned. parry has no exit, so its `toi_and_exit` is a second cast, back from past the other shape. auburn agrees with the formulas on every pair, and with parry but where a 3D ball cast against a turned box hits an edge on one pair, and parry stops 4e-4 short (#65)
 - Released 0.5.0 on crates.io: casts that look only forward, with `toi_and_exit` (#49), 2D `move_and_slide` (#50, #56), and the API the first review settled: the queries as `Collider`'s methods, one `Shape` trait, one name for a transformation, and only what a game calls public (#57 to #62) (#64)
 - The front pages: crate-level docs in both crates, and the same examples in the three READMEs, run as doctests: a shape `at` a transformation, each query, and 2D's `move_and_slide`. The `cast` module says that a cast takes a velocity and answers in the unit of time it is per, so a game compares `toi` with its step, as the bullet hell's `hits` and the `toi_and_exit` examples now do. 3D's `collides`, `penetrates` and `toi` have examples (#62)
-- Only what a game calls is public: `algorithm` (GJK, EPA and the ray cast) and `interactions` are private in both crates, and 2D's `derive_type::Wrapper`, deprecated since 0.1.0, is gone. `shape_cast` went with them, and 3D's near-miss test of the ray cast is in the crate (#61)

@@ -1,10 +1,10 @@
 use crate::{Quat, Vec3};
 
 #[cfg(feature = "bevy")]
-pub mod bevy_transform;
-pub mod scale_translate3d;
-pub mod transform3d;
-pub mod vec3;
+mod bevy_transform;
+mod scale_translate3d;
+mod transform3d;
+mod vec3;
 
 pub use scale_translate3d::ScaleTranslate3d;
 pub use transform3d::Transform3d;

@@ -42,12 +42,14 @@ impl Default for Poly2d {
 }
 
 impl From<Box2d> for Poly2d {
+    /// The box's corners, counterclockwise from the top right.
     fn from(box2d: Box2d) -> Self {
+        let Vec2 { x, y } = box2d.half_size;
         Self::new([
-            box2d.top_right(),
-            box2d.top_left(),
-            box2d.bottom_left(),
-            box2d.bottom_right(),
+            Vec2::new(x, y),
+            Vec2::new(-x, y),
+            Vec2::new(-x, -y),
+            Vec2::new(x, -y),
         ])
     }
 }

@@ -46,18 +46,13 @@ fn parting_boxes() -> (Box3d, Transform3d, Box3d, Transform3d, Vec3) {
     let a = Box3d::new(Vec3::new(0.402_245_94, 1.393_772_2, 1.127_872_1));
     let ta = Transform3d {
         translation: Vec3::new(-1.616_545_6, 0.069_453_72, -0.310_398_58),
-        rotation: auburn3d::Quat::from_xyzw(
-            -0.613_367_86,
-            0.302_434_15,
-            -0.639_594_14,
-            0.351_045_3,
-        ),
+        rotation: Quat::from_xyzw(-0.613_367_86, 0.302_434_15, -0.639_594_14, 0.351_045_3),
         scale: 1.0,
     };
     let b = Box3d::new(Vec3::new(1.112_700_8, 1.079_027_8, 0.782_723_37));
     let tb = Transform3d {
         translation: Vec3::new(-2.247_762_7, 0.770_112_04, -2.384_212_7),
-        rotation: auburn3d::Quat::from_xyzw(0.0, 0.0, 0.707_106_77, 0.707_106_77),
+        rotation: Quat::from_xyzw(0.0, 0.0, 0.707_106_77, 0.707_106_77),
         scale: 1.0,
     };
     (a, ta, b, tb, Vec3::new(-6.136_607_6, -0.0, 0.0))
@@ -311,7 +306,7 @@ fn scale_invariance() {
     // Rotated and scaled, so `Collider::support` maps every direction.
     let placed = |p: Vec3| {
         let axis = Vec3::new(1.0, 2.0, 3.0).normalize();
-        Transform3d::from_rotation(auburn3d::Quat::from_axis_angle(axis, 0.7))
+        Transform3d::from_rotation(Quat::from_axis_angle(axis, 0.7))
             .with_translation(p)
             .with_scale(2.0)
     };
@@ -403,7 +398,7 @@ fn far_from_origin_support_keeps_short_directions() {
 
     // Turned and scaled by 2.
     let axis = Vec3::new(1.0, 2.0, 3.0).normalize();
-    let t = Transform3d::from_rotation(auburn3d::Quat::from_axis_angle(axis, 0.7))
+    let t = Transform3d::from_rotation(Quat::from_axis_angle(axis, 0.7))
         .with_translation(c)
         .with_scale(2.0);
     let dirs = [
@@ -509,7 +504,7 @@ fn turned_balls_penetrate_exactly() {
     // Pair 678 of the turned benchmarks.
     let at = |pos: [f32; 3], rot: [f32; 4]| Transform3d {
         translation: Vec3::from_array(pos),
-        rotation: auburn3d::Quat::from_array(rot),
+        rotation: Quat::from_array(rot),
         scale: 1.0,
     };
     let ta = at(

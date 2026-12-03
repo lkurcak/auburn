@@ -57,7 +57,7 @@ impl Transform3d {
         }
     }
 
-    pub fn from_rotation(rotation: Quat) -> Self {
+    pub const fn from_rotation(rotation: Quat) -> Self {
         Self {
             translation: Vec3::ZERO,
             rotation,
@@ -65,7 +65,7 @@ impl Transform3d {
         }
     }
 
-    pub fn from_scale(scale: f32) -> Self {
+    pub const fn from_scale(scale: f32) -> Self {
         Self {
             translation: Vec3::ZERO,
             rotation: Quat::IDENTITY,
@@ -73,17 +73,17 @@ impl Transform3d {
         }
     }
 
-    pub fn with_translation(mut self, translation: Vec3) -> Self {
+    pub const fn with_translation(mut self, translation: Vec3) -> Self {
         self.translation = translation;
         self
     }
 
-    pub fn with_rotation(mut self, rotation: Quat) -> Self {
+    pub const fn with_rotation(mut self, rotation: Quat) -> Self {
         self.rotation = rotation;
         self
     }
 
-    pub fn with_scale(mut self, scale: f32) -> Self {
+    pub const fn with_scale(mut self, scale: f32) -> Self {
         self.scale = scale;
         self
     }
@@ -112,6 +112,8 @@ impl Transform3d {
 impl Mul<Transform3d> for Transform3d {
     type Output = Transform3d;
 
+    /// Compose two transformations.
+    /// `a * b` applies `b` first, then `a`.
     fn mul(self, rhs: Transform3d) -> Self::Output {
         self.compose(&rhs)
     }
@@ -120,6 +122,7 @@ impl Mul<Transform3d> for Transform3d {
 impl Mul<Vec3> for Transform3d {
     type Output = Vec3;
 
+    /// Apply the transformation to a point.
     fn mul(self, rhs: Vec3) -> Self::Output {
         self.apply(rhs)
     }

@@ -1,9 +1,9 @@
 use auburn2d::Vec2;
-use auburn2d::shape::ball::Ball;
-use auburn2d::shape::box2d::Box2d;
-use auburn2d::shape::point::Point;
-use auburn2d::shape::poly2d::Poly2d;
-use auburn2d::shape::shape2d::Shape2d;
+use auburn2d::shape::Ball;
+use auburn2d::shape::Box2d;
+use auburn2d::shape::Point;
+use auburn2d::shape::Poly2d;
+use auburn2d::shape::Shape2d;
 
 // NOTE: We are intentionally NOT importing any traits here.
 // No `use auburn2d::prelude::*;`
@@ -85,4 +85,23 @@ fn poly2d_takes_any_list_of_points() {
         assert_eq!(*poly.points, corners);
         assert_eq!(poly.area(), 4.0);
     }
+}
+
+/// Each type has one path: the shapes in `shape`, the transformations in `transformation`, and
+/// the rotation at the root, beside `Vec2`. Their constructors are `const fn`, as 3D's are, so a
+/// collider can be in a `static`.
+#[test]
+fn a_collider_in_a_static() {
+    use auburn2d::Rotation2d;
+    use auburn2d::prelude::Collider;
+    use auburn2d::transformation::{ScaleTranslate2d, Transform2d};
+
+    static BALL: Ball = Ball::new(1.0);
+    static AT: Transform2d = Transform2d::from_rotation(Rotation2d::IDENTITY)
+        .with_translation(Vec2::new(3.0, 0.0))
+        .with_scale(2.0);
+    static COLLIDER: Collider<Ball, Transform2d> = Collider::new(&BALL, &AT);
+    static POINT_AT: ScaleTranslate2d =
+        ScaleTranslate2d::from_scale(2.0).with_translation(Vec2::new(4.9, 0.0));
+    assert!(COLLIDER.collides(&Point.at(&POINT_AT)));
 }

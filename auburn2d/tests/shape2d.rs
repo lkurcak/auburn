@@ -1,4 +1,4 @@
-use auburn2d::{prelude::*, shape::shape2d::Shape2d};
+use auburn2d::{prelude::*, shape::Shape2d};
 
 #[test]
 fn shape2d_ball_ball_collides() {

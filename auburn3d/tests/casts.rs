@@ -33,8 +33,7 @@ fn mixed_transformations() {
     // edge is at x = -√2.
     let cube = Box3d::cube(1.0);
     let a = Vec3::new(-5.0, 0.0, 0.0);
-    let b =
-        Transform3d::from_rotation(auburn3d::Quat::from_rotation_z(std::f32::consts::FRAC_PI_4));
+    let b = Transform3d::from_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_4));
     let s = std::f32::consts::SQRT_2;
     let got = Point.at(&a).toi_and_exit(&cube.at(&b), Vec3::X);
     assert!(near(got, (5.0 - s, 5.0 + s)), "{got:?}");
@@ -94,7 +93,6 @@ fn a_shape_with_only_a_support_function() {
 /// ball cast back from past the box first touches it.
 mod ball_box {
     use super::*;
-    use auburn3d::Quat;
 
     /// `toi` of a ball of `radius` at `p`, moving at `vel`, against a box of half size `half`
     /// at the origin, is `want`, and `toi_and_exit` enters then and leaves as the time
