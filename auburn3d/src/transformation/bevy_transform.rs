@@ -34,8 +34,8 @@ impl From<Transform3d> for Transform {
 /// axis. Otherwise it keeps the largest magnitude, which still covers a [`Ball`] or a
 /// [`Box3d`] but drops a mirror.
 ///
-/// [`Ball`]: crate::shape::ball::Ball
-/// [`Box3d`]: crate::shape::box3d::Box3d
+/// [`Ball`]: crate::shape::Ball
+/// [`Box3d`]: crate::shape::Box3d
 impl From<Transform> for Transform3d {
     fn from(transform: Transform) -> Self {
         let s = transform.scale;

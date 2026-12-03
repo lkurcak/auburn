@@ -1,7 +1,7 @@
 use auburn3d::Vec3;
-use auburn3d::shape::ball::Ball;
-use auburn3d::shape::box3d::Box3d;
-use auburn3d::shape::point::Point;
+use auburn3d::shape::Ball;
+use auburn3d::shape::Box3d;
+use auburn3d::shape::Point;
 
 #[test]
 fn inherent_at_method() {
@@ -58,4 +58,23 @@ fn shapes_default() {
     has_default::<Point>();
     assert_eq!(Ball::default().radius, 0.0);
     assert_eq!(Box3d::default().half_size, Vec3::ZERO);
+}
+
+/// Each type has one path: the shapes in `shape`, and the transformations in `transformation`.
+/// Their constructors are `const fn`, as 2D's are, so a collider can be in a `static`, and
+/// `ScaleTranslate3d` has `with_scale` and `with_translation`, as `ScaleTranslate2d` has.
+#[test]
+fn a_collider_in_a_static() {
+    use auburn3d::Quat;
+    use auburn3d::prelude::Collider;
+    use auburn3d::transformation::{ScaleTranslate3d, Transform3d};
+
+    static BALL: Ball = Ball::new(1.0);
+    static AT: Transform3d = Transform3d::from_rotation(Quat::IDENTITY)
+        .with_translation(Vec3::new(3.0, 0.0, 0.0))
+        .with_scale(2.0);
+    static COLLIDER: Collider<Ball, Transform3d> = Collider::new(&BALL, &AT);
+    static POINT_AT: ScaleTranslate3d =
+        ScaleTranslate3d::from_scale(2.0).with_translation(Vec3::new(4.9, 0.0, 0.0));
+    assert!(COLLIDER.collides(&Point.at(&POINT_AT)));
 }

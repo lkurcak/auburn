@@ -10,7 +10,7 @@ use std::ops::Mul;
 /// 1. Translate
 pub struct Transform2d {
     pub translation: Vec2,
-    pub rotation: Rotor2d,
+    pub rotation: Rotation2d,
     pub scale: f32,
 }
 
@@ -18,7 +18,7 @@ impl Default for Transform2d {
     fn default() -> Self {
         Self {
             translation: Vec2::ZERO,
-            rotation: Rotor2d::IDENTITY,
+            rotation: Rotation2d::IDENTITY,
             scale: 1.0,
         }
     }
@@ -37,7 +37,7 @@ impl Transformation2d for Transform2d {
         self.scale * (self.rotation.inverse() * dir)
     }
 
-    fn rotation_and_scale(&self) -> Option<(Rotor2d, Vec2)> {
+    fn rotation_and_scale(&self) -> Option<(Rotation2d, Vec2)> {
         Some((self.rotation, Vec2::splat(self.scale)))
     }
 }
@@ -56,54 +56,54 @@ impl From<Transform2d> for bevy::prelude::Isometry2d {
 impl Transform2d {
     pub const IDENTITY: Self = Self {
         translation: Vec2::ZERO,
-        rotation: Rotor2d::IDENTITY,
+        rotation: Rotation2d::IDENTITY,
         scale: 1.0,
     };
 
-    pub fn from_translation(translation: Vec2) -> Self {
+    pub const fn from_translation(translation: Vec2) -> Self {
         Self {
             translation,
-            ..Default::default()
+            ..Self::IDENTITY
         }
     }
 
     pub fn from_angle(angle: f32) -> Self {
         Self {
-            rotation: Rotor2d::radians(angle),
-            ..Default::default()
+            rotation: Rotation2d::radians(angle),
+            ..Self::IDENTITY
         }
     }
 
-    pub fn from_rotation(rotation: Rotor2d) -> Self {
+    pub const fn from_rotation(rotation: Rotation2d) -> Self {
         Self {
             rotation,
-            ..Default::default()
+            ..Self::IDENTITY
         }
     }
 
-    pub fn from_scale(scale: f32) -> Self {
+    pub const fn from_scale(scale: f32) -> Self {
         Self {
             scale,
-            ..Default::default()
+            ..Self::IDENTITY
         }
     }
 
-    pub fn with_translation(mut self, translation: Vec2) -> Self {
+    pub const fn with_translation(mut self, translation: Vec2) -> Self {
         self.translation = translation;
         self
     }
 
     pub fn with_angle(mut self, angle: f32) -> Self {
-        self.rotation = Rotor2d::radians(angle);
+        self.rotation = Rotation2d::radians(angle);
         self
     }
 
-    pub fn with_rotation(mut self, rotation: Rotor2d) -> Self {
+    pub const fn with_rotation(mut self, rotation: Rotation2d) -> Self {
         self.rotation = rotation;
         self
     }
 
-    pub fn with_scale(mut self, scale: f32) -> Self {
+    pub const fn with_scale(mut self, scale: f32) -> Self {
         self.scale = scale;
         self
     }
@@ -141,69 +141,12 @@ impl Mul<Transform2d> for Transform2d {
     }
 }
 
-impl Mul<&Transform2d> for Transform2d {
-    type Output = Transform2d;
-
-    /// Compose two transformations.
-    /// `a * b` applies `b` first, then `a`.
-    fn mul(self, rhs: &Transform2d) -> Self::Output {
-        self.compose(rhs)
-    }
-}
-
-impl Mul<Transform2d> for &Transform2d {
-    type Output = Transform2d;
-
-    /// Compose two transformations.
-    /// `a * b` applies `b` first, then `a`.
-    fn mul(self, rhs: Transform2d) -> Self::Output {
-        self.compose(&rhs)
-    }
-}
-
-impl Mul<&Transform2d> for &Transform2d {
-    type Output = Transform2d;
-
-    /// Compose two transformations.
-    /// `a * b` applies `b` first, then `a`.
-    fn mul(self, rhs: &Transform2d) -> Self::Output {
-        self.compose(rhs)
-    }
-}
-
 impl Mul<Vec2> for Transform2d {
     type Output = Vec2;
 
     /// Apply the transformation to a point.
     fn mul(self, rhs: Vec2) -> Self::Output {
         self.apply(rhs)
-    }
-}
-
-impl Mul<&Vec2> for Transform2d {
-    type Output = Vec2;
-
-    /// Apply the transformation to a point.
-    fn mul(self, rhs: &Vec2) -> Self::Output {
-        self.apply(*rhs)
-    }
-}
-
-impl Mul<Vec2> for &Transform2d {
-    type Output = Vec2;
-
-    /// Apply the transformation to a point.
-    fn mul(self, rhs: Vec2) -> Self::Output {
-        self.apply(rhs)
-    }
-}
-
-impl Mul<&Vec2> for &Transform2d {
-    type Output = Vec2;
-
-    /// Apply the transformation to a point.
-    fn mul(self, rhs: &Vec2) -> Self::Output {
-        self.apply(*rhs)
     }
 }
 
@@ -235,8 +178,6 @@ mod tests {
     }
 
     #[test]
-    // The references are what is tested: `*` takes them as well.
-    #[allow(clippy::op_ref)]
     fn mul_consistency() {
         let a = Transform2d::from_translation(Vec2::new(1.0, 2.0))
             .with_angle(std::f32::consts::FRAC_PI_2)
@@ -249,9 +190,6 @@ mod tests {
         // * for compose is consistent with apply
         let composed = a.compose(&b);
         assert_eq!(a * b, composed, "a * b != a.compose(&b)");
-        assert_eq!(a * &b, composed, "a * &b != a.compose(&b)");
-        assert_eq!(&a * b, composed, "&a * b != a.compose(&b)");
-        assert_eq!(&a * &b, composed, "&a * &b != a.compose(&b)");
 
         let diff = |x: Vec2, y: Vec2| (x - y).length() < 1e-5;
         assert!(

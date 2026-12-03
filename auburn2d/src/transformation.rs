@@ -1,11 +1,11 @@
+use crate::Rotation2d;
 use crate::Vec2;
-use crate::rotor2d::Rotor2d;
 
 #[cfg(feature = "bevy")]
-pub mod bevy_transform;
-pub mod scale_translate2d;
-pub mod transform2d;
-pub mod vec2;
+mod bevy_transform;
+mod scale_translate2d;
+mod transform2d;
+mod vec2;
 
 pub use scale_translate2d::ScaleTranslate2d;
 pub use transform2d::Transform2d;
@@ -38,7 +38,7 @@ pub trait Transformation2d {
     /// Casts use it to tell when a ball stays a ball and a box stays a box, and have exact
     /// formulas for some of those. The default, `None`, is always right: casts then go
     /// through the shapes' support functions.
-    fn rotation_and_scale(&self) -> Option<(Rotor2d, Vec2)> {
+    fn rotation_and_scale(&self) -> Option<(Rotation2d, Vec2)> {
         None
     }
 }

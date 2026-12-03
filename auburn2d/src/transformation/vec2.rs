@@ -1,6 +1,6 @@
 use super::Transformation2d;
+use crate::Rotation2d;
 use crate::Vec2;
-use crate::rotor2d::Rotor2d;
 
 /// A translation alone. Its inverse is `-v`, and two compose as `a + b`.
 impl Transformation2d for Vec2 {
@@ -16,8 +16,8 @@ impl Transformation2d for Vec2 {
         dir
     }
 
-    fn rotation_and_scale(&self) -> Option<(Rotor2d, Vec2)> {
-        Some((Rotor2d::IDENTITY, Vec2::ONE))
+    fn rotation_and_scale(&self) -> Option<(Rotation2d, Vec2)> {
+        Some((Rotation2d::IDENTITY, Vec2::ONE))
     }
 }
 

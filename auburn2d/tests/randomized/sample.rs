@@ -244,7 +244,7 @@ impl Place for Transform2d {
     const NAME: &'static str = "Transform2d";
     fn sample(rng: &mut Rng, cfg: &Config) -> Self {
         let translation = cfg.position(rng);
-        let rotation = Rotor2d::from_quaternion(z_rotation(cfg.rotation(rng)));
+        let rotation = Rotation2d::from_quaternion(z_rotation(cfg.rotation(rng)));
         let scale = cfg.scale(rng);
         Transform2d {
             translation,
@@ -279,7 +279,7 @@ impl Place for bevy::prelude::Transform {
         bevy::prelude::Transform {
             translation: pos.extend(z),
             rotation,
-            scale: auburn2d::Vec3::new(x, y, rng.range(0.1, 5.0)),
+            scale: bevy::prelude::Vec3::new(x, y, rng.range(0.1, 5.0)),
         }
     }
     fn world(&self, p: Vec2) -> DVec2 {

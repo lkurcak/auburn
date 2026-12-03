@@ -4,7 +4,6 @@
 //! everywhere, so every platform sees the same cases.
 
 use crate::truth::Geometry;
-use auburn3d::Quat;
 use auburn3d::prelude::*;
 use glam::{DQuat, DVec3};
 use std::fmt::Debug;

@@ -2,7 +2,6 @@
 //! worked out by hand: the cases that the randomized suites' turns hardly ever draw, where edges
 //! cross, faces lie flat on each other and edges run side by side.
 
-use auburn3d::Quat;
 use auburn3d::prelude::*;
 use std::f32::consts::{FRAC_1_SQRT_2, FRAC_PI_4, SQRT_2};
 

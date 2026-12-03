@@ -8,7 +8,7 @@ use crate::Vec2;
 /// # Examples
 ///
 /// ```
-/// use auburn2d::shape::ball::Ball;
+/// use auburn2d::shape::Ball;
 ///
 /// let ball = Ball::new(1.5);
 /// assert_eq!(ball.radius, 1.5);

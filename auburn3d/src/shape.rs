@@ -1,8 +1,12 @@
 use crate::{Vec3, prelude::Collider, transformation::Transformation3d};
 
-pub mod ball;
-pub mod box3d;
-pub mod point;
+mod ball;
+mod box3d;
+mod point;
+
+pub use ball::Ball;
+pub use box3d::Box3d;
+pub use point::Point;
 
 /// A convex shape, in its own frame, that a [`Collider`] puts somewhere.
 ///
@@ -36,8 +40,8 @@ pub trait Shape {
 #[non_exhaustive]
 pub enum Primitive<'a> {
     Point,
-    Ball(&'a ball::Ball),
-    Box3d(&'a box3d::Box3d),
+    Ball(&'a Ball),
+    Box3d(&'a Box3d),
     /// Any other shape.
     Other,
 }

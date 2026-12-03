@@ -403,11 +403,11 @@ mod every_pair {
     #[cfg(feature = "bevy")]
     #[test]
     fn bevy_transform_mirrors_one_axis() {
-        use bevy::prelude::Transform;
+        use bevy::prelude::{Transform, Vec3};
         // A right triangle with its right angle at the origin, mirrored in x: its long edge
         // faces the point coming from the left.
         let triangle = Poly2d::new([Vec2::ZERO, Vec2::new(2.0, 0.0), Vec2::new(0.0, 2.0)]);
-        let tr = Transform::from_scale(auburn2d::Vec3::new(-1.0, 1.0, 1.0));
+        let tr = Transform::from_scale(Vec3::new(-1.0, 1.0, 1.0));
         let start = Vec2::new(-5.0, 0.5);
         let got = Point.at(&start).toi_and_exit(&triangle.at(&tr), Vec2::X);
         assert!(near(got, (3.5, 5.0)), "{got:?}");
@@ -417,9 +417,9 @@ mod every_pair {
     #[test]
     fn bevy_transform_stretches_a_ball() {
         // A unit ball stretched to an ellipse with half axes 2 and 1.
-        use bevy::prelude::Transform;
+        use bevy::prelude::{Transform, Vec3};
         let ball = Ball::new(1.0);
-        let tr = Transform::from_scale(auburn2d::Vec3::new(2.0, 1.0, 1.0));
+        let tr = Transform::from_scale(Vec3::new(2.0, 1.0, 1.0));
         let got = Point
             .at(&Vec2::new(-5.0, 0.0))
             .toi_and_exit(&ball.at(&tr), Vec2::X);

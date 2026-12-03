@@ -1,5 +1,5 @@
+use crate::Rotation2d;
 use crate::Vec2;
-use crate::rotor2d::Rotor2d;
 use std::ops::Mul;
 
 use super::Transformation2d;
@@ -39,8 +39,8 @@ impl Transformation2d for ScaleTranslate2d {
         dir * self.scale
     }
 
-    fn rotation_and_scale(&self) -> Option<(Rotor2d, Vec2)> {
-        Some((Rotor2d::IDENTITY, Vec2::splat(self.scale)))
+    fn rotation_and_scale(&self) -> Option<(Rotation2d, Vec2)> {
+        Some((Rotation2d::IDENTITY, Vec2::splat(self.scale)))
     }
 }
 
@@ -54,69 +54,12 @@ impl Mul<ScaleTranslate2d> for ScaleTranslate2d {
     }
 }
 
-impl Mul<&ScaleTranslate2d> for ScaleTranslate2d {
-    type Output = ScaleTranslate2d;
-
-    /// Compose two transformations.
-    /// `a * b` applies `b` first, then `a`.
-    fn mul(self, rhs: &ScaleTranslate2d) -> Self::Output {
-        self.compose(rhs)
-    }
-}
-
-impl Mul<ScaleTranslate2d> for &ScaleTranslate2d {
-    type Output = ScaleTranslate2d;
-
-    /// Compose two transformations.
-    /// `a * b` applies `b` first, then `a`.
-    fn mul(self, rhs: ScaleTranslate2d) -> Self::Output {
-        self.compose(&rhs)
-    }
-}
-
-impl Mul<&ScaleTranslate2d> for &ScaleTranslate2d {
-    type Output = ScaleTranslate2d;
-
-    /// Compose two transformations.
-    /// `a * b` applies `b` first, then `a`.
-    fn mul(self, rhs: &ScaleTranslate2d) -> Self::Output {
-        self.compose(rhs)
-    }
-}
-
 impl Mul<Vec2> for ScaleTranslate2d {
     type Output = Vec2;
 
     /// Apply the transformation to a point.
     fn mul(self, rhs: Vec2) -> Self::Output {
         self.apply(rhs)
-    }
-}
-
-impl Mul<&Vec2> for ScaleTranslate2d {
-    type Output = Vec2;
-
-    /// Apply the transformation to a point.
-    fn mul(self, rhs: &Vec2) -> Self::Output {
-        self.apply(*rhs)
-    }
-}
-
-impl Mul<Vec2> for &ScaleTranslate2d {
-    type Output = Vec2;
-
-    /// Apply the transformation to a point.
-    fn mul(self, rhs: Vec2) -> Self::Output {
-        self.apply(rhs)
-    }
-}
-
-impl Mul<&Vec2> for &ScaleTranslate2d {
-    type Output = Vec2;
-
-    /// Apply the transformation to a point.
-    fn mul(self, rhs: &Vec2) -> Self::Output {
-        self.apply(*rhs)
     }
 }
 
@@ -146,7 +89,7 @@ impl ScaleTranslate2d {
     /// assert_eq!(tr.scale, 2.0);
     /// assert_eq!(tr.translation, Vec2::ZERO);
     /// ```
-    pub fn from_scale(scale: f32) -> Self {
+    pub const fn from_scale(scale: f32) -> Self {
         Self {
             translation: Vec2::ZERO,
             scale,
@@ -165,7 +108,7 @@ impl ScaleTranslate2d {
     /// assert_eq!(tr.translation, Vec2::new(1.0, 2.0));
     /// assert_eq!(tr.scale, 1.0);
     /// ```
-    pub fn from_translation(translation: Vec2) -> Self {
+    pub const fn from_translation(translation: Vec2) -> Self {
         Self {
             translation,
             scale: 1.0,
@@ -173,19 +116,19 @@ impl ScaleTranslate2d {
     }
 
     /// Returns a new transformation with the same translation but a new scale.
-    pub fn with_scale(mut self, scale: f32) -> Self {
+    pub const fn with_scale(mut self, scale: f32) -> Self {
         self.scale = scale;
         self
     }
 
     /// Returns a new transformation with the same scale but a new translation.
-    pub fn with_translation(mut self, translation: Vec2) -> Self {
+    pub const fn with_translation(mut self, translation: Vec2) -> Self {
         self.translation = translation;
         self
     }
 
     /// Creates a new transformation with the given translation and scale.
-    pub fn new(translation: Vec2, scale: f32) -> Self {
+    pub const fn new(translation: Vec2, scale: f32) -> Self {
         Self { translation, scale }
     }
 
@@ -261,8 +204,6 @@ mod tests {
     }
 
     #[test]
-    // The references are what is tested: `*` takes them as well.
-    #[allow(clippy::op_ref)]
     fn mul_consistency() {
         let a = ScaleTranslate2d::new(Vec2::new(1.0, 2.0), 2.0);
         let b = ScaleTranslate2d::new(Vec2::new(3.0, 4.0), 3.0);
@@ -270,9 +211,6 @@ mod tests {
 
         // * for compose is consistent with apply
         assert_eq!(a * b, a.compose(&b));
-        assert_eq!(a * &b, a.compose(&b));
-        assert_eq!(&a * b, a.compose(&b));
-        assert_eq!(&a * &b, a.compose(&b));
         assert_eq!((a * b) * point, a * (b * point));
     }
 }

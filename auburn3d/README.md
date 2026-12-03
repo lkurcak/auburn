@@ -25,7 +25,6 @@ a game keeps its shapes and their places where it likes.
 
 ```rust
 use auburn3d::prelude::*;
-use auburn3d::Quat;
 
 // A cube 2 wide at x = 3, and the same cube turned by 45° about z, its edges out to 3 ± 1.41.
 let cube = Box3d::cube(1.0);

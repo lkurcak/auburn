@@ -18,7 +18,6 @@
 //!
 //! ```
 //! use auburn3d::prelude::*;
-//! use auburn3d::Quat;
 //!
 //! // A cube 2 wide at x = 3, and the same cube turned by 45° about z, its edges out to 3 ± 1.41.
 //! let cube = Box3d::cube(1.0);
@@ -105,16 +104,11 @@ use bevy::prelude::{Mat3, Vec2, Vec3Swizzles};
 use glam::{Mat3, Vec2, Vec3Swizzles};
 
 pub mod prelude {
-    pub use crate::Vec3;
     pub use crate::cast::CastHit;
     pub use crate::collider::Collider;
-    pub use crate::shape::Shape;
-    pub use crate::shape::ball::Ball;
-    pub use crate::shape::box3d::Box3d;
-    pub use crate::shape::point::Point;
-    pub use crate::transformation::Transformation3d;
-    pub use crate::transformation::scale_translate3d::ScaleTranslate3d;
-    pub use crate::transformation::transform3d::Transform3d;
+    pub use crate::shape::{Ball, Box3d, Point, Shape};
+    pub use crate::transformation::{ScaleTranslate3d, Transform3d, Transformation3d};
+    pub use crate::{Quat, Vec3};
 }
 
 /// The README's examples, which the doctests run.

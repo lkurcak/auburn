@@ -1,7 +1,6 @@
 //! `cast` hits worked out by hand: when the shapes first touch, the contact's normal, and a
 //! point where they touch.
 
-use auburn3d::Quat;
 use auburn3d::prelude::*;
 use std::f32::consts::{FRAC_1_SQRT_2, FRAC_PI_4, SQRT_2};
 

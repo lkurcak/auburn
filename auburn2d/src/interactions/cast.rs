@@ -30,6 +30,7 @@
 //! different ways have a test of their own, in [`turned_boxes`], which says what of it is
 //! inlined.
 
+use crate::Rotation2d;
 use crate::Vec2;
 use crate::algorithm::toi::{Radii, nearest_to_origin, rounded_shape_cast, sweep};
 use crate::algorithm::{epa, gjk};
@@ -37,7 +38,6 @@ use crate::cast::{CastHit, against, direction_and_speed, from_span, is_at_rest, 
 use crate::collider::Collider;
 use crate::interactions::generic::{in_rounded_aabb, length_and_direction, penetration};
 use crate::interactions::turned_boxes;
-use crate::rotor2d::Rotor2d;
 use crate::shape::{Primitive, Shape};
 use crate::transformation::Transformation2d;
 use std::borrow::Cow;
@@ -438,7 +438,7 @@ pub(super) enum Form<'a> {
 #[derive(Clone, Copy)]
 pub(super) struct Rect {
     pub(super) centre: Vec2,
-    pub(super) rot: Rotor2d,
+    pub(super) rot: Rotation2d,
     /// Where `rot` turns X and Y, along the box's edges.
     axes: [Vec2; 2],
     pub(super) half: Vec2,
@@ -478,7 +478,7 @@ impl<'a> Form<'a> {
             }),
             Primitive::Poly2d(poly) => {
                 let local = poly.vertices();
-                let vertices = if rot == Rotor2d::IDENTITY && scale == Vec2::ONE {
+                let vertices = if rot == Rotation2d::IDENTITY && scale == Vec2::ONE {
                     Cow::Borrowed(local)
                 } else {
                     Cow::Owned(local.iter().map(|&p| rot * (scale * p)).collect())
@@ -597,7 +597,7 @@ impl Rect {
     #[inline(always)]
     pub(super) fn local(&self, p: Vec2) -> Vec2 {
         let p = p - self.centre;
-        if self.rot == Rotor2d::IDENTITY {
+        if self.rot == Rotation2d::IDENTITY {
             p
         } else {
             self.rot.inverse() * p
@@ -607,7 +607,7 @@ impl Rect {
     /// A vector `v` in the box's frame, turned back into the world.
     #[inline(always)]
     pub(super) fn in_world(&self, v: Vec2) -> Vec2 {
-        if self.rot == Rotor2d::IDENTITY {
+        if self.rot == Rotation2d::IDENTITY {
             v
         } else {
             self.rot * v
@@ -619,7 +619,7 @@ impl Rect {
     #[inline(always)]
     fn in_frame(&self, p: Vec2, vel: Vec2) -> (Vec2, Vec2) {
         let p = p - self.centre;
-        if self.rot == Rotor2d::IDENTITY {
+        if self.rot == Rotation2d::IDENTITY {
             return (p, vel);
         }
         // Turning a velocity at rest could make one of its components count as moving.
@@ -1040,7 +1040,7 @@ pub(super) fn each_axis(
     let mut x_and_y = false;
     for shape in [a, b] {
         match shape {
-            Form::Rect(rect) if rect.rot == Rotor2d::IDENTITY => x_and_y = true,
+            Form::Rect(rect) if rect.rot == Rotation2d::IDENTITY => x_and_y = true,
             Form::Rect(rect) => {
                 along(rect.axes[0])?;
                 along(rect.axes[1])?;

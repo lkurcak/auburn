@@ -48,26 +48,6 @@ impl Box2d {
         self.half_size.x * self.half_size.y * 4.0
     }
 
-    /// Returns the top-right corner in local coordinates.
-    pub fn top_right(&self) -> Vec2 {
-        self.half_size
-    }
-
-    /// Returns the top-left corner in local coordinates.
-    pub fn top_left(&self) -> Vec2 {
-        Vec2::new(-self.half_size.x, self.half_size.y)
-    }
-
-    /// Returns the bottom-left corner in local coordinates.
-    pub fn bottom_left(&self) -> Vec2 {
-        -self.half_size
-    }
-
-    /// Returns the bottom-right corner in local coordinates.
-    pub fn bottom_right(&self) -> Vec2 {
-        Vec2::new(self.half_size.x, -self.half_size.y)
-    }
-
     /// Creates a `Collider` with this shape placed by `transformation`.
     pub fn at<'a, T: crate::transformation::Transformation2d>(
         &'a self,
