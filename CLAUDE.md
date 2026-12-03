@@ -286,6 +286,23 @@ release that breaks the API:
   that is glam's name, and auburn3d takes glam's type as it is. bevy's `Rot2` is a type of its
   own, which auburn2d can't take as it takes bevy's `Vec2`.
 
+From the third review (agent, 3 Dec 2026, #78). What it changes goes out in 0.6.0:
+
+- `Shape2d`'s constructors take what the shapes' own `new` take, and are `const fn` as theirs
+  are.
+- `Shape2d` stays exhaustive. A game that draws its shapes by matching on it learns of a new one
+  from the compiler, and a new variant goes out with a release that breaks the API, as
+  `Segment` and `Capsule` do in 0.6.0.
+- With `bevy`, each crate converts its own transformation into bevy's `Transform` and back, as
+  exactly as the two types allow, and has no conversion that drops a part without saying so.
+- auburn2d turns a shape by an angle, or by a rotation's cosine and sine. `Quat` is 3D's: in 2D,
+  bevy's `Transform` is a transformation as it is.
+- The basic pairs' loops change with code they never run, as LLVM inlines and lays out a query
+  before it folds away the arms that a pair never takes. A change to the queries is checked by
+  diffing those loops with `main`'s. A query that picks its path by the shapes' types would keep
+  them apart by construction: rustc leaves out the other arm of an `if` on a constant once a
+  function is monomorphized. A `match` on an enum constant keeps every arm on stable 1.100.
+
 ## Reviews
 
 - Every ten or so merged pull requests, and before a release that breaks the API, review: the

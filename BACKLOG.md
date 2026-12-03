@@ -2,8 +2,17 @@
 
 ## Now
 
-1. [The third review: the API, and what #69 to #77 chose](backlog/third-review.md), before
-   0.6.0 releases #73's paths.
+1. [The API before 0.6.0](backlog/api-before-0-6-0.md): `Shape2d::box2d` takes a `Vec2` half
+   size, as `Box2d::new` does. 2D converts a `Transform2d` into bevy's `Transform`, as 3D does.
+   auburn2d's `Quat` goes, and `Rotation2d` gets `from_cos_sin`. The cast docs say what a point
+   that crosses a segment gives.
+1. Release 0.6.0: #73's paths, the segments and the capsules, and the item above.
+1. A script that diffs each benchmark loop's assembly with a ref's, as #72 to #77 did by hand with
+   the commands under Benchmarks in `CLAUDE.md`: which loops a change moved, and how.
+1. [The pairs by their shapes' types](backlog/pairs-by-type.md). rustc leaves out the other arm
+   of an `if` on a constant once a function is monomorphized. So a query that picks its path by
+   the shapes' types would never have the other pairs' code in the basic pairs' loops, where it
+   moved them in #72, #76 and #77.
 
 ## Later
 
@@ -34,8 +43,6 @@
 - no_std. Tried and reverted in 2024; the CI no-std job exists but is skipped. Low priority.
 - `cargo test --no-default-features --features bevy` doesn't compile: `tests/randomized` in both
   crates imports `glam` directly. CI doesn't run that combination.
-- `From<Transform2d> for bevy Isometry2d` drops the scale without saying so: document it, or
-  convert only when the scale is 1.
 - With `--all-features`, cargo warns that the optional `glam` dependency is unused in both crates,
   because bevy's `Vec3` wins (cargo's `unused_dependencies` lint).
 - 3D `move_and_slide`, as 2D's (#50, #56): against two obstacles it slides along their crease,
@@ -67,13 +74,14 @@
 - A point or a ball against a turned box takes up to 1.3 times the formula's time (#70).
   `toi` of a point takes 1.2 times in 2D, 4.9 ns against 4.1, and 1.3 in 3D, 11.3 against 8.8,
   where it also checks whether the box turns and whether the velocity is at rest, and
-  `toi_and_exit` 1.2 times in 3D, 13.8 against 11.4. `penetrates` of a ball takes 1.24 times in
-  3D, 14.9 against 12.0: the centre goes into the box's frame twice, for the overlap test and
-  for the way out, as LLVM doesn't share a value computed behind `local`'s branch on whether
-  the box turns. `collides` of two balls under `Transform2d` takes 1.25 times, 1.23 ns against
-  0.98. Taking the sign of the velocity rather than its reciprocal in the slab test (#66) made
-  2D point–box `toi` under `Transform2d` 0.35 ns slower, with the pairs in turn, and four
-  other casts against turned boxes as much faster.
+  `toi_and_exit` 1.25 times in 3D, 14.2 against 11.4 (#78). `penetrates` of a ball takes 1.24
+  times in 3D, 14.9 against 12.0: the centre goes into the box's frame twice, for the overlap
+  test and for the way out, as LLVM doesn't share a value computed behind `local`'s branch on
+  whether the box turns. `collides` of two balls takes 1.23 times under `Transform2d`, 1.22 ns
+  against 0.99, and under `Transform3d`, 1.52 against 1.24 (#78). Taking the sign of the
+  velocity rather than its reciprocal in the slab test (#66) made 2D point–box `toi` under
+  `Transform2d` 0.35 ns slower, with the pairs in turn, and four other casts against turned
+  boxes as much faster.
 - `cast` of a point or a ball against a ball branches first on whether the point is in the
   ball, for the normal it gives then, where `toi` picks its time by a select (#71): 2D
   ball–ball `cast` takes 15.0 ns at `Vec2` and 15.8 under `Transform2d`, against the formula's
@@ -132,6 +140,7 @@
 
 ## Done
 
+- The third review of the public API, and of what #69 to #77 chose. Under Now, before 0.6.0: `Shape2d::box2d` takes a `Vec2` as `Box2d::new` does, 2D converts into bevy's `Transform` as 3D does, auburn2d's `Quat` gives way to `Rotation2d::from_cos_sin`, and the cast docs say that a point that crosses a segment enters and exits it at once. Then the release, a script that diffs the benchmark loops, and the pairs by their shapes' types: once a function is monomorphized, rustc leaves out the arm of an `if` on a constant, so the other pairs' code, which moved the basic pairs' loops in #72, #76 and #77, would never reach them. The basic pairs time as #71 and #72 left them (#78)
 - A 3D `Capsule` from `a` to `b` in its own frame, with a radius, in the prelude. A point, a ball, and a capsule against a box, a segment or a capsule turned the same way go by the formula of a ball against a box, as a ball against a segment now does, whose `toi` takes 63.5 ns from 567, turned. Turned another way, `collides` and `penetrates` are exact, by the segments' nearest points, or the separating axis test and GJK's distance against a box, and the casts go through support functions, which at rest take `collides`' answer. The randomized suite has capsules in every pair and passes at 100 times the cases. The basic pairs' loops are `main`'s (#77)
 - A 2D `Capsule` from `a` to `b` in its own frame, with a radius, in the prelude and `Shape2d`, and in the platformer. A point, a ball, and a capsule against a box, a segment or a capsule turned the same way go by the formula of a ball against a box, as a ball against a segment now does, whose `toi` takes 15.7 ns from 235. Other pairs take the separating axis test with the radii, and the casts support functions, which at rest take `collides`' answer, as a ball's against a polygon now does. `move_and_slide` grows a box into a rounded box, with a capsule's casts. The randomized suite has capsules in every pair and passes at 20 times the cases. The basic pairs' loops are `main`'s, but for three `collides` reordered, which take as long (#76)
 - A 3D `Segment` from `a` to `b` in its own frame, in the prelude. Against a box, it takes the separating axis test on six axes, in the box's frame, which shares the turned boxes' sweeps. A point or a segment touches one only where it is on it; moving, a point's path through one hits it within rounding, and a segment hits one at the moment it sweeps across it. A ball's casts against it, and two parallel segments', go through support functions. The randomized suite has segments in every pair, against an exact sweep of a segment across another, and passes at 20 times the cases. The basic pairs' loops are `main`'s (#75)
@@ -141,4 +150,3 @@
 - Branches the formula doesn't take: `penetrates` against a box tests the least depth once and picks the face by a select, the casts against a ball branch only on whether the path misses and pick the rest by selects, and `toi` against a ball is `toi_and_exit`'s entry. 3D point–box `penetrates` at `Vec3` takes 2.2 ns from 7.6, against the formula's 2.3, 3D box–box 7.5 from 16.0 (8.3), 2D ball–ball `toi` 7.9 from 13.3 (13.6), and 3D point–ball `toi_and_exit` 5.5 from 12.0 (5.4). The rare paths stay inlined: as a call, they still cost up to 4 ns (#71)
 - The benchmarks draw the pairs in an order that never comes round again: the branch predictor learned 1024 pairs in turn, 8192 as well, and a table of 64 orders of them in part, as far as where the loop landed let it. A branch on the pairs costs what it would in a game: 3D box–box `penetrates` at `Vec3` takes 15.9 ns and the formula's 8.2, run after run, where they took 6.4 and 1.7, and a query that doesn't branch on them about 0.2 ns more. auburn is slower than the formula where it branches more, which Now has (#70)
 - The second review of the public API, and of what #58 to #67 chose. Under Now: benchmark pairs that the branch predictor can't learn, as 3D box–box `penetrates` at `Vec3` reads 4 times the formula on `main` with the loop it had at 1.5 ns; 2D boxes turned different ways by a test of their own, as their `collides` is slower than parry's through the polygons' test; and one path for each public type, with 2D and 3D alike, before the segment and the capsule. The front pages, the benchmarks' tolerances, the slab test's sign of the velocity and 3D's test in `b`'s frame held up, and Design says why 2D's works in the world (#68)
-- 3D boxes turned different ways go through the separating axis test, as 2D's do, out of line, where the other pairs' code doesn't see it: `collides` takes 28 ns, `penetrates` 61, `toi` 69, `cast` 147 and `toi_and_exit` 68, from 326, 713, 2,440, 4,150 and 2,420 through GJK and EPA, against parry's 115, 947, 1,272, 1,259 and 1,635. A cast's point is where the faces, edges or corners that face each other overlap. The two cases on which the ray cast stalled pass, and the randomized suites are clean at 1000 times the cases. `penetrates` is `#[inline(always)]`, as LLVM left it a call in some basic pairs' loops (#67)
