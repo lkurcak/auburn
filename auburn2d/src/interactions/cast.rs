@@ -26,7 +26,9 @@
 //! some of them as calls otherwise, in a caller as large as `cast`. A call hides which pair it
 //! is, so every other pair's code stays too, and the cheapest casts take three times as long.
 //! So are the basic pairs' rare paths: as a call, even one that isn't made, ball–ball `toi`
-//! took 10.1 ns instead of 7.8. What only polygons and turned boxes need is kept out of line.
+//! took 10.1 ns instead of 7.8. What only polygons need is kept out of line. Two boxes turned
+//! different ways have a test of their own, in [`turned_boxes`], which says what of it is
+//! inlined.
 
 use crate::Vec2;
 use crate::algorithm::toi::{Radii, nearest_to_origin, rounded_shape_cast, sweep};
@@ -34,6 +36,7 @@ use crate::algorithm::{epa, gjk};
 use crate::cast::{CastHit, against, direction_and_speed, from_span, is_at_rest, unit};
 use crate::collider::Collider;
 use crate::interactions::generic::{in_rounded_aabb, length_and_direction, penetration};
+use crate::interactions::turned_boxes;
 use crate::rotor2d::Rotor2d;
 use crate::shape::{Primitive, Shape};
 use crate::transformation::Transformation2d;
@@ -225,7 +228,7 @@ pub(super) fn contact_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec
 #[inline(always)]
 fn rect_contact_point(a: &Rect, b: &Rect, shift: Vec2, normal: Vec2) -> Vec2 {
     if a.rot != b.rot {
-        return facing_point(&Form::Rect(*a), &Form::Rect(*b), shift, normal);
+        return turned_boxes::contact_point(&Form::Rect(*a), &Form::Rect(*b), shift, normal);
     }
     // In `b`'s frame, the middle of where they overlap: on its side, as they touch.
     let center = b.local(a.centre + shift);
@@ -234,8 +237,9 @@ fn rect_contact_point(a: &Rect, b: &Rect, shift: Vec2, normal: Vec2) -> Vec2 {
     b.centre + b.in_world(0.5 * (lo + hi))
 }
 
-/// [`contact_point`] for boxes turned different ways and polygons: where the side or corner
-/// of each that faces the other overlap, along the contact, the middle of it, on `b`'s side.
+/// [`contact_point`] for polygons, against each other and against boxes: where the side or
+/// corner of each that faces the other overlap, along the contact, the middle of it, on `b`'s
+/// side.
 fn facing_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec2) -> Vec2 {
     let across = normal.perp();
     let offset = (a.anchor() - b.anchor() + shift).dot(across);
@@ -809,7 +813,7 @@ fn point_aabb_entry_and_exit(p: Vec2, half: Vec2, vel: Vec2) -> Option<(f32, f32
 /// Only for the answer. Worked out before a test of where the exit is, the test waited for it,
 /// and 2D ball–box `toi_and_exit` took 0.5 ns more.
 #[inline(always)]
-fn unbounded(exit: f32) -> f32 {
+pub(super) fn unbounded(exit: f32) -> f32 {
     if exit < f32::MAX { exit } else { f32::INFINITY }
 }
 
@@ -829,7 +833,7 @@ fn unbounded(exit: f32) -> f32 {
 /// `f32::max` and `f32::min` skip it too, but where either side can be NaN, each takes five on
 /// x86, for one axis.
 #[inline(always)]
-fn slab_times(p: Vec2, half: Vec2, vel: Vec2) -> (Vec2, Vec2) {
+pub(super) fn slab_times(p: Vec2, half: Vec2, vel: Vec2) -> (Vec2, Vec2) {
     let inv = vel.recip();
     let side = half.copysign(vel);
     let (near, far) = ((-side - p) * inv, (side - p) * inv);
@@ -843,7 +847,7 @@ fn slab_times(p: Vec2, half: Vec2, vel: Vec2) -> (Vec2, Vec2) {
 
 /// The later of the times `t` and `then`, which isn't NaN: `then` if `t` is.
 #[inline(always)]
-fn later(then: f32, t: f32) -> f32 {
+pub(super) fn later(then: f32, t: f32) -> f32 {
     if t > then { t } else { then }
 }
 
@@ -865,15 +869,10 @@ fn at_most(v: Vec2, ceiling: Vec2) -> Vec2 {
 #[inline(always)]
 fn rect_rect_touch(a: &Rect, b: &Rect, vel: Vec2) -> Option<Touch> {
     if a.rot != b.rot {
-        return turned_rect_rect_touch(a, b, vel);
+        return turned_boxes::touch(a, b, vel);
     }
     // Turned the same way, `a` overlaps `b` while its center is in a box with both half sizes.
     aligned_touch(a.centre, a.half + b.half, b, vel)
-}
-
-/// [`rect_rect_touch`] for boxes turned different ways, by the separating axis theorem.
-fn turned_rect_rect_touch(a: &Rect, b: &Rect, vel: Vec2) -> Option<Touch> {
-    Touch::from_span(separating_axes(&Form::Rect(*a), &Form::Rect(*b), vel), vel)
 }
 
 /// When box `a`, moving at `vel`, first touches box `b` from now on, as [`rect_rect_touch`]
@@ -881,16 +880,10 @@ fn turned_rect_rect_touch(a: &Rect, b: &Rect, vel: Vec2) -> Option<Touch> {
 #[inline(always)]
 fn rect_rect_entry_and_exit(a: &Rect, b: &Rect, vel: Vec2) -> Option<(f32, f32)> {
     if a.rot != b.rot {
-        return turned_rect_rect_entry_and_exit(a, b, vel);
+        return turned_boxes::entry_and_exit(a, b, vel);
     }
     // Turned the same way, `a` overlaps `b` while its center is in a box with both half sizes.
     aligned_entry_and_exit(a.centre, a.half + b.half, b, vel)
-}
-
-/// [`rect_rect_entry_and_exit`] for boxes turned different ways, by the separating axis
-/// theorem.
-fn turned_rect_rect_entry_and_exit(a: &Rect, b: &Rect, vel: Vec2) -> Option<(f32, f32)> {
-    Span::forward(separating_axes(&Form::Rect(*a), &Form::Rect(*b), vel))
 }
 
 /// How a point at `p`, moving at `vel`, first touches a box turned as `rect` is, at its center,
