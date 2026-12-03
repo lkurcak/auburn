@@ -4,7 +4,6 @@
 //! everywhere, so every platform sees the same cases.
 
 use crate::truth::Geometry;
-use auburn2d::Quat;
 use auburn2d::prelude::*;
 use glam::DVec2;
 use std::cmp::Ordering;
@@ -223,17 +222,9 @@ impl Place for ScaleTranslate2d {
     }
 }
 
-/// The rotation about z with the given `(cos, sin)`, as a half-angle quaternion, so no
-/// trigonometry is involved.
-fn z_rotation(cos_sin: Vec2) -> Quat {
-    let w = ((1.0 + cos_sin.x) / 2.0).max(0.0).sqrt();
-    if w > 0.1 {
-        Quat::from_xyzw(0.0, 0.0, cos_sin.y / (2.0 * w), w)
-    } else {
-        // Near 180°, w is tiny, so take z from the cosine instead.
-        let z = ((1.0 - cos_sin.x) / 2.0).max(0.0).sqrt();
-        Quat::from_xyzw(0.0, 0.0, z, cos_sin.y / (2.0 * z))
-    }
+/// The rotation by the angle whose cosine and sine are `cos_sin`'s x and y.
+fn rotation(cos_sin: Vec2) -> Rotation2d {
+    Rotation2d::from_cos_sin(cos_sin.x, cos_sin.y)
 }
 
 fn rotate((c, s): (f64, f64), p: DVec2) -> DVec2 {
@@ -244,7 +235,7 @@ impl Place for Transform2d {
     const NAME: &'static str = "Transform2d";
     fn sample(rng: &mut Rng, cfg: &Config) -> Self {
         let translation = cfg.position(rng);
-        let rotation = Rotation2d::from_quaternion(z_rotation(cfg.rotation(rng)));
+        let rotation = rotation(cfg.rotation(rng));
         let scale = cfg.scale(rng);
         Transform2d {
             translation,
@@ -269,7 +260,9 @@ impl Place for bevy::prelude::Transform {
     /// `Transform2d` can't. The z translation and z scale are random, and shouldn't matter.
     fn sample(rng: &mut Rng, cfg: &Config) -> Self {
         let pos = cfg.position(rng);
-        let rotation = z_rotation(cfg.rotation(rng));
+        // As a quaternion about z, by its half angle, with no trigonometry.
+        let turn = Transform2d::from_rotation(rotation(cfg.rotation(rng)));
+        let rotation = bevy::prelude::Transform::from(turn).rotation;
         let x = cfg.scale(rng);
         let y = match cfg.scale {
             Scale::Mirrored if rng.chance(0.5) => -x,

@@ -58,9 +58,31 @@ impl Rotation2d {
         }
     }
 
-    /// The rotation that turns X onto `dir`, a unit vector.
-    pub(crate) const fn turning_x_to(dir: Vec2) -> Self {
-        Self { a: dir }
+    /// The rotation by the angle whose cosine is `cos` and whose sine is `sin`, with no
+    /// trigonometry: the one that turns +x onto the unit vector `(cos, sin)`. The counterpart of
+    /// [`to_cos_sin`](Self::to_cos_sin).
+    ///
+    /// `(cos, sin)` is of unit length, as glam's `is_normalized` has it: a debug build checks.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use auburn2d::prelude::*;
+    ///
+    /// // The rotation that turns +x to (0.6, 0.8).
+    /// let dir = Vec2::new(3.0, 4.0).normalize();
+    /// let rotation = Rotation2d::from_cos_sin(dir.x, dir.y);
+    /// assert!((rotation * Vec2::X - dir).length() < 1e-6);
+    /// assert_eq!(rotation.to_cos_sin(), (dir.x, dir.y));
+    /// ```
+    pub const fn from_cos_sin(cos: f32, sin: f32) -> Self {
+        debug_assert!(
+            (cos * cos + sin * sin - 1.0).abs() <= 2e-4,
+            "a rotation's cosine and sine are of unit length"
+        );
+        Self {
+            a: Vec2::new(cos, sin),
+        }
     }
 
     /// Get the angle of the rotation in radians.
@@ -95,30 +117,10 @@ impl Rotation2d {
         }
     }
 
-    /// Create a rotation from a quaternion.
-    ///
-    /// This ignores any rotation component that is not around the Z axis.
-    pub fn from_quaternion(quat: crate::Quat) -> Rotation2d {
-        let norm = quat.dot(quat).sqrt();
-        let w = quat.w / norm;
-        let z = quat.z / norm;
-
-        let cos = w * 2.0 * w - 1.0;
-        let sin = 2.0 * w * z;
-        Self {
-            a: Vec2::new(cos, sin),
-        }
-    }
-
-    /// The cosine and sine of the angle
-    pub fn to_cos_sin(&self) -> (f32, f32) {
+    /// The cosine and sine of the angle: where it turns +x to. The counterpart of
+    /// [`from_cos_sin`](Self::from_cos_sin).
+    pub const fn to_cos_sin(&self) -> (f32, f32) {
         (self.a.x, self.a.y)
-    }
-
-    /// Convert the rotation to a quaternion (rotation around Z axis).
-    pub fn to_quaternion(&self) -> crate::Quat {
-        let angle = self.angle();
-        crate::Quat::from_rotation_z(angle)
     }
 }
 
@@ -155,7 +157,6 @@ mod tests {
     use approx::assert_relative_eq;
 
     use super::*;
-    use crate::Quat;
 
     #[test_log::test]
     fn test_rotation2d_x_0deg() {
@@ -234,16 +235,22 @@ mod tests {
     }
 
     #[test_log::test]
-    fn test_from_quaternion() {
+    fn from_cos_sin_is_radians() {
         for angle in 0..360 {
             let angle = angle as f32 * core::f32::consts::PI / 180.0;
-            let rotation = Rotation2d::radians(angle);
-            let quat = Quat::from_rotation_z(angle);
-            let rotation2 = Rotation2d::from_quaternion(quat);
-            // assert_eq!(rotation, rotation2);
-            // Use a slightly larger epsilon to account for floating-point rounding differences
-            assert_relative_eq!(rotation.a, rotation2.a, epsilon = 1e-6);
+            let (sin, cos) = angle.sin_cos();
+            assert_eq!(
+                Rotation2d::from_cos_sin(cos, sin),
+                Rotation2d::radians(angle)
+            );
         }
+    }
+
+    #[test_log::test]
+    #[cfg(debug_assertions)]
+    #[should_panic = "unit length"]
+    fn from_cos_sin_of_a_longer_vector() {
+        Rotation2d::from_cos_sin(3.0, 4.0);
     }
 
     #[test_log::test]

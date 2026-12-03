@@ -91,7 +91,7 @@ fn shape2d_ball_ball_toi() {
     let pos = Vec2::new(1.0, 2.0);
     let a = ball.at(&pos);
 
-    let rect = Shape2d::box2d(1.0, 2.0);
+    let rect = Shape2d::box2d(Vec2::new(1.0, 2.0));
     let pos2 = Vec2::new(3.0, 4.0);
     let b = rect.at(&pos2);
 
@@ -104,6 +104,20 @@ fn shape2d_support() {
     let ball = Shape2d::ball(2.0);
     assert_eq!(ball.support(Vec2::X), 2.0 * Vec2::X);
 
-    let rect = Shape2d::box2d(1.0, 2.0);
+    let rect = Shape2d::box2d(Vec2::new(1.0, 2.0));
     assert_eq!(rect.support(Vec2::new(1.0, -1.0)), Vec2::new(1.0, -2.0));
+}
+
+/// Its constructors are `const fn`, as the shapes' own are, for a character in a `static`.
+static CHARACTER: Shape2d = Shape2d::box2d(Vec2::new(0.4, 0.75));
+
+#[test]
+fn shape2d_in_a_static() {
+    let wall = Shape2d::segment(Vec2::new(0.5, -1.0), Vec2::new(0.5, 1.0));
+    assert!(
+        CHARACTER
+            .at(&Vec2::new(0.1, 0.0))
+            .collides(&wall.at(&Vec2::ZERO))
+    );
+    assert!(!CHARACTER.at(&Vec2::ZERO).collides(&wall.at(&Vec2::ZERO)));
 }

@@ -75,10 +75,27 @@
 //!
 //! # Points
 //!
-//! Two points touch only where they coincide, as with [`collides`](Collider::collides). A point
-//! that moves through another one enters and exits it at the same time, and one that misses it,
-//! by more than rounding, gives `None`. So does a point that crosses a segment, or a segment that
-//! crosses a parallel one.
+//! Two points touch only where they coincide, as with [`collides`](Collider::collides), and a
+//! point touches a [segment](crate::prelude::Segment) only where it is on it. So a point that
+//! moves through another one, or across a segment, touches it at one moment, as a segment does
+//! that moves across a parallel one: [`toi_and_exit`](Collider::toi_and_exit) gives that moment
+//! as both the entry and the exit, `(t, t)`. A point that moves along a segment touches it from
+//! one end to the other, and one that misses either, by more than rounding, gives `None`.
+//!
+//! ```
+//! use auburn2d::prelude::*;
+//!
+//! // A wall from (2, -1) to (2, 1). A point moving along +x crosses it at x = 2, and one
+//! // moving along +y beside it, at x = 0, misses it.
+//! let wall = Segment::new(Vec2::new(2.0, -1.0), Vec2::new(2.0, 1.0));
+//! let wall = wall.at(&Vec2::ZERO);
+//! assert_eq!(Point.at(&Vec2::ZERO).toi_and_exit(&wall, Vec2::X), Some((2.0, 2.0)));
+//! assert_eq!(Point.at(&Vec2::ZERO).toi_and_exit(&wall, Vec2::Y), None);
+//!
+//! // From (2, -3), along it, it touches it from y = -1 to y = 1.
+//! let below = Vec2::new(2.0, -3.0);
+//! assert_eq!(Point.at(&below).toi_and_exit(&wall, Vec2::Y), Some((2.0, 4.0)));
+//! ```
 //!
 //! # Contact normals
 //!

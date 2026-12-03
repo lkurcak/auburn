@@ -54,13 +54,9 @@ static TILE: Box2d = Box2d::square(0.5);
 
 /// The character: a box 0.8 wide and 1.5 tall, a ball 0.9 across, or a capsule as wide and as
 /// tall as the box.
-static BOX: Shape2d = Shape2d::Box2d(Box2d::new(Vec2::new(0.4, 0.75)));
-static BALL: Shape2d = Shape2d::Ball(Ball::new(0.45));
-static CAPSULE: Shape2d = Shape2d::Capsule(Capsule::new(
-    Vec2::new(0.0, -0.35),
-    Vec2::new(0.0, 0.35),
-    0.4,
-));
+static BOX: Shape2d = Shape2d::box2d(Vec2::new(0.4, 0.75));
+static BALL: Shape2d = Shape2d::ball(0.45);
+static CAPSULE: Shape2d = Shape2d::capsule(Vec2::new(0.0, -0.35), Vec2::new(0.0, 0.35), 0.4);
 
 /// How fast the character runs, in tiles a second, and how fast it gets there, in tiles a
 /// second a second: on the floor, and in the air.
@@ -160,7 +156,7 @@ pub fn wall_near(level: &Level, body: &Shape2d, pos: Vec2, reach: f32) -> Option
         Shape2d::Box2d(b) => {
             let size = b.half_size * Vec2::new(1.0, 0.5);
             let below = pos - Vec2::new(0.0, size.y);
-            (Shape2d::Box2d(Box2d::new(size)), below)
+            (Shape2d::box2d(size), below)
         }
         Shape2d::Capsule(c) => {
             let bottom = if c.a.y <= c.b.y { c.a } else { c.b };

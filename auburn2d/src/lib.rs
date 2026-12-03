@@ -138,9 +138,9 @@ pub mod slide;
 pub mod transformation;
 
 #[cfg(feature = "bevy")]
-pub use bevy::prelude::{Quat, Vec2};
+pub use bevy::prelude::Vec2;
 #[cfg(not(feature = "bevy"))]
-pub use glam::{Quat, Vec2};
+pub use glam::Vec2;
 pub use rotation2d::Rotation2d;
 
 pub mod prelude {

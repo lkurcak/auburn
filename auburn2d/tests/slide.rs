@@ -153,7 +153,7 @@ fn hits_the_floor_it_stands_on_on_every_step_however_short() {
     // On the shortest steps, gravity pulls the character down by less than a millionth of its
     // size, much less than the skin.
     let shapes = [
-        (Shape2d::box2d(0.4, 0.75), 0.75, 0.4),
+        (Shape2d::box2d(Vec2::new(0.4, 0.75)), 0.75, 0.4),
         (Shape2d::ball(0.4), 0.4, 0.4),
     ];
     for (shape, bottom, size) in shapes {
@@ -237,7 +237,7 @@ fn slides_down_a_slope() {
     let slope = Box2d::new(Vec2::new(50.0, 1.0));
     let slope_at = Transform2d::from_angle(angle).with_translation(-normal);
     let player_at = Transform2d::from_angle(angle);
-    let cases: [(Shape2d, f32); 2] = [(Shape2d::ball(0.5), 0.5), (Shape2d::box2d(0.5, 0.5), 0.5)];
+    let cases: [(Shape2d, f32); 2] = [(Shape2d::ball(0.5), 0.5), (Shape2d::square(0.5), 0.5)];
     for (shape, size) in cases {
         let start = normal * (0.5 + rest(size));
         let place = player_at.with_translation(start);
@@ -480,7 +480,7 @@ mod scenes {
                     let shape = if rng.next() < 0.3 {
                         Shape2d::ball(rng.range(0.2, 2.0))
                     } else {
-                        Shape2d::box2d(rng.range(0.2, 3.0), rng.range(0.2, 3.0))
+                        Shape2d::box2d(Vec2::new(rng.range(0.2, 3.0), rng.range(0.2, 3.0)))
                     };
                     let angle = if rng.next() < 0.5 {
                         0.0
@@ -494,7 +494,7 @@ mod scenes {
             let shape = if scene % 2 == 0 {
                 Shape2d::ball(rng.range(0.2, 1.0))
             } else {
-                Shape2d::box2d(rng.range(0.2, 1.0), rng.range(0.2, 1.0))
+                Shape2d::box2d(Vec2::new(rng.range(0.2, 1.0), rng.range(0.2, 1.0)))
             };
             let mut at = Transform2d::from_translation(Vec2::new(
                 rng.range(-10.0, 10.0),
