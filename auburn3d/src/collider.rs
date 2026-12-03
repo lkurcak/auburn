@@ -167,6 +167,9 @@ impl<'a, S: Shape, T: Transformation3d> Collider<'a, S, T> {
     /// let slide = vel - hit.normal * vel.dot(hit.normal);
     /// assert_eq!(slide, Vec3::new(0.0, 1.0, 0.0));
     /// ```
+    ///
+    /// A ray cast is a [`Point`](crate::prelude::Point)'s: see [rays](crate::cast#rays).
+    #[doc(alias("ray", "raycast", "ray_cast"))]
     pub fn cast<S2, T2>(&self, other: &Collider<'_, S2, T2>, vel: Vec3) -> Option<CastHit>
     where
         S2: Shape,

@@ -245,7 +245,9 @@ impl Hit {
 /// `b`, and once `a` has moved to where they touch, the line across it through `point` keeps
 /// them apart, and `point` is on both. Where they overlap at time 0, `a` moves out along the
 /// normal by the depth: if the normal isn't the shortest way out, they still overlap then, and
-/// no line across it keeps them apart.
+/// no line across it keeps them apart. Where they first touch later, `a` moves into `b`, against
+/// the normal: where `b` is flat, as a segment is, a line across the normal keeps a point on it
+/// apart either way round.
 fn contact_error(
     hit: CastHit,
     vel: Vec2,
@@ -262,6 +264,11 @@ fn contact_error(
     } else {
         n * truth.depth(DVec2::ZERO).max(0.0)
     };
+    // Allowing for a graze, which goes along the normal.
+    let into = n.dot(wide(vel).normalize());
+    if hit.time > 0.0 && into > 1e-3 {
+        return Some(format!("the normal goes along vel, by {into:.3e}"));
+    }
     let gap = truth.gap(n, shift);
     let p = wide(hit.point);
     let moved = Geometry {

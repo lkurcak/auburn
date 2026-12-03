@@ -754,6 +754,10 @@ impl Platformer {
             Shape2d::Point(_) => {
                 painter.circle(center, 3.0, fill, stroke);
             }
+            Shape2d::Segment(s) => {
+                let ends = [s.a, s.b].map(|end| view.screen(self.pos + end));
+                painter.line_segment(ends, stroke);
+            }
         }
         // How far it would go in a tenth of a second.
         let vel = view.screen_vec(self.vel * 0.1);
@@ -947,6 +951,7 @@ mod tests {
             Shape2d::Box2d(b) => b.half_size,
             Shape2d::Ball(b) => Vec2::splat(b.radius),
             Shape2d::Point(_) => Vec2::ZERO,
+            Shape2d::Segment(s) => s.a.abs().max(s.b.abs()),
         }
     }
 

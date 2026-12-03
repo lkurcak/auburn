@@ -389,13 +389,36 @@ impl Sample for Poly2d {
     }
 }
 
+impl Sample for Segment {
+    const NAME: &'static str = "Segment";
+    /// A segment whose middle is near its origin, of half length from `min_size` to `max_size`,
+    /// along an axis a quarter of the time, as a level's walls are.
+    fn sample(rng: &mut Rng, cfg: &Config) -> Self {
+        let dir = if rng.chance(0.25) {
+            [Vec2::X, Vec2::Y, Vec2::NEG_X, Vec2::NEG_Y][rng.below(4)]
+        } else {
+            rng.direction()
+        };
+        let half = dir * rng.range(cfg.min_size, cfg.max_size);
+        let middle = rng.vec2(-0.3 * cfg.max_size, 0.3 * cfg.max_size);
+        Segment::new(middle - half, middle + half)
+    }
+    fn geometry(&self, place: &impl Place) -> Geometry {
+        Geometry {
+            points: vec![place.world(self.a), place.world(self.b)],
+            radius: 0.0,
+        }
+    }
+}
+
 impl Sample for Shape2d {
     const NAME: &'static str = "Shape2d";
     fn sample(rng: &mut Rng, cfg: &Config) -> Self {
-        match rng.below(3) {
+        match rng.below(4) {
             0 => Shape2d::Point(Point),
             1 => Shape2d::Ball(Ball::sample(rng, cfg)),
-            _ => Shape2d::Box2d(Box2d::sample(rng, cfg)),
+            2 => Shape2d::Box2d(Box2d::sample(rng, cfg)),
+            _ => Shape2d::Segment(Segment::sample(rng, cfg)),
         }
     }
     fn geometry(&self, place: &impl Place) -> Geometry {
@@ -403,6 +426,7 @@ impl Sample for Shape2d {
             Shape2d::Point(s) => s.geometry(place),
             Shape2d::Ball(s) => s.geometry(place),
             Shape2d::Box2d(s) => s.geometry(place),
+            Shape2d::Segment(s) => s.geometry(place),
         }
     }
 }

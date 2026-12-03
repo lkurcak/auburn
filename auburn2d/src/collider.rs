@@ -55,10 +55,11 @@ impl<'a, S: Shape, T: Transformation2d> Collider<'a, S, T> {
     /// Whether this collider overlaps `other`. Touching counts, as in the casts: shapes that
     /// only touch collide.
     ///
-    /// Points, balls, boxes and polygons have exact formulas against each other, under the
-    /// crate's transformations, but for a ball that one stretches. For those pairs,
+    /// Points, balls, boxes, polygons and segments have exact formulas against each other, under
+    /// the crate's transformations, but for a ball that one stretches. For those pairs,
     /// [`penetrates`](Self::penetrates) gives a vector exactly when `collides` is true, and a
-    /// cast at rest finds them overlapping exactly then too, but for a ball against a polygon.
+    /// cast at rest finds them overlapping exactly then too, but for a ball against a polygon or
+    /// a segment.
     ///
     /// # Examples
     ///
@@ -167,6 +168,9 @@ impl<'a, S: Shape, T: Transformation2d> Collider<'a, S, T> {
     /// let slide = vel - hit.normal * vel.dot(hit.normal);
     /// assert_eq!(slide, Vec2::new(0.0, 1.0));
     /// ```
+    ///
+    /// A ray cast is a [`Point`](crate::prelude::Point)'s: see [rays](crate::cast#rays).
+    #[doc(alias("ray", "raycast", "ray_cast"))]
     pub fn cast<S2, T2>(&self, other: &Collider<'_, S2, T2>, vel: Vec2) -> Option<CastHit>
     where
         S2: Shape,

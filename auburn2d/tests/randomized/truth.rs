@@ -99,8 +99,13 @@ impl Truth {
     /// Moves the first shape with velocity `vel` over all of time.
     ///
     /// The depth is concave in time, so a ternary search finds the deepest point and two
-    /// bisections find where the depth crosses zero on either side of it.
+    /// bisections find where the depth crosses zero on either side of it. Where the Minkowski
+    /// difference is a segment, as for a point and a segment, the depth is never above zero, so
+    /// [`flat_sweep`] measures something else.
     pub fn sweep(&self, vel: DVec2) -> Sweep {
+        if let (&[h0, h1], 0.0) = (self.hull.as_slice(), self.radius) {
+            return flat_sweep(h0, h1, vel);
+        }
         let depth_at = |t: f64| self.depth(vel * t);
         let horizon = 4.0 * self.extent.max(1e-30) / vel.length();
         let (mut lo, mut hi) = (-horizon, horizon);
@@ -136,6 +141,31 @@ impl Truth {
             max_depth,
             overlap: Some((crossing(-horizon, deepest), crossing(horizon, deepest))),
         }
+    }
+}
+
+/// [`Truth::sweep`] where the Minkowski difference is the segment from `h0` to `h1`, which the
+/// first shape, moved by `offset`, overlaps where `-offset` is on it. Moving at `vel`, it
+/// touches it only as `-vel * t` crosses it, at one moment, so its depth is never above zero.
+/// Instead, `max_depth` is how far the line of `-vel * t` is from the end of the segment nearer
+/// to it, across the line: positive if it crosses the segment between them, and negative if it
+/// passes them both. Within that, the cast could graze an end, or pass it by rounding.
+fn flat_sweep(h0: DVec2, h1: DVec2, vel: DVec2) -> Sweep {
+    let along = vel.normalize();
+    // Where each end is across the line, on either side.
+    let (d0, d1) = (h0.perp_dot(along), h1.perp_dot(along));
+    if d0 * d1 >= 0.0 {
+        return Sweep {
+            max_depth: -d0.abs().min(d1.abs()),
+            overlap: None,
+        };
+    }
+    // `-vel * t = h0 + s * e` for some `s`: crossed with `e`, `-t (vel × e) = h0 × e`.
+    let e = h1 - h0;
+    let t = -h0.perp_dot(e) / vel.perp_dot(e);
+    Sweep {
+        max_depth: d0.abs().min(d1.abs()),
+        overlap: Some((t, t)),
     }
 }
 
@@ -254,6 +284,23 @@ mod tests {
         assert!((Truth::new(&a, &b).depth(DVec2::ZERO) - 0.5).abs() < 1e-12);
         let corner = Truth::new(&square(DVec2::ZERO, 1.0), &ball(DVec2::new(2.0, 2.0), 0.5));
         assert!((corner.depth(DVec2::ZERO) - (0.5 - 2f64.sqrt())).abs() < 1e-12);
+    }
+
+    #[test]
+    fn sweep_of_a_point_across_a_segment() {
+        let point = ball(DVec2::ZERO, 0.0);
+        let wall = Geometry {
+            points: vec![DVec2::new(2.0, -1.0), DVec2::new(2.0, 3.0)],
+            radius: 0.0,
+        };
+        let truth = Truth::new(&point, &wall);
+        let sweep = truth.sweep(DVec2::new(4.0, 0.0));
+        assert_eq!(sweep.overlap, Some((0.5, 0.5)));
+        assert!((sweep.max_depth - 1.0).abs() < 1e-12);
+        // Past its top end by 1.
+        let sweep = truth.sweep(DVec2::new(1.0, 2.0));
+        assert_eq!(sweep.overlap, None);
+        assert!((sweep.max_depth + 1.0 / 5f64.sqrt()).abs() < 1e-12);
     }
 
     #[test]

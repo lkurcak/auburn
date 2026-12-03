@@ -3,9 +3,9 @@
 //! shapes and transformations.
 //!
 //! Built-in shapes that their transformations keep as they are (see [`Shape::primitive`] and
-//! [`Transformation2d::rotation_and_scale`]) have exact formulas: points, balls, boxes and
-//! polygons against each other. Every other pair goes through GJK, and EPA for the way out,
-//! on the colliders' support functions.
+//! [`Transformation2d::rotation_and_scale`]) have exact formulas: points, balls, boxes,
+//! polygons and segments against each other. Every other pair goes through GJK, and EPA for the
+//! way out, on the colliders' support functions.
 //!
 //! `collides` and `penetrates` are `#[inline]`, as the methods that call them are, so that a
 //! generic instance is in every codegen unit that calls it, and the match on the pair's forms,
@@ -145,8 +145,8 @@ pub(super) fn outside_aabb(p: Vec2, half: Vec2) -> Vec2 {
 }
 
 /// Whether `a` overlaps `b` by the separating axis theorem: whether their spans overlap
-/// along every axis that could separate them. Each is a point, ball, box or polygon, and
-/// [`each_axis`] says which axes those are.
+/// along every axis that could separate them. Each is a point, ball, box, polygon or segment,
+/// and [`each_axis`] says which axes those are.
 fn separating_axes_overlap(a: &Form<'_>, b: &Form<'_>) -> bool {
     // Measured from `b`'s anchor, so that the spans stay as precise as the shapes far from
     // the origin.
@@ -268,8 +268,8 @@ pub(super) fn nearest_side(p: Vec2, depth: Vec2) -> Vec2 {
 }
 
 /// How to part `a` from `b`, which it overlaps, by the shortest move, by the separating axis
-/// theorem: along the axis on which their spans overlap the least. Each is a point, ball, box
-/// or polygon, and [`each_axis`] says which axes could separate them.
+/// theorem: along the axis on which their spans overlap the least. Each is a point, ball, box,
+/// polygon or segment, and [`each_axis`] says which axes could separate them.
 fn separating_axes_penetration(a: &Form<'_>, b: &Form<'_>) -> (Vec2, f32) {
     let offset = a.anchor() - b.anchor();
     let mut best = (Vec2::X, f32::INFINITY);

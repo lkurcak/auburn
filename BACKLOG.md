@@ -2,7 +2,7 @@
 
 ## Now
 
-1. Segment shape and a ray query API.
+1. Segment shape in 3D, as 2D's (#74). Rays are already a point's cast in both crates.
 1. Capsule shape in 2D and 3D: a segment rounded by a radius, as a ball is a point.
 
 ## Later
@@ -81,6 +81,13 @@
 - 2D ball–box `cast` takes 1.1 times the formula's time, 18.9 ns against 17.2 at `Vec2` and
   23.3 against 21.2 under `Transform2d`, and 2D ball–ball `penetrates` under `Transform2d` 1.13
   times, 7.8 against 6.9 (#71).
+- Segments in the benchmarks, next to parry and the formula. Timed once by hand, in 2D: a
+  ray's `toi` against a segment takes 17.4 ns, against the formula's 15.8 and parry's 27.2, and
+  its `cast` 18.8, against 16.1 and 28.3. A box's `toi` takes 64 ns, against parry's 257, and
+  its `collides` 25, against 120 (#74).
+- A ball against a segment goes through support functions: its `toi` takes 235 ns in 2D,
+  against parry's 407 (#74). Its formula is a point's against a capsule, which the capsule
+  needs too.
 - A formula for a 3D ball's casts against a box in the benchmarks, through the rounded box's
   edges and corners, so that they check auburn's against one, as for the other basic pairs.
 - At 1000 times the cases, `cast::transform2d_huge` fails on two `Poly2d`s some 10,000 across:
@@ -96,6 +103,7 @@
 
 ## Done
 
+- A 2D `Segment` from `a` to `b` in its own frame, in the prelude and in `Shape2d`. A point or a segment moving against one goes by where their lines cross: the polygons' test took that moment across two flat slabs, which rounding put apart, and missed. Other pairs take it as a polygon of two vertices. A ray is a point's cast, as both crates' `cast` docs now say, and rustdoc finds `cast` by `ray`. The randomized suites have segments in every pair, against an exact sweep of a point across a segment. The basic pairs' loops are `main`'s (#74)
 - One path for each public type: the shapes and `Primitive` in `shape`, the transformations in `transformation`, and 2D's rotation at the root beside `Vec2`, renamed from `Rotor2d` to `Rotation2d`. The modules of one type, or of trait impls alone, are private. `auburn2d::Vec3` and `Box2d`'s corners went, as nothing used them. 2D and 3D alike: 3D's prelude has `Quat`, `ScaleTranslate3d` has `with_scale` and `with_translation`, the transformations' constructors are `const fn` in both, and 2D's types no longer multiply by reference (#73)
 - Two 2D boxes turned different ways have a test of their own, from `b`'s frame: `a`'s centre in two boxes that don't turn, one along each box's axes, so that each query is the point–box formula twice. `collides` takes 3.8 ns, `penetrates` 15.4, `toi` 18.5, `cast` 39.7 and `toi_and_exit` 16.3, from 28.3, 55.7, 85.3, 139 and 83.2 through the polygons' test, against parry's 35.7, 236, 323, 330 and 475. It is inlined, as out of line the boxes reached it through memory and stalled. The other pairs' loops are `main`'s, but for a move fewer in five `penetrates`, and the order of some instructions or constants in four others. Two loops that are `main`'s to the byte take 0.5 ns more, where they landed (#72)
 - Branches the formula doesn't take: `penetrates` against a box tests the least depth once and picks the face by a select, the casts against a ball branch only on whether the path misses and pick the rest by selects, and `toi` against a ball is `toi_and_exit`'s entry. 3D point–box `penetrates` at `Vec3` takes 2.2 ns from 7.6, against the formula's 2.3, 3D box–box 7.5 from 16.0 (8.3), 2D ball–ball `toi` 7.9 from 13.3 (13.6), and 3D point–ball `toi_and_exit` 5.5 from 12.0 (5.4). The rare paths stay inlined: as a call, they still cost up to 4 ns (#71)
@@ -105,4 +113,3 @@
 - `toi_and_exit` has formulas of its own for the basic pairs, inlined as `toi`'s are, that find the entry as `toi` does, to the bit, as the randomized suites now check, and the exit with it: 1.9 to 5.4 ns in 2D and 3.4 to 4.2 in 3D at positions, from 14 to 39, within 0.1 to 1.1 ns of the formula, where `toi` is within 0.8. A 3D ball against a box leaves the rounded box through its edges and corners, at 20 ns from 925. The README's example has a wall 1 thick, where the exit is exact. The benchmarks pass every formula as a closure: passed as a function, LLVM called 13 of them out of line, at a cost of up to 4% (#66)
 - The benchmarks time 3D `cast`, and `toi_and_exit` in 2D and 3D, next to parry and the formula, for points, balls and boxes at positions and turned. parry has no exit, so its `toi_and_exit` is a second cast, back from past the other shape. auburn agrees with the formulas on every pair, and with parry but where a 3D ball cast against a turned box hits an edge on one pair, and parry stops 4e-4 short (#65)
 - Released 0.5.0 on crates.io: casts that look only forward, with `toi_and_exit` (#49), 2D `move_and_slide` (#50, #56), and the API the first review settled: the queries as `Collider`'s methods, one `Shape` trait, one name for a transformation, and only what a game calls public (#57 to #62) (#64)
-- The front pages: crate-level docs in both crates, and the same examples in the three READMEs, run as doctests: a shape `at` a transformation, each query, and 2D's `move_and_slide`. The `cast` module says that a cast takes a velocity and answers in the unit of time it is per, so a game compares `toi` with its step, as the bullet hell's `hits` and the `toi_and_exit` examples now do. 3D's `collides`, `penetrates` and `toi` have examples (#62)

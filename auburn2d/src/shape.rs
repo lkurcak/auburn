@@ -4,12 +4,14 @@ mod ball;
 mod box2d;
 mod point;
 mod poly2d;
+mod segment;
 mod shape2d;
 
 pub use ball::Ball;
 pub use box2d::Box2d;
 pub use point::Point;
 pub use poly2d::Poly2d;
+pub use segment::Segment;
 pub use shape2d::Shape2d;
 
 /// A convex shape, in its own frame, that a [`Collider`] puts somewhere.
@@ -47,6 +49,7 @@ pub enum Primitive<'a> {
     Ball(&'a Ball),
     Box2d(&'a Box2d),
     Poly2d(&'a Poly2d),
+    Segment(&'a Segment),
     /// Any other shape.
     Other,
 }
