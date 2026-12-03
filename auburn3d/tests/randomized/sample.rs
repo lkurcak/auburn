@@ -64,6 +64,17 @@ impl Rng {
         }
     }
 
+    /// A uniformly distributed unit vector, by rejection sampling in the unit ball.
+    pub fn direction(&mut self) -> Vec3 {
+        loop {
+            let v = self.vec3(-1.0, 1.0);
+            let len2 = v.length_squared();
+            if (0.01..=1.0).contains(&len2) {
+                return v * (1.0 / len2.sqrt());
+            }
+        }
+    }
+
     /// `0.0` or `-0.0`, which take different paths in some casts.
     pub fn zero(&mut self) -> f32 {
         if self.chance(0.5) { 0.0 } else { -0.0 }
@@ -208,6 +219,9 @@ pub trait Place: Transformation3d + Clone + Debug {
     fn length_scale(&self) -> f64 {
         1.0
     }
+    /// Where the local point `p` ends up, computed in f64 from the fields, mirrored by a
+    /// negative scale.
+    fn world(&self, p: Vec3) -> DVec3;
 }
 
 impl Place for Vec3 {
@@ -217,6 +231,9 @@ impl Place for Vec3 {
     }
     fn origin(&self) -> DVec3 {
         wide(*self)
+    }
+    fn world(&self, p: Vec3) -> DVec3 {
+        self.origin() + wide(p)
     }
 }
 
@@ -232,10 +249,13 @@ impl Place for ScaleTranslate3d {
     fn length_scale(&self) -> f64 {
         f64::from(self.scale.abs())
     }
+    fn world(&self, p: Vec3) -> DVec3 {
+        self.origin() + wide(p) * f64::from(self.scale)
+    }
 }
 
-/// The columns of a rotation, in f64. Both shapes are symmetric, so a mirroring scale needs
-/// no extra care.
+/// The columns of a rotation, in f64. Balls and boxes are symmetric, so a mirroring scale needs
+/// no extra care for them; a segment's ends go through [`Place::world`].
 fn columns(q: Quat) -> [DVec3; 3] {
     let q = DQuat::from_xyzw(
         f64::from(q.x),
@@ -268,6 +288,11 @@ impl Place for Transform3d {
     fn length_scale(&self) -> f64 {
         f64::from(self.scale.abs())
     }
+    fn world(&self, p: Vec3) -> DVec3 {
+        let [x, y, z] = self.axes();
+        let p = wide(p) * f64::from(self.scale);
+        self.origin() + x * p.x + y * p.y + z * p.z
+    }
 }
 
 #[cfg(feature = "bevy")]
@@ -291,6 +316,11 @@ impl Place for bevy::prelude::Transform {
     }
     fn length_scale(&self) -> f64 {
         f64::from(self.scale.x.abs())
+    }
+    fn world(&self, p: Vec3) -> DVec3 {
+        let [x, y, z] = self.axes();
+        let p = wide(p) * wide(self.scale);
+        self.origin() + x * p.x + y * p.y + z * p.z
     }
 }
 
@@ -339,6 +369,30 @@ impl Sample for Box3d {
             center: place.origin(),
             axes: place.axes(),
             half: [h.x, h.y, h.z],
+        }
+    }
+}
+
+impl Sample for Segment {
+    const NAME: &'static str = "Segment";
+    /// A segment whose middle is near its origin, of half length from `min_size` to `max_size`,
+    /// along an axis a quarter of the time, as a level's beams are.
+    fn sample(rng: &mut Rng, cfg: &Config) -> Self {
+        let dir = if rng.chance(0.25) {
+            let axes = [Vec3::X, Vec3::Y, Vec3::Z];
+            let axis = axes[rng.below(3)];
+            if rng.chance(0.5) { axis } else { -axis }
+        } else {
+            rng.direction()
+        };
+        let half = dir * rng.range(cfg.min_size, cfg.max_size);
+        let middle = rng.vec3(-0.3 * cfg.max_size, 0.3 * cfg.max_size);
+        Segment::new(middle - half, middle + half)
+    }
+    fn geometry(&self, place: &impl Place) -> Geometry {
+        Geometry::Segment {
+            a: place.world(self.a),
+            b: place.world(self.b),
         }
     }
 }

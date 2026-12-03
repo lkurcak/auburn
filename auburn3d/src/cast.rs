@@ -78,7 +78,8 @@
 //!
 //! Two points touch only where they coincide, as with [`collides`](Collider::collides). A point
 //! that moves through another one enters and exits it at the same time, and one that misses it,
-//! by more than rounding, gives `None`.
+//! by more than rounding, gives `None`. So does a point that moves through a segment, or misses
+//! it, and a segment that sweeps across another one enters and exits it at the same time too.
 //!
 //! # Contact normals
 //!

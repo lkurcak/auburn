@@ -7,9 +7,10 @@
 //!
 //! # Shapes, and where they are
 //!
-//! A shape is in its own frame, around its origin: a [`Point`](prelude::Point), a
-//! [`Ball`](prelude::Ball) by its radius, a [`Box3d`](prelude::Box3d) by its half size, or a shape
-//! of the game's own, which implements [`Shape`](prelude::Shape).
+//! A shape is in its own frame: a [`Point`](prelude::Point) at its origin, a
+//! [`Ball`](prelude::Ball) by its radius and a [`Box3d`](prelude::Box3d) by its half size, around
+//! it, a [`Segment`](prelude::Segment) by its two ends, or a shape of the game's own, which
+//! implements [`Shape`](prelude::Shape).
 //!
 //! A shape's `at` puts it somewhere, as a [`Collider`](prelude::Collider): at a `Vec3`, or under a
 //! [`ScaleTranslate3d`](prelude::ScaleTranslate3d), which scales it too, or a
@@ -106,7 +107,7 @@ use glam::{Mat3, Vec2, Vec3Swizzles};
 pub mod prelude {
     pub use crate::cast::CastHit;
     pub use crate::collider::Collider;
-    pub use crate::shape::{Ball, Box3d, Point, Shape};
+    pub use crate::shape::{Ball, Box3d, Point, Segment, Shape};
     pub use crate::transformation::{ScaleTranslate3d, Transform3d, Transformation3d};
     pub use crate::{Quat, Vec3};
 }

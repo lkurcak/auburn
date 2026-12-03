@@ -5,8 +5,9 @@
 //! Built-in shapes that their transformations keep as they are (see [`Shape::primitive`] and
 //! [`Transformation3d::rotation_and_scale`]) have exact formulas: points, balls and boxes
 //! against each other, and two boxes turned different ways by the separating axis test, in
-//! [`separating_axes`]. Every other pair goes through GJK, and EPA for the way out, on the
-//! colliders' support functions.
+//! [`separating_axes`]. So does a segment against any of them or another segment, out of line,
+//! in [`segments`]. Every other pair goes through GJK, and EPA for the way out, on the colliders'
+//! support functions.
 //!
 //! `collides` is `#[inline]`, as the methods that call it are, so that a generic instance is in
 //! every codegen unit that calls it, and the match on the pair's forms, with the formulas and
@@ -27,7 +28,7 @@ use crate::algorithm::{epa, gjk};
 use crate::cast::{against, unit};
 use crate::collider::Collider;
 use crate::interactions::cast::{Cuboid, Form, turned_boxes};
-use crate::interactions::separating_axes;
+use crate::interactions::{segments, separating_axes};
 use crate::shape::Shape;
 use crate::transformation::Transformation3d;
 use std::hint::select_unpredictable;
@@ -70,6 +71,9 @@ where
     if let Some((a, b)) = turned_boxes(&x, &y) {
         return separating_axes::penetrates(a, b);
     }
+    if segments::is_pair(&x, &y) {
+        return segments::penetrates(&x, &y);
+    }
     let Some(way_out) = way_out(&x, &y) else {
         let (support_a, support_b) = (|dir| a.support(dir), |dir| b.support(dir));
         let simplex = gjk(support_a, support_b, GJK_MAX_ITERATIONS)?;
@@ -104,7 +108,7 @@ fn way_out(a: &Form, b: &Form) -> Option<Option<(Vec3, f32)>> {
 /// none.
 #[inline(always)]
 fn overlaps(a: &Form, b: &Form) -> Option<bool> {
-    use Form::{Ball, Cuboid, Point};
+    use Form::{Ball, Cuboid, Point, Segment};
     Some(match (a, b) {
         (Point(p), Point(q)) => p == q,
         (Point(p), Ball(q, r)) | (Ball(p, r), Point(q)) => in_ball(*p - *q, *r),
@@ -117,6 +121,8 @@ fn overlaps(a: &Form, b: &Form) -> Option<bool> {
         // sizes.
         (Cuboid(a), Cuboid(b)) if a.turned_as(b) => in_aabb(b.local(a.centre), a.half + b.half),
         (Cuboid(a), Cuboid(b)) => separating_axes::overlap(a, b),
+        (Segment(_), Point(_) | Ball(..) | Cuboid(_) | Segment(_))
+        | (Point(_) | Ball(..) | Cuboid(_), Segment(_)) => segments::overlap(a, b),
         _ => return None,
     })
 }
