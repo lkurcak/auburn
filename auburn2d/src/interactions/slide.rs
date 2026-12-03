@@ -119,7 +119,7 @@ fn skin<S: Shape, T: Transformation2d>(a: &Collider<'_, S, T>, x: &Form<'_>) -> 
         Form::Point(_) => 0.0,
         Form::Ball(_, radius) => *radius,
         Form::Rect(rect) => rect.half.min_element(),
-        Form::Polygon(_) | Form::Other => {
+        Form::Polygon(_) | Form::Segment(_) | Form::Other => {
             let width = a.support(Vec2::X).x - a.support(Vec2::NEG_X).x;
             let height = a.support(Vec2::Y).y - a.support(Vec2::NEG_Y).y;
             0.5 * width.min(height)
@@ -145,7 +145,7 @@ fn shifted(x: &Form<'_>, shift: Vec2) -> Option<Form<'static>> {
         Form::Point(p) => Form::Point(*p + shift),
         Form::Ball(p, r) => Form::Ball(*p + shift, *r),
         Form::Rect(rect) => Form::Rect(rect.shifted(shift)),
-        Form::Polygon(_) | Form::Other => return None,
+        Form::Polygon(_) | Form::Segment(_) | Form::Other => return None,
     })
 }
 

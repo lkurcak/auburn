@@ -8,6 +8,7 @@ pub enum Shape2d {
     Point(Point),
     Ball(Ball),
     Box2d(Box2d),
+    Segment(Segment),
 }
 
 impl Default for Shape2d {
@@ -33,12 +34,18 @@ impl Shape2d {
         Self::Box2d(Box2d::new(Vec2::new(half_width, half_height)))
     }
 
+    /// A segment from `a` to `b`.
+    pub fn segment(a: Vec2, b: Vec2) -> Self {
+        Self::Segment(Segment::new(a, b))
+    }
+
     /// The shape's area.
     pub fn area(&self) -> f32 {
         match self {
             Shape2d::Ball(ball) => ball.area(),
             Shape2d::Box2d(box2d) => box2d.area(),
             Shape2d::Point(point) => point.area(),
+            Shape2d::Segment(segment) => segment.area(),
         }
     }
 
@@ -56,6 +63,7 @@ impl Shape for Shape2d {
             Shape2d::Ball(ball) => ball.support(dir),
             Shape2d::Box2d(box2d) => box2d.support(dir),
             Shape2d::Point(point) => point.support(dir),
+            Shape2d::Segment(segment) => segment.support(dir),
         }
     }
 
@@ -65,6 +73,7 @@ impl Shape for Shape2d {
             Shape2d::Ball(ball) => ball.primitive(),
             Shape2d::Box2d(box2d) => box2d.primitive(),
             Shape2d::Point(point) => point.primitive(),
+            Shape2d::Segment(segment) => segment.primitive(),
         }
     }
 }

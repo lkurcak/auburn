@@ -2,10 +2,12 @@
 //!
 //! Built-in shapes that their transformations keep as they are (see [`Shape::primitive`] and
 //! [`Transformation2d::rotation_and_scale`]) have exact formulas: points, balls and boxes
-//! against each other, and polygons against points, boxes and polygons. Every other pair goes
-//! through [`rounded_shape_cast`], on the colliders' support functions, with a ball as its
-//! center rounded by its radius: a ball against a polygon, and any shape without a primitive
-//! or under a transformation without a rotation and scale.
+//! against each other, polygons and segments against points, boxes, polygons and segments, and a
+//! point or a segment that moves against a segment by where it crosses it, as a game's own ray
+//! does. Every other pair goes through [`rounded_shape_cast`], on the colliders' support
+//! functions, with a ball as its center rounded by its radius: a ball against a polygon or a
+//! segment, and any shape without a primitive or under a transformation without a rotation and
+//! scale.
 //!
 //! [`Collider::toi`] and [`Collider::cast`] look only forward, from now on, and only for the
 //! first touch, as a game's own formula would: [`touch`] gives it, with the contact's normal,
@@ -148,7 +150,7 @@ where
 /// `None` if it has none, and `Some(None)` if they never touch from now on.
 #[inline(always)]
 pub(super) fn touch(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<Touch>> {
-    use Form::{Ball, Point, Polygon, Rect};
+    use Form::{Ball, Point, Polygon, Rect, Segment};
     Some(match (a, b) {
         (Point(p), Point(q)) => Touch::from_span(point_point(*p, *q, vel), vel),
         (Point(p), Ball(q, r)) | (Ball(p, r), Point(q)) => point_ball_touch(*p - *q, *r, vel),
@@ -159,9 +161,13 @@ pub(super) fn touch(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<Touc
         (Point(p), Rect(rect)) => aligned_touch(*p, rect.half, rect, vel),
         (Rect(rect), Point(p)) => aligned_touch(*p, rect.half, rect, -vel).map(Touch::swapped),
         (Rect(r), Rect(s)) => rect_rect_touch(r, s, vel),
-        (Point(_) | Rect(_) | Polygon(_), Point(_) | Rect(_) | Polygon(_)) => {
-            Touch::from_span(separating_axes(a, b, vel), vel)
+        (Point(_), Segment(_)) | (Segment(_), Point(_) | Segment(_)) => {
+            Touch::inlined_from_span(crossing_span(a, b, vel), vel)
         }
+        (
+            Point(_) | Rect(_) | Polygon(_) | Segment(_),
+            Point(_) | Rect(_) | Polygon(_) | Segment(_),
+        ) => Touch::from_span(separating_axes(a, b, vel), vel),
         _ => return None,
     })
 }
@@ -189,7 +195,7 @@ fn entry(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<f32>> {
 /// never touch from now on.
 #[inline(always)]
 fn entry_and_exit(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<(f32, f32)>> {
-    use Form::{Ball, Point, Polygon, Rect};
+    use Form::{Ball, Point, Polygon, Rect, Segment};
     Some(match (a, b) {
         (Point(p), Point(q)) => Span::forward(point_point(*p, *q, vel)),
         (Point(p), Ball(q, r)) | (Ball(p, r), Point(q)) => {
@@ -202,9 +208,13 @@ fn entry_and_exit(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<(f32, 
         (Point(p), Rect(rect)) => aligned_entry_and_exit(*p, rect.half, rect, vel),
         (Rect(rect), Point(p)) => aligned_entry_and_exit(*p, rect.half, rect, -vel),
         (Rect(r), Rect(s)) => rect_rect_entry_and_exit(r, s, vel),
-        (Point(_) | Rect(_) | Polygon(_), Point(_) | Rect(_) | Polygon(_)) => {
-            Span::forward(separating_axes(a, b, vel))
+        (Point(_), Segment(_)) | (Segment(_), Point(_) | Segment(_)) => {
+            Span::forward(crossing_span(a, b, vel))
         }
+        (
+            Point(_) | Rect(_) | Polygon(_) | Segment(_),
+            Point(_) | Rect(_) | Polygon(_) | Segment(_),
+        ) => Span::forward(separating_axes(a, b, vel)),
         _ => return None,
     })
 }
@@ -237,9 +247,9 @@ fn rect_contact_point(a: &Rect, b: &Rect, shift: Vec2, normal: Vec2) -> Vec2 {
     b.centre + b.in_world(0.5 * (lo + hi))
 }
 
-/// [`contact_point`] for polygons, against each other and against boxes: where the side or
-/// corner of each that faces the other overlap, along the contact, the middle of it, on `b`'s
-/// side.
+/// [`contact_point`] for polygons and segments, against each other and against boxes: where the
+/// side or corner of each that faces the other overlap, along the contact, the middle of it, on
+/// `b`'s side.
 fn facing_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec2) -> Vec2 {
     let across = normal.perp();
     let offset = (a.anchor() - b.anchor() + shift).dot(across);
@@ -386,6 +396,17 @@ impl Touch {
 
     /// The first touch from now on, from the span of a cast at `vel` over all of time.
     fn from_span(span: Option<Span>, vel: Vec2) -> Option<Self> {
+        Self::inlined_from_span(span, vel)
+    }
+
+    /// [`Touch::from_span`], inlined, for a segment's crossing. As a call, LLVM can't tell that
+    /// what [`touch`] makes of its answer is never `None`, a value of the answer's own tag, so
+    /// it kept the cast through support functions in the loop of a point against a segment, and
+    /// a jump on the forms to every pair's code: a ray's `toi` took 21.2 ns, and 17.4 inlined.
+    /// Inlined everywhere, it changed the loops of other pairs, and 2D box–box `cast` at `Vec2`
+    /// took 13.1 ns instead of 12.6.
+    #[inline(always)]
+    fn inlined_from_span(span: Option<Span>, vel: Vec2) -> Option<Self> {
         let span = span.filter(|span| span.exit >= 0.0)?;
         Some(if span.entry >= 0.0 {
             Touch::At {
@@ -421,6 +442,16 @@ impl Span {
     fn forward(span: Option<Self>) -> Option<(f32, f32)> {
         from_span::toi_and_exit(span.map(|span| (span.entry, span.exit)))
     }
+
+    /// The span of `b`, moving at `-vel`, against `a`, from that of `a`, moving at `vel`,
+    /// against `b`: the same, with the normal out of the other shape.
+    #[inline(always)]
+    fn swapped(self) -> Self {
+        Self {
+            normal: -self.normal,
+            ..self
+        }
+    }
 }
 
 /// A collider in world space, in a form with exact casts if it has one.
@@ -430,6 +461,7 @@ pub(super) enum Form<'a> {
     Ball(Vec2, f32),
     Rect(Rect),
     Polygon(Polygon<'a>),
+    Segment(Segment),
     /// Anything else, cast through its support function.
     Other,
 }
@@ -448,6 +480,16 @@ pub(super) struct Rect {
 pub(super) struct Polygon<'a> {
     origin: Vec2,
     vertices: Cow<'a, [Vec2]>,
+}
+
+/// A segment in world space: its ends, relative to `origin`.
+///
+/// A point or a segment that moves crosses it as a game's ray would, by [`point_segment`] and
+/// [`segment_segment`]. Otherwise, the polygons' test takes it as a polygon of two vertices, its
+/// ends.
+pub(super) struct Segment {
+    origin: Vec2,
+    ends: [Vec2; 2],
 }
 
 impl<'a> Form<'a> {
@@ -488,21 +530,46 @@ impl<'a> Form<'a> {
                     vertices,
                 })
             }
+            Primitive::Segment(segment) => {
+                let ends = [segment.a, segment.b];
+                // As polygons do: turning by the identity multiplies by 0, which the compiler
+                // can't leave out, as it isn't 0 for ∞.
+                let ends = if rot == Rotation2d::IDENTITY && scale == Vec2::ONE {
+                    ends
+                } else {
+                    ends.map(|p| rot * (scale * p))
+                };
+                Form::Segment(Segment { origin: at, ends })
+            }
             _ => Form::Other,
         }
     }
 
-    /// The point that [`span`](Self::span) measures from, for a point, ball, box or polygon.
+    /// The point that [`span`](Self::span) measures from, for a point, ball, box, polygon or
+    /// segment.
     pub(super) fn anchor(&self) -> Vec2 {
         match self {
             Form::Point(p) | Form::Ball(p, _) => *p,
             Form::Rect(rect) => rect.centre,
-            Form::Polygon(polygon) => polygon.origin,
-            Form::Other => unreachable!("not a point, ball, box or polygon"),
+            Form::Polygon(Polygon { origin, .. }) | Form::Segment(Segment { origin, .. }) => {
+                *origin
+            }
+            Form::Other => unreachable!("not a point, ball, box, polygon or segment"),
         }
     }
 
-    /// The span of a point, ball, box or polygon along `axis`, measured from its anchor.
+    /// A polygon's or a segment's vertices, measured from its anchor: the polygons' test takes
+    /// a segment as a polygon of two vertices, its ends. `None` for any other form.
+    fn vertices(&self) -> Option<&[Vec2]> {
+        match self {
+            Form::Polygon(polygon) => Some(&polygon.vertices),
+            Form::Segment(segment) => Some(&segment.ends),
+            _ => None,
+        }
+    }
+
+    /// The span of a point, ball, box, polygon or segment along `axis`, measured from its
+    /// anchor.
     fn span(&self, axis: Vec2) -> (f32, f32) {
         match self {
             Form::Point(_) => (0.0, 0.0),
@@ -515,8 +582,9 @@ impl<'a> Form<'a> {
                 let reach = rect.half.x * axis.dot(x).abs() + rect.half.y * axis.dot(y).abs();
                 (-reach, reach)
             }
-            Form::Polygon(polygon) => project(&polygon.vertices, axis),
-            Form::Other => unreachable!("not a point, ball, box or polygon"),
+            Form::Polygon(Polygon { vertices, .. }) => project(vertices, axis),
+            Form::Segment(Segment { ends, .. }) => project(ends, axis),
+            Form::Other => unreachable!("not a point, ball, box, polygon or segment"),
         }
     }
 
@@ -529,7 +597,9 @@ impl<'a> Form<'a> {
         match self {
             Form::Point(p) | Form::Ball(p, _) => *p,
             Form::Rect(rect) => rect.centre,
-            Form::Polygon(polygon) => polygon.origin,
+            Form::Polygon(Polygon { origin, .. }) | Form::Segment(Segment { origin, .. }) => {
+                *origin
+            }
             Form::Other => collider.transformation.apply_to_origin(),
         }
     }
@@ -554,12 +624,13 @@ impl<'a> Form<'a> {
                 rect.centre - origin + x + y
             }
             Form::Polygon(polygon) => polygon.origin - origin + furthest(&polygon.vertices, dir),
+            Form::Segment(segment) => segment.origin - origin + furthest(&segment.ends, dir),
             Form::Other => collider.support(dir) - origin,
         }
     }
 
-    /// The side or corner of a point, box or polygon that faces the unit vector `m`, measured
-    /// from its anchor: where it spans along `across`, and how far along `m` it is.
+    /// The side or corner of a point, box, polygon or segment that faces the unit vector `m`,
+    /// measured from its anchor: where it spans along `across`, and how far along `m` it is.
     fn facing(&self, m: Vec2, across: Vec2) -> (f32, f32, f32) {
         match self {
             Form::Point(_) => (0.0, 0.0, 0.0),
@@ -567,8 +638,9 @@ impl<'a> Form<'a> {
                 let [x, y] = [rect.axes[0] * rect.half.x, rect.axes[1] * rect.half.y];
                 facing(&[x + y, y - x, -x - y, x - y], m, across)
             }
-            Form::Polygon(polygon) => facing(&polygon.vertices, m, across),
-            Form::Ball(..) | Form::Other => unreachable!("not a point, box or polygon"),
+            Form::Polygon(Polygon { vertices, .. }) => facing(vertices, m, across),
+            Form::Segment(Segment { ends, .. }) => facing(ends, m, across),
+            Form::Ball(..) | Form::Other => unreachable!("not a point, box, polygon or segment"),
         }
     }
 }
@@ -651,6 +723,94 @@ fn point_point(a: Vec2, b: Vec2, vel: Vec2) -> Option<Span> {
             normal: -dir,
         }
     })
+}
+
+/// When `a`, a point or a segment moving at `vel`, overlaps segment `b`, or segment `a` overlaps
+/// point `b`, over all of time: by where one crosses the other, as a game's ray does, but where
+/// that has no answer, which the polygons' test has. See [`point_segment`].
+#[inline(always)]
+fn crossing_span(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Span> {
+    let crossed = match (a, b) {
+        (Form::Point(p), Form::Segment(s)) => point_segment(*p, s, vel),
+        // `b` moving at `-vel` is `a` moving at `vel`.
+        (Form::Segment(s), Form::Point(p)) => {
+            point_segment(*p, s, -vel).map(|span| span.map(Span::swapped))
+        }
+        (Form::Segment(s), Form::Segment(t)) => segment_segment(s, t, vel),
+        _ => None,
+    };
+    match crossed {
+        Some(span) => span,
+        None => separating_axes(a, b, vel),
+    }
+}
+
+/// When a point at `p`, moving at `vel`, crosses `segment`, over all of time: the moment it
+/// crosses its line between its ends (touching counts), or `Some(None)` if it misses. The
+/// normal is the line's, against `vel`. `None` where that has no answer: at rest, moving along
+/// the segment's line, or against a segment whose ends are the same point.
+///
+/// It is the formula a game writes for a ray: where `p + vel t = a + (b - a) s`, crossed with
+/// `b - a` and with `vel`. A segment has no width, so the polygons' test takes the moment twice,
+/// across its normal and across X or Y, and where the two differ by rounding, as for a segment
+/// turned by a right angle that rounds, it misses.
+#[inline(always)]
+fn point_segment(p: Vec2, segment: &Segment, vel: Vec2) -> Option<Option<Span>> {
+    // From the segment's anchor, so that it is as precise far from the origin as near it.
+    crossing(p - segment.origin, segment.ends, vel)
+}
+
+/// [`point_segment`], for a point at `p` and the segment from `a` to `b`, all from the segment's
+/// anchor.
+#[inline(always)]
+fn crossing(p: Vec2, [a, b]: [Vec2; 2], vel: Vec2) -> Option<Option<Span>> {
+    let (w, e) = (p - a, b - a);
+    let cross = vel.perp_dot(e);
+    if cross == 0.0 || is_at_rest(vel) {
+        return None;
+    }
+    // `vel t - e s = -w`: crossed with `e`, `t (vel × e) = e × w`, and with `vel`,
+    // `s (vel × e) = vel × w`.
+    let (t, s) = (e.perp_dot(w) / cross, vel.perp_dot(w) / cross);
+    Some((0.0..=1.0).contains(&s).then(|| Span {
+        entry: t,
+        exit: t,
+        // Out of the side `vel` comes from.
+        normal: e.perp() * cross.signum(),
+    }))
+}
+
+/// When segment `a`, moving at `vel`, overlaps segment `b`, over all of time: from when an end
+/// of either first crosses the other to when one last does, or `Some(None)` if none does. `None`
+/// where a crossing has no answer, as [`point_segment`] says.
+///
+/// The moves that put `a` onto `b` make a parallelogram, whose sides are the moves that put an
+/// end of one on the other, so the path through it enters and leaves through two of them: four
+/// times the formula of a point and a segment. Where the segments are parallel, it is a segment
+/// itself, which the polygons' test misses where rounding turns one of them, as it does a point
+/// and a segment.
+#[inline]
+fn segment_segment(a: &Segment, b: &Segment, vel: Vec2) -> Option<Option<Span>> {
+    let offset = a.origin - b.origin;
+    let [p, q] = a.ends.map(|end| crossing(offset + end, b.ends, vel));
+    // `b`'s ends, moving at `-vel`, cross `a`.
+    let [r, s] = b.ends.map(|end| crossing(end - offset, a.ends, -vel));
+    let crossings = [p?, q?, r?.map(Span::swapped), s?.map(Span::swapped)];
+    let mut span: Option<Span> = None;
+    for crossing in crossings.into_iter().flatten() {
+        span = Some(match span {
+            Some(span) => Span {
+                exit: span.exit.max(crossing.exit),
+                ..if crossing.entry < span.entry {
+                    crossing
+                } else {
+                    span
+                }
+            },
+            None => crossing,
+        });
+    }
+    Some(span)
 }
 
 /// How a point at `p`, relative to the center of a ball of `radius`, first touches it from now
@@ -992,13 +1152,14 @@ fn ball_rect_entry_and_exit(
 }
 
 /// When `a`, moving at `vel`, overlaps `b`, over all of time, by the separating axis theorem.
-/// Each is a point, box or polygon.
+/// Each is a point, box, polygon or segment.
 ///
 /// Two convex shapes overlap while their spans overlap along every axis that could separate
-/// them: for these, the normals of their edges. Against a polygon, X and Y are tested too, so
-/// that one with fewer than three vertices is the segment or point it looks like, not a line
-/// or the whole plane. An axis that isn't needed never changes the answer, and nothing here
-/// depends on which way round a polygon goes or on how long the axes are.
+/// them: for these, the normals of their edges. Against a polygon or a segment, X and Y are
+/// tested too, so that a segment, or a polygon with fewer than three vertices, is the segment or
+/// point it looks like, not a line or the whole plane. An axis that isn't needed never changes
+/// the answer, and nothing here depends on which way round a polygon goes or on how long the
+/// axes are.
 fn separating_axes(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Span> {
     // At rest is at rest along every axis, however long.
     let vel = if is_at_rest(vel) { Vec2::ZERO } else { vel };
@@ -1021,16 +1182,19 @@ fn separating_axes(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Span> {
     Some(span)
 }
 
-/// The axes that could separate `a` from `b`, each a point, box or polygon, or a ball against a
-/// polygon, handed to `along` until it gives `None`, which it then gives too.
+/// The axes that could separate `a` from `b`, each a point, box, polygon or segment, or a ball
+/// against a polygon or a segment, handed to `along` until it gives `None`, which it then gives
+/// too.
 ///
-/// For these, they are the normals of their edges. Against a polygon, X and Y are tested too,
-/// so that one with fewer than three vertices is the segment or point it looks like, not a
-/// line or the whole plane. A ball has no edges, but a polygon it doesn't overlap is apart
-/// from it across an edge or along the line from its centre to the polygon's nearest vertex.
+/// For these, they are the normals of their edges. Against a polygon or a segment, X and Y are
+/// tested too, so that a segment, or a polygon with fewer than three vertices, is the segment or
+/// point it looks like, not a line or the whole plane. A ball has no edges, but a polygon or a
+/// segment it doesn't overlap is apart from it across an edge or along the line from its centre
+/// to the nearest vertex.
 ///
 /// That holds only where they are, not along a cast, as a ball moving past a polygon could
-/// first touch it at any vertex: Ball–Poly2d casts go through support functions.
+/// first touch it at any vertex: a ball's casts against a polygon or a segment go through
+/// support functions.
 #[inline]
 pub(super) fn each_axis(
     a: &Form<'_>,
@@ -1045,24 +1209,25 @@ pub(super) fn each_axis(
                 along(rect.axes[0])?;
                 along(rect.axes[1])?;
             }
-            Form::Polygon(polygon) => {
-                x_and_y = true;
-                for axis in edge_normals(&polygon.vertices) {
-                    along(axis)?;
+            _ => {
+                if let Some(vertices) = shape.vertices() {
+                    x_and_y = true;
+                    for axis in edge_normals(vertices) {
+                        along(axis)?;
+                    }
                 }
             }
-            _ => {}
         }
     }
     if x_and_y {
         along(Vec2::X)?;
         along(Vec2::Y)?;
     }
-    if let (Form::Ball(centre, _), Form::Polygon(polygon))
-    | (Form::Polygon(polygon), Form::Ball(centre, _)) = (a, b)
+    if let (Form::Ball(centre, _), polygon) | (polygon, Form::Ball(centre, _)) = (a, b)
+        && let Some(vertices) = polygon.vertices()
     {
-        let centre = *centre - polygon.origin;
-        along(nearest_vertex(&polygon.vertices, centre) - centre)?;
+        let centre = *centre - polygon.anchor();
+        along(nearest_vertex(vertices, centre) - centre)?;
     }
     Some(())
 }
@@ -1093,10 +1258,17 @@ fn slab(lo: f32, hi: f32, vel: f32) -> Option<(f32, f32)> {
     if a <= b { Some((a, b)) } else { Some((b, a)) }
 }
 
-/// A normal to each edge of the polygon through `vertices`, not normalized.
+/// A normal to each edge of the polygon through `vertices`, not normalized: one for a segment,
+/// whose two edges are the same.
 fn edge_normals(vertices: &[Vec2]) -> impl Iterator<Item = Vec2> + '_ {
     let next = vertices.iter().skip(1).chain(vertices.first());
-    vertices.iter().zip(next).map(|(&p, &q)| (q - p).perp())
+    let edges = if vertices.len() == 2 {
+        1
+    } else {
+        vertices.len()
+    };
+    let edges = vertices.iter().zip(next).take(edges);
+    edges.map(|(&p, &q)| (q - p).perp())
 }
 
 /// The side or corner of the polygon through `vertices` that faces the unit vector `m`: where

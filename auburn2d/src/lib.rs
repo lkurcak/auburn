@@ -13,10 +13,11 @@
 //!
 //! # Shapes, and where they are
 //!
-//! A shape is in its own frame, around its origin: a [`Point`](prelude::Point), a
-//! [`Ball`](prelude::Ball) by its radius, a [`Box2d`](prelude::Box2d) by its half size, a
-//! convex [`Poly2d`](prelude::Poly2d), or a shape of the game's own, which implements
-//! [`Shape`](prelude::Shape). [`Shape2d`](prelude::Shape2d) is any of the built-in ones.
+//! A shape is in its own frame: a [`Point`](prelude::Point) at its origin, a
+//! [`Ball`](prelude::Ball) by its radius and a [`Box2d`](prelude::Box2d) by its half size, around
+//! it, a [`Segment`](prelude::Segment) by its two ends, a convex [`Poly2d`](prelude::Poly2d) by
+//! its vertices, or a shape of the game's own, which implements [`Shape`](prelude::Shape).
+//! [`Shape2d`](prelude::Shape2d) is any of the built-in ones but a polygon.
 //!
 //! A shape's `at` puts it somewhere, as a [`Collider`](prelude::Collider): at a `Vec2`, or
 //! under a [`ScaleTranslate2d`](prelude::ScaleTranslate2d), which scales it too, or a
@@ -51,7 +52,7 @@
 //!
 //! A cast takes a velocity, and answers in the unit of time it is per, such as seconds: a game
 //! passes the velocity it moves at, and compares the time with its step. See [the `cast`
-//! module](cast).
+//! module](cast). A ray cast is a point's: see [rays](cast#rays).
 //!
 //! ```
 //! use auburn2d::prelude::*;
@@ -144,7 +145,7 @@ pub use rotation2d::Rotation2d;
 pub mod prelude {
     pub use crate::cast::CastHit;
     pub use crate::collider::Collider;
-    pub use crate::shape::{Ball, Box2d, Point, Poly2d, Shape, Shape2d};
+    pub use crate::shape::{Ball, Box2d, Point, Poly2d, Segment, Shape, Shape2d};
     pub use crate::slide::{Slide, SlideHit};
     pub use crate::transformation::{ScaleTranslate2d, Transform2d, Transformation2d};
     pub use crate::{Rotation2d, Vec2};

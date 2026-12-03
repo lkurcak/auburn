@@ -143,6 +143,23 @@ Two 2D boxes turned different ways (agent, 3 Dec 2026, #72):
   `toi_and_exit`'s span, and the contact point, which takes the forms, as the polygons' does.
   After a change to it, diff the other pairs' loops with `main`'s.
 
+Segments and rays (agent, 3 Dec 2026, #74):
+
+- A ray is a point's cast. A `Ray` type or a `raycast` would be a second way to call it: `cast`'s
+  docs say so instead, and rustdoc finds `cast` by `ray`.
+- A segment is its two ends in its own frame, so a level's walls go at `Vec2::ZERO`, their
+  ends where they are in the world.
+- A point or a segment moving against a segment goes by where their lines cross. The polygons'
+  test takes that one moment across two flat slabs, one along each normal, and rounding can put
+  one slab's entry after the other's exit: a ray missed a wall turned by a quarter turn. A path
+  along the segment, at rest, or against a segment of one point goes through the polygons'
+  test, which has no flat slab there. Against the other shapes, a segment is a polygon of two
+  vertices, with one edge's normal.
+- Only the crossing's arm inlines the touch it makes of its span, by a copy of `from_span`
+  that is `#[inline(always)]`: as a call, LLVM kept the cast through support functions in a
+  ray's loop, and `toi` took 21.2 ns instead of 17.4. Inlined everywhere, it changed thirteen
+  of the other pairs' loops, and 2D box–box `cast` at `Vec2` took 13.1 ns instead of 12.6.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 
@@ -177,8 +194,8 @@ release that breaks the API:
   beside `Vec2`, as `Quat` is in 3D. A module of one type, or of trait impls alone, is private. The
   prelude has what a game names.
 - 2D and 3D have the same API, but for what only one of them has: `Rotation2d` and angles in 2D,
-  `area` and `volume`, `square` and `cube`, and `Poly2d`, `Shape2d` and `move_and_slide` until
-  3D has its own. A method or a constructor that one has, the other has too, by the same name,
+  `area` and `volume`, `square` and `cube`, and `Poly2d`, `Segment`, `Shape2d` and
+  `move_and_slide` until 3D has its own. A method or a constructor that one has, the other has too, by the same name,
   and in its prelude if the other's is.
 - `Collider::new` stays beside a shape's `at`: it is a `const fn`, for a collider in a
   `static`, and `at` calls it.

@@ -45,7 +45,7 @@
 //!
 //! A cast takes a velocity, and answers in the unit of time it is per, such as seconds: a game
 //! passes the velocity it moves at, and compares the time with its step. See [the `cast`
-//! module](cast).
+//! module](cast). A ray cast is a point's: see [rays](cast#rays).
 //!
 //! ```
 //! use auburn3d::prelude::*;

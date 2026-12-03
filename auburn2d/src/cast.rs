@@ -38,6 +38,34 @@
 //! assert!(toi.is_some_and(|t| t <= dt));
 //! ```
 //!
+//! # Rays
+//!
+//! A ray cast is a [`Point`](crate::prelude::Point)'s cast, from where the ray starts, along its
+//! direction: against a ball, a box or a segment, it is the formula a game writes for a ray. With
+//! a direction of length 1, a hit's time is how far along the ray it is, and with the direction
+//! times the ray's length, a hit on the ray is one at a time of at most 1.
+//!
+//! ```
+//! use auburn2d::prelude::*;
+//!
+//! // A shot from the origin, along +x, at a fence from (4, -1) to (4, 1) and a crate 2 wide at
+//! // x = 7.
+//! let fence = Segment::new(Vec2::new(4.0, -1.0), Vec2::new(4.0, 1.0));
+//! let crate_box = Box2d::square(1.0);
+//! let crate_at = Vec2::new(7.0, 0.0);
+//! let shot = Point.at(&Vec2::ZERO);
+//!
+//! // It hits the fence's side 4 along, and the crate 6 along.
+//! let hit = shot.cast(&fence.at(&Vec2::ZERO), Vec2::X).unwrap();
+//! assert_eq!((hit.time, hit.point, hit.normal), (4.0, Vec2::new(4.0, 0.0), Vec2::NEG_X));
+//! assert_eq!(shot.toi(&crate_box.at(&crate_at), Vec2::X), Some(6.0));
+//!
+//! // A ray 5 long reaches the fence, and not the crate.
+//! let ray = Vec2::new(5.0, 0.0);
+//! assert!(shot.toi(&fence.at(&Vec2::ZERO), ray).is_some_and(|t| t <= 1.0));
+//! assert!(shot.toi(&crate_box.at(&crate_at), ray).is_some_and(|t| t > 1.0));
+//! ```
+//!
 //! # At rest
 //!
 //! A cast at zero velocity leaves the shapes where they are. If they overlap, they overlap
@@ -49,7 +77,8 @@
 //!
 //! Two points touch only where they coincide, as with [`collides`](Collider::collides). A point
 //! that moves through another one enters and exits it at the same time, and one that misses it,
-//! by more than rounding, gives `None`.
+//! by more than rounding, gives `None`. So does a point that crosses a segment, or a segment that
+//! crosses a parallel one.
 //!
 //! # Contact normals
 //!

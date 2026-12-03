@@ -37,6 +37,36 @@
 //! assert!(toi.is_some_and(|t| t <= dt));
 //! ```
 //!
+//! # Rays
+//!
+//! A ray cast is a [`Point`](crate::prelude::Point)'s cast, from where the ray starts, along its
+//! direction: against a ball or a box, it is the formula a game writes for a ray. With a
+//! direction of length 1, a hit's time is how far along the ray it is, and with the direction
+//! times the ray's length, a hit on the ray is one at a time of at most 1.
+//!
+//! ```
+//! use auburn3d::prelude::*;
+//!
+//! // A shot from the origin, along +x, at a ball of radius 1 at x = 5 and a crate 2 wide at
+//! // x = 9.
+//! let target = Ball::new(1.0);
+//! let target_at = Vec3::new(5.0, 0.0, 0.0);
+//! let crate_box = Box3d::cube(1.0);
+//! let crate_at = Vec3::new(9.0, 0.0, 0.0);
+//! let shot = Point.at(&Vec3::ZERO);
+//!
+//! // It hits the ball 4 along, and the crate 8 along.
+//! let hit = shot.cast(&target.at(&target_at), Vec3::X).unwrap();
+//! assert_eq!(hit.time, 4.0);
+//! assert_eq!((hit.point, hit.normal), (Vec3::new(4.0, 0.0, 0.0), Vec3::NEG_X));
+//! assert_eq!(shot.toi(&crate_box.at(&crate_at), Vec3::X), Some(8.0));
+//!
+//! // A ray 5 long reaches the ball, and not the crate.
+//! let ray = Vec3::new(5.0, 0.0, 0.0);
+//! assert!(shot.toi(&target.at(&target_at), ray).is_some_and(|t| t <= 1.0));
+//! assert!(shot.toi(&crate_box.at(&crate_at), ray).is_some_and(|t| t > 1.0));
+//! ```
+//!
 //! # At rest
 //!
 //! A cast at zero velocity leaves the shapes where they are. If they overlap, they overlap

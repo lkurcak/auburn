@@ -83,11 +83,13 @@ macro_rules! cast_test {
 macro_rules! every_pair {
     ($test:ident!($($args:tt)*)) => {
         $test!($($args)* [
-            Point-Point, Point-Ball, Point-Box2d, Point-Poly2d, Point-Shape2d, Ball-Point,
-            Ball-Ball, Ball-Box2d, Ball-Poly2d, Ball-Shape2d, Box2d-Point, Box2d-Ball,
-            Box2d-Box2d, Box2d-Poly2d, Box2d-Shape2d, Poly2d-Point, Poly2d-Ball, Poly2d-Box2d,
-            Poly2d-Poly2d, Poly2d-Shape2d, Shape2d-Point, Shape2d-Ball, Shape2d-Box2d,
-            Shape2d-Poly2d, Shape2d-Shape2d
+            Point-Point, Point-Ball, Point-Box2d, Point-Poly2d, Point-Segment, Point-Shape2d,
+            Ball-Point, Ball-Ball, Ball-Box2d, Ball-Poly2d, Ball-Segment, Ball-Shape2d, Box2d-Point,
+            Box2d-Ball, Box2d-Box2d, Box2d-Poly2d, Box2d-Segment, Box2d-Shape2d, Poly2d-Point,
+            Poly2d-Ball, Poly2d-Box2d, Poly2d-Poly2d, Poly2d-Segment, Poly2d-Shape2d, Segment-Point,
+            Segment-Ball, Segment-Box2d, Segment-Poly2d, Segment-Segment, Segment-Shape2d,
+            Shape2d-Point, Shape2d-Ball, Shape2d-Box2d, Shape2d-Poly2d, Shape2d-Segment,
+            Shape2d-Shape2d
         ]);
     };
 }
@@ -150,83 +152,93 @@ mod collides {
     static_test!(
         vec2: collides @ Vec2, Config::BASE,
         [
-            Point-Point, Point-Ball, Point-Box2d, Point-Poly2d, Point-Shape2d, Ball-Ball,
-            Ball-Box2d, Ball-Poly2d, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Shape2d,
-            Poly2d-Poly2d, Poly2d-Shape2d, Shape2d-Shape2d
+            Point-Point, Point-Ball, Point-Box2d, Point-Poly2d, Point-Segment, Point-Shape2d,
+            Ball-Ball, Ball-Box2d, Ball-Poly2d, Ball-Segment, Ball-Shape2d, Box2d-Box2d,
+            Box2d-Poly2d, Box2d-Segment, Box2d-Shape2d, Poly2d-Poly2d, Poly2d-Segment,
+            Poly2d-Shape2d, Segment-Segment, Segment-Shape2d, Shape2d-Shape2d
         ]
     );
     static_test!(
         scale_translate2d: collides @ ScaleTranslate2d, Config::BASE,
         [
-            Point-Point, Point-Ball, Point-Box2d, Point-Poly2d, Point-Shape2d, Ball-Ball,
-            Ball-Box2d, Ball-Poly2d, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Shape2d,
-            Poly2d-Poly2d, Poly2d-Shape2d, Shape2d-Shape2d
+            Point-Point, Point-Ball, Point-Box2d, Point-Poly2d, Point-Segment, Point-Shape2d,
+            Ball-Ball, Ball-Box2d, Ball-Poly2d, Ball-Segment, Ball-Shape2d, Box2d-Box2d,
+            Box2d-Poly2d, Box2d-Segment, Box2d-Shape2d, Poly2d-Poly2d, Poly2d-Segment,
+            Poly2d-Shape2d, Segment-Segment, Segment-Shape2d, Shape2d-Shape2d
         ]
     );
     static_test!(
         scale_translate2d_mirrored: collides @ ScaleTranslate2d, Config::MIRRORED,
         [
-            Point-Point, Point-Ball, Point-Box2d, Point-Poly2d, Point-Shape2d, Ball-Ball,
-            Ball-Box2d, Ball-Poly2d, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Shape2d,
-            Poly2d-Poly2d, Poly2d-Shape2d, Shape2d-Shape2d
+            Point-Point, Point-Ball, Point-Box2d, Point-Poly2d, Point-Segment, Point-Shape2d,
+            Ball-Ball, Ball-Box2d, Ball-Poly2d, Ball-Segment, Ball-Shape2d, Box2d-Box2d,
+            Box2d-Poly2d, Box2d-Segment, Box2d-Shape2d, Poly2d-Poly2d, Poly2d-Segment,
+            Poly2d-Shape2d, Segment-Segment, Segment-Shape2d, Shape2d-Shape2d
         ]
     );
     static_test!(
         transform2d: collides @ Transform2d, Config::BASE,
         [
-            Point-Point, Point-Ball, Point-Box2d, Point-Poly2d, Point-Shape2d, Ball-Ball,
-            Ball-Box2d, Ball-Poly2d, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Shape2d,
-            Poly2d-Poly2d, Poly2d-Shape2d, Shape2d-Shape2d
+            Point-Point, Point-Ball, Point-Box2d, Point-Poly2d, Point-Segment, Point-Shape2d,
+            Ball-Ball, Ball-Box2d, Ball-Poly2d, Ball-Segment, Ball-Shape2d, Box2d-Box2d,
+            Box2d-Poly2d, Box2d-Segment, Box2d-Shape2d, Poly2d-Poly2d, Poly2d-Segment,
+            Poly2d-Shape2d, Segment-Segment, Segment-Shape2d, Shape2d-Shape2d
         ]
     );
     static_test!(
         transform2d_mirrored: collides @ Transform2d, Config::MIRRORED,
         [
-            Point-Point, Point-Ball, Point-Box2d, Point-Poly2d, Point-Shape2d, Ball-Ball,
-            Ball-Box2d, Ball-Poly2d, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Shape2d,
-            Poly2d-Poly2d, Poly2d-Shape2d, Shape2d-Shape2d
+            Point-Point, Point-Ball, Point-Box2d, Point-Poly2d, Point-Segment, Point-Shape2d,
+            Ball-Ball, Ball-Box2d, Ball-Poly2d, Ball-Segment, Ball-Shape2d, Box2d-Box2d,
+            Box2d-Poly2d, Box2d-Segment, Box2d-Shape2d, Poly2d-Poly2d, Poly2d-Segment,
+            Poly2d-Shape2d, Segment-Segment, Segment-Shape2d, Shape2d-Shape2d
         ]
     );
     static_test!(
         transform2d_tiny: collides @ Transform2d, Config::TINY,
         [
-            Point-Point, Point-Ball, Point-Box2d, Point-Poly2d, Point-Shape2d, Ball-Ball,
-            Ball-Box2d, Ball-Poly2d, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Shape2d,
-            Poly2d-Poly2d, Poly2d-Shape2d, Shape2d-Shape2d
+            Point-Point, Point-Ball, Point-Box2d, Point-Poly2d, Point-Segment, Point-Shape2d,
+            Ball-Ball, Ball-Box2d, Ball-Poly2d, Ball-Segment, Ball-Shape2d, Box2d-Box2d,
+            Box2d-Poly2d, Box2d-Segment, Box2d-Shape2d, Poly2d-Poly2d, Poly2d-Segment,
+            Poly2d-Shape2d, Segment-Segment, Segment-Shape2d, Shape2d-Shape2d
         ]
     );
     static_test!(
         transform2d_huge: collides @ Transform2d, Config::HUGE,
         [
-            Point-Point, Point-Ball, Point-Box2d, Point-Poly2d, Point-Shape2d, Ball-Ball,
-            Ball-Box2d, Ball-Poly2d, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Shape2d,
-            Poly2d-Poly2d, Poly2d-Shape2d, Shape2d-Shape2d
+            Point-Point, Point-Ball, Point-Box2d, Point-Poly2d, Point-Segment, Point-Shape2d,
+            Ball-Ball, Ball-Box2d, Ball-Poly2d, Ball-Segment, Ball-Shape2d, Box2d-Box2d,
+            Box2d-Poly2d, Box2d-Segment, Box2d-Shape2d, Poly2d-Poly2d, Poly2d-Segment,
+            Poly2d-Shape2d, Segment-Segment, Segment-Shape2d, Shape2d-Shape2d
         ]
     );
     static_test!(
         vec2_far: collides @ Vec2, Config::FAR,
         [
-            Point-Point, Point-Ball, Point-Box2d, Point-Poly2d, Point-Shape2d, Ball-Ball,
-            Ball-Box2d, Ball-Poly2d, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Shape2d,
-            Poly2d-Poly2d, Poly2d-Shape2d, Shape2d-Shape2d
+            Point-Point, Point-Ball, Point-Box2d, Point-Poly2d, Point-Segment, Point-Shape2d,
+            Ball-Ball, Ball-Box2d, Ball-Poly2d, Ball-Segment, Ball-Shape2d, Box2d-Box2d,
+            Box2d-Poly2d, Box2d-Segment, Box2d-Shape2d, Poly2d-Poly2d, Poly2d-Segment,
+            Poly2d-Shape2d, Segment-Segment, Segment-Shape2d, Shape2d-Shape2d
         ]
     );
     static_test!(
         #[cfg(feature = "bevy")]
         bevy_transform: collides @ bevy::prelude::Transform, Config::BASE,
         [
-            Point-Point, Point-Ball, Point-Box2d, Point-Poly2d, Point-Shape2d, Ball-Ball,
-            Ball-Box2d, Ball-Poly2d, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Shape2d,
-            Poly2d-Poly2d, Poly2d-Shape2d, Shape2d-Shape2d
+            Point-Point, Point-Ball, Point-Box2d, Point-Poly2d, Point-Segment, Point-Shape2d,
+            Ball-Ball, Ball-Box2d, Ball-Poly2d, Ball-Segment, Ball-Shape2d, Box2d-Box2d,
+            Box2d-Poly2d, Box2d-Segment, Box2d-Shape2d, Poly2d-Poly2d, Poly2d-Segment,
+            Poly2d-Shape2d, Segment-Segment, Segment-Shape2d, Shape2d-Shape2d
         ]
     );
     static_test!(
         #[cfg(feature = "bevy")]
         bevy_transform_mirrored: collides @ bevy::prelude::Transform, Config::MIRRORED,
         [
-            Point-Point, Point-Ball, Point-Box2d, Point-Poly2d, Point-Shape2d, Ball-Ball,
-            Ball-Box2d, Ball-Poly2d, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Shape2d,
-            Poly2d-Poly2d, Poly2d-Shape2d, Shape2d-Shape2d
+            Point-Point, Point-Ball, Point-Box2d, Point-Poly2d, Point-Segment, Point-Shape2d,
+            Ball-Ball, Ball-Box2d, Ball-Poly2d, Ball-Segment, Ball-Shape2d, Box2d-Box2d,
+            Box2d-Poly2d, Box2d-Segment, Box2d-Shape2d, Poly2d-Poly2d, Poly2d-Segment,
+            Poly2d-Shape2d, Segment-Segment, Segment-Shape2d, Shape2d-Shape2d
         ]
     );
 }
@@ -237,64 +249,72 @@ mod penetrates {
         vec2: penetrates @ Vec2, Config::BASE,
         [
             Point-Ball, Point-Box2d, Point-Poly2d, Point-Shape2d, Ball-Ball, Ball-Box2d,
-            Ball-Poly2d, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Shape2d, Poly2d-Poly2d,
-            Poly2d-Shape2d, Shape2d-Shape2d
+            Ball-Poly2d, Ball-Segment, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Segment,
+            Box2d-Shape2d, Poly2d-Poly2d, Poly2d-Segment, Poly2d-Shape2d, Segment-Segment,
+            Segment-Shape2d, Shape2d-Shape2d
         ]
     );
     static_test!(
         scale_translate2d: penetrates @ ScaleTranslate2d, Config::BASE,
         [
             Point-Ball, Point-Box2d, Point-Poly2d, Point-Shape2d, Ball-Ball, Ball-Box2d,
-            Ball-Poly2d, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Shape2d, Poly2d-Poly2d,
-            Poly2d-Shape2d, Shape2d-Shape2d
+            Ball-Poly2d, Ball-Segment, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Segment,
+            Box2d-Shape2d, Poly2d-Poly2d, Poly2d-Segment, Poly2d-Shape2d, Segment-Segment,
+            Segment-Shape2d, Shape2d-Shape2d
         ]
     );
     static_test!(
         scale_translate2d_mirrored: penetrates @ ScaleTranslate2d, Config::MIRRORED,
         [
             Point-Ball, Point-Box2d, Point-Poly2d, Point-Shape2d, Ball-Ball, Ball-Box2d,
-            Ball-Poly2d, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Shape2d, Poly2d-Poly2d,
-            Poly2d-Shape2d, Shape2d-Shape2d
+            Ball-Poly2d, Ball-Segment, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Segment,
+            Box2d-Shape2d, Poly2d-Poly2d, Poly2d-Segment, Poly2d-Shape2d, Segment-Segment,
+            Segment-Shape2d, Shape2d-Shape2d
         ]
     );
     static_test!(
         transform2d: penetrates @ Transform2d, Config::BASE,
         [
             Point-Ball, Point-Box2d, Point-Poly2d, Point-Shape2d, Ball-Ball, Ball-Box2d,
-            Ball-Poly2d, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Shape2d, Poly2d-Poly2d,
-            Poly2d-Shape2d, Shape2d-Shape2d
+            Ball-Poly2d, Ball-Segment, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Segment,
+            Box2d-Shape2d, Poly2d-Poly2d, Poly2d-Segment, Poly2d-Shape2d, Segment-Segment,
+            Segment-Shape2d, Shape2d-Shape2d
         ]
     );
     static_test!(
         transform2d_mirrored: penetrates @ Transform2d, Config::MIRRORED,
         [
             Point-Ball, Point-Box2d, Point-Poly2d, Point-Shape2d, Ball-Ball, Ball-Box2d,
-            Ball-Poly2d, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Shape2d, Poly2d-Poly2d,
-            Poly2d-Shape2d, Shape2d-Shape2d
+            Ball-Poly2d, Ball-Segment, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Segment,
+            Box2d-Shape2d, Poly2d-Poly2d, Poly2d-Segment, Poly2d-Shape2d, Segment-Segment,
+            Segment-Shape2d, Shape2d-Shape2d
         ]
     );
     static_test!(
         transform2d_tiny: penetrates @ Transform2d, Config::TINY,
         [
             Point-Ball, Point-Box2d, Point-Poly2d, Point-Shape2d, Ball-Ball, Ball-Box2d,
-            Ball-Poly2d, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Shape2d, Poly2d-Poly2d,
-            Poly2d-Shape2d, Shape2d-Shape2d
+            Ball-Poly2d, Ball-Segment, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Segment,
+            Box2d-Shape2d, Poly2d-Poly2d, Poly2d-Segment, Poly2d-Shape2d, Segment-Segment,
+            Segment-Shape2d, Shape2d-Shape2d
         ]
     );
     static_test!(
         transform2d_huge: penetrates @ Transform2d, Config::HUGE,
         [
             Point-Ball, Point-Box2d, Point-Poly2d, Point-Shape2d, Ball-Ball, Ball-Box2d,
-            Ball-Poly2d, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Shape2d, Poly2d-Poly2d,
-            Poly2d-Shape2d, Shape2d-Shape2d
+            Ball-Poly2d, Ball-Segment, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Segment,
+            Box2d-Shape2d, Poly2d-Poly2d, Poly2d-Segment, Poly2d-Shape2d, Segment-Segment,
+            Segment-Shape2d, Shape2d-Shape2d
         ]
     );
     static_test!(
         vec2_far: penetrates @ Vec2, Config::FAR,
         [
             Point-Ball, Point-Box2d, Point-Poly2d, Point-Shape2d, Ball-Ball, Ball-Box2d,
-            Ball-Poly2d, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Shape2d, Poly2d-Poly2d,
-            Poly2d-Shape2d, Shape2d-Shape2d
+            Ball-Poly2d, Ball-Segment, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Segment,
+            Box2d-Shape2d, Poly2d-Poly2d, Poly2d-Segment, Poly2d-Shape2d, Segment-Segment,
+            Segment-Shape2d, Shape2d-Shape2d
         ]
     );
     static_test!(
@@ -302,8 +322,9 @@ mod penetrates {
         bevy_transform: penetrates @ bevy::prelude::Transform, Config::BASE,
         [
             Point-Ball, Point-Box2d, Point-Poly2d, Point-Shape2d, Ball-Ball, Ball-Box2d,
-            Ball-Poly2d, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Shape2d, Poly2d-Poly2d,
-            Poly2d-Shape2d, Shape2d-Shape2d
+            Ball-Poly2d, Ball-Segment, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Segment,
+            Box2d-Shape2d, Poly2d-Poly2d, Poly2d-Segment, Poly2d-Shape2d, Segment-Segment,
+            Segment-Shape2d, Shape2d-Shape2d
         ]
     );
     static_test!(
@@ -311,8 +332,9 @@ mod penetrates {
         bevy_transform_mirrored: penetrates @ bevy::prelude::Transform, Config::MIRRORED,
         [
             Point-Ball, Point-Box2d, Point-Poly2d, Point-Shape2d, Ball-Ball, Ball-Box2d,
-            Ball-Poly2d, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Shape2d, Poly2d-Poly2d,
-            Poly2d-Shape2d, Shape2d-Shape2d
+            Ball-Poly2d, Ball-Segment, Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Segment,
+            Box2d-Shape2d, Poly2d-Poly2d, Poly2d-Segment, Poly2d-Shape2d, Segment-Segment,
+            Segment-Shape2d, Shape2d-Shape2d
         ]
     );
 }
