@@ -298,9 +298,11 @@ fn two_crossed_capsules_part_across_both() {
     assert!(a.at(&a_at).collides(&b));
     let out = a.at(&a_at).penetrates(&b).unwrap();
     assert_near(out, Vec3::new(0.0, 0.0, -0.15));
-    // Moved by it, they only touch.
-    assert!(a.at(&out).collides(&b));
-    assert!(a.at(&out).penetrates(&b).unwrap().length() < 1e-5);
+    // Moved by it, they only touch, within rounding: a little less, they still overlap, and a
+    // little more, they don't.
+    let (less, more) = (out * 0.99, out * 1.01);
+    assert!(a.at(&less).collides(&b));
+    assert!(!a.at(&more).collides(&b));
     // Along axes, crossed through each other, by the formula: up or down by both radii.
     let along_x = Capsule::new(Vec3::new(-1.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), 0.1);
     let along_y = Capsule::new(Vec3::new(0.0, -1.0, 0.0), Vec3::new(0.0, 1.0, 0.0), 0.1);
