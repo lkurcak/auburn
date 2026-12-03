@@ -121,7 +121,7 @@ fn least_overlap<P: Axes>(a: &P::A, b: &Cuboid) -> (Vec3, f32) {
 /// enters last, and where they touch, by `contact_point`, from how far `a` has moved and the
 /// normal. If they overlap now, they part by the shortest move instead. With the hit, how far
 /// `a` has moved.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn hit_by_slabs<P: Axes>(
     a: &P::A,
     b: &Cuboid,
@@ -256,7 +256,7 @@ struct Pair {
 impl Axes for Pair {
     type A = Cuboid;
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn new(a: &Cuboid, b: &Cuboid) -> Self {
         let turn = Mat3::from_quat(b.rot.inverse() * a.rot);
         Self {
@@ -272,7 +272,7 @@ impl Axes for Pair {
     /// The numbers are worked out three axes at a time: `a`'s three, and for each of `b`'s
     /// edges, its cross products with `a`'s three. They come from `rows`, `b`'s axes in `a`'s
     /// frame: the `j`th component of `rows[i]` is the `i`th of `a`'s axis `j`.
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn each_axis(
         &self,
         vel: Vec3,
@@ -400,7 +400,7 @@ struct SegmentInBox {
 impl Axes for SegmentInBox {
     type A = Segment;
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn new(a: &Segment, b: &Cuboid) -> Self {
         let [p, q] = a.ends;
         Self {
@@ -416,7 +416,7 @@ impl Axes for SegmentInBox {
     /// axis `i` crossed with the segment is `-half[i2]` along `b`'s axis `i1` and `half[i1]`
     /// along `i2`, exactly. The segment reaches nowhere along those, as it is square on to
     /// them.
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn each_axis(
         &self,
         vel: Vec3,

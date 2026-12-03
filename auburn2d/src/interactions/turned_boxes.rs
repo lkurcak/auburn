@@ -35,7 +35,7 @@ use crate::interactions::generic::nearest_side;
 use std::hint::select_unpredictable;
 
 /// Whether box `a` overlaps box `b`, turned a different way (touching counts).
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn overlap(a: &Rect, b: &Rect) -> bool {
     let pair = Pair::new(a, b);
     // Both frames at once, with no branch for either.
@@ -48,7 +48,7 @@ pub(super) fn overlap(a: &Rect, b: &Rect) -> bool {
 /// `a` overlaps `b` if its centre is no less than 0 deep in both boxes of [`Pair`], through
 /// the side of either it is the least deep through, which is the way out: so this tests the
 /// least depth, once, as the boxes turned the same way do.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn way_out(a: &Rect, b: &Rect) -> Option<(Vec2, f32)> {
     let pair = Pair::new(a, b);
     let (normal, depth) = pair.way_out();
@@ -58,7 +58,7 @@ pub(super) fn way_out(a: &Rect, b: &Rect) -> Option<(Vec2, f32)> {
 /// How to part box `a` from box `b`, turned a different way, which it overlaps, by the shortest
 /// move: along the axis on which their spans overlap the least, the first of `b`'s and then
 /// `a`'s that overlap as little. The unit normal out of `b`, and how far.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn penetration(a: &Rect, b: &Rect) -> (Vec2, f32) {
     let (normal, depth) = Pair::new(a, b).way_out();
     (b.in_world(normal), depth)
@@ -67,7 +67,7 @@ pub(super) fn penetration(a: &Rect, b: &Rect) -> (Vec2, f32) {
 /// How box `a`, moving at `vel`, first touches box `b`, turned a different way, from now on:
 /// when, and the normal of the side of the slab that it enters last, out of `b`, or that it
 /// overlaps `b` already. `None` if never.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn touch(a: &Rect, b: &Rect, vel: Vec2) -> Option<Touch> {
     let pair = Pair::new(a, b);
     let (vel_b, vel_a) = pair.velocities(b, vel);
@@ -183,7 +183,7 @@ struct Pair {
 }
 
 impl Pair {
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn new(a: &Rect, b: &Rect) -> Self {
         let to_b = b.rot.inverse();
         let turn = to_b * a.rot;
@@ -205,7 +205,7 @@ impl Pair {
     }
 
     /// `vel`, in `b`'s frame and in `a`'s.
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn velocities(&self, b: &Rect, vel: Vec2) -> (Vec2, Vec2) {
         // Turning a velocity at rest could make one of its components count as moving.
         let vel = if is_at_rest(vel) { Vec2::ZERO } else { vel };
@@ -218,7 +218,7 @@ impl Pair {
     ///
     /// Which box's side that is is a toss-up for boxes at random, so it is picked without a
     /// branch, by a select between 1 and 0, as [`nearest_side`] picks the side.
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn way_out(&self) -> (Vec2, f32) {
         let depth_b = self.reach_b - self.offset_b.abs();
         let depth_a = self.reach_a - self.offset_a.abs();
@@ -243,7 +243,7 @@ struct Slabs {
 
 impl Slabs {
     /// With `vel_b` and `vel_a` the velocity in `b`'s frame and in `a`'s.
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn of(pair: &Pair, vel_b: Vec2, vel_a: Vec2) -> Self {
         let (near_b, far_b) = slab_times(pair.offset_b, pair.reach_b, vel_b);
         let (near_a, far_a) = slab_times(pair.offset_a, pair.reach_a, vel_a);
@@ -257,7 +257,7 @@ impl Slabs {
 
     /// The latest time `a`'s centre enters a slab, from now on, and the soonest it leaves one:
     /// it is in both boxes in between, if the entry is no later than the exit.
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn entry_and_exit(&self) -> (f32, f32) {
         let entry = later(latest(self.near_b), latest(self.near_a));
         let exit = lesser(soonest(self.far_b), soonest(self.far_a));
@@ -266,13 +266,13 @@ impl Slabs {
 }
 
 /// The later of two times, neither of them NaN, with no fixup for NaN, which `f32::max` has.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn latest(t: Vec2) -> f32 {
     later(t.x, t.y)
 }
 
 /// The sooner of two times, neither of them NaN, as [`latest`].
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn soonest(t: Vec2) -> f32 {
     lesser(t.x, t.y)
 }
@@ -280,13 +280,13 @@ fn soonest(t: Vec2) -> f32 {
 /// The lesser of `s` and `t`, neither of them NaN: `t` if they are equal. It is one `minss` on
 /// x86, where `f32::min` adds a fixup for NaN, and a select between them with `<=` became a
 /// branch.
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn lesser(s: f32, t: f32) -> f32 {
     if s < t { s } else { t }
 }
 
 /// The greater of `s` and `t`, neither of them NaN, in one `maxss`, as [`lesser`].
-#[inline(always)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn greater(s: f32, t: f32) -> f32 {
     if s > t { s } else { t }
 }
