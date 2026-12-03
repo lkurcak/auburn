@@ -160,6 +160,26 @@ Segments and rays (agent, 3 Dec 2026, #74):
   ray's loop, and `toi` took 21.2 ns instead of 17.4. Inlined everywhere, it changed thirteen
   of the other pairs' loops, and 2D box–box `cast` at `Vec2` took 13.1 ns instead of 12.6.
 
+Segments in 3D (agent, 3 Dec 2026, #75):
+
+- A segment against a box takes the separating axis test, in the box's frame, on six axes: the
+  box's faces, and the segment crossed with its edges, which is exact there. It shares the turned
+  boxes' sweeps, behind a trait of the pair's axes, and their contact point's pieces.
+- A segment has no width, so a point or a segment touches one only where it is on it, as
+  computed, with no tolerance, as two points touch where they coincide. Moving, a point hits one
+  if its path goes through it within rounding, as through another point, and a segment hits one
+  at the moment it sweeps across it, by Cramer's rule. Where that has no single moment, two
+  parallel segments, or a segment moving in the plane of both, go through support functions, as a
+  ball does against a segment: its formula is a point's against a capsule.
+- A segment's pairs are out of line, in `interactions/segments.rs`, as only a segment needs them,
+  and a cast at rest takes `collides`' answer, so that the two agree. Each query checks for them
+  first by `segments::is_pair`, inlined, which LLVM folds away for the other pairs, so that their
+  code has no call to them, never taken.
+- The separating axis test's helpers take `a` and `b`, and put them in `b`'s frame where they
+  need them, after `vel`, as they did before segments: put there by the caller first, LLVM
+  ordered the rest of the out-of-line span otherwise, and two turned boxes' `toi` took 148 ns
+  instead of 140. The basic pairs' loops, and auburn3d's functions, are `main`'s.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 
@@ -194,9 +214,9 @@ release that breaks the API:
   beside `Vec2`, as `Quat` is in 3D. A module of one type, or of trait impls alone, is private. The
   prelude has what a game names.
 - 2D and 3D have the same API, but for what only one of them has: `Rotation2d` and angles in 2D,
-  `area` and `volume`, `square` and `cube`, and `Poly2d`, `Segment`, `Shape2d` and
-  `move_and_slide` until 3D has its own. A method or a constructor that one has, the other has too, by the same name,
-  and in its prelude if the other's is.
+  `area` and `volume`, `square` and `cube`, and `Poly2d`, `Shape2d` and `move_and_slide` until 3D
+  has its own. A method or a constructor that one has, the other has too, by the same name, and
+  in its prelude if the other's is.
 - `Collider::new` stays beside a shape's `at`: it is a `const fn`, for a collider in a
   `static`, and `at` calls it.
 - 3D's separating axis test works in `b`'s frame, for the cross products of its edges (#67).

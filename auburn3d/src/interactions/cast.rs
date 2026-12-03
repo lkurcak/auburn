@@ -3,9 +3,10 @@
 //! Built-in shapes that their transformations keep as they are (see [`Shape::primitive`] and
 //! [`Transformation3d::rotation_and_scale`]) have exact formulas: points, balls and boxes
 //! against each other, and two boxes turned different ways by the separating axis test, in
-//! [`separating_axes`], out of line, as [`turned_boxes`] says. Every other pair goes through
-//! [`rounded_shape_cast`], on the colliders' support functions, with a ball as its centre
-//! rounded by its radius.
+//! [`separating_axes`], out of line, as [`turned_boxes`] says. A segment has formulas against a
+//! point, a box or another segment, out of line too, in [`segments`]. Every other pair goes
+//! through [`rounded_shape_cast`], on the colliders' support functions, with a ball as its centre
+//! rounded by its radius: a ball against a segment among them.
 //!
 //! [`Collider::toi`] and [`Collider::cast`] look only forward, from now on, and only for the
 //! first touch, as a game's own formula would: [`touch`] gives it, with the contact's normal,
@@ -31,7 +32,7 @@ use crate::collider::Collider;
 use crate::interactions::generic::{
     in_rounded_aabb, length_and_direction, outside_aabb, penetration,
 };
-use crate::interactions::separating_axes;
+use crate::interactions::{segments, separating_axes};
 use crate::shape::{Primitive, Shape};
 use crate::transformation::Transformation3d;
 use crate::{Quat, Vec3};
@@ -114,6 +115,12 @@ where
     if let Some((a, b)) = turned_boxes(&x, &y) {
         return separating_axes::span(a, b, vel);
     }
+    // Checked here, inlined, so that the other pairs' code has no call to it.
+    if segments::is_pair(&x, &y)
+        && let Some(span) = segments::span(&x, &y, vel)
+    {
+        return span;
+    }
     let origin = y.origin(b);
     rounded_shape_cast(x.core(a, origin), y.core(b, origin), radii(&x, &y), vel)
 }
@@ -169,6 +176,11 @@ where
     let (x, y) = (Form::of(a), Form::of(b));
     if let Some((a, b)) = turned_boxes(&x, &y) {
         return separating_axes::hit(a, b, vel);
+    }
+    if segments::is_pair(&x, &y)
+        && let Some(hit) = segments::hit(&x, &y, vel)
+    {
+        return hit;
     }
     let origin = y.origin(b);
     let hit = cores_hit(x.core(a, origin), y.core(b, origin), radii(&x, &y), vel)?;
@@ -400,6 +412,7 @@ pub(super) enum Form {
     /// A ball's centre and radius.
     Ball(Vec3, f32),
     Cuboid(Cuboid),
+    Segment(Segment),
     /// Anything else, cast through its support function.
     Other,
 }
@@ -410,6 +423,17 @@ pub(super) struct Cuboid {
     pub(super) centre: Vec3,
     pub(super) rot: Quat,
     pub(super) half: Vec3,
+}
+
+/// A segment in world space: its ends, relative to `origin`, where its transformation puts its
+/// frame's origin, so that it is as precise far from the world's origin as near it.
+///
+/// Its pairs have formulas of their own, in [`segments`], out of line, as only
+/// a segment needs them.
+#[derive(Clone, Copy)]
+pub(super) struct Segment {
+    pub(super) origin: Vec3,
+    pub(super) ends: [Vec3; 2],
 }
 
 impl Form {
@@ -440,6 +464,18 @@ impl Form {
                 rot,
                 half: b.half_size * s,
             }),
+            // Mirrored, as a segment isn't symmetric about its origin.
+            Primitive::Segment(segment) => {
+                let ends = [segment.a, segment.b];
+                // As 2D's polygons: turning by the identity multiplies by 0, which the compiler
+                // can't leave out, as it isn't 0 for ∞.
+                let ends = if same_rotation(rot, Quat::IDENTITY) && scale == Vec3::ONE {
+                    ends
+                } else {
+                    ends.map(|p| rot * (scale * p))
+                };
+                Form::Segment(Segment { origin: at, ends })
+            }
             _ => Form::Other,
         }
     }
@@ -447,11 +483,12 @@ impl Form {
 
 impl Form {
     /// Where its core is measured from in a cast through support functions, as `b`: a point's
-    /// or a ball's centre, a box's, or where `collider` puts its origin.
+    /// or a ball's centre, a box's, or where `collider` puts its origin, as for a segment.
     fn origin<S: Shape, T: Transformation3d>(&self, collider: &Collider<'_, S, T>) -> Vec3 {
         match self {
             Form::Point(p) | Form::Ball(p, _) => *p,
             Form::Cuboid(cuboid) => cuboid.centre,
+            Form::Segment(segment) => segment.origin,
             Form::Other => collider.transformation.apply_to_origin(),
         }
     }
@@ -481,6 +518,10 @@ impl Form {
                     + x * half.x.copysign(dir.dot(x))
                     + y * half.y.copysign(dir.dot(y))
                     + z * half.z.copysign(dir.dot(z))
+            }
+            Form::Segment(segment) => {
+                let [a, b] = segment.ends;
+                segment.origin - origin + if (b - a).dot(dir) > 0.0 { b } else { a }
             }
             Form::Other => collider.support(dir) - origin,
         }
@@ -563,7 +604,7 @@ fn same_rotation(a: Quat, b: Quat) -> bool {
 /// moment it passes through, `None` if it misses by more than rounding, or forever if it is at
 /// rest on the other point.
 #[inline]
-fn point_point(a: Vec3, b: Vec3, vel: Vec3) -> Option<(f32, f32)> {
+pub(super) fn point_point(a: Vec3, b: Vec3, vel: Vec3) -> Option<(f32, f32)> {
     let p = a - b;
     if is_at_rest(vel) {
         return (p == Vec3::ZERO).then_some((f32::NEG_INFINITY, f32::INFINITY));
