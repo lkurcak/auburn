@@ -301,7 +301,7 @@ A ray against a segment, in 2D (agent, 4 Dec 2026, #86):
 - What is left of the gap is the segment's form, two ends about an origin, where the formula
   has a half vector about a centre, and under a turn, turns them both. The test of whether it is
   at rest costs 0.5 ns of `toi`, and testing that with the cross product in one comparison
-  saved 0.05.
+  saved 0.07.
 
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:

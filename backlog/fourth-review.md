@@ -1,4 +1,4 @@
-# Fourth review: the API, and what #79 to #88 chose
+# Fourth review: the API, and what the pull requests since #78 chose
 
 The fourth of the reviews that `CLAUDE.md` asks for every ten or so merged pull requests, and the
 one before 0.7.0, whose breaking changes are queued: `Shape`, `Transformation2d` and
@@ -20,6 +20,6 @@ code: its findings go into `BACKLOG.md`, and what it settles under Design in `CL
 - #82 to #84: the pairs by their shapes' and transformations' types: whether the structure keeps
   the basic pairs' loops as they are by construction, as #86 found it did, and what it costs the
   other pairs.
-- #86 to #88: segments' pairs by formulas and selects, with rare paths out of line and cold,
+- #86, and what comes after it before this review: segments' pairs by formulas and selects, with rare paths out of line and cold,
   against the Benchmarks notes' rule that a rare path kept as a call slows the loop.
 - The Benchmarks and Design notes in `CLAUDE.md`: measurements that no longer hold.

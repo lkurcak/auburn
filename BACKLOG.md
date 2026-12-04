@@ -10,7 +10,8 @@
    its loop has 15 jumps to the capsule's 3, among them equality tests on floats, as
    `Rect::along` makes on which axis a segment lies along, which these pairs split evenly. A
    capsule's `collides` against a segment takes 11.5 to 1.5 (#85).
-1. [Fourth review: the API, and what #79 to #88 chose](backlog/fourth-review.md), before 0.7.0.
+1. [Fourth review: the API, and what the pull requests since #78 chose](backlog/fourth-review.md),
+   before 0.7.0.
 
 ## Later
 
