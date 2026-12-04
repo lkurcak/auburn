@@ -456,7 +456,7 @@ fn no_false_positives_at_small_scale() {
     // Balls with a gap of a tenth of their radius, in 360 directions.
     for r in [0.01f32, 0.001] {
         for i in 0..360 {
-            let dir = Rotation2d::radians((i as f32).to_radians()) * Vec2::X;
+            let dir = Rotation2d::from_angle((i as f32).to_radians()) * Vec2::X;
             let a = Vec2::new(0.123 * r, -0.07 * r);
             let b = a + dir * (2.2 * r);
             let ball = Ball::new(r);
@@ -471,14 +471,14 @@ fn scale_invariance() {
     // Rotated and scaled, so `Collider::support` maps every direction.
     let placed = |p: Vec2| {
         Transform2d::from_translation(p)
-            .with_rotation(Rotation2d::radians(0.3))
+            .with_rotation(Rotation2d::from_angle(0.3))
             .with_scale(2.0)
     };
     for k in [1e-6f32, 1e-3, 1.0, 1e3, 1e6] {
         let (ball, square) = (Ball::new(k), Box2d::square(k));
         let z = Vec2::ZERO;
         for i in 0..24 {
-            let dir = Rotation2d::radians((15.0 * i as f32).to_radians()) * Vec2::X;
+            let dir = Rotation2d::from_angle((15.0 * i as f32).to_radians()) * Vec2::X;
             let (apart, overlapping) = (dir * (2.2 * k), dir * (1.8 * k));
             let msg = format!("k = {k}, {i}");
             assert!(!ball.at(&z).collides(&ball.at(&apart)), "{msg}");
@@ -564,7 +564,7 @@ fn far_from_origin_support_keeps_short_directions() {
         .with_angle(0.3)
         .with_scale(2.0);
     for i in 0..8 {
-        let d = Rotation2d::radians(i as f32 * 0.8) * Vec2::X * 1e-4;
+        let d = Rotation2d::from_angle(i as f32 * 0.8) * Vec2::X * 1e-4;
         let s = ball.at(&t).support(d);
         let want = c + 2.0 * d.normalize();
         assert!((s - want).length() < 1e-2, "ball {i}: {s}, want {want}");

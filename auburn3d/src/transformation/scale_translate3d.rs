@@ -1,3 +1,4 @@
+use crate::sealed::Flag;
 use crate::{Quat, Vec3};
 use std::ops::Mul;
 
@@ -13,7 +14,7 @@ pub struct ScaleTranslate3d {
 }
 
 impl Transformation3d for ScaleTranslate3d {
-    const TURNS: bool = false;
+    const TURNS: Flag = Flag(false);
 
     fn apply_to_origin(&self) -> Vec3 {
         self.translation

@@ -89,7 +89,7 @@ where
     {
         return turned_boxes::overlap(r, s);
     }
-    let overlaps = if S1::BASIC && S2::BASIC {
+    let overlaps = if S1::BASIC.0 && S2::BASIC.0 {
         basic_overlaps(&x, &y)
     } else {
         overlaps(&x, &y)
@@ -172,7 +172,7 @@ where
     {
         return turned_boxes::way_out(r, s).map(|(normal, depth)| normal * depth);
     }
-    if !(S1::BASIC && S2::BASIC) {
+    if !(S1::BASIC.0 && S2::BASIC.0) {
         return match shortest_move(&x, &y) {
             Some(shortest) => shortest,
             None => support_penetrates(a, b),

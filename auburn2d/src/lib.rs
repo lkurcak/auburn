@@ -133,6 +133,7 @@ pub mod cast;
 mod collider;
 mod interactions;
 mod rotation2d;
+mod sealed;
 pub mod shape;
 pub mod slide;
 pub mod transformation;

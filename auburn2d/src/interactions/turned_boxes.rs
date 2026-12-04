@@ -49,7 +49,7 @@ where
     T1: Transformation2d,
     T2: Transformation2d,
 {
-    S1::BOX && S2::BOX && (T1::TURNS || T2::TURNS)
+    S1::BOX.0 && S2::BOX.0 && (T1::TURNS.0 || T2::TURNS.0)
 }
 
 /// The boxes of forms `a` and `b`, if they are two boxes turned different ways, which each query

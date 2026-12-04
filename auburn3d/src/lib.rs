@@ -92,6 +92,7 @@ mod algorithm;
 pub mod cast;
 mod collider;
 mod interactions;
+mod sealed;
 pub mod shape;
 pub mod transformation;
 

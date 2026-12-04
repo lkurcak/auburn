@@ -87,7 +87,7 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    if S1::BASIC && S2::BASIC {
+    if S1::BASIC.0 && S2::BASIC.0 {
         return match basic_overlaps(&Form::of(a), &Form::of(b)) {
             Some(overlaps) => overlaps,
             None => support_collides(a, b),
@@ -171,7 +171,7 @@ where
     T2: Transformation3d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
-    if S1::BASIC && S2::BASIC {
+    if S1::BASIC.0 && S2::BASIC.0 {
         return basic_penetrates(a, b, &x, &y);
     }
     if capsules::is_pair(&x, &y) {

@@ -133,7 +133,7 @@ mod tests {
     #[test]
     fn quaternion_turns_back_to_the_rotation() {
         for angle in angles() {
-            let rotation = Rotation2d::radians(angle);
+            let rotation = Rotation2d::from_angle(angle);
             let quat = quaternion(rotation);
             assert!(quat.is_normalized(), "at {angle}: {quat:?}");
             let (cos, sin) = turn_about_z(quat).to_cos_sin();

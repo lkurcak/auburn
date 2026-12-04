@@ -95,7 +95,7 @@ where
     let (x, y) = (Form::of(a), Form::of(b));
     match entry_and_exit(&x, &y, vel) {
         Some(entry_and_exit) => entry_and_exit,
-        None => from_span::toi_and_exit(if S1::BASIC && S2::BASIC {
+        None => from_span::toi_and_exit(if S1::BASIC.0 && S2::BASIC.0 {
             basic_out_of_line_span(a, b, vel)
         } else {
             out_of_line_span(a, b, vel)
@@ -166,7 +166,7 @@ where
     T2: Transformation3d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
-    if S1::BASIC && S2::BASIC {
+    if S1::BASIC.0 && S2::BASIC.0 {
         return match entry(&x, &y, vel) {
             Some(entry) => entry,
             None => from_span::toi(basic_out_of_line_span(a, b, vel)),
@@ -212,7 +212,7 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    S1::BOX && S2::BOX && (T1::TURNS || T2::TURNS)
+    S1::BOX.0 && S2::BOX.0 && (T1::TURNS.0 || T2::TURNS.0)
 }
 
 /// Two boxes turned different ways, if `a` and `b` are: they take the separating axis test, in
@@ -243,7 +243,7 @@ where
 /// [`upright_boxes`], after an `if` on this, in an inline `const`, as it takes two turned boxes,
 /// so that rustc leaves the test out of every other pair's code.
 pub(super) const fn can_be_box_and_segment<S1: Shape, S2: Shape>() -> bool {
-    (S1::BOX && S2::SEGMENT) || (S1::SEGMENT && S2::BOX)
+    (S1::BOX.0 && S2::SEGMENT.0) || (S1::SEGMENT.0 && S2::BOX.0)
 }
 
 /// Whether shapes `S1` and `S2` can only be a box and a segment, either way round, as a [`Box3d`]
@@ -261,8 +261,8 @@ pub(super) const fn can_be_box_and_segment<S1: Shape, S2: Shape>() -> bool {
 ///
 /// [`Box3d`]: crate::shape::Box3d
 pub(super) const fn are_box_and_segment<S1: Shape, S2: Shape>() -> bool {
-    (S1::BOX && !S1::SEGMENT && S2::SEGMENT && !S2::BOX)
-        || (S1::SEGMENT && !S1::BOX && S2::BOX && !S2::SEGMENT)
+    (S1::BOX.0 && !S1::SEGMENT.0 && S2::SEGMENT.0 && !S2::BOX.0)
+        || (S1::SEGMENT.0 && !S1::BOX.0 && S2::BOX.0 && !S2::SEGMENT.0)
 }
 
 /// A box that doesn't turn and a segment along x, y or z, if `a` and `b` are, as a game's crates
@@ -288,7 +288,7 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    if S1::BOX
+    if S1::BOX.0
         && let Form::Cuboid(c) = Form::of(a)
         && c.upright()
     {
@@ -297,7 +297,7 @@ where
             _ => None,
         };
     }
-    if S2::BOX
+    if S2::BOX.0
         && let Form::Cuboid(c) = Form::of(b)
         && c.upright()
     {
@@ -403,7 +403,7 @@ where
 {
     let (x, y) = (Form::of(a), Form::of(b));
     let Some(touch) = touch(&x, &y, vel) else {
-        if S1::BASIC && S2::BASIC {
+        if S1::BASIC.0 && S2::BASIC.0 {
             return basic_out_of_line_hit(a, b, vel);
         }
         return out_of_line_hit(a, b, vel);
@@ -795,20 +795,20 @@ impl Form {
         let shape = c.shape.primitive();
         // The queries leave out the test of two boxes turned different ways by these.
         debug_assert!(
-            S::BOX || !matches!(shape, Primitive::Box3d(_)),
+            S::BOX.0 || !matches!(shape, Primitive::Box3d(_)),
             "a shape that can't be a box is one"
         );
         debug_assert!(
-            S::SEGMENT || !matches!(shape, Primitive::Segment(_)),
+            S::SEGMENT.0 || !matches!(shape, Primitive::Segment(_)),
             "a shape that can't be a segment is one"
         );
         debug_assert!(
-            T::TURNS
+            T::TURNS.0
                 || (c.transformation.rotation_and_scale())
                     .is_none_or(|(rot, _)| same_rotation(rot, Quat::IDENTITY)),
             "a transformation that can't turn a shape turns it"
         );
-        if S::BASIC {
+        if S::BASIC.0 {
             return Self::basic(shape, c.transformation);
         }
         if let Primitive::Point | Primitive::Ball(_) | Primitive::Box3d(_) = shape {

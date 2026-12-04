@@ -58,7 +58,7 @@ impl Transform2d {
 
     pub fn from_angle(angle: f32) -> Self {
         Self {
-            rotation: Rotation2d::radians(angle),
+            rotation: Rotation2d::from_angle(angle),
             ..Self::IDENTITY
         }
     }
@@ -83,7 +83,7 @@ impl Transform2d {
     }
 
     pub fn with_angle(mut self, angle: f32) -> Self {
-        self.rotation = Rotation2d::radians(angle);
+        self.rotation = Rotation2d::from_angle(angle);
         self
     }
 
