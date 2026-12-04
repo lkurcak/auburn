@@ -45,11 +45,11 @@ default branch, so it has to be true there.
 ## Benchmarks
 
 - `cargo bench -p auburn-benches` times the queries next to parry and the hand-written formula:
-  the basic pairs in `queries2d` and `queries3d`, and the pairs a game has most of segments and
-  capsules in `segments2d` and `segments3d` ([`benches/README.md`](benches/README.md)). For a
-  change to a query's speed, run the benchmarks it touches before and after it
-  (`-- --save-baseline before`, then `-- --baseline before`) and put the numbers in the pull
-  request.
+  the basic pairs in `queries2d` and `queries3d`, the pairs a game has most of segments and
+  capsules in `segments2d` and `segments3d`, and the basic pairs held in an enum of shapes in
+  `enums2d` and `enums3d` ([`benches/README.md`](benches/README.md)). For a change to a query's
+  speed, run the benchmarks it touches before and after it (`-- --save-baseline before`, then
+  `-- --baseline before`) and put the numbers in the pull request.
 - Run them on a quiet machine: another busy process inflates every time. `cat /proc/loadavg`
   first.
 - Times of a few nanoseconds move by up to one when unrelated code changes, the formula's too,
@@ -381,6 +381,32 @@ A ball against a segment along an axis, in 2D (agent, 4 Dec 2026, #88):
   fall without sliding, so as to stand on a curb's edge. A game steps up what is taller, or stands
   on an edge, by its own casts or by more than one move, from the hits' normals, as
   `tests/slide.rs` steps up a box. A parameter comes with a game that needs what that can't do.
+
+The basic pairs held in an enum (agent, 4 Dec 2026, #94):
+
+- Each query hands two points, balls or boxes that a `Shape2d` or a game's enum of shapes hands
+  out, by `primitive`, to itself first, with colliders of their own types, by `by_types!`, so that
+  they take the basic pairs' path, with their formulas alone. Through the other pairs' path, with
+  every pair's code, they took up to 14 times their own types' time in 2D and 7 in 3D, and take
+  0.9 to 1.4 times, but for `collides`, 2D's `penetrates` of a point and `toi` of a box at
+  `Vec2`, which take up to 2.4.
+- It goes behind an `if` in an inline `const` on whether each shape can be one of them, by
+  `BASIC` or `BOX`, as a shape that can be a box but isn't one by its type can be any, and one of
+  them isn't known to be (`by_type::may_be`). So the basic pairs', segments' and capsules' code
+  has none of it, and their loops are `main`'s.
+- `collides`, and 2D's `penetrates`, hand the other pairs of those shapes to a copy out of line,
+  `collides_others`: with them, `collides` of two `Shape2d`s was 1164 instructions at `Vec2`, and
+  two boxes took 3.2 ns, where it is 135, and they take 2.3, to their own types' 1.0. LLVM leaves
+  it a call. Inlined for those shapes alone, by an `if const` in `Collider::collides`, it took 0.2
+  to 0.4 ns less, and moved ten of the basic pairs' loops, one to twice its size.
+- A call hands back an `Option<Vec2>` through memory, which the benchmarks' `black_box` reads
+  across the stores: a point's `penetrates` against a ball takes 6.1 ns, to its own types' 3.1.
+- 2D's casts take the nine pairs inlined. 3D's call each pair's cast out of line, by
+  `toi_of_types` and its kin, with `vel` as three `f32`s: inlined, the nine pairs' casts were one
+  loop, which copied `vel` to the stack in two stores and read it back with loads across both, at
+  `Vec3` from calls that took it by reference, and under `Transform3d` with none. Ball–ball `toi`
+  at `Vec3` took 19.5 ns, where it took 14.8 through the forms, and takes 12.4, to its own types'
+  11.9.
 
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:

@@ -1,0 +1,78 @@
+//! The basic pairs of shapes whose types don't say which they are, as a game's own enum: each
+//! query hands a pair of points, balls and boxes to itself, with colliders of those shapes' own
+//! types, so that it takes their path, with their formulas alone.
+//!
+//! Through the other pairs' path, by their forms, with every pair's code in the loop, they took up
+//! to 7 times their own types' time, as the basic pairs held in `Shape2d`s took up to 14 (#89).
+//!
+//! Each query does so first, by [`by_types!`], after an `if` on [`may_be`] in an inline `const`,
+//! so that rustc leaves it out of the code of every pair whose types say what they are: the basic
+//! pairs', which it would make a call of themselves, and segments' and capsules', which are
+//! never points, balls or boxes.
+
+use crate::shape::Shape;
+
+/// Whether shapes `S1` and `S2` can be two of a point, a ball and a box, without their types
+/// saying so: whether each can be one, and one of them isn't known to be.
+///
+/// A shape that can be a box but isn't one by its type, as a game's own shape, can be any shape,
+/// so that it can be a point or a ball too: a point, a ball, a segment and a capsule can't be a
+/// box.
+pub(super) const fn may_be<S1: Shape, S2: Shape>() -> bool {
+    const fn can_be<S: Shape>() -> bool {
+        S::BASIC.0 || S::BOX.0
+    }
+    !(S1::BASIC.0 && S2::BASIC.0) && can_be::<S1>() && can_be::<S2>()
+}
+
+/// `return $query`, with `$a` and `$b` colliders of the shapes' own types, if they are two of a
+/// point, a ball and a box, as [`may_be`] says they can be; else nothing, or `return $others`
+/// if it is given, for the other pairs of those shapes. `$a` and `$b` name the colliders, of
+/// shapes `$S1` and `$S2`, and the query takes them by those names.
+macro_rules! by_types {
+    ($S1:ty, $S2:ty, |$a:ident, $b:ident| $query:expr) => {
+        if const { $crate::interactions::by_type::may_be::<$S1, $S2>() } {
+            $crate::interactions::by_type::by_type!(
+                $S1,
+                $a,
+                $crate::interactions::by_type::by_type!($S2, $b, return $query)
+            );
+        }
+    };
+    ($S1:ty, $S2:ty, |$a:ident, $b:ident| $query:expr, else $others:expr) => {
+        if const { $crate::interactions::by_type::may_be::<$S1, $S2>() } {
+            $crate::interactions::by_type::by_types!($S1, $S2, |$a, $b| $query);
+            return $others;
+        }
+    };
+}
+
+/// `$then`, with `$c` a collider of its shape's own type, if its shape, `$S`, is a point, a ball
+/// or a box: as it is if `$S` says so, or else as its [`primitive`](Shape::primitive) is. Nothing
+/// if it is none of them.
+macro_rules! by_type {
+    ($S:ty, $c:ident, $then:expr) => {
+        if <$S as $crate::shape::Shape>::BASIC.0 {
+            $then
+        } else {
+            match $c.shape.primitive() {
+                $crate::shape::Primitive::Point => {
+                    let $c =
+                        &$crate::collider::Collider::new(&$crate::shape::Point, $c.transformation);
+                    $then
+                }
+                $crate::shape::Primitive::Ball(ball) => {
+                    let $c = &$crate::collider::Collider::new(ball, $c.transformation);
+                    $then
+                }
+                $crate::shape::Primitive::Box3d(b) => {
+                    let $c = &$crate::collider::Collider::new(b, $c.transformation);
+                    $then
+                }
+                _ => {}
+            }
+        }
+    };
+}
+
+pub(crate) use {by_type, by_types};

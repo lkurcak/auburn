@@ -9,9 +9,14 @@ positions and turned by a `Transform2d`/`Transform3d`.
 - `segments2d` and `segments3d` time the pairs a game has most of segments and capsules: a ray
   against a segment, in 2D, a ball and a box against a segment, a ball against a capsule, and a
   capsule against a box, a segment and a capsule.
+- `enums2d` and `enums3d` time the basic pairs held in an enum of shapes, as a game with shapes
+  of several kinds holds them: auburn2d's `Shape2d`, and in 3D, which has no such enum yet, a
+  game's own, which hands out each shape's `primitive`. Their ids end in `/Shape2d` and `/enum`
+  before the implementation's. A pair held so takes its own types' formulas, after a match on
+  what each shape is, so it should take little longer than in `queries2d` and `queries3d`.
 
 ```sh
-cargo bench -p auburn-benches                     # all of them, about twenty minutes
+cargo bench -p auburn-benches                     # all of them, about half an hour
 cargo bench -p auburn-benches --bench queries2d   # the basic pairs in 2D
 cargo bench -p auburn-benches -- 2d/collides      # those whose id starts so
 cargo bench -p auburn-benches -- --save-baseline before   # then, after a change:
@@ -89,7 +94,7 @@ Times depend on the machine and on what else runs on it, so there are none here:
 A change to one basic pair's code can move the loops of the others, which never run it, as LLVM
 inlines and lays out a query before it folds away the arms that a pair never takes. The other
 pairs' code can't: a query takes the basic pairs by a path of their own, which leaves it out
-(`Shape::BASIC`). [`diff-loops.py`](diff-loops.py) builds the four benchmarks' assembly for two
+(`Shape::BASIC`). [`diff-loops.py`](diff-loops.py) builds the six benchmarks' assembly for two
 versions of the code, and diffs the loop that times each benchmark with the other version's:
 
 ```sh
@@ -108,11 +113,11 @@ for `diff -r`, or for `llvm-mca -mcpu=znver4` on its body. Building a commit tak
 two, once: its assembly is kept. It reads the x86-64 assembly of Linux, and needs `rustfilt`
 (`cargo install rustfilt`).
 
-The basic pairs and those of segments and capsules are separate benchmarks, which share
-[`pairs2d.rs`](pairs2d.rs) and [`pairs3d.rs`](pairs3d.rs), so that the basic pairs' has none of
-the segments' and capsules' code. rustc splits a crate into units of code generation by their
-sizes, and what LLVM makes of a loop depends on which of the functions it calls are in its
-unit: in one benchmark, a change to a capsule's code could move the basic pairs' loops. A change
+The basic pairs, those of segments and capsules, and the basic pairs held in an enum are
+separate benchmarks, which share [`pairs2d.rs`](pairs2d.rs) and [`pairs3d.rs`](pairs3d.rs), so
+that the basic pairs' has none of the others' code. rustc splits a crate into units of code
+generation by their sizes, and what LLVM makes of a loop depends on which of the functions it
+calls are in its unit: in one benchmark, a change to a capsule's code could move the basic pairs' loops. A change
 to the code the benchmarks share still can: `compare`'s, which checks the formula against auburn
 too since #85, moved 22 of the basic pairs' loops once, by registers and layout, and 3D box–box
 `cast` under `Transform3d` took 227 ns instead of 219.

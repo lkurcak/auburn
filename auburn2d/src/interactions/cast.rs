@@ -40,7 +40,10 @@
 //! A capsule's casts are inlined as a ball's against a box are, and how they are written moves
 //! the basic pairs' code around: see [`pair_with_capsule`]. A box and a segment are taken first
 //! too, if [they can be](can_be_box_and_segment), as two boxes by [`Form::upright_boxes`], and
-//! any other box and segment out of line: see [`are_box_and_segment`].
+//! any other box and segment out of line: see [`are_box_and_segment`]. Two points, balls or
+//! boxes that a [`Shape2d`](crate::shape::Shape2d) or a game's enum of shapes hands out, by
+//! [`Shape::primitive`], each cast hands to itself first, with colliders of their own types, by
+//! [`by_types!`].
 //!
 //! Inlining is forced only where `debug_assertions` is off, as in release builds and the
 //! benchmarks'. In an unoptimized build nothing folds away the arms a pair never takes, so each
@@ -52,6 +55,7 @@ use crate::algorithm::toi::{Radii, nearest_to_origin, rounded_shape_cast, sweep}
 use crate::algorithm::{epa, gjk};
 use crate::cast::{CastHit, against, direction_and_speed, from_span, is_at_rest, unit};
 use crate::collider::Collider;
+use crate::interactions::by_type::by_types;
 use crate::interactions::generic::{
     ball_in_rect, ball_rect_penetration, basic_penetration, in_rounded_aabb, length_and_direction,
     overlaps, penetration,
@@ -75,6 +79,7 @@ where
     T1: Transformation2d,
     T2: Transformation2d,
 {
+    by_types!(S1, S2, |a, b| toi_and_exit(a, b, vel));
     if const { can_be_box_and_segment::<S1, S2>() }
         && let Some((r, s)) = Form::upright_boxes(a, b)
     {
@@ -147,6 +152,7 @@ where
     T1: Transformation2d,
     T2: Transformation2d,
 {
+    by_types!(S1, S2, |a, b| toi(a, b, vel));
     if const { can_be_box_and_segment::<S1, S2>() }
         && let Some((r, s)) = Form::upright_boxes(a, b)
     {
@@ -240,6 +246,7 @@ where
     T1: Transformation2d,
     T2: Transformation2d,
 {
+    by_types!(S1, S2, |a, b| hit(a, b, vel));
     if const { can_be_box_and_segment::<S1, S2>() }
         && let Some((r, s)) = Form::upright_boxes(a, b)
     {

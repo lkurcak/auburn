@@ -31,15 +31,18 @@ pub trait Shape {
     /// of built-in shapes, and the rest go through the shapes' support functions.
     ///
     /// The default, [`Primitive::Other`], always works. A shape that wraps a built-in one,
-    /// as [`Shape2d`] does, can hand it out to get its formulas.
+    /// as [`Shape2d`] does, can hand it out to get its formulas: a game's enum of shapes of
+    /// several kinds. Two points, balls or boxes that it hands out take their own types'
+    /// formulas, after a match on what each is.
     fn primitive(&self) -> Primitive<'_> {
         Primitive::Other
     }
 
     /// Whether the shape is a [`Point`], a [`Ball`] or a [`Box2d`], whose pairs are the hot
     /// path: a query takes two of them by a path of their own, with their formulas alone. Any
-    /// other shape keeps `false`, and its pairs go by [`primitive`](Self::primitive), which hands
-    /// a pair of those shapes to the same formulas.
+    /// other shape keeps `false`, and its pairs go by [`primitive`](Self::primitive). A query
+    /// hands two of those shapes that a shape's `primitive` gives to itself first, with colliders
+    /// of their own types, so that they take the same path.
     ///
     /// The query picks the path by an `if` on this constant, and once it knows the shapes, rustc
     /// leaves out the other arm before LLVM sees it. So the other pairs' code never reaches the
