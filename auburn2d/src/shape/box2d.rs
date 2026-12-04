@@ -70,4 +70,5 @@ impl Shape for Box2d {
     }
 
     const BASIC: bool = true;
+    const SEGMENT: bool = false;
 }

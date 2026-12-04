@@ -30,12 +30,21 @@
 //! [`turned_boxes::can_be`], which rustc settles for each pair of types, so that no other pair's
 //! code has the test. For two turned boxes, LLVM leaves `collides` a call in the benchmarks'
 //! loop, as it did before.
+//!
+//! A box that doesn't turn and a segment along x or along y are two boxes turned the same way,
+//! by [`Form::upright_boxes`]: `collides` and `penetrates` take them first, after an `if` on
+//! [`can_be_box_and_segment`], and any other box and segment out of line, by
+//! [`are_box_and_segment`], so that the forms the polygons' test takes stay out of the loop that
+//! takes the formula.
 
 use crate::Vec2;
 use crate::algorithm::{epa, gjk};
 use crate::cast::{against, unit};
 use crate::collider::Collider;
-use crate::interactions::cast::{Form, Rect, RoundedPair, Segment, each_axis, overlap};
+use crate::interactions::cast::{
+    Form, Rect, RoundedPair, Segment, are_box_and_segment, can_be_box_and_segment, each_axis,
+    overlap,
+};
 use crate::interactions::turned_boxes;
 use crate::shape::Shape;
 use crate::transformation::Transformation2d;
@@ -46,6 +55,27 @@ const GJK_MAX_ITERATIONS: usize = 30;
 /// [`Collider::collides`].
 #[inline]
 pub(crate) fn collides<S1, S2, T1, T2>(a: &Collider<'_, S1, T1>, b: &Collider<'_, S2, T2>) -> bool
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation2d,
+    T2: Transformation2d,
+{
+    if const { can_be_box_and_segment::<S1, S2>() }
+        && let Some((r, s)) = Form::upright_boxes(a, b)
+    {
+        return in_aabb(s.local(r.centre), r.half + s.half);
+    }
+    if const { are_box_and_segment::<S1, S2>() } {
+        return collides_out_of_line(*a, *b);
+    }
+    collides_by_forms(a, b)
+}
+
+/// [`collides`] by the pair's forms, as [`Form::of`] finds them: all but a box that doesn't turn
+/// and a segment along x or along y, which it takes first.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn collides_by_forms<S1, S2, T1, T2>(a: &Collider<'_, S1, T1>, b: &Collider<'_, S2, T2>) -> bool
 where
     S1: Shape,
     S2: Shape,
@@ -67,6 +97,19 @@ where
         Some(overlaps) => overlaps,
         None => support_collides(a, b),
     }
+}
+
+/// [`collides_by_forms`], out of line, for a box and a segment that aren't two upright boxes: see
+/// [`are_box_and_segment`].
+#[inline(never)]
+fn collides_out_of_line<S1, S2, T1, T2>(a: Collider<'_, S1, T1>, b: Collider<'_, S2, T2>) -> bool
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation2d,
+    T2: Transformation2d,
+{
+    collides_by_forms(&a, &b)
 }
 
 /// [`collides`] through the colliders' support functions, by GJK.
@@ -97,6 +140,31 @@ where
     T1: Transformation2d,
     T2: Transformation2d,
 {
+    if const { can_be_box_and_segment::<S1, S2>() }
+        && let Some((r, s)) = Form::upright_boxes(a, b)
+    {
+        let way_out = basic_way_out(&Form::Rect(r), &Form::Rect(s)).flatten();
+        return way_out.map(|(normal, depth)| normal * depth);
+    }
+    if const { are_box_and_segment::<S1, S2>() } {
+        return penetrates_out_of_line(*a, *b);
+    }
+    penetrates_by_forms(a, b)
+}
+
+/// [`penetrates`] by the pair's forms, as [`Form::of`] finds them: all but a box that doesn't
+/// turn and a segment along x or along y, which it takes first.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn penetrates_by_forms<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+) -> Option<Vec2>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation2d,
+    T2: Transformation2d,
+{
     let (x, y) = (Form::of(a), Form::of(b));
     if const { turned_boxes::can_be::<S1, S2, T1, T2>() }
         && let Some((r, s)) = turned_boxes::of(&x, &y)
@@ -113,6 +181,22 @@ where
         return support_penetrates(a, b);
     };
     way_out.map(|(normal, depth)| normal * depth)
+}
+
+/// [`penetrates_by_forms`], out of line, for a box and a segment that aren't two upright boxes:
+/// see [`are_box_and_segment`].
+#[inline(never)]
+fn penetrates_out_of_line<S1, S2, T1, T2>(
+    a: Collider<'_, S1, T1>,
+    b: Collider<'_, S2, T2>,
+) -> Option<Vec2>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation2d,
+    T2: Transformation2d,
+{
+    penetrates_by_forms(&a, &b)
 }
 
 /// [`penetrates`] through the colliders' support functions, by GJK and EPA.

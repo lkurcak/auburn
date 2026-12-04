@@ -30,4 +30,5 @@ impl Shape for Point {
 
     const BASIC: bool = true;
     const BOX: bool = false;
+    const SEGMENT: bool = false;
 }

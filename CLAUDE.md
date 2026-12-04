@@ -303,6 +303,32 @@ A ray against a segment, in 2D (agent, 4 Dec 2026, #86):
   at rest costs 0.5 ns of `toi`, and testing that with the cross product in one comparison
   saved 0.07.
 
+A box against a segment along an axis (agent, 4 Dec 2026, #87):
+
+- A box that doesn't turn and a segment along an axis, as a crate against a level's floors,
+  walls and beams, are two boxes turned the same way, the segment's of no width, by the basic
+  pairs' formulas. At positions, a box's `collides` against a segment takes 2.0 ns in 2D and 2.9
+  in 3D, from 25.0 and 18.1, and `toi` 5.4 and 6.1, from 59.2 and 56.3.
+- Each query takes them first, by `upright_boxes`, after an `if` in an inline `const` on whether
+  one shape can be a box and the other a segment, by a new hidden constant, `Shape::SEGMENT`,
+  that only a segment and a game's own shapes leave true. That goes out in 0.7.0. In the shared
+  matches instead, the test made 2D ball–capsule `cast`, which never runs it, three times the
+  size.
+- A box and a segment that aren't go to a copy of the query, out of line, that takes the
+  colliders, after an `if` on `are_box_and_segment`: inlined, the forms that the polygons' test
+  takes by reference were built and stored on every pass of a loop that took the formula, and
+  2D's `toi` took 14.2 ns. In 3D, the casts' copies take `vel` as three `f32`s: a `Vec3`, a
+  struct of 12 bytes, goes in integer registers, and the formula read its y and z back from the
+  stack with one load across two stores. Passed by reference, it moved three of the loops of two
+  turned boxes, which never take it.
+- `upright_boxes` finds the box's form first, and the segment's only if the box doesn't turn:
+  finding both first made turned pairs up to 7 ns slower, 3D's `collides` 41.6 ns from 34.6.
+  Turned, they take what they took on `main`, within 1.3 ns in 2D.
+- Whether a segment lies along an axis is one comparison: in 2D, the lesser of its extents,
+  picked by a select, against zero. LLVM split `e.x == 0.0 | e.y == 0.0` into a branch on each,
+  which a level's segments split about evenly.
+- The basic pairs' loops are `main`'s, and so is every other segment's and capsule's.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 

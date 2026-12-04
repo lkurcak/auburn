@@ -68,4 +68,5 @@ impl Shape for Capsule {
     }
 
     const BOX: bool = false;
+    const SEGMENT: bool = false;
 }

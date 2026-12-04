@@ -26,6 +26,11 @@
 //! loop, which takes the colliders by reference. Forced inline, `collides` made 3D ball–box at
 //! `Vec3`, which never runs the test, store its forms and read them back with wider loads.
 //!
+//! A box that doesn't turn and a segment along x, y or z are two boxes turned the same way, by
+//! [`upright_boxes`]: `collides` and `penetrates` take them next, after an `if` on
+//! [`can_be_box_and_segment`], and any other box and segment out of line, by
+//! [`are_box_and_segment`].
+//!
 //! Points, balls and boxes against each other go by a path of their own, [`basic_overlaps`]
 //! and [`basic_penetrates`], which `collides` and `penetrates` pick by an `if` on
 //! [`Shape::BASIC`], so that those pairs' code has none of the other pairs'. For the other
@@ -35,7 +40,10 @@ use crate::Vec3;
 use crate::algorithm::{epa, gjk};
 use crate::cast::{against, unit};
 use crate::collider::Collider;
-use crate::interactions::cast::{Cuboid, Form, can_be_turned_boxes, turned_boxes};
+use crate::interactions::cast::{
+    Cuboid, Form, are_box_and_segment, can_be_box_and_segment, can_be_turned_boxes, turned_boxes,
+    upright_boxes,
+};
 use crate::interactions::{capsules, segments, separating_axes};
 use crate::shape::Shape;
 use crate::transformation::Transformation3d;
@@ -57,6 +65,28 @@ where
     {
         return separating_axes::overlap(&r, &s);
     }
+    if const { can_be_box_and_segment::<S1, S2>() }
+        && let Some((r, s)) = upright_boxes(a, b)
+    {
+        // Turned the same way, two boxes have a formula.
+        return basic_overlaps(&r, &s) == Some(true);
+    }
+    if const { are_box_and_segment::<S1, S2>() } {
+        return collides_out_of_line(*a, *b);
+    }
+    collides_by_forms(a, b)
+}
+
+/// [`collides`] by the pair's forms, as [`Form::of`] finds them: all but two boxes turned different
+/// ways, and a box that doesn't turn and a segment along an axis, which it takes first.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn collides_by_forms<S1, S2, T1, T2>(a: &Collider<'_, S1, T1>, b: &Collider<'_, S2, T2>) -> bool
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
     if S1::BASIC && S2::BASIC {
         return match basic_overlaps(&Form::of(a), &Form::of(b)) {
             Some(overlaps) => overlaps,
@@ -68,6 +98,19 @@ where
         None if capsules::is_pair(&Form::of(a), &Form::of(b)) => capsules::collides(a, b),
         None => support_collides(a, b),
     }
+}
+
+/// [`collides_by_forms`], out of line, for a box and a segment that aren't two upright boxes:
+/// see [`are_box_and_segment`].
+#[inline(never)]
+fn collides_out_of_line<S1, S2, T1, T2>(a: Collider<'_, S1, T1>, b: Collider<'_, S2, T2>) -> bool
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    collides_by_forms(&a, &b)
 }
 
 /// [`collides`] through the colliders' support functions, by GJK.
@@ -103,6 +146,30 @@ where
     {
         return separating_axes::penetrates(&r, &s);
     }
+    if const { can_be_box_and_segment::<S1, S2>() }
+        && let Some((r, s)) = upright_boxes(a, b)
+    {
+        return basic_penetrates(a, b, &r, &s);
+    }
+    if const { are_box_and_segment::<S1, S2>() } {
+        return penetrates_out_of_line(*a, *b);
+    }
+    penetrates_by_forms(a, b)
+}
+
+/// [`penetrates`] by the pair's forms, as [`Form::of`] finds them: all but two boxes turned different
+/// ways, and a box that doesn't turn and a segment along an axis, which it takes first.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn penetrates_by_forms<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+) -> Option<Vec3>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
     let (x, y) = (Form::of(a), Form::of(b));
     if S1::BASIC && S2::BASIC {
         return basic_penetrates(a, b, &x, &y);
@@ -114,6 +181,22 @@ where
         return segments::penetrates(&x, &y);
     }
     basic_penetrates(a, b, &x, &y)
+}
+
+/// [`penetrates_by_forms`], out of line, for a box and a segment that aren't two upright boxes:
+/// see [`are_box_and_segment`].
+#[inline(never)]
+fn penetrates_out_of_line<S1, S2, T1, T2>(
+    a: Collider<'_, S1, T1>,
+    b: Collider<'_, S2, T2>,
+) -> Option<Vec3>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    penetrates_by_forms(&a, &b)
 }
 
 /// [`penetrates`] for a pair of points, balls and boxes, of forms `x` and `y`, and for any pair
