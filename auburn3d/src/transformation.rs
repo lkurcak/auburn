@@ -40,4 +40,15 @@ pub trait Transformation3d {
     fn rotation_and_scale(&self) -> Option<(Quat, Vec3)> {
         None
     }
+
+    /// Whether it can turn a shape: `false` only if
+    /// [`rotation_and_scale`](Self::rotation_and_scale) always gives no turn, as a `Vec3`'s and a
+    /// [`ScaleTranslate3d`]'s do. A game's own transformation keeps `true`, which is always right.
+    ///
+    /// Two boxes under transformations that can't turn them are turned the same way. A query
+    /// tests two boxes turned different ways only after an `if` on this constant, and on the
+    /// shapes' `BOX`, and once it knows the types, rustc leaves the test out before LLVM sees
+    /// it, as it leaves out the other pairs' code by the shapes' `BASIC`.
+    #[doc(hidden)]
+    const TURNS: bool = true;
 }

@@ -13,6 +13,8 @@ pub struct ScaleTranslate3d {
 }
 
 impl Transformation3d for ScaleTranslate3d {
+    const TURNS: bool = false;
+
     fn apply_to_origin(&self) -> Vec3 {
         self.translation
     }

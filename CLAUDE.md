@@ -148,7 +148,7 @@ Two 2D boxes turned different ways (agent, 3 Dec 2026, #72):
 - They have a test of their own, from `b`'s frame: `a`'s centre is in a box along `b`'s axes
   and in one along `a`'s, each of half size how far the two reach together, so each query is
   the formula of a point and a box that doesn't turn, twice. Polygons keep the polygons' test.
-- It is inlined, where 3D's is out of line: out of line, the boxes reached it through memory,
+- It is inlined, as 3D's is since #83: out of line, the boxes reached it through memory,
   read back with loads wider than the stores that wrote them, and `collides` took 16.8 ns
   instead of 3.9. What changed the loops of other pairs, which never run it, stays a call:
   `toi_and_exit`'s span, and the contact point, which takes the forms, as the polygons' does.
@@ -244,6 +244,27 @@ The pairs by their shapes' types (agent, 4 Dec 2026, #82):
 - `Shape` is no longer dyn compatible, as no trait with a constant is: a collider's shape is
   sized, so nothing took a `dyn Shape`, and a game with shapes of several kinds of its own makes
   an enum of them, as `Shape2d` is. That goes out in 0.7.0.
+
+Transformations that never turn, by type (agent, 4 Dec 2026, #83):
+
+- `Vec3` and `ScaleTranslate3d` never turn a shape, and say so by a hidden constant,
+  `Transformation3d::TURNS`, and a point, a ball, a segment and a capsule are never a box, and
+  say so by `Shape::BOX`. Each 3D query takes two boxes turned different ways first, by
+  `turned_boxes`, after an `if` on both in an inline `const`, so that rustc leaves the separating
+  axis test out of every other pair's code, and out of boxes at positions. A wrong constant
+  fails a `debug_assert` in `Form::of`.
+- The `if` goes in the query itself. In `turned_boxes`, the call of it stayed, and loops at
+  `Vec3` moved; with `TURNS` alone, the test moved the other pairs' loops under `Transform3d`,
+  though they never ran it. With both, only two turned boxes' loops changed, and ball–box
+  `penetrates`, whose `basic_penetrates` lost the test that LLVM folded away, by a register.
+- So 3D's test is inlined, as 2D's is, but it gained less: two turned boxes take 32.7 ns in
+  `collides`, from 35.6, 219 in `cast`, from 231, 139 in `toi` and 141 in `toi_and_exit`, from
+  141 and 144, and 80 in `penetrates`, as before. Most of it is the test itself. The contact
+  point stays a call, as inlined it took as long, and so does `collides` for two turned boxes,
+  `#[inline]`: forced, it made ball–box `collides` at `Vec3` store its forms and read them back
+  with wider loads.
+- `Transformation3d` is no longer dyn compatible, as `Shape` isn't since #82: a collider's
+  transformation is sized too. That goes out in 0.7.0.
 
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:

@@ -4,6 +4,8 @@ use super::Transformation3d;
 
 /// A translation alone. Its inverse is `-v`, and two compose as `a + b`.
 impl Transformation3d for Vec3 {
+    const TURNS: bool = false;
+
     fn apply_to_origin(&self) -> Vec3 {
         *self
     }
