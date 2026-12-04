@@ -21,8 +21,9 @@
 //! and [`basic_way_out`], which `collides` and `penetrates` pick by an `if` on
 //! [`Shape::BASIC`], so that those pairs' code has none of the other pairs'. The matches for
 //! the other pairs, [`overlaps`] and [`shortest_move`], hand those pairs to them, take a
-//! capsule's pairs and a ball against a segment by [`RoundedPair`], inlined, a point against a
-//! segment by whether it is on it, inlined too, and the rest of the polygons' and segments' by
+//! capsule's pairs and a ball against a segment by [`RoundedPair`], inlined, but for whether a
+//! ball overlaps a segment, which takes the segment's box by [`Segment::by_box`], a point against
+//! a segment by whether it is on it, inlined too, and the rest of the polygons' and segments' by
 //! the separating axis test, out of line.
 //!
 //! Two boxes turned different ways take a test of their own, in [`turned_boxes`], inlined:
@@ -272,6 +273,9 @@ pub(super) fn overlaps(a: &Form<'_>, b: &Form<'_>) -> Option<bool> {
     if let Some((p, segment, _)) = point_and_segment(a, b) {
         return Some(segment.holds(p));
     }
+    if let Some((p, radius, segment)) = ball_and_segment(a, b) {
+        return Some(segment.by_box(|rect| ball_in_rect(p, radius, rect)));
+    }
     Some(match RoundedPair::of(a, b) {
         Some(pair) => pair.overlaps(),
         None => separating_axes_overlap(a, b),
@@ -288,6 +292,26 @@ fn point_and_segment<'f>(a: &'f Form<'_>, b: &'f Form<'_>) -> Option<(Vec2, &'f 
     match (a, b) {
         (Form::Point(p), Form::Segment(segment)) => Some((*p, segment, false)),
         (Form::Segment(segment), Form::Point(p)) => Some((*p, segment, true)),
+        _ => None,
+    }
+}
+
+/// A ball and a segment, `a` and `b` either way round: the ball's center and radius, and the
+/// segment. `None` for any other pair.
+///
+/// Whether they overlap takes the segment by [`Segment::by_box`], so that along x or along y,
+/// as a level's floors and walls, the formula knows that its box doesn't turn: `collides` takes
+/// 2.2 ns at `Vec2`, where it took 2.6, though LLVM leaves it a call there, which hands back its
+/// `bool` in a register. The other queries take the box by [`RoundedPair`], as one: by
+/// a copy of each formula for each box, a ball's `penetrates` against a segment took 9.3 ns at
+/// `Vec2`, where it takes 7.1, and its casts up to 6 ns longer, and under a `Transform2d` up to
+/// 10 ns longer.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn ball_and_segment<'f>(a: &'f Form<'_>, b: &'f Form<'_>) -> Option<(Vec2, f32, &'f Segment)> {
+    match (a, b) {
+        (Form::Ball(p, r), Form::Segment(segment)) | (Form::Segment(segment), Form::Ball(p, r)) => {
+            Some((*p, *r, segment))
+        }
         _ => None,
     }
 }

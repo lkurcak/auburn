@@ -883,36 +883,61 @@ impl Segment {
     /// rounds a capsule's: see [`RoundedPair`].
     #[cfg_attr(not(debug_assertions), inline(always))]
     fn as_box(&self) -> Rect {
+        self.by_box(|rect| *rect)
+    }
+
+    /// `f` of the segment as a box of no width along it, which a ball rounds by its radius, as
+    /// it rounds a capsule's: see [`RoundedPair`].
+    ///
+    /// Along x or along y, as a level's floors and walls, `f` takes the box that doesn't turn by
+    /// a copy of its own, which knows that it doesn't. Taking either box, as
+    /// [`as_box`](Self::as_box) gives it, the formula tests whether it turns, after the test of
+    /// whether it lies along an axis, as LLVM doesn't thread a float comparison through the
+    /// merge of the two: a ball's `collides` against a segment took 2.6 ns at `Vec2` so, where it
+    /// takes 2.2, to the formula's 1.3. Only that query takes a copy for each, in
+    /// [`overlaps`], as the others took longer so.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn by_box<R>(&self, f: impl Fn(&Rect) -> R) -> R {
         let [p, q] = self.ends;
-        Rect::along(self.origin + 0.5 * (p + q), q - p, Rotation2d::IDENTITY)
+        let (center, e) = (self.origin + 0.5 * (p + q), q - p);
+        match upright_extent(e) {
+            Some(extent) => f(&Rect::new(center, Rotation2d::IDENTITY, 0.5 * extent)),
+            None => f(&Rect::pointing(center, e)),
+        }
     }
 
     /// The segment as a box of no width that doesn't turn, if it lies along x or along y, as a
     /// level's floors and walls do: `None` if it lies along neither. Against a box that doesn't
     /// turn, it makes two boxes turned the same way: see [`Form::upright_boxes`].
-    ///
-    /// It lies along one if the lesser of its extents along them is zero: one comparison, as a
-    /// level's segments lie along either about evenly. LLVM split `e.x == 0.0 | e.y == 0.0`
-    /// into a branch on each, and so would it `||`, or [`Rect::along`]'s `if`s, and the first
-    /// one missed on every other segment. The lesser is a select, without `f32::min`'s fixup
-    /// for NaN.
     #[cfg_attr(not(debug_assertions), inline(always))]
     fn upright_box(&self) -> Option<Rect> {
         let [p, q] = self.ends;
-        let extent = (q - p).abs();
-        let lesser = if extent.x < extent.y {
-            extent.x
-        } else {
-            extent.y
-        };
-        (lesser == 0.0).then(|| {
-            Rect::new(
-                self.origin + 0.5 * (p + q),
-                Rotation2d::IDENTITY,
-                0.5 * extent,
-            )
-        })
+        let extent = upright_extent(q - p)?;
+        Some(Rect::new(
+            self.origin + 0.5 * (p + q),
+            Rotation2d::IDENTITY,
+            0.5 * extent,
+        ))
     }
+}
+
+/// How far `e` reaches along x and along y, if it lies along either, as a level's floors and
+/// walls do, or an upright capsule's segment in its frame: `None` if it lies along neither.
+///
+/// It lies along one if the lesser of its extents along them is zero: one comparison, as a
+/// level's segments lie along either about evenly. LLVM split `e.x == 0.0 | e.y == 0.0` into a
+/// branch on each, and so would it `||`, or an `if` on each, as [`Rect::along`] had, and the
+/// first one missed on every other segment: a ball's `collides` against a segment took 8.7 ns,
+/// to the formula's 1.3. The lesser is a select, without `f32::min`'s fixup for NaN.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn upright_extent(e: Vec2) -> Option<Vec2> {
+    let extent = e.abs();
+    let lesser = if extent.x < extent.y {
+        extent.x
+    } else {
+        extent.y
+    };
+    (lesser == 0.0).then_some(extent)
 }
 
 /// A pair of shapes as a point that moves against a box rounded by a radius: the ball–box
@@ -1280,17 +1305,19 @@ impl Rect {
     /// otherwise as `e` points.
     #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn along(center: Vec2, e: Vec2, rot: Rotation2d) -> Self {
-        if e.y == 0.0 {
-            Rect::new(center, rot, Vec2::new(0.5 * e.x.abs(), 0.0))
-        } else if e.x == 0.0 {
-            Rect::new(center, rot, Vec2::new(0.0, 0.5 * e.y.abs()))
-        } else {
-            let e = rot * e;
-            let length = e.length();
-            let dir = e / length;
-            let rot = Rotation2d::from_cos_sin(dir.x, dir.y);
-            Rect::new(center, rot, Vec2::new(0.5 * length, 0.0))
+        match upright_extent(e) {
+            Some(extent) => Rect::new(center, rot, 0.5 * extent),
+            None => Rect::pointing(center, rot * e),
         }
+    }
+
+    /// The box of no width at `center`, along `e`, turned as `e` points.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn pointing(center: Vec2, e: Vec2) -> Self {
+        let length = e.length();
+        let dir = e / length;
+        let rot = Rotation2d::from_cos_sin(dir.x, dir.y);
+        Rect::new(center, rot, Vec2::new(0.5 * length, 0.0))
     }
 
     /// How far the box reaches from its center along `axis`, times its length.

@@ -2,12 +2,6 @@
 
 ## Now
 
-1. A ball against a 2D segment along x or along y, as a level's floors and walls, as fast as the
-   formula: `collides` takes 8.7 ns to 1.3, where against an upright capsule it takes 3.0 to 1.4:
-   its loop has 15 jumps to the capsule's 3, among them equality tests on floats, as
-   `Rect::along` makes on which axis a segment lies along, which these pairs split evenly. A
-   capsule's `collides` against a segment takes 11.5 to 1.5 (#85). `Segment::upright_box` tests
-   whether a segment lies along either in one comparison (#87).
 1. [Fourth review: the API, and what the pull requests since #78 chose](backlog/fourth-review.md),
    before 0.7.0.
 
@@ -89,11 +83,18 @@
   23.3 against 21.2 under `Transform2d`, and 2D ball–ball `penetrates` under `Transform2d` 1.13
   times, 7.8 against 6.9 (#71).
 - A 2D capsule at `Vec2` is slower than the formula, most in `collides` and `cast`, where the
-  way out and the contact point were calls in #76: `collides` takes 3.8 ns against a box, 6.4
-  against a capsule and 11.5 against a segment, to the formula's 1.4 to 1.5, and `cast` 35.8,
-  36.2 and 49.3, to 13.6, 15.6 and 18.2. `toi` takes 18.4, 19.7 and 25.5, to 10.2, 13.8 and
-  15.0, and `penetrates` 1.2 to 2 times the formula's time. A ball's `collides` against a
-  capsule takes 3.0, to 1.4 (#85).
+  way out and the contact point were calls in #76: `collides`, a call in the benchmarks' loops,
+  takes 4.3 ns against a box, 6.3 against a capsule and 5.3 against a segment, to the formula's
+  1.4 to 1.5, and `cast` 35.9, 35.8 and 45.9, to 13.5, 15.6 and 17.8. `toi` takes 18.1, 18.5 and
+  21.0, to 10.2, 13.6 and 14.9, and `penetrates` 1.2 to 1.8 times the formula's time. A ball's
+  `collides` against a capsule takes 3.1, to 1.4 (#85, #88).
+- A ball's `collides` against a 2D segment along an axis takes 2.2 ns at `Vec2`, to the formula's
+  1.3, where its other queries take less than the formula's: LLVM leaves it a call, with a copy
+  of the formula for each of the segment's boxes, and the segment's form is two ends about an
+  origin, as for a ray. Inlined, with the box known not to turn and no test of whether it lies
+  along an axis, it took 1.9. Under a `Transform2d`, turned, `collides` takes 8.5 to 2.4,
+  `penetrates` 14.6 to 8.9, and the casts up to 1.2 times the formula's time, `cast` 28.9 to
+  24.6 (#88).
 - A ray against a 2D segment is still slower than the formula in `toi`, 3.8 ns to 2.5 at `Vec2`
   and 5.8 to 3.2 under `Transform2d`, and turned in `collides` and `penetrates`, 2.5 to 1.4: a
   segment's form is two ends about an origin, where the formula's is a half vector about a
@@ -152,6 +153,13 @@
 
 ## Done
 
+- A ball against a 2D segment along x or along y: whether it lies along either is one comparison,
+  where `Rect::along` branched on each axis, which a level's segments split evenly, and a capsule's
+  box takes it too. `collides` takes the box that doesn't turn by a copy of the formula of its
+  own. At `Vec2`, a ball's `collides` against a segment takes 2.2 ns, from 8.7, to the formula's
+  1.3, and its other queries less than the formula's: `toi` 15.0, from 20.4, to 19.2. A capsule's
+  `collides` against a segment takes 5.3, from 11.5, and against a box 4.3, from 7.0. The basic
+  pairs' loops are `main`'s (#88)
 - A box against a segment along an axis by two boxes' formula, in 2D and 3D, taken first by a
   hidden constant, `Shape::SEGMENT`, so that no other pair's code has the test: at positions,
   `collides` takes 2.0 ns in 2D and 2.9 in 3D, from 25.0 and 18.1, `toi` 5.4 and 6.1, from 59.2
@@ -165,4 +173,3 @@
 - `benches/diff-loops.py` diffs each benchmark's loop with a commit's, `main`'s by default, and says which loops a change moved and how: their instructions, jumps and calls, the instructions that came or went, and the functions they call that changed, auburn's out-of-line ones included. It finds each loop from its pair's `queries`, as LLVM merges loops that are the same, and writes them by benchmark id for `diff -r` and `llvm-mca`. It finds what #72 and #76 found by hand, and that #77 changed what two turned 3D boxes' casts call out of line, though not their loops (#81)
 - Released 0.6.0 on crates.io: one path for each public type (#73), 2D and 3D segments and capsules, and rays as a point's cast (#74 to #77), and the API the third review settled, with `Shape2d`'s `const fn` constructors and bevy's `Transform` in 2D as in 3D (#78, #79). Since 0.5.0, the basic pairs branch only where the formula does (#66, #70, #71), and two boxes turned different ways have a test of their own, in 2D and 3D (#67, #72) (#80)
 - The API before 0.6.0: `Shape2d`'s constructors are `const fn` and take what the shapes' `new` take, so `box2d` takes a `Vec2` half size, and the platformer's statics call them. With `bevy`, 2D converts a `Transform2d` into bevy's `Transform` as 3D does, with a z scale of 1, and the `Isometry2d` conversion went. `Quat` went from auburn2d's root with `Rotation2d`'s quaternion methods, and `Rotation2d::from_cos_sin` came in. A bevy `Transform` turned off the z axis converts into its turn about z, of unit length. The cast docs say, in both crates, that a point that crosses a segment enters and exits it at once, and 2D's `Segment` and `collides` say what 3D's do. The 2D benchmarks' code is `main`'s (#79)
-- The third review of the public API, and of what #69 to #77 chose. Under Now, before 0.6.0: `Shape2d::box2d` takes a `Vec2` as `Box2d::new` does, 2D converts into bevy's `Transform` as 3D does, auburn2d's `Quat` gives way to `Rotation2d::from_cos_sin`, and the cast docs say that a point that crosses a segment enters and exits it at once. Then the release, a script that diffs the benchmark loops, and the pairs by their shapes' types: once a function is monomorphized, rustc leaves out the arm of an `if` on a constant, so the other pairs' code, which moved the basic pairs' loops in #72, #76 and #77, would never reach them. The basic pairs time as #71 and #72 left them (#78)
