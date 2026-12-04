@@ -470,7 +470,7 @@ dependencies = [
 
 [[package]]
 name = "auburn-benches"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "auburn2d",
  "auburn3d",
@@ -481,7 +481,7 @@ dependencies = [
 
 [[package]]
 name = "auburn-playground"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "auburn2d",
  "eframe",
@@ -492,7 +492,7 @@ dependencies = [
 
 [[package]]
 name = "auburn2d"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "approx",
  "bevy",
@@ -503,7 +503,7 @@ dependencies = [
 
 [[package]]
 name = "auburn3d"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "approx",
  "bevy",

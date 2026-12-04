@@ -2,7 +2,6 @@
 
 ## Now
 
-1. Release 0.7.0.
 1. [3D `move_and_slide`](backlog/move-and-slide-3d.md), as 2D's, with creases: the owner's city
    walks a capsule through its streets on sliding of its own until then.
 1. [`Shape2d`'s pairs at their shapes' speed](backlog/shape2d-pairs.md): through `Shape2d`, or a
@@ -166,6 +165,7 @@
 
 ## Done
 
+- Released 0.7.0 on crates.io: the basic pairs by their shapes' types, and transformations that never turn by type, so that no other pair's code reaches the basic pairs' loops, and `Shape`, `Transformation2d` and `Transformation3d` are no longer dyn compatible (#82 to #84). The hidden constants that pick a query's path are sealed, and `Rotation2d::radians` is `from_angle` (#91). Since 0.6.0, a ray against a 2D segment, and a box or a 2D ball against a segment along an axis, go by the formula (#86 to #88), and the benchmarks time segments and capsules, and `diff-loops.py` says which loops a change moved (#81, #85) (#92)
 - The API before 0.7.0: the hidden constants that pick a query's path, `Shape::BASIC`, `BOX` and
   `SEGMENT`, and `TURNS`, are of a type a game can't name, so its own shapes and transformations
   keep the defaults, which are always right, and auburn is free to change them. `Rotation2d` is
@@ -193,4 +193,3 @@
 - Transformations that never turn, by type, in 2D: `Vec2` and `ScaleTranslate2d` say so by `Transformation2d::TURNS`, and points, balls, segments, capsules and polygons that they are never boxes, by `Shape::BOX`. Each query takes two boxes turned different ways first, as 3D's do, so their arms left the shared matches, and `toi_and_exit`'s span and the contact point are inlined: two turned boxes take 34.7 ns in `cast`, from 38.7, and 16.1 in `toi`, from 18.6. That moved 15 of the other basic pairs' loops once, by registers and layout, and they time as `main`'s. `Transformation2d` is no longer dyn compatible, for 0.7.0 (#84)
 - Transformations that never turn, by type, in 3D: `Vec3` and `ScaleTranslate3d` say so by a hidden constant, `Transformation3d::TURNS`, and points, balls, segments and capsules that they are never boxes, by `Shape::BOX`. Each query takes two boxes turned different ways first, after an `if` on both, so rustc leaves the separating axis test out of every other pair's code, and it is inlined: two turned boxes take 32.7 ns in `collides`, from 35.6, and 219 in `cast`, from 231. Only their loops changed, and ball–box `penetrates` by a register. `Transformation3d` is no longer dyn compatible, for 0.7.0 (#83)
 - The basic pairs by their shapes' types: each query takes points, balls and boxes against each other by a path of their own, which it picks by an `if` on a hidden constant, `Shape::BASIC`, that rustc resolves before LLVM sees the code, so the other pairs' code never reaches theirs. Renaming `pair_with_capsule` and making 3D's `capsules::toi` `#[inline]`, which moved their loops in #76 and #77, left all 284 as they were. The split moved 16 loops once, 2D casts but for one, which time as `main`'s, 2D box–box `cast` at `Vec2` in half the instructions. A capsule's arms are back in 2D's shared matches, and its `collides` takes 3.4 to 6.8 ns, from 4.1 to 10.8. `Shape` is no longer dyn compatible, for 0.7.0 (#82)
-- `benches/diff-loops.py` diffs each benchmark's loop with a commit's, `main`'s by default, and says which loops a change moved and how: their instructions, jumps and calls, the instructions that came or went, and the functions they call that changed, auburn's out-of-line ones included. It finds each loop from its pair's `queries`, as LLVM merges loops that are the same, and writes them by benchmark id for `diff -r` and `llvm-mca`. It finds what #72 and #76 found by hand, and that #77 changed what two turned 3D boxes' casts call out of line, though not their loops (#81)
