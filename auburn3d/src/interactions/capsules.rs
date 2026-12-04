@@ -2,14 +2,9 @@
 //! move that parts them, and the casts. Each query takes these pairs, by [`is_pair`], to the
 //! functions here, which take the colliders and find their forms again: `penetrates` first,
 //! `collides` and `toi` from the arm of their match for the pairs without a formula, and `cast`
-//! and `toi_and_exit` from the functions out of line that theirs call. LLVM folds `is_pair` away
-//! for the other pairs, but where it is tested still moved their code: first in every query, it
-//! changed the benchmarks' loops of sixteen basic pairs' `collides`, `toi_and_exit` and `cast`.
-//! So did the inline attributes of functions here, which those pairs never call: `toi`'s test,
-//! first or in that arm, changed five `toi_and_exit` loops while [`toi`] was `#[inline]` or
-//! `#[inline(never)]`, as [`span_by_cores`] did as `#[inline(never)]`, and [`hit_by_cores`] six
-//! `cast` loops. As they are, the basic pairs' loops are `main`'s: diff them after a change
-//! here.
+//! and `toi_and_exit` from the functions out of line that theirs call. Points, balls and boxes
+//! against each other never reach that test, nor these functions: each query takes them by a
+//! path of their own, which [`Shape::BASIC`] picks.
 //!
 //! A capsule is the box of no width along its segment, rounded by its radius, as a ball is its
 //! center rounded by its own, and against a ball, a segment is that box too. So a point or a
@@ -95,8 +90,7 @@ where
     }
 }
 
-/// [`Collider::toi`] for a pair of [`is_pair`]. Its inlining is left to LLVM: the module's
-/// docs say why.
+/// [`Collider::toi`] for a pair of [`is_pair`].
 pub(super) fn toi<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
     b: &Collider<'_, S2, T2>,
@@ -174,8 +168,7 @@ where
 // queries' functions out of line do: with `way_out` in the functions above, which takes them by
 // reference, out of line, the forms stayed in memory, and the formulas read a capsule's rotation
 // back with a load wider than the stores that wrote it, and stalled. Ball–capsule `collides`
-// took 15.7 ns so. Those for the casts are left to LLVM to inline or not, as the module's docs
-// say why.
+// took 15.7 ns so.
 
 /// [`collides`] for a pair that isn't a [`RoundedPair`]: by [`way_out`] if it has a formula,
 /// and otherwise by GJK.

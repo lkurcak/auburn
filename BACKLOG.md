@@ -2,10 +2,9 @@
 
 ## Now
 
-1. [The pairs by their shapes' types](backlog/pairs-by-type.md). rustc leaves out the other arm
-   of an `if` on a constant once a function is monomorphized. So a query that picks its path by
-   the shapes' types would never have the other pairs' code in the basic pairs' loops, where it
-   moved them in #72, #76 and #77.
+1. [Transformations that never turn, by type](backlog/turning-by-type.md): an `if` on a
+   constant leaves the turned boxes' test out of boxes at positions, as #82 leaves the other
+   pairs out of the basic pairs, so that 3D's test can be inlined as 2D's is.
 
 ## Later
 
@@ -101,7 +100,10 @@
   `collides` takes 3.7 ns against a ball, 5.9 against a box and 11.1 against a capsule, to the
   formula's 1.3 to 1.6, `penetrates` 12.7, 18.9 and 19.0, to 9.5, 13.6 and 8.3, and `cast`
   24.5, 36.5 and 39.6, to 17.6, 12.9 and 15.1, where the way out and the contact point are
-  calls. `toi` is within 1.4 ns of it, but for two capsules: 20.6, to 13.7.
+  calls. `toi` is within 1.4 ns of it, but for two capsules: 20.6, to 13.7. With a capsule's
+  arms back in the shared matches (#82), `collides` took 3.4, 4.2 and 6.8 ns, from 4.1, 6.1
+  and 10.8, and `penetrates` 13.1, 17.8 and 17.2, from 13.1, 18.9 and 19.8, on a scratch
+  benchmark's pairs.
 - A 2D capsule against a shape turned another way, or a polygon, casts through support
   functions (#76): against a box, `toi` takes 314 ns and `cast` 582, against parry's 608 and
   591, and against a capsule 293 and 518, against 766 and 784. `collides` and `penetrates` take
@@ -135,6 +137,7 @@
 
 ## Done
 
+- The basic pairs by their shapes' types: each query takes points, balls and boxes against each other by a path of their own, which it picks by an `if` on a hidden constant, `Shape::BASIC`, that rustc resolves before LLVM sees the code, so the other pairs' code never reaches theirs. Renaming `pair_with_capsule` and making 3D's `capsules::toi` `#[inline]`, which moved their loops in #76 and #77, left all 284 as they were. The split moved 16 loops once, 2D casts but for one, which time as `main`'s, 2D box–box `cast` at `Vec2` in half the instructions. A capsule's arms are back in 2D's shared matches, and its `collides` takes 3.4 to 6.8 ns, from 4.1 to 10.8. `Shape` is no longer dyn compatible, for 0.7.0 (#82)
 - `benches/diff-loops.py` diffs each benchmark's loop with a commit's, `main`'s by default, and says which loops a change moved and how: their instructions, jumps and calls, the instructions that came or went, and the functions they call that changed, auburn's out-of-line ones included. It finds each loop from its pair's `queries`, as LLVM merges loops that are the same, and writes them by benchmark id for `diff -r` and `llvm-mca`. It finds what #72 and #76 found by hand, and that #77 changed what two turned 3D boxes' casts call out of line, though not their loops (#81)
 - Released 0.6.0 on crates.io: one path for each public type (#73), 2D and 3D segments and capsules, and rays as a point's cast (#74 to #77), and the API the third review settled, with `Shape2d`'s `const fn` constructors and bevy's `Transform` in 2D as in 3D (#78, #79). Since 0.5.0, the basic pairs branch only where the formula does (#66, #70, #71), and two boxes turned different ways have a test of their own, in 2D and 3D (#67, #72) (#80)
 - The API before 0.6.0: `Shape2d`'s constructors are `const fn` and take what the shapes' `new` take, so `box2d` takes a `Vec2` half size, and the platformer's statics call them. With `bevy`, 2D converts a `Transform2d` into bevy's `Transform` as 3D does, with a z scale of 1, and the `Isometry2d` conversion went. `Quat` went from auburn2d's root with `Rotation2d`'s quaternion methods, and `Rotation2d::from_cos_sin` came in. A bevy `Transform` turned off the z axis converts into its turn about z, of unit length. The cast docs say, in both crates, that a point that crosses a segment enters and exits it at once, and 2D's `Segment` and `collides` say what 3D's do. The 2D benchmarks' code is `main`'s (#79)
@@ -144,4 +147,3 @@
 - A 3D `Segment` from `a` to `b` in its own frame, in the prelude. Against a box, it takes the separating axis test on six axes, in the box's frame, which shares the turned boxes' sweeps. A point or a segment touches one only where it is on it; moving, a point's path through one hits it within rounding, and a segment hits one at the moment it sweeps across it. A ball's casts against it, and two parallel segments', go through support functions. The randomized suite has segments in every pair, against an exact sweep of a segment across another, and passes at 20 times the cases. The basic pairs' loops are `main`'s (#75)
 - A 2D `Segment` from `a` to `b` in its own frame, in the prelude and in `Shape2d`. A point or a segment moving against one goes by where their lines cross: the polygons' test took that moment across two flat slabs, which rounding put apart, and missed. Other pairs take it as a polygon of two vertices. A ray is a point's cast, as both crates' `cast` docs now say, and rustdoc finds `cast` by `ray`. The randomized suites have segments in every pair, against an exact sweep of a point across a segment. The basic pairs' loops are `main`'s (#74)
 - One path for each public type: the shapes and `Primitive` in `shape`, the transformations in `transformation`, and 2D's rotation at the root beside `Vec2`, renamed from `Rotor2d` to `Rotation2d`. The modules of one type, or of trait impls alone, are private. `auburn2d::Vec3` and `Box2d`'s corners went, as nothing used them. 2D and 3D alike: 3D's prelude has `Quat`, `ScaleTranslate3d` has `with_scale` and `with_translation`, the transformations' constructors are `const fn` in both, and 2D's types no longer multiply by reference (#73)
-- Two 2D boxes turned different ways have a test of their own, from `b`'s frame: `a`'s centre in two boxes that don't turn, one along each box's axes, so that each query is the point–box formula twice. `collides` takes 3.8 ns, `penetrates` 15.4, `toi` 18.5, `cast` 39.7 and `toi_and_exit` 16.3, from 28.3, 55.7, 85.3, 139 and 83.2 through the polygons' test, against parry's 35.7, 236, 323, 330 and 475. It is inlined, as out of line the boxes reached it through memory and stalled. The other pairs' loops are `main`'s, but for a move fewer in five `penetrates`, and the order of some instructions or constants in four others. Two loops that are `main`'s to the byte take 0.5 ns more, where they landed (#72)

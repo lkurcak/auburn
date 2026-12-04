@@ -23,6 +23,11 @@
 //! of line: `collides` from its match on the pair's forms, and `penetrates` before its own.
 //! Either way, the other pairs' code is as it was without them, which [`turned_boxes`] says is
 //! not a given.
+//!
+//! Points, balls and boxes against each other go by a path of their own, [`basic_overlaps`]
+//! and [`basic_penetrates`], which `collides` and `penetrates` pick by an `if` on
+//! [`Shape::BASIC`], so that those pairs' code has none of the other pairs'. For the other
+//! pairs, they take a capsule's and a segment's first, and hand the rest to the same functions.
 
 use crate::Vec3;
 use crate::algorithm::{epa, gjk};
@@ -45,16 +50,33 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
+    if S1::BASIC && S2::BASIC {
+        return match basic_overlaps(&Form::of(a), &Form::of(b)) {
+            Some(overlaps) => overlaps,
+            None => support_collides(a, b),
+        };
+    }
     match overlaps(&Form::of(a), &Form::of(b)) {
         Some(overlaps) => overlaps,
         None if capsules::is_pair(&Form::of(a), &Form::of(b)) => capsules::collides(a, b),
-        None => gjk(
-            |dir| a.support(dir),
-            |dir| b.support(dir),
-            GJK_MAX_ITERATIONS,
-        )
-        .is_some(),
+        None => support_collides(a, b),
     }
+}
+
+/// [`collides`] through the colliders' support functions, by GJK.
+fn support_collides<S1, S2, T1, T2>(a: &Collider<'_, S1, T1>, b: &Collider<'_, S2, T2>) -> bool
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    gjk(
+        |dir| a.support(dir),
+        |dir| b.support(dir),
+        GJK_MAX_ITERATIONS,
+    )
+    .is_some()
 }
 
 /// [`Collider::penetrates`].
@@ -70,16 +92,37 @@ where
     T2: Transformation3d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
+    if S1::BASIC && S2::BASIC {
+        return basic_penetrates(a, b, &x, &y);
+    }
     if capsules::is_pair(&x, &y) {
         return capsules::penetrates(a, b);
-    }
-    if let Some((a, b)) = turned_boxes(&x, &y) {
-        return separating_axes::penetrates(a, b);
     }
     if segments::is_pair(&x, &y) {
         return segments::penetrates(&x, &y);
     }
-    let Some(way_out) = way_out(&x, &y) else {
+    basic_penetrates(a, b, &x, &y)
+}
+
+/// [`penetrates`] for a pair of points, balls and boxes, of forms `x` and `y`, and for any pair
+/// without a formula, through the colliders' support functions, by GJK and EPA.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn basic_penetrates<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+    x: &Form,
+    y: &Form,
+) -> Option<Vec3>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    if let Some((a, b)) = turned_boxes(x, y) {
+        return separating_axes::penetrates(a, b);
+    }
+    let Some(way_out) = way_out(x, y) else {
         let (support_a, support_b) = (|dir| a.support(dir), |dir| b.support(dir));
         let simplex = gjk(support_a, support_b, GJK_MAX_ITERATIONS)?;
         // EPA's vector pushes `b` away from `a`.
@@ -105,7 +148,7 @@ fn way_out(a: &Form, b: &Form) -> Option<Option<(Vec3, f32)>> {
         }
         // Turned the same way, out of the box with both half sizes.
         (Cuboid(a), Cuboid(b)) if a.turned_as(b) => aligned_way_out(a.centre, a.half + b.half, b),
-        _ => overlaps(a, b)?.then(|| penetration(a, b, Vec3::ZERO)),
+        _ => basic_overlaps(a, b)?.then(|| penetration(a, b, Vec3::ZERO)),
     })
 }
 
@@ -113,7 +156,19 @@ fn way_out(a: &Form, b: &Form) -> Option<Option<(Vec3, f32)>> {
 /// none.
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn overlaps(a: &Form, b: &Form) -> Option<bool> {
-    use Form::{Ball, Cuboid, Point, Segment};
+    use Form::{Cuboid, Point, Segment};
+    match (a, b) {
+        (Segment(_), Point(_) | Cuboid(_) | Segment(_)) | (Point(_) | Cuboid(_), Segment(_)) => {
+            Some(segments::overlap(a, b))
+        }
+        _ => basic_overlaps(a, b),
+    }
+}
+
+/// [`overlaps`] for points, balls and boxes: `None` for any other pair.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn basic_overlaps(a: &Form, b: &Form) -> Option<bool> {
+    use Form::{Ball, Cuboid, Point};
     Some(match (a, b) {
         (Point(p), Point(q)) => p == q,
         (Point(p), Ball(q, r)) | (Ball(p, r), Point(q)) => in_ball(*p - *q, *r),
@@ -126,9 +181,6 @@ fn overlaps(a: &Form, b: &Form) -> Option<bool> {
         // sizes.
         (Cuboid(a), Cuboid(b)) if a.turned_as(b) => in_aabb(b.local(a.centre), a.half + b.half),
         (Cuboid(a), Cuboid(b)) => separating_axes::overlap(a, b),
-        (Segment(_), Point(_) | Cuboid(_) | Segment(_)) | (Point(_) | Cuboid(_), Segment(_)) => {
-            segments::overlap(a, b)
-        }
         _ => return None,
     })
 }

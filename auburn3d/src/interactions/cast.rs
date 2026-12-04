@@ -26,6 +26,12 @@
 //! hides which pair it is, so every other pair's code stays too. What only a ball that meets a
 //! box's edge or corner needs is kept out of line. As in 2D, inlining is forced only where
 //! `debug_assertions` is off.
+//!
+//! The matches on the pair's forms have only points, balls and boxes, and the other pairs go out
+//! of line, to [`out_of_line_span`] and [`out_of_line_hit`]. Points, balls and boxes against each
+//! other go by an `if` on [`Shape::BASIC`] to [`basic_out_of_line_span`] and
+//! [`basic_out_of_line_hit`] instead, which have none of the other pairs' code, and `toi` takes
+//! them by a path without its test for a capsule's pairs.
 
 use crate::algorithm::toi::{Radii, nearest_to_origin, rounded_shape_cast, sweep};
 use crate::algorithm::{epa, gjk};
@@ -56,7 +62,11 @@ where
     let (x, y) = (Form::of(a), Form::of(b));
     match entry_and_exit(&x, &y, vel) {
         Some(entry_and_exit) => entry_and_exit,
-        None => from_span::toi_and_exit(out_of_line_span(a, b, vel)),
+        None => from_span::toi_and_exit(if S1::BASIC && S2::BASIC {
+            basic_out_of_line_span(a, b, vel)
+        } else {
+            out_of_line_span(a, b, vel)
+        }),
     }
 }
 
@@ -74,6 +84,12 @@ where
     T2: Transformation3d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
+    if S1::BASIC && S2::BASIC {
+        return match entry(&x, &y, vel) {
+            Some(entry) => entry,
+            None => from_span::toi(basic_out_of_line_span(a, b, vel)),
+        };
+    }
     match entry(&x, &y, vel) {
         Some(entry) => entry,
         None if capsules::is_pair(&x, &y) => capsules::toi(a, b, vel),
@@ -118,14 +134,31 @@ where
     if capsules::is_pair(&x, &y) {
         return capsules::span(a, b, vel);
     }
-    if let Some((a, b)) = turned_boxes(&x, &y) {
-        return separating_axes::span(a, b, vel);
-    }
-    // Checked here, inlined, so that the other pairs' code has no call to it.
     if segments::is_pair(&x, &y)
         && let Some(span) = segments::span(&x, &y, vel)
     {
         return span;
+    }
+    basic_out_of_line_span(a, b, vel)
+}
+
+/// [`out_of_line_span`] for a pair of points, balls and boxes, and for any pair without a
+/// formula: two boxes turned different ways by the separating axis test, and any other pair
+/// through support functions.
+fn basic_out_of_line_span<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+    vel: Vec3,
+) -> Option<(f32, f32)>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    let (x, y) = (Form::of(a), Form::of(b));
+    if let Some((a, b)) = turned_boxes(&x, &y) {
+        return separating_axes::span(a, b, vel);
     }
     let origin = y.origin(b);
     rounded_shape_cast(x.core(a, origin), y.core(b, origin), radii(&x, &y), vel)
@@ -146,6 +179,9 @@ where
 {
     let (x, y) = (Form::of(a), Form::of(b));
     let Some(touch) = touch(&x, &y, vel) else {
+        if S1::BASIC && S2::BASIC {
+            return basic_out_of_line_hit(a, b, vel);
+        }
         return out_of_line_hit(a, b, vel);
     };
     let Touch { time, normal } = touch?;
@@ -183,13 +219,30 @@ where
     if capsules::is_pair(&x, &y) {
         return capsules::hit(a, b, vel);
     }
-    if let Some((a, b)) = turned_boxes(&x, &y) {
-        return separating_axes::hit(a, b, vel);
-    }
     if segments::is_pair(&x, &y)
         && let Some(hit) = segments::hit(&x, &y, vel)
     {
         return hit;
+    }
+    basic_out_of_line_hit(a, b, vel)
+}
+
+/// [`out_of_line_hit`] for a pair of points, balls and boxes, and for any pair without a
+/// formula, as [`basic_out_of_line_span`] has it.
+fn basic_out_of_line_hit<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+    vel: Vec3,
+) -> Option<CastHit>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    let (x, y) = (Form::of(a), Form::of(b));
+    if let Some((a, b)) = turned_boxes(&x, &y) {
+        return separating_axes::hit(a, b, vel);
     }
     let origin = y.origin(b);
     let hit = cores_hit(x.core(a, origin), y.core(b, origin), radii(&x, &y), vel)?;
@@ -453,33 +506,23 @@ impl Segment {
 }
 
 impl Form {
+    /// The collider's form: a point, ball or box's by [`basic`](Self::basic), which is all a
+    /// [basic](Shape::BASIC) shape's code has.
     #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn of<S: Shape, T: Transformation3d>(c: &Collider<'_, S, T>) -> Self {
-        let at = c.transformation.apply_to_origin();
         let shape = c.shape.primitive();
-        if let Primitive::Point = shape {
-            return Form::Point(at);
+        if S::BASIC {
+            return Self::basic(shape, c.transformation);
+        }
+        if let Primitive::Point | Primitive::Ball(_) | Primitive::Box3d(_) = shape {
+            return Self::basic(shape, c.transformation);
         }
         let Some((rot, scale)) = c.transformation.rotation_and_scale() else {
             return Form::Other;
         };
+        let at = c.transformation.apply_to_origin();
         let s = scale.abs();
         match shape {
-            // A ball stays a ball only if it is scaled the same along every axis. Compared as
-            // bits, which is the same but for NaN, so that a scale that is one number, as
-            // `Transform3d`'s, is known to be uniform without a check: a float compared with
-            // itself isn't, as it could be NaN.
-            Primitive::Ball(ball)
-                if s.x.to_bits() == s.y.to_bits() && s.y.to_bits() == s.z.to_bits() =>
-            {
-                Form::Ball(at, ball.radius * s.x)
-            }
-            // Mirroring a box leaves it as it was.
-            Primitive::Box3d(b) => Form::Cuboid(Cuboid {
-                centre: at,
-                rot,
-                half: b.half_size * s,
-            }),
             // Mirrored, as a segment isn't symmetric about its origin.
             Primitive::Segment(segment) => {
                 let ends = [segment.a, segment.b];
@@ -510,6 +553,38 @@ impl Form {
                 }
                 Form::Rounded(Cuboid::along(center, e, rot), radius)
             }
+            _ => Form::Other,
+        }
+    }
+
+    /// The form of a point, a ball or a box, `shape`, placed by `transformation`: any other
+    /// shape's is [`Other`](Form::Other).
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn basic<T: Transformation3d>(shape: Primitive<'_>, transformation: &T) -> Self {
+        let at = transformation.apply_to_origin();
+        if let Primitive::Point = shape {
+            return Form::Point(at);
+        }
+        let Some((rot, scale)) = transformation.rotation_and_scale() else {
+            return Form::Other;
+        };
+        let s = scale.abs();
+        match shape {
+            // A ball stays a ball only if it is scaled the same along every axis. Compared as
+            // bits, which is the same but for NaN, so that a scale that is one number, as
+            // `Transform3d`'s, is known to be uniform without a check: a float compared with
+            // itself isn't, as it could be NaN.
+            Primitive::Ball(ball)
+                if s.x.to_bits() == s.y.to_bits() && s.y.to_bits() == s.z.to_bits() =>
+            {
+                Form::Ball(at, ball.radius * s.x)
+            }
+            // Mirroring a box leaves it as it was.
+            Primitive::Box3d(b) => Form::Cuboid(Cuboid {
+                centre: at,
+                rot,
+                half: b.half_size * s,
+            }),
             _ => Form::Other,
         }
     }

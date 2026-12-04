@@ -27,4 +27,6 @@ impl Shape for Point {
     fn primitive(&self) -> super::Primitive<'_> {
         super::Primitive::Point
     }
+
+    const BASIC: bool = true;
 }

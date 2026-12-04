@@ -48,8 +48,8 @@ use crate::algorithm::{epa, gjk};
 use crate::cast::{CastHit, against, direction_and_speed, from_span, is_at_rest, unit};
 use crate::collider::Collider;
 use crate::interactions::generic::{
-    ball_in_rect, ball_rect_penetration, in_rounded_aabb, length_and_direction, overlaps,
-    penetration,
+    ball_in_rect, ball_rect_penetration, basic_penetration, in_rounded_aabb, length_and_direction,
+    overlaps, penetration,
 };
 use crate::interactions::turned_boxes;
 use crate::shape::{Primitive, Shape};
@@ -71,7 +71,12 @@ where
     T2: Transformation2d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
-    match entry_and_exit(&x, &y, vel) {
+    let entry_and_exit = if S1::BASIC && S2::BASIC {
+        basic_entry_and_exit(&x, &y, vel)
+    } else {
+        entry_and_exit(&x, &y, vel)
+    };
+    match entry_and_exit {
         Some(entry_and_exit) => entry_and_exit,
         None => from_span::toi_and_exit(support_span(a, b, &x, &y, vel)),
     }
@@ -91,7 +96,12 @@ where
     T2: Transformation2d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
-    match entry(&x, &y, vel) {
+    let entry = if S1::BASIC && S2::BASIC {
+        basic_entry(&x, &y, vel)
+    } else {
+        entry(&x, &y, vel)
+    };
+    match entry {
         Some(entry) => entry,
         None => from_span::toi(support_span(a, b, &x, &y, vel)),
     }
@@ -132,30 +142,71 @@ where
     T2: Transformation2d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
-    let Some(touch) = touch(&x, &y, vel) else {
-        let origin = y.origin(b);
-        let (core_a, core_b) = (x.core(a, origin), y.core(b, origin));
-        let hit = support_hit(core_a, core_b, radii(&x, &y), vel)?;
-        return Some(CastHit {
-            point: hit.point + origin,
-            ..hit
-        });
+    let hit = if S1::BASIC && S2::BASIC {
+        basic_formula_hit(&x, &y, vel)
+    } else {
+        formula_hit(&x, &y, vel)
     };
-    Some(match touch? {
+    if let Some(hit) = hit {
+        return hit;
+    }
+    let origin = y.origin(b);
+    let (core_a, core_b) = (x.core(a, origin), y.core(b, origin));
+    let hit = support_hit(core_a, core_b, radii(&x, &y), vel)?;
+    Some(CastHit {
+        point: hit.point + origin,
+        ..hit
+    })
+}
+
+/// When and how `a`, moving at `vel`, first touches `b` from now on, by the pair's exact
+/// formula: `None` if it has none, and `Some(None)` if they never touch from now on.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn formula_hit(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<CastHit>> {
+    if Form::are_basic(a, b) {
+        return basic_formula_hit(a, b, vel);
+    }
+    let Some(touch) = touch(a, b, vel)? else {
+        return Some(None);
+    };
+    Some(Some(match touch {
         Touch::At { time, normal } => CastHit {
             time,
             normal,
-            point: contact_point(&x, &y, time * vel, normal),
+            point: contact_point(a, b, time * vel, normal),
         },
         Touch::Overlapping => {
-            let (normal, depth) = penetration(&x, &y, vel);
+            let (normal, depth) = penetration(a, b, vel);
             CastHit {
                 time: 0.0,
                 normal,
-                point: contact_point(&x, &y, depth * normal, normal),
+                point: contact_point(a, b, depth * normal, normal),
             }
         }
-    })
+    }))
+}
+
+/// [`formula_hit`] for points, balls and boxes: `None` for any other pair.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn basic_formula_hit(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<CastHit>> {
+    let Some(touch) = basic_touch(a, b, vel)? else {
+        return Some(None);
+    };
+    Some(Some(match touch {
+        Touch::At { time, normal } => CastHit {
+            time,
+            normal,
+            point: basic_contact_point(a, b, time * vel, normal),
+        },
+        Touch::Overlapping => {
+            let (normal, depth) = basic_penetration(a, b, vel);
+            CastHit {
+                time: 0.0,
+                normal,
+                point: basic_contact_point(a, b, depth * normal, normal),
+            }
+        }
+    }))
 }
 
 /// How `a`, moving at `vel`, first touches `b` from now on, by the pair's exact formula:
@@ -163,16 +214,10 @@ where
 #[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn touch(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<Touch>> {
     use Form::{Ball, Point, Polygon, Rect, Rounded, Segment};
+    if Form::are_basic(a, b) {
+        return basic_touch(a, b, vel);
+    }
     Some(match (a, b) {
-        (Point(p), Point(q)) => Touch::from_span(point_point(*p, *q, vel), vel),
-        (Point(p), Ball(q, r)) | (Ball(p, r), Point(q)) => point_ball_touch(*p - *q, *r, vel),
-        (Ball(p, r), Ball(q, s)) => point_ball_touch(*p - *q, r + s, vel),
-        (Ball(p, r), Rect(rect)) => ball_rect_touch(*p, *r, rect, vel),
-        // `b` moving at `-vel` is `a` moving at `vel`.
-        (Rect(rect), Ball(p, r)) => ball_rect_touch(*p, *r, rect, -vel).map(Touch::swapped),
-        (Point(p), Rect(rect)) => aligned_touch(*p, rect.half, rect, vel),
-        (Rect(rect), Point(p)) => aligned_touch(*p, rect.half, rect, -vel).map(Touch::swapped),
-        (Rect(r), Rect(s)) => rect_rect_touch(r, s, vel),
         (Point(_), Segment(_)) | (Segment(_), Point(_) | Segment(_)) => {
             Touch::inlined_from_span(crossing_span(a, b, vel), vel)
         }
@@ -189,6 +234,24 @@ pub(super) fn touch(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<Touc
         (Ball(..), Polygon(_)) | (Polygon(_), Ball(..)) => {
             at_rest(a, b, vel)?.then_some(Touch::Overlapping)
         }
+        _ => return None,
+    })
+}
+
+/// [`touch`] for points, balls and boxes: `None` for any other pair.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn basic_touch(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<Touch>> {
+    use Form::{Ball, Point, Rect};
+    Some(match (a, b) {
+        (Point(p), Point(q)) => Touch::from_span(point_point(*p, *q, vel), vel),
+        (Point(p), Ball(q, r)) | (Ball(p, r), Point(q)) => point_ball_touch(*p - *q, *r, vel),
+        (Ball(p, r), Ball(q, s)) => point_ball_touch(*p - *q, r + s, vel),
+        (Ball(p, r), Rect(rect)) => ball_rect_touch(*p, *r, rect, vel),
+        // `b` moving at `-vel` is `a` moving at `vel`.
+        (Rect(rect), Ball(p, r)) => ball_rect_touch(*p, *r, rect, -vel).map(Touch::swapped),
+        (Point(p), Rect(rect)) => aligned_touch(*p, rect.half, rect, vel),
+        (Rect(rect), Point(p)) => aligned_touch(*p, rect.half, rect, -vel).map(Touch::swapped),
+        (Rect(r), Rect(s)) => rect_rect_touch(r, s, vel),
         _ => return None,
     })
 }
@@ -214,12 +277,21 @@ fn at_rest(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<bool> {
 /// in five, and 2D ball–ball `toi` took 14.4 ns that way, where it takes 7.8 this way.
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn entry(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<f32>> {
+    if Form::are_basic(a, b) {
+        return basic_entry(a, b, vel);
+    }
+    Some(touch(a, b, vel)?.map(Touch::time))
+}
+
+/// [`entry`] for points, balls and boxes: `None` for any other pair.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn basic_entry(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<f32>> {
     use Form::{Ball, Point};
     match (a, b) {
         (Point(_) | Ball(..), Ball(..)) | (Ball(..), Point(_)) => {
-            Some(entry_and_exit(a, b, vel)?.map(|(entry, _)| entry))
+            Some(basic_entry_and_exit(a, b, vel)?.map(|(entry, _)| entry))
         }
-        _ => Some(touch(a, b, vel)?.map(Touch::time)),
+        _ => Some(basic_touch(a, b, vel)?.map(Touch::time)),
     }
 }
 
@@ -229,18 +301,10 @@ fn entry(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<f32>> {
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn entry_and_exit(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<(f32, f32)>> {
     use Form::{Ball, Point, Polygon, Rect, Rounded, Segment};
+    if Form::are_basic(a, b) {
+        return basic_entry_and_exit(a, b, vel);
+    }
     Some(match (a, b) {
-        (Point(p), Point(q)) => Span::forward(point_point(*p, *q, vel)),
-        (Point(p), Ball(q, r)) | (Ball(p, r), Point(q)) => {
-            point_ball_entry_and_exit(*p - *q, *r, vel)
-        }
-        (Ball(p, r), Ball(q, s)) => point_ball_entry_and_exit(*p - *q, r + s, vel),
-        (Ball(p, r), Rect(rect)) => ball_rect_entry_and_exit(*p, *r, rect, vel),
-        // `b` moving at `-vel` is `a` moving at `vel`.
-        (Rect(rect), Ball(p, r)) => ball_rect_entry_and_exit(*p, *r, rect, -vel),
-        (Point(p), Rect(rect)) => aligned_entry_and_exit(*p, rect.half, rect, vel),
-        (Rect(rect), Point(p)) => aligned_entry_and_exit(*p, rect.half, rect, -vel),
-        (Rect(r), Rect(s)) => rect_rect_entry_and_exit(r, s, vel),
         (Point(_), Segment(_)) | (Segment(_), Point(_) | Segment(_)) => {
             Span::forward(crossing_span(a, b, vel))
         }
@@ -261,11 +325,34 @@ fn entry_and_exit(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<(f32, 
     })
 }
 
+/// [`entry_and_exit`] for points, balls and boxes: `None` for any other pair.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn basic_entry_and_exit(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<(f32, f32)>> {
+    use Form::{Ball, Point, Rect};
+    Some(match (a, b) {
+        (Point(p), Point(q)) => Span::forward(point_point(*p, *q, vel)),
+        (Point(p), Ball(q, r)) | (Ball(p, r), Point(q)) => {
+            point_ball_entry_and_exit(*p - *q, *r, vel)
+        }
+        (Ball(p, r), Ball(q, s)) => point_ball_entry_and_exit(*p - *q, r + s, vel),
+        (Ball(p, r), Rect(rect)) => ball_rect_entry_and_exit(*p, *r, rect, vel),
+        // `b` moving at `-vel` is `a` moving at `vel`.
+        (Rect(rect), Ball(p, r)) => ball_rect_entry_and_exit(*p, *r, rect, -vel),
+        (Point(p), Rect(rect)) => aligned_entry_and_exit(*p, rect.half, rect, vel),
+        (Rect(rect), Point(p)) => aligned_entry_and_exit(*p, rect.half, rect, -vel),
+        (Rect(r), Rect(s)) => rect_rect_entry_and_exit(r, s, vel),
+        _ => return None,
+    })
+}
+
 /// A point where `a`, moved by `shift`, touches `b`, with `normal` the contact's normal. Only
 /// for pairs with an exact formula.
 #[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn contact_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec2) -> Vec2 {
     use Form::{Ball, Point, Rect, Rounded};
+    if Form::are_basic(a, b) {
+        return basic_contact_point(a, b, shift, normal);
+    }
     match (a, b) {
         (_, Point(q)) => *q,
         (Point(p), _) => *p + shift,
@@ -274,6 +361,20 @@ pub(super) fn contact_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec
         (Rect(r), Rect(s)) => rect_contact_point(r, s, shift, normal),
         (Rounded(..), _) | (_, Rounded(..)) => rounded_contact_point(a, b, shift, normal),
         _ => facing_point(a, b, shift, normal),
+    }
+}
+
+/// [`contact_point`] for points, balls and boxes.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn basic_contact_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec2) -> Vec2 {
+    use Form::{Ball, Point, Rect};
+    match (a, b) {
+        (_, Point(q)) => *q,
+        (Point(p), _) => *p + shift,
+        (_, Ball(q, r)) => *q + normal * *r,
+        (Ball(p, r), _) => *p + shift - normal * *r,
+        (Rect(r), Rect(s)) => rect_contact_point(r, s, shift, normal),
+        _ => unreachable!("not a point, ball or box"),
     }
 }
 
@@ -603,17 +704,6 @@ impl RoundedPair {
         }
     }
 
-    /// Whether the forms are one of the pairs of [`of`](Self::of), or a capsule's pair that
-    /// has no formula.
-    #[cfg_attr(not(debug_assertions), inline(always))]
-    pub(super) fn is_pair(a: &Form<'_>, b: &Form<'_>) -> bool {
-        use Form::{Ball, Rounded, Segment};
-        matches!(
-            (a, b),
-            (Rounded(..), _) | (_, Rounded(..)) | (Ball(..), Segment(_)) | (Segment(_), Ball(..))
-        )
-    }
-
     /// Whether the shapes overlap (touching counts).
     #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn overlaps(&self) -> bool {
@@ -652,26 +742,22 @@ impl RoundedPair {
 }
 
 impl<'a> Form<'a> {
+    /// The collider's form: a point, ball or box's by [`basic`](Self::basic), which is all a
+    /// [basic](Shape::BASIC) shape's code has.
     #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn of<S: Shape, T: Transformation2d>(c: &Collider<'a, S, T>) -> Self {
-        let at = c.transformation.apply_to_origin();
         let shape = c.shape.primitive();
-        if let Primitive::Point = shape {
-            return Form::Point(at);
+        if S::BASIC {
+            return Self::basic(shape, c.transformation);
+        }
+        if let Primitive::Point | Primitive::Ball(_) | Primitive::Box2d(_) = shape {
+            return Self::basic(shape, c.transformation);
         }
         let Some((rot, scale)) = c.transformation.rotation_and_scale() else {
             return Form::Other;
         };
+        let at = c.transformation.apply_to_origin();
         match shape {
-            // A ball stays a ball only if it is scaled the same along both axes. Compared as
-            // bits, which is the same but for NaN, so that a scale that is one number, as
-            // `Transform2d`'s, is known to be uniform without a check: a float compared with
-            // itself isn't, as it could be NaN.
-            Primitive::Ball(ball) if scale.x.abs().to_bits() == scale.y.abs().to_bits() => {
-                Form::Ball(at, ball.radius * scale.x.abs())
-            }
-            // Mirroring a box leaves it as it was.
-            Primitive::Box2d(b) => Form::Rect(Rect::new(at, rot, b.half_size * scale.abs())),
             Primitive::Poly2d(poly) => {
                 let local = poly.vertices();
                 let vertices = if rot == Rotation2d::IDENTITY && scale == Vec2::ONE {
@@ -712,6 +798,39 @@ impl<'a> Form<'a> {
             }
             _ => Form::Other,
         }
+    }
+
+    /// The form of a point, a ball or a box, `shape`, placed by `transformation`: any other
+    /// shape's is [`Other`](Form::Other).
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn basic<T: Transformation2d>(shape: Primitive<'_>, transformation: &T) -> Self {
+        let at = transformation.apply_to_origin();
+        if let Primitive::Point = shape {
+            return Form::Point(at);
+        }
+        let Some((rot, scale)) = transformation.rotation_and_scale() else {
+            return Form::Other;
+        };
+        match shape {
+            // A ball stays a ball only if it is scaled the same along both axes. Compared as
+            // bits, which is the same but for NaN, so that a scale that is one number, as
+            // `Transform2d`'s, is known to be uniform without a check: a float compared with
+            // itself isn't, as it could be NaN.
+            Primitive::Ball(ball) if scale.x.abs().to_bits() == scale.y.abs().to_bits() => {
+                Form::Ball(at, ball.radius * scale.x.abs())
+            }
+            // Mirroring a box leaves it as it was.
+            Primitive::Box2d(b) => Form::Rect(Rect::new(at, rot, b.half_size * scale.abs())),
+            _ => Form::Other,
+        }
+    }
+
+    /// Whether both forms are a point's, a ball's or a box's, which the basic pairs' own
+    /// formulas take.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn are_basic(a: &Self, b: &Self) -> bool {
+        let basic = |form: &Self| matches!(form, Form::Point(_) | Form::Ball(..) | Form::Rect(_));
+        basic(a) && basic(b)
     }
 
     /// The point that [`span`](Self::span) measures from, for a point, ball, box, polygon or

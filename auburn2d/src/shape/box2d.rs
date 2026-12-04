@@ -68,4 +68,6 @@ impl Shape for Box2d {
     fn primitive(&self) -> super::Primitive<'_> {
         super::Primitive::Box2d(self)
     }
+
+    const BASIC: bool = true;
 }

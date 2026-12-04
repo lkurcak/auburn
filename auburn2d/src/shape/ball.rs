@@ -58,4 +58,6 @@ impl Shape for Ball {
     fn primitive(&self) -> super::Primitive<'_> {
         super::Primitive::Ball(self)
     }
+
+    const BASIC: bool = true;
 }

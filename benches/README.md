@@ -55,10 +55,11 @@ Times depend on the machine and on what else runs on it, so there are none here:
 
 ## Which loops a change moved
 
-A change to one pair's code can move the loops of pairs that never run it, as LLVM inlines and
-lays out a query before it folds away the arms that a pair never takes.
-[`diff-loops.py`](diff-loops.py) builds the benchmarks' assembly for two versions of the code,
-and diffs the loop that times each benchmark with the other version's:
+A change to one basic pair's code can move the loops of the others, which never run it, as LLVM
+inlines and lays out a query before it folds away the arms that a pair never takes. The other
+pairs' code can't: a query takes the basic pairs by a path of their own, which leaves it out
+(`Shape::BASIC`). [`diff-loops.py`](diff-loops.py) builds the benchmarks' assembly for two
+versions of the code, and diffs the loop that times each benchmark with the other version's:
 
 ```sh
 python3 benches/diff-loops.py                     # the working tree against main
