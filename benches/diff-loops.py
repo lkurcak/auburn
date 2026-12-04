@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Which of the benchmarks' loops a change moved, and how.
 
-Builds the assembly of `queries2d` and `queries3d` for two versions of the code, finds the loop
-that times each benchmark, and diffs each with the other version's:
+Builds the assembly of the benchmarks, the basic pairs' `queries2d` and `queries3d` and the
+segments' and capsules' `segments2d` and `segments3d`, for two versions of the code, finds the
+loop that times each benchmark, and diffs each with the other version's:
 
     python3 benches/diff-loops.py                    # the working tree against main
     python3 benches/diff-loops.py HEAD~1 HEAD        # two commits
@@ -37,7 +38,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WORK = ROOT / "target" / "loops"
-BENCHES = ("queries2d", "queries3d")
+BENCHES = ("queries2d", "queries3d", "segments2d", "segments3d")
 TOOLCHAIN = None  # rustup's default, or the one `--toolchain` names
 
 LABEL = re.compile(r"^([^\s:#][^\s:]*):")
@@ -104,13 +105,20 @@ def build(source, target, bench):
     return [newest(target, bench), newest(target, f"auburn{bench[-2:]}")]
 
 
+def exists_at(commit, bench):
+    return subprocess.run(["git", "cat-file", "-e", f"{commit}:benches/{bench}.rs"],
+                          cwd=ROOT, capture_output=True).returncode == 0
+
+
 def assembly_at(ref, benches):
     """Each bench's assembly at a commit, built in a directory of its own, as cargo takes two
-    checkouts of one workspace that share a target directory for the same."""
+    checkouts of one workspace that share a target directory for the same. A bench that the
+    commit doesn't have has none."""
     try:
         commit = git("rev-parse", "--verify", f"{ref}^{{commit}}")
     except subprocess.CalledProcessError:
         fail(f"no commit {ref}")
+    benches = [bench for bench in benches if exists_at(commit, bench)]
     cache = WORK / (commit[:12] + (f"-{TOOLCHAIN}" if TOOLCHAIN else ""))
     # A build by another rustc is another build.
     rustc = subprocess.run(["rustc", *toolchain(), "-vV"], cwd=ROOT, check=True,
@@ -281,18 +289,24 @@ def shape(type_name):
     return re.sub(r"[23]d$", "", type_name.rsplit("::", 1)[-1].lower())
 
 
-def loops(asm, dim):
+def loops(asm, bench):
     """Each benchmark's loop, by id.
 
     Each kind of pair has a function `queries`, which `compare`s the five queries, and each
     `Bencher::iter` that it reaches, through the calls and vtables that lead to one, is one of
     their loops. The loop's answer says which query it times. auburn's and parry's are closures
-    of `queries`, auburn's first, and a formula's is a closure of `by_pair` or `moving`."""
+    of `queries`, auburn's first, and a formula's is a closure of `by_pair` or `moving`. They
+    are the bench's own, or of the harness that the benches of a dimension share, `pairs2d` or
+    `pairs3d`."""
     found = {}
+    dim = bench[-2:]
+    harness = rf"{bench}::(?:pairs{dim}::)?"
+    anchor, closure = re.compile(harness + r"queries::<"), re.compile(harness + r"queries<")
+    formula = re.compile(harness + r"(?:by_pair|moving)<")
     anchors = [(key, name) for key, name in asm.name.items()
-               if asm.is_function(key) and name.startswith(f"queries{dim}::queries::<")]
+               if asm.is_function(key) and anchor.match(name)]
     if not anchors:
-        fail(f"no function queries{dim}::queries, to find the loops from: inlined?")
+        fail(f"no function {bench}::queries, to find the loops from: inlined?")
     for anchor, name in anchors:
         a, b, transformation = args_after(args_after(name, "queries::<")[0], "auburn::Of<")
         pair = f"{shape(a)}-{shape(b)}/{transformation.rsplit('::', 1)[-1]}"
@@ -305,9 +319,9 @@ def loops(asm, dim):
             if not query:
                 fail(f"no query answers {answer}")
             closures, formulas = by_query[query]
-            if routine.startswith(f"queries{dim}::queries<"):
+            if closure.match(routine):
                 closures.append((closure_number(routine), loop))
-            elif not routine.startswith((f"queries{dim}::by_pair<", f"queries{dim}::moving<")):
+            elif not formula.match(routine):
                 fail(f"can't tell whose loop {asm.name[loop]} is")
             elif " fn(" not in routine:
                 # A missing formula is a `None` of a function's type, never timed.
@@ -382,13 +396,13 @@ def main():
         description="Which of the benchmarks' loops a change moved, and how.")
     parser.add_argument("base", nargs="?", default="main", help="a commit (default: main)")
     parser.add_argument("head", nargs="?", help="a commit (default: the working tree)")
-    parser.add_argument("--bench", choices=["2d", "3d"], help="only this one")
+    parser.add_argument("--bench", choices=["2d", "3d"], help="only this dimension's")
     parser.add_argument("--diff", action="store_true", help="print each change's diff")
     parser.add_argument("--toolchain", help="build with this rustup toolchain, such as stable")
     args = parser.parse_args()
     global TOOLCHAIN
     TOOLCHAIN = args.toolchain
-    benches = [f"queries{args.bench}"] if args.bench else list(BENCHES)
+    benches = [bench for bench in BENCHES if not args.bench or bench.endswith(args.bench)]
     head_name = args.head or "the working tree"
 
     base = assembly_at(args.base, benches)
@@ -397,9 +411,10 @@ def main():
     for side in ("base", "head"):
         shutil.rmtree(WORK / side, ignore_errors=True)
     for bench in benches:
-        dim = bench[-2:]
-        old, new = Asm(base[bench]), Asm(head[bench])
-        old_loops, new_loops = loops(old, dim), loops(new, dim)
+        if bench not in base and bench not in head:
+            continue
+        old, new = (Asm(files[bench]) if bench in files else None for files in (base, head))
+        old_loops, new_loops = (loops(asm, bench) if asm else {} for asm in (old, new))
         same, changed, calls_changed, only = [], [], [], []
         for id in sorted(old_loops.keys() | new_loops.keys()):
             a = old_loops.get(id) and listing(old, old_loops[id])

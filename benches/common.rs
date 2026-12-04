@@ -110,9 +110,11 @@ impl Close for auburn3d::prelude::CastHit {
 /// One query for one kind of pair, timed for auburn, for parry and for the hand-written
 /// formula if there is one.
 ///
-/// First the formula and parry have to agree on every pair, so that the benchmark times what
-/// it says. Where auburn's answers differ from theirs, it says so, without stopping: finding
-/// out how wrong auburn is is the randomized suites' job.
+/// First the formula has to agree with parry or with auburn on every pair, so that the
+/// benchmark times what it says: a formula with a wrong sign or the wrong side agrees with
+/// neither. Where auburn's answers differ from the formula's, or from parry's if there is none,
+/// it says so, without stopping: finding out how wrong auburn is is the randomized suites' job.
+/// So it does where parry's alone differ from the formula's, as where parry stops short.
 pub fn compare<R: Close + Debug>(
     c: &mut Criterion,
     id: &str,
@@ -120,32 +122,30 @@ pub fn compare<R: Close + Debug>(
     parry: impl Fn(usize) -> R,
     formula: Option<impl Fn(usize) -> R>,
 ) {
-    let mut differ = (0..PAIRS).filter_map(|i| {
-        let expected = match &formula {
-            Some(formula) => {
-                let (expected, theirs) = (formula(i), parry(i));
-                assert!(
-                    expected.close(&theirs),
-                    "{id}, pair {i}: the formula gives {expected:?}, parry {theirs:?}"
-                );
-                expected
-            }
-            None => parry(i),
+    let (mut ours_differ, mut theirs_differ) = (Differ::default(), Differ::default());
+    for i in 0..PAIRS {
+        let (expected, theirs) = match &formula {
+            Some(formula) => (formula(i), Some(parry(i))),
+            None => (parry(i), None),
         };
         let ours = auburn(i);
-        (!ours.close(&expected)).then(|| format!("pair {i}: {ours:?}, not {expected:?}"))
-    });
-    if let Some(first) = differ.next() {
-        let count = 1 + differ.count();
-        let reference = if formula.is_some() {
-            "the formula"
-        } else {
-            "parry"
-        };
-        println!(
-            "{id}: auburn differs from {reference} on {count} of {PAIRS} pairs, such as {first}"
-        );
+        if let Some(theirs) = theirs {
+            assert!(
+                expected.close(&theirs) || expected.close(&ours),
+                "{id}, pair {i}: the formula gives {expected:?}, parry {theirs:?} and auburn \
+                 {ours:?}"
+            );
+            theirs_differ.add(i, &theirs, &expected);
+        }
+        ours_differ.add(i, &ours, &expected);
     }
+    let reference = if formula.is_some() {
+        "the formula"
+    } else {
+        "parry"
+    };
+    ours_differ.say(&format!("{id}: auburn differs from {reference}"));
+    theirs_differ.say(&format!("{id}: parry differs from the formula"));
 
     let mut group = c.benchmark_group(id);
     group.bench_function("auburn", |b| run(b, &auburn));
@@ -154,6 +154,30 @@ pub fn compare<R: Close + Debug>(
         group.bench_function("formula", |b| run(b, formula));
     }
     group.finish();
+}
+
+/// The pairs on which one implementation's answers differ from another's: how many, and the
+/// first.
+#[derive(Default)]
+struct Differ {
+    count: usize,
+    first: Option<String>,
+}
+
+impl Differ {
+    fn add<R: Close + Debug>(&mut self, i: usize, answer: &R, expected: &R) {
+        if !answer.close(expected) {
+            self.count += 1;
+            self.first
+                .get_or_insert_with(|| format!("pair {i}: {answer:?}, not {expected:?}"));
+        }
+    }
+
+    fn say(&self, who: &str) {
+        if let Some(first) = &self.first {
+            println!("{who} on {} of {PAIRS} pairs, such as {first}", self.count);
+        }
+    }
 }
 
 /// Times `query` over the pairs in an [`Order`], one pair per iteration.

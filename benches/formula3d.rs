@@ -21,13 +21,14 @@ pub struct Body {
     pub rot: Quat,
     /// The radius, if it is a ball.
     pub radius: f32,
-    /// The half size, if it is a box.
+    /// The half size, if it is a box, and the core's, if it is a segment or a capsule: the box
+    /// of no width along it, from `-half_size` to `half_size`.
     pub half_size: Vec3,
 }
 
 /// The time, the normal out of the shape, and how deep the point is in it then: 0 unless it
 /// is inside from the start.
-type Entry = (f32, Vec3, f32);
+pub type Entry = (f32, Vec3, f32);
 
 /// A sphere of `radius` at the origin, and a point at `p` moving at `v`.
 pub mod sphere {
@@ -205,7 +206,7 @@ pub mod rounded {
 /// `a`'s center where it first touches `b`, from an entry relative to `b`'s center: moved out
 /// along the normal if it starts inside.
 #[inline(always)]
-fn hit((time, normal, depth): Entry, a: &Body, vel: Vec3) -> (f32, Vec3, Vec3) {
+pub fn hit((time, normal, depth): Entry, a: &Body, vel: Vec3) -> (f32, Vec3, Vec3) {
     (time, normal, a.pos + vel * time + normal * depth)
 }
 
