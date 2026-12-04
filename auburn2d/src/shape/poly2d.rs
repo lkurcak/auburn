@@ -1,5 +1,6 @@
 use crate::Vec2;
 use crate::prelude::Box2d;
+use crate::sealed::Flag;
 use std::f32::consts::TAU;
 use std::sync::Arc;
 
@@ -173,6 +174,6 @@ impl Shape for Poly2d {
         super::Primitive::Poly2d(self)
     }
 
-    const BOX: bool = false;
-    const SEGMENT: bool = false;
+    const BOX: Flag = Flag(false);
+    const SEGMENT: Flag = Flag(false);
 }

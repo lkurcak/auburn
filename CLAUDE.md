@@ -444,6 +444,12 @@ The fourth review (agent, 4 Dec 2026, #89). What it changes goes out in 0.7.0:
   free to change. A game's shapes and transformations keep the defaults, which are always right:
   set wrongly, the constants gave the same answers by slower paths, but `BASIC` on a capsule,
   whose `penetrates` then went through EPA.
+- Their type is `sealed::Flag(pub(crate) bool)`, public in a private module, and a query reads
+  one as `S::BASIC.0` (#91). A trait has no other way to keep a constant from being overridden:
+  a game can't name the type, nor leave it to inference, as `const BASIC: _` is an error. The
+  doctests in `sealed.rs` try both, and reading one, and fail to compile; on stable, rustdoc
+  doesn't check a `compile_fail`'s error code, so each tries one line in an example that compiles
+  without it. The benchmarks' loops are `main`'s.
 - `Rotation2d` is made from an angle by `from_angle`, as `Transform2d` is, and gives it back by
   `angle`.
 - `Shape2d` stays `Copy`, with `const fn` constructors, and has no polygon, whose vertices are an

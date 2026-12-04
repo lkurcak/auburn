@@ -1,4 +1,5 @@
 use crate::Vec3;
+use crate::sealed::Flag;
 
 use super::Shape;
 
@@ -38,7 +39,7 @@ impl Shape for Ball {
         super::Primitive::Ball(self)
     }
 
-    const BASIC: bool = true;
-    const BOX: bool = false;
-    const SEGMENT: bool = false;
+    const BASIC: Flag = Flag(true);
+    const BOX: Flag = Flag(false);
+    const SEGMENT: Flag = Flag(false);
 }

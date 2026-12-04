@@ -106,7 +106,7 @@ where
     {
         return turned_boxes::entry_and_exit(r, s, vel);
     }
-    let entry_and_exit = if S1::BASIC && S2::BASIC {
+    let entry_and_exit = if S1::BASIC.0 && S2::BASIC.0 {
         basic_entry_and_exit(&x, &y, vel)
     } else {
         entry_and_exit(&x, &y, vel)
@@ -178,7 +178,7 @@ where
     {
         return turned_boxes::touch(r, s, vel).map(Touch::time);
     }
-    let entry = if S1::BASIC && S2::BASIC {
+    let entry = if S1::BASIC.0 && S2::BASIC.0 {
         basic_entry(&x, &y, vel)
     } else {
         entry(&x, &y, vel)
@@ -271,7 +271,7 @@ where
     {
         return turned_boxes::hit(r, s, vel);
     }
-    let hit = if S1::BASIC && S2::BASIC {
+    let hit = if S1::BASIC.0 && S2::BASIC.0 {
         basic_formula_hit(&x, &y, vel)
     } else {
         formula_hit(&x, &y, vel)
@@ -793,7 +793,7 @@ impl Span {
 /// the pair's forms instead, after the basic pairs, the test made 2D ball–capsule `cast`, which
 /// never runs it, three times the size, as LLVM inlined it otherwise.
 pub(super) const fn can_be_box_and_segment<S1: Shape, S2: Shape>() -> bool {
-    (S1::BOX && S2::SEGMENT) || (S1::SEGMENT && S2::BOX)
+    (S1::BOX.0 && S2::SEGMENT.0) || (S1::SEGMENT.0 && S2::BOX.0)
 }
 
 /// Whether shapes `S1` and `S2` can only be a box and a segment, either way round, as a [`Box2d`]
@@ -808,8 +808,8 @@ pub(super) const fn can_be_box_and_segment<S1: Shape, S2: Shape>() -> bool {
 ///
 /// [`Box2d`]: crate::shape::Box2d
 pub(super) const fn are_box_and_segment<S1: Shape, S2: Shape>() -> bool {
-    (S1::BOX && !S1::SEGMENT && S2::SEGMENT && !S2::BOX)
-        || (S1::SEGMENT && !S1::BOX && S2::BOX && !S2::SEGMENT)
+    (S1::BOX.0 && !S1::SEGMENT.0 && S2::SEGMENT.0 && !S2::BOX.0)
+        || (S1::SEGMENT.0 && !S1::BOX.0 && S2::BOX.0 && !S2::SEGMENT.0)
 }
 
 /// A collider in world space, in a form with exact casts if it has one.
@@ -1021,20 +1021,20 @@ impl<'a> Form<'a> {
         let shape = c.shape.primitive();
         // The queries leave out the test of two boxes turned different ways by these.
         debug_assert!(
-            S::BOX || !matches!(shape, Primitive::Box2d(_)),
+            S::BOX.0 || !matches!(shape, Primitive::Box2d(_)),
             "a shape that can't be a box is one"
         );
         debug_assert!(
-            S::SEGMENT || !matches!(shape, Primitive::Segment(_)),
+            S::SEGMENT.0 || !matches!(shape, Primitive::Segment(_)),
             "a shape that can't be a segment is one"
         );
         debug_assert!(
-            T::TURNS
+            T::TURNS.0
                 || (c.transformation.rotation_and_scale())
                     .is_none_or(|(rot, _)| rot == Rotation2d::IDENTITY),
             "a transformation that can't turn a shape turns it"
         );
-        if S::BASIC {
+        if S::BASIC.0 {
             return Self::basic(shape, c.transformation);
         }
         if let Primitive::Point | Primitive::Ball(_) | Primitive::Box2d(_) = shape {
@@ -1111,7 +1111,7 @@ impl<'a> Form<'a> {
         T1: Transformation2d,
         T2: Transformation2d,
     {
-        if S1::BOX
+        if S1::BOX.0
             && let Form::Rect(r) = &Form::of(a)
             && r.rot == Rotation2d::IDENTITY
         {
@@ -1120,7 +1120,7 @@ impl<'a> Form<'a> {
                 _ => None,
             };
         }
-        if S2::BOX
+        if S2::BOX.0
             && let Form::Rect(r) = &Form::of(b)
             && r.rot == Rotation2d::IDENTITY
         {

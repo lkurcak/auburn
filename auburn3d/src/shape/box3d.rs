@@ -1,4 +1,5 @@
 use crate::Vec3;
+use crate::sealed::Flag;
 
 use super::Shape;
 
@@ -49,6 +50,6 @@ impl Shape for Box3d {
         super::Primitive::Box3d(self)
     }
 
-    const BASIC: bool = true;
-    const SEGMENT: bool = false;
+    const BASIC: Flag = Flag(true);
+    const SEGMENT: Flag = Flag(false);
 }

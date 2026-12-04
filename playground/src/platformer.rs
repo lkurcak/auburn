@@ -777,7 +777,7 @@ impl Platformer {
                     .flat_map(|(end, out)| {
                         (0..=16).map(move |i| {
                             let angle = std::f32::consts::PI * (i as f32 / 16.0 - 0.5);
-                            let dir = Rotation2d::radians(angle) * out;
+                            let dir = Rotation2d::from_angle(angle) * out;
                             view.screen(self.pos + end + dir * c.radius)
                         })
                     });

@@ -1,10 +1,11 @@
 use super::Transformation2d;
 use crate::Rotation2d;
 use crate::Vec2;
+use crate::sealed::Flag;
 
 /// A translation alone. Its inverse is `-v`, and two compose as `a + b`.
 impl Transformation2d for Vec2 {
-    const TURNS: bool = false;
+    const TURNS: Flag = Flag(false);
 
     fn apply_to_origin(&self) -> Vec2 {
         *self

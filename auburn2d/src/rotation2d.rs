@@ -15,7 +15,7 @@ use std::ops::Mul;
 /// use auburn2d::Vec2;
 /// use std::f32::consts::PI;
 ///
-/// let rotation = Rotation2d::radians(PI / 2.0);
+/// let rotation = Rotation2d::from_angle(PI / 2.0);
 /// let v = Vec2::new(1.0, 0.0);
 /// let rotated = rotation * v;
 ///
@@ -40,7 +40,8 @@ impl Rotation2d {
         a: Vec2::new(1.0, 0.0),
     };
 
-    /// Create a rotation from an angle in radians.
+    /// The rotation by `angle`, in radians, from +x toward +y. The counterpart of
+    /// [`angle`](Self::angle).
     ///
     /// # Examples
     ///
@@ -48,10 +49,10 @@ impl Rotation2d {
     /// use auburn2d::Rotation2d;
     /// use std::f32::consts::PI;
     ///
-    /// let rotation = Rotation2d::radians(PI / 2.0);
+    /// let rotation = Rotation2d::from_angle(PI / 2.0);
     /// assert!((rotation.angle() - PI / 2.0).abs() < 1e-6);
     /// ```
-    pub fn radians(angle: f32) -> Self {
+    pub fn from_angle(angle: f32) -> Self {
         let (sin, cos) = angle.sin_cos();
         Self {
             a: Vec2::new(cos, sin),
@@ -85,9 +86,8 @@ impl Rotation2d {
         }
     }
 
-    /// Get the angle of the rotation in radians.
-    ///
-    /// The returned angle is in the range [-PI, PI].
+    /// The angle of the rotation, in radians from +x toward +y, from -π to π. The counterpart of
+    /// [`from_angle`](Self::from_angle).
     pub fn angle(&self) -> f32 {
         self.a.y.atan2(self.a.x)
     }
@@ -103,7 +103,7 @@ impl Rotation2d {
     /// use auburn2d::Vec2;
     /// use std::f32::consts::PI;
     ///
-    /// let rotation = Rotation2d::radians(PI / 2.0);
+    /// let rotation = Rotation2d::from_angle(PI / 2.0);
     /// let inverse = rotation.inverse();
     /// let v = Vec2::new(0.0, 1.0);
     /// let rotated = inverse * v;
@@ -160,7 +160,7 @@ mod tests {
 
     #[test_log::test]
     fn test_rotation2d_x_0deg() {
-        let rotation = Rotation2d::radians(0.0);
+        let rotation = Rotation2d::from_angle(0.0);
         let point = Vec2::X;
         let rotated = rotation * point;
         assert_relative_eq!(rotated, Vec2::X);
@@ -168,7 +168,7 @@ mod tests {
 
     #[test_log::test]
     fn test_rotation2d_x_90deg() {
-        let rotation = Rotation2d::radians(core::f32::consts::FRAC_PI_2);
+        let rotation = Rotation2d::from_angle(core::f32::consts::FRAC_PI_2);
         let point = Vec2::X;
         let rotated = rotation * point;
         assert_relative_eq!(rotated, Vec2::Y);
@@ -176,7 +176,7 @@ mod tests {
 
     #[test_log::test]
     fn test_rotation2d_x_180deg() {
-        let rotation = Rotation2d::radians(core::f32::consts::PI);
+        let rotation = Rotation2d::from_angle(core::f32::consts::PI);
         let point = Vec2::X;
         let rotated = rotation * point;
         assert_relative_eq!(rotated, -Vec2::X);
@@ -184,7 +184,7 @@ mod tests {
 
     #[test_log::test]
     fn test_rotation2d_x_270deg() {
-        let rotation = Rotation2d::radians(core::f32::consts::PI + core::f32::consts::FRAC_PI_2);
+        let rotation = Rotation2d::from_angle(core::f32::consts::PI + core::f32::consts::FRAC_PI_2);
         let point = Vec2::X;
         let rotated = rotation * point;
         assert_relative_eq!(rotated, -Vec2::Y);
@@ -192,7 +192,7 @@ mod tests {
 
     #[test_log::test]
     fn test_rotation2d_x_0deg_inverse() {
-        let rotation = Rotation2d::radians(0.0);
+        let rotation = Rotation2d::from_angle(0.0);
         let rotation = rotation.inverse();
         let point = Vec2::X;
         let rotated = rotation * point;
@@ -201,7 +201,7 @@ mod tests {
 
     #[test_log::test]
     fn test_rotation2d_x_90deg_inverse() {
-        let rotation = Rotation2d::radians(core::f32::consts::FRAC_PI_2);
+        let rotation = Rotation2d::from_angle(core::f32::consts::FRAC_PI_2);
         let rotation = rotation.inverse();
         let point = Vec2::X;
         let rotated = rotation * point;
@@ -210,7 +210,7 @@ mod tests {
 
     #[test_log::test]
     fn test_rotation2d_x_180deg_inverse() {
-        let rotation = Rotation2d::radians(core::f32::consts::PI);
+        let rotation = Rotation2d::from_angle(core::f32::consts::PI);
         let rotation = rotation.inverse();
         let point = Vec2::X;
         let rotated = rotation * point;
@@ -219,7 +219,7 @@ mod tests {
 
     #[test_log::test]
     fn test_rotation2d_x_270deg_inverse() {
-        let rotation = Rotation2d::radians(core::f32::consts::PI + core::f32::consts::FRAC_PI_2);
+        let rotation = Rotation2d::from_angle(core::f32::consts::PI + core::f32::consts::FRAC_PI_2);
         let rotation = rotation.inverse();
         let point = Vec2::X;
         let rotated = rotation * point;
@@ -228,20 +228,20 @@ mod tests {
 
     #[test_log::test]
     fn test_rotation2d_x1_y1_90deg() {
-        let rotation = Rotation2d::radians(core::f32::consts::FRAC_PI_2);
+        let rotation = Rotation2d::from_angle(core::f32::consts::FRAC_PI_2);
         let point = Vec2::new(1.0, 1.0);
         let rotated = rotation * point;
         assert_relative_eq!(rotated, Vec2::new(-1.0, 1.0));
     }
 
     #[test_log::test]
-    fn from_cos_sin_is_radians() {
+    fn from_cos_sin_is_from_angle() {
         for angle in 0..360 {
             let angle = angle as f32 * core::f32::consts::PI / 180.0;
             let (sin, cos) = angle.sin_cos();
             assert_eq!(
                 Rotation2d::from_cos_sin(cos, sin),
-                Rotation2d::radians(angle)
+                Rotation2d::from_angle(angle)
             );
         }
     }
@@ -255,8 +255,8 @@ mod tests {
 
     #[test_log::test]
     fn test_mul_consistency() {
-        let r1 = Rotation2d::radians(core::f32::consts::FRAC_PI_2);
-        let r2 = Rotation2d::radians(core::f32::consts::FRAC_PI_4);
+        let r1 = Rotation2d::from_angle(core::f32::consts::FRAC_PI_2);
+        let r2 = Rotation2d::from_angle(core::f32::consts::FRAC_PI_4);
         let v = Vec2::new(1.0, 1.0);
 
         // * for compose is consistent with apply

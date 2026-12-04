@@ -1,3 +1,4 @@
+use crate::sealed::Flag;
 use crate::{Vec3, prelude::Collider, transformation::Transformation3d};
 
 mod ball;
@@ -39,8 +40,11 @@ pub trait Shape {
     /// The query picks the path by an `if` on this constant, and once it knows the shapes, rustc
     /// leaves out the other arm before LLVM sees it. So the other pairs' code never reaches the
     /// basic pairs', where it moved their loops though they never ran it.
+    ///
+    /// Sealed: its type, `sealed::Flag`, is one a game can't name, so a game's own shapes keep
+    /// the default, which is always right.
     #[doc(hidden)]
-    const BASIC: bool = false;
+    const BASIC: Flag = Flag(false);
 
     /// Whether the shape can be a box: `false` for those that never are, as a [`Point`], a
     /// [`Ball`], a [`Segment`] and a [`Capsule`]. Any other shape keeps `true`, as its
@@ -50,8 +54,11 @@ pub trait Shape {
     /// of their transformations can turn them, after an `if` on this constant and
     /// [`Transformation3d::TURNS`]. So rustc leaves the test out of the other pairs' code, which
     /// it moved, though they never ran it.
+    ///
+    /// Sealed: its type, `sealed::Flag`, is one a game can't name, so a game's own shapes keep
+    /// the default, which is always right.
     #[doc(hidden)]
-    const BOX: bool = true;
+    const BOX: Flag = Flag(true);
 
     /// Whether the shape can be a segment: `false` for those that never are, as a [`Point`], a
     /// [`Ball`], a [`Box3d`] and a [`Capsule`]. Any other shape keeps `true`, as its
@@ -61,8 +68,11 @@ pub trait Shape {
     /// boxes, only if one shape can be a box and the other a segment, after an `if` on this
     /// constant and [`BOX`](Self::BOX). So rustc leaves the test out of the other pairs' code,
     /// which it moved, though they never ran it.
+    ///
+    /// Sealed: its type, `sealed::Flag`, is one a game can't name, so a game's own shapes keep
+    /// the default, which is always right.
     #[doc(hidden)]
-    const SEGMENT: bool = true;
+    const SEGMENT: Flag = Flag(true);
 
     fn at<'a, T: Transformation3d>(&'a self, transformation: &'a T) -> Collider<'a, Self, T>
     where

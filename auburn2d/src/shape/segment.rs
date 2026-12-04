@@ -1,5 +1,6 @@
 use super::Shape;
 use crate::Vec2;
+use crate::sealed::Flag;
 
 #[derive(Debug, Clone, Copy, Default)]
 #[cfg_attr(feature = "bevy", derive(bevy::prelude::Component))]
@@ -69,5 +70,5 @@ impl Shape for Segment {
         super::Primitive::Segment(self)
     }
 
-    const BOX: bool = false;
+    const BOX: Flag = Flag(false);
 }

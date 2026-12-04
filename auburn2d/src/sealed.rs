@@ -1,0 +1,91 @@
+//! The type of the hidden constants that pick a query's path: [`Shape::BASIC`], [`Shape::BOX`]
+//! and [`Shape::SEGMENT`], and [`Transformation2d::TURNS`].
+//!
+//! [`Flag`] is public, as a public trait's constant has to be, but this module isn't, so a game
+//! can't name it: not in an `impl`, nor by inference, as `const BASIC: _` is an error (E0121).
+//! So a game's own shapes and transformations keep the defaults, which are always right, and only
+//! auburn's own set them, which `Form::of` checks in a debug build. A trait has no other way to
+//! keep a constant from being overridden.
+//!
+//! The constants say which path auburn takes, not what a game means, and each fast path since #82
+//! has added one, so sealed, they are free to change in any release, as into one set of what a
+//! shape can be. Set by a game, a wrong one gave the same answers by a slower path, but `BASIC`
+//! on a capsule, which sent its `penetrates` through EPA (#89).
+//!
+//! A game's shape implements the support function, and nothing else:
+//!
+//! ```
+//! use auburn2d::prelude::*;
+//!
+//! struct Dot;
+//!
+//! impl Shape for Dot {
+//!     fn support(&self, _: Vec2) -> Vec2 {
+//!         Vec2::ZERO
+//!     }
+//! }
+//!
+//! assert!(Dot.at(&Vec2::ZERO).collides(&Ball::new(1.0).at(&Vec2::ZERO)));
+//! ```
+//!
+//! It can't name the constants' type, which is in this module (E0603):
+//!
+//! ```compile_fail,E0603
+//! # use auburn2d::prelude::*;
+//! # struct Dot;
+//! impl Shape for Dot {
+//! #   fn support(&self, _: Vec2) -> Vec2 {
+//! #       Vec2::ZERO
+//! #   }
+//!     const BASIC: auburn2d::sealed::Flag = <Ball as Shape>::BASIC;
+//! }
+//! ```
+//!
+//! nor leave it to inference (E0121):
+//!
+//! ```compile_fail,E0121
+//! # use auburn2d::prelude::*;
+//! # struct Dot;
+//! impl Shape for Dot {
+//! #   fn support(&self, _: Vec2) -> Vec2 {
+//! #       Vec2::ZERO
+//! #   }
+//!     const BASIC: _ = <Ball as Shape>::BASIC;
+//! }
+//! ```
+//!
+//! nor, for a transformation, `TURNS` (E0121):
+//!
+//! ```compile_fail,E0121
+//! # use auburn2d::prelude::*;
+//! struct At(Vec2);
+//!
+//! impl Transformation2d for At {
+//! #   fn apply_to_origin(&self) -> Vec2 {
+//! #       self.0
+//! #   }
+//! #   fn apply(&self, point: Vec2) -> Vec2 {
+//! #       point + self.0
+//! #   }
+//! #   fn support_direction(&self, dir: Vec2) -> Vec2 {
+//! #       dir
+//! #   }
+//!     const TURNS: _ = <Vec2 as Transformation2d>::TURNS;
+//! }
+//! ```
+//!
+//! nor read one, whose field is auburn's (E0616):
+//!
+//! ```compile_fail,E0616
+//! # use auburn2d::prelude::*;
+//! let basic: bool = <Ball as Shape>::BASIC.0;
+//! ```
+//!
+//! [`Shape::BASIC`]: crate::shape::Shape::BASIC
+//! [`Shape::BOX`]: crate::shape::Shape::BOX
+//! [`Shape::SEGMENT`]: crate::shape::Shape::SEGMENT
+//! [`Transformation2d::TURNS`]: crate::transformation::Transformation2d::TURNS
+
+/// Whether a shape or a transformation takes a path, read as `S::BASIC.0` in a query's `if`,
+/// which rustc folds once it knows the types: see [the module](self).
+pub struct Flag(pub(crate) bool);
