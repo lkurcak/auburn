@@ -67,6 +67,27 @@
 //! assert!(shot.toi(&crate_box.at(&crate_at), ray).is_some_and(|t| t > 1.0));
 //! ```
 //!
+//! # Touching
+//!
+//! Touching counts in a cast too: a shape that touches another and moves away from it, or along
+//! it, still hits it at 0, as one that moves into it does, with the contact's normal. A game that
+//! moves by its own casts compares the normal with `vel` to tell them apart, or moves by
+//! [`move_and_slide`](Collider::move_and_slide), which does.
+//!
+//! ```
+//! use auburn3d::prelude::*;
+//!
+//! // A ball of radius 1 touches a wall whose left side is at x = 1, and moves away from it.
+//! let wall = Box3d::new(Vec3::new(0.5, 4.0, 4.0));
+//! let wall_at = Vec3::new(1.5, 0.0, 0.0);
+//! let vel = Vec3::new(-3.0, 1.0, 0.0);
+//! let hit = Ball::new(1.0).at(&Vec3::ZERO).cast(&wall.at(&wall_at), vel).unwrap();
+//! assert_eq!((hit.time, hit.normal), (0.0, Vec3::NEG_X));
+//!
+//! // It hits the wall now, but doesn't go into it.
+//! assert!(vel.dot(hit.normal) >= 0.0);
+//! ```
+//!
 //! # At rest
 //!
 //! A cast at zero velocity leaves the shapes where they are. If they overlap, they overlap

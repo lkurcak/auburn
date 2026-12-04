@@ -521,7 +521,7 @@ where
 /// How `a`, moving at `vel`, first touches `b` from now on, by the pair's exact formula:
 /// `None` if it has none, and `Some(None)` if they never touch from now on.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn touch(a: &Form, b: &Form, vel: Vec3) -> Option<Option<Touch>> {
+pub(super) fn touch(a: &Form, b: &Form, vel: Vec3) -> Option<Option<Touch>> {
     use Form::{Ball, Cuboid, Point};
     Some(match (a, b) {
         (Point(p), Point(q)) => point_point_touch(*p, *q, vel),
@@ -546,7 +546,7 @@ fn touch(a: &Form, b: &Form, vel: Vec3) -> Option<Option<Touch>> {
 /// A point where `a`, moved by `shift`, touches `b`, with `normal` the contact's normal. Only
 /// for pairs with an exact formula.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn contact_point(a: &Form, b: &Form, shift: Vec3, normal: Vec3) -> Vec3 {
+pub(super) fn contact_point(a: &Form, b: &Form, shift: Vec3, normal: Vec3) -> Vec3 {
     use Form::{Ball, Cuboid, Point};
     match (a, b) {
         (_, Point(q)) => *q,
@@ -611,7 +611,7 @@ where
 
 /// The shortest way out for `a`, which overlaps `b` now: the unit normal out of `b`. `None` if
 /// it can't be found, which happens only for shapes that touch.
-fn way_out<F1, F2>(core_a: F1, core_b: F2, radii: Radii) -> Option<Vec3>
+pub(super) fn way_out<F1, F2>(core_a: F1, core_b: F2, radii: Radii) -> Option<Vec3>
 where
     F1: Fn(Vec3) -> Vec3 + Copy,
     F2: Fn(Vec3) -> Vec3 + Copy,
@@ -967,6 +967,15 @@ impl Cuboid {
             centre: center,
             rot,
             half: Vec3::new(0.5 * length, 0.0, 0.0),
+        }
+    }
+
+    /// The box moved by `shift`.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn shifted(&self, shift: Vec3) -> Self {
+        Self {
+            centre: self.centre + shift,
+            ..*self
         }
     }
 

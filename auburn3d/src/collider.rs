@@ -215,4 +215,54 @@ impl<'a, S: Shape, T: Transformation3d> Collider<'a, S, T> {
     {
         crate::interactions::cast::toi_and_exit(self, other, vel)
     }
+
+    /// Moves this collider at `vel` for `time`, as a kinematic character moves: up to the first
+    /// of `obstacles` in its way, then on along it with what of `vel` doesn't go into it, until
+    /// the time is up. It keeps a thin skin away from them, runs over the seams between boxes
+    /// laid side by side, and slides along the crease where two obstacles meet. See
+    /// [`Slide`](crate::slide::Slide) for what it gives, and [the module](crate::slide) for how
+    /// it slides.
+    ///
+    /// `obstacles` is gone through once, and once more for each hit, so it is a cheap iterator:
+    /// the game's own, of only the obstacles nearby if it has many.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use auburn3d::prelude::*;
+    ///
+    /// // A character 1.8 tall walks along +x and falls, onto a floor of two boxes side by side,
+    /// // whose top is at y = 0, and over the seam between them, at x = 2.
+    /// let player = Capsule::new(Vec3::new(0.0, -0.6, 0.0), Vec3::new(0.0, 0.6, 0.0), 0.3);
+    /// let tile = Box3d::new(Vec3::new(2.0, 1.0, 2.0));
+    /// let floor = [Vec3::new(0.0, -1.0, 0.0), Vec3::new(4.0, -1.0, 0.0)];
+    /// let (mut pos, mut vel) = (Vec3::new(0.0, 1.5, 0.0), Vec3::new(3.0, 0.0, 0.0));
+    /// let dt = 1.0 / 60.0;
+    /// for _ in 0..60 {
+    ///     vel.y -= 20.0 * dt;
+    ///     let obstacles = floor.iter().map(|at| tile.at(at));
+    ///     let slide = player.at(&pos).move_and_slide(obstacles, vel, dt);
+    ///     pos += slide.moved;
+    ///     // Keeping what of `vel` is left, it stops falling once it lands.
+    ///     vel = slide.vel;
+    /// }
+    /// // A second later, it has walked 3 and stands on the floor, a skin above it.
+    /// assert!((pos.x - 3.0).abs() < 1e-4);
+    /// assert!(pos.y > 0.9 && pos.y < 0.91);
+    /// assert_eq!(vel.y, 0.0);
+    /// ```
+    pub fn move_and_slide<'b, S2, T2, O>(
+        &self,
+        obstacles: O,
+        vel: Vec3,
+        time: f32,
+    ) -> crate::slide::Slide
+    where
+        S2: Shape + 'b,
+        T2: Transformation3d + 'b,
+        O: IntoIterator<Item = Collider<'b, S2, T2>>,
+        O::IntoIter: Clone,
+    {
+        crate::interactions::slide::move_and_slide(self, obstacles, vel, time)
+    }
 }

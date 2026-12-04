@@ -4,8 +4,8 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Fast and simple collision queries for games that do their own movement and physics: whether
-two shapes overlap, the shortest way out, when and where a moving shape hits another, and in
-2D, `move_and_slide`, which moves a character up to what is in its way and on along it.
+two shapes overlap, the shortest way out, when and where a moving shape hits another, and
+`move_and_slide`, which moves a character up to what is in its way and on along it.
 auburn has no world and runs no simulation. You call it from your own update, so it fits any
 game, from a bullet hell to a platformer.
 
@@ -54,8 +54,8 @@ let (entry, exit) = ball.at(&ball_at).toi_and_exit(&wall.at(&wall_at), vel).unwr
 assert_eq!((entry, exit), (0.01, 0.07));
 ```
 
-auburn3d's queries are the same in 3D. In 2D, `move_and_slide` moves a character at a velocity
-for a step: up to what is in its way, then on along it.
+auburn3d's queries are the same in 3D. `move_and_slide` moves a character at a velocity for a
+step: up to what is in its way, then on along it, and in 3D along the crease where two meet.
 
 ```rust
 use auburn2d::prelude::*;
@@ -90,7 +90,7 @@ More of each is in the crates' READMEs and docs:
 ## Crates
 
 - [`auburn2d`](./auburn2d) — 2D collision queries: overlaps, the shortest way out, casts and `move_and_slide`
-- [`auburn3d`](./auburn3d) — 3D collision queries: overlaps, the shortest way out and casts
+- [`auburn3d`](./auburn3d) — 3D collision queries: overlaps, the shortest way out, casts and `move_and_slide`
 - [`playground`](./playground) — try auburn2d's queries by hand, or play a bullet hell or a platformer, on the desktop and in the browser
 - [`benches`](./benches) — how fast the basic queries are, next to parry and the formula a game writes by hand
 

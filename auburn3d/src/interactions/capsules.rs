@@ -280,7 +280,7 @@ where
 /// character against a level's walls, is `a`'s center against `b`'s box widened by `a`'s, as for
 /// two boxes.
 #[derive(Clone, Copy)]
-struct RoundedPair {
+pub(super) struct RoundedPair {
     point: Vec3,
     radius: f32,
     cuboid: Cuboid,
@@ -293,7 +293,7 @@ impl RoundedPair {
     /// The pair, if it is one of those: `None` for any other, as for a capsule against a box
     /// turned another way.
     #[cfg_attr(not(debug_assertions), inline(always))]
-    fn of(a: &Form, b: &Form) -> Option<Self> {
+    pub(super) fn of(a: &Form, b: &Form) -> Option<Self> {
         use Form::{Ball, Point, Rounded};
         let pair = |point, radius, cuboid, swapped| {
             Some(Self {
@@ -331,14 +331,14 @@ impl RoundedPair {
 
     /// Whether the shapes overlap (touching counts).
     #[cfg_attr(not(debug_assertions), inline(always))]
-    fn overlaps(&self) -> bool {
+    pub(super) fn overlaps(&self) -> bool {
         in_rounded_aabb(self.cuboid.local(self.point), self.cuboid.half, self.radius)
     }
 
     /// How to part `a` from `b`, which it overlaps, by the shortest move: the unit normal out of
     /// `b`, and how far.
     #[cfg_attr(not(debug_assertions), inline(always))]
-    fn penetration(&self) -> (Vec3, f32) {
+    pub(super) fn penetration(&self) -> (Vec3, f32) {
         let (normal, depth) = ball_cuboid_penetration(self.point, self.radius, &self.cuboid);
         if self.swapped {
             (-normal, depth)
@@ -349,7 +349,7 @@ impl RoundedPair {
 
     /// How `a`, moving at `vel`, first touches `b` from now on.
     #[cfg_attr(not(debug_assertions), inline(always))]
-    fn touch(&self, vel: Vec3) -> Option<Touch> {
+    pub(super) fn touch(&self, vel: Vec3) -> Option<Touch> {
         if self.swapped {
             ball_cuboid_touch(self.point, self.radius, &self.cuboid, -vel).map(Touch::swapped)
         } else {
@@ -371,7 +371,7 @@ impl RoundedPair {
 /// would touch, turned the same way, once `a` has moved towards `b`, along the normal, by their
 /// radii. A capsule's point is that far out from its box's.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn rounded_contact_point(a: &Form, b: &Form, shift: Vec3, normal: Vec3) -> Vec3 {
+pub(super) fn rounded_contact_point(a: &Form, b: &Form, shift: Vec3, normal: Vec3) -> Vec3 {
     use Form::{Ball, Point};
     match (a, b) {
         (_, Point(q)) => *q,
@@ -428,7 +428,7 @@ impl Core {
 /// shortest move, if it overlaps it (touching counts): the unit normal out of `b`, and how far.
 /// Where every way square on to the segments parts them as soon, as for two that cross, the
 /// normal is against `vel`, as far as that goes. `None` outside if the pair has no formula.
-fn way_out(a: &Form, b: &Form, vel: Vec3) -> Option<Option<(Vec3, f32)>> {
+pub(super) fn way_out(a: &Form, b: &Form, vel: Vec3) -> Option<Option<(Vec3, f32)>> {
     let (core_a, core_b) = (Core::of(a)?, Core::of(b)?);
     let radius = core_a.radius + core_b.radius;
     Some(match (&core_a.shape, &core_b.shape) {
