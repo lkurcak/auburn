@@ -33,9 +33,10 @@
 //! is, so every other pair's code stays too, and the cheapest casts take three times as long.
 //! So are the basic pairs' rare paths: as a call, even one that isn't made, ball–ball `toi`
 //! took 10.1 ns instead of 7.8. What only polygons need is kept out of line. Two boxes turned
-//! different ways have a test of their own, in [`turned_boxes`], which says what of it is
-//! inlined. A capsule's casts are inlined as a ball's against a box are, and how they are
-//! written moves the basic pairs' code around: see [`pair_with_capsule`].
+//! different ways have a test of their own, in [`turned_boxes`], inlined, which each cast takes
+//! first, only for shapes and transformations that [can be](turned_boxes::can_be) such boxes.
+//! A capsule's casts are inlined as a ball's against a box are, and how they are written moves
+//! the basic pairs' code around: see [`pair_with_capsule`].
 //!
 //! Inlining is forced only where `debug_assertions` is off, as in release builds and the
 //! benchmarks'. In an unoptimized build nothing folds away the arms a pair never takes, so each
@@ -71,6 +72,11 @@ where
     T2: Transformation2d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
+    if const { turned_boxes::can_be::<S1, S2, T1, T2>() }
+        && let Some((r, s)) = turned_boxes::of(&x, &y)
+    {
+        return turned_boxes::entry_and_exit(r, s, vel);
+    }
     let entry_and_exit = if S1::BASIC && S2::BASIC {
         basic_entry_and_exit(&x, &y, vel)
     } else {
@@ -96,6 +102,11 @@ where
     T2: Transformation2d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
+    if const { turned_boxes::can_be::<S1, S2, T1, T2>() }
+        && let Some((r, s)) = turned_boxes::of(&x, &y)
+    {
+        return turned_boxes::touch(r, s, vel).map(Touch::time);
+    }
     let entry = if S1::BASIC && S2::BASIC {
         basic_entry(&x, &y, vel)
     } else {
@@ -142,6 +153,11 @@ where
     T2: Transformation2d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
+    if const { turned_boxes::can_be::<S1, S2, T1, T2>() }
+        && let Some((r, s)) = turned_boxes::of(&x, &y)
+    {
+        return turned_boxes::hit(r, s, vel);
+    }
     let hit = if S1::BASIC && S2::BASIC {
         basic_formula_hit(&x, &y, vel)
     } else {
@@ -251,7 +267,9 @@ fn basic_touch(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<Touch>> {
         (Rect(rect), Ball(p, r)) => ball_rect_touch(*p, *r, rect, -vel).map(Touch::swapped),
         (Point(p), Rect(rect)) => aligned_touch(*p, rect.half, rect, vel),
         (Rect(rect), Point(p)) => aligned_touch(*p, rect.half, rect, -vel).map(Touch::swapped),
-        (Rect(r), Rect(s)) => rect_rect_touch(r, s, vel),
+        // Turned the same way, `a` overlaps `b` while its center is in a box with both half
+        // sizes. Turned different ways, the casts take them first, by `turned_boxes::of`.
+        (Rect(r), Rect(s)) if r.rot == s.rot => aligned_touch(r.centre, r.half + s.half, s, vel),
         _ => return None,
     })
 }
@@ -340,7 +358,10 @@ fn basic_entry_and_exit(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<
         (Rect(rect), Ball(p, r)) => ball_rect_entry_and_exit(*p, *r, rect, -vel),
         (Point(p), Rect(rect)) => aligned_entry_and_exit(*p, rect.half, rect, vel),
         (Rect(rect), Point(p)) => aligned_entry_and_exit(*p, rect.half, rect, -vel),
-        (Rect(r), Rect(s)) => rect_rect_entry_and_exit(r, s, vel),
+        // As in `basic_touch`.
+        (Rect(r), Rect(s)) if r.rot == s.rot => {
+            aligned_entry_and_exit(r.centre, r.half + s.half, s, vel)
+        }
         _ => return None,
     })
 }
@@ -373,7 +394,7 @@ fn basic_contact_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec2) ->
         (Point(p), _) => *p + shift,
         (_, Ball(q, r)) => *q + normal * *r,
         (Ball(p, r), _) => *p + shift - normal * *r,
-        (Rect(r), Rect(s)) => rect_contact_point(r, s, shift, normal),
+        (Rect(r), Rect(s)) => aligned_contact_point(r, s, shift),
         _ => unreachable!("not a point, ball or box"),
     }
 }
@@ -396,12 +417,21 @@ fn rounded_contact_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec2) 
     point + normal * radius_b
 }
 
-/// [`contact_point`] for two boxes.
+/// [`contact_point`] for two boxes, turned alike or not: two capsules' boxes, or a capsule's and
+/// a box's, as [`rounded_contact_point`] has them. The basic pairs take
+/// [`aligned_contact_point`], as the casts take two boxes turned different ways first.
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn rect_contact_point(a: &Rect, b: &Rect, shift: Vec2, normal: Vec2) -> Vec2 {
     if a.rot != b.rot {
-        return turned_boxes::contact_point(&Form::Rect(*a), &Form::Rect(*b), shift, normal);
+        return turned_boxes::contact_point(a, b, shift, normal);
     }
+    aligned_contact_point(a, b, shift)
+}
+
+/// [`contact_point`] for two boxes turned the same way.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn aligned_contact_point(a: &Rect, b: &Rect, shift: Vec2) -> Vec2 {
+    debug_assert!(a.rot == b.rot, "boxes turned different ways");
     // In `b`'s frame, the middle of where they overlap: on its side, as they touch.
     let center = b.local(a.centre + shift);
     let lo = (center - a.half).max(-b.half);
@@ -747,6 +777,17 @@ impl<'a> Form<'a> {
     #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn of<S: Shape, T: Transformation2d>(c: &Collider<'a, S, T>) -> Self {
         let shape = c.shape.primitive();
+        // The queries leave out the test of two boxes turned different ways by these.
+        debug_assert!(
+            S::BOX || !matches!(shape, Primitive::Box2d(_)),
+            "a shape that can't be a box is one"
+        );
+        debug_assert!(
+            T::TURNS
+                || (c.transformation.rotation_and_scale())
+                    .is_none_or(|(rot, _)| rot == Rotation2d::IDENTITY),
+            "a transformation that can't turn a shape turns it"
+        );
         if S::BASIC {
             return Self::basic(shape, c.transformation);
         }
@@ -1376,27 +1417,6 @@ fn at_least(v: Vec2, floor: Vec2) -> Vec2 {
 fn at_most(v: Vec2, ceiling: Vec2) -> Vec2 {
     let at_most = |v: f32, ceiling: f32| if v < ceiling { v } else { ceiling };
     Vec2::new(at_most(v.x, ceiling.x), at_most(v.y, ceiling.y))
-}
-
-/// How box `a`, moving at `vel`, first touches box `b` from now on.
-#[cfg_attr(not(debug_assertions), inline(always))]
-fn rect_rect_touch(a: &Rect, b: &Rect, vel: Vec2) -> Option<Touch> {
-    if a.rot != b.rot {
-        return turned_boxes::touch(a, b, vel);
-    }
-    // Turned the same way, `a` overlaps `b` while its center is in a box with both half sizes.
-    aligned_touch(a.centre, a.half + b.half, b, vel)
-}
-
-/// When box `a`, moving at `vel`, first touches box `b` from now on, as [`rect_rect_touch`]
-/// finds it, and when it last does.
-#[cfg_attr(not(debug_assertions), inline(always))]
-fn rect_rect_entry_and_exit(a: &Rect, b: &Rect, vel: Vec2) -> Option<(f32, f32)> {
-    if a.rot != b.rot {
-        return turned_boxes::entry_and_exit(a, b, vel);
-    }
-    // Turned the same way, `a` overlaps `b` while its center is in a box with both half sizes.
-    aligned_entry_and_exit(a.centre, a.half + b.half, b, vel)
 }
 
 /// How a point at `p`, moving at `vel`, first touches a box turned as `rect` is, at its center,

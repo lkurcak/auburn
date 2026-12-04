@@ -14,9 +14,9 @@ a change here with a benchmark of the pair it speeds up.
   #57).
 - In #32, Box2d–Poly2d casts took 1.2 times as long as the hand-written ones they replaced,
   which are gone. Two 2D boxes turned different ways have a test of their own since #72.
-- Two 2D boxes turned different ways (#72): `cast` takes 2.1 times `toi`'s time, 39.7 ns
-  against 18.5, much of it the contact point, which works out the pair in `b`'s frame again:
-  left out, `cast` took 28.5 ns, where it took 45 with it, before the far corners went
+- Two 2D boxes turned different ways (#72): `cast` takes 2.2 times `toi`'s time, 34.7 ns
+  against 16.1 (#84), much of it the contact point, which works out the pair in `b`'s frame
+  again: left out, `cast` took 28.5 ns, where it took 45 with it, before the far corners went
   branch-free.
 - 3D GJK under `Transform3d` takes about 7 times as long as at `Vec3`: `collides` for a point
   and a ball took 146 ns against 21 before it had a formula (benchmarks under load, 28 Nov
