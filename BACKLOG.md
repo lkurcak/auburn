@@ -6,6 +6,8 @@
    game's own shapes and transformations can't set them, and `Rotation2d::from_angle` for
    `radians`.
 1. Release 0.7.0.
+1. [3D `move_and_slide`](backlog/move-and-slide-3d.md), as 2D's, with creases: the owner's city
+   walks a capsule through its streets on sliding of its own until then.
 1. [`Shape2d`'s pairs at their shapes' speed](backlog/shape2d-pairs.md): through `Shape2d`, or a
    game's own enum, the basic pairs take up to 14 times their own types' time, as they take the
    other pairs' path.
@@ -15,6 +17,9 @@
 ### Base layer and upkeep
 
 - More shapes: a 3D convex hull/polyhedron shape, and a `Shape3d` enum.
+- A collider's bounding box, in 2D and 3D, exact for each shape and from the support function
+  for a game's own, so that a game's own grid of cells takes any shape: the owner's city works
+  out its capsule's by hand (its `FRICTION.md`).
 - Cleanup: remove the commented-out code and the duplicated iteration constants. In 2D's casts,
   `pair_with_capsule`'s docs and the module's still say that its name moves the basic pairs'
   loops, which #82 ended.
@@ -49,8 +54,6 @@
   crates imports `glam` directly. CI doesn't run that combination.
 - With `--all-features`, cargo warns that the optional `glam` dependency is unused in both crates,
   because bevy's `Vec3` wins (cargo's `unused_dependencies` lint).
-- 3D `move_and_slide`, as 2D's (#50, #56): against two obstacles it slides along their crease,
-  the cross product of their normals, where 2D stops, and it stops against three.
 - On steps shorter than about 1/1000 s, `move_and_slide` finds what a character touches where
   `vel` would take it into the skin, well ahead along a floor: at 10,000 steps a second, a
   character of size 0.5 running at 5 under gravity 30 stops hitting a floor 0.2 before its end,
