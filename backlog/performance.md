@@ -1,7 +1,9 @@
 # Performance
 
-The benchmarks (`cargo bench -p auburn-benches`) cover points, balls and boxes only: time
-a change here with a benchmark of the pair it speeds up.
+The benchmarks (`cargo bench -p auburn-benches`) cover the basic pairs, and since #85 the pairs a
+game has most of segments and capsules, whose casts against a shape turned another way go through
+support functions. Time a change here to any other pair, as a polygon's or a shape of the game's
+own, with a benchmark of the pair it speeds up.
 
 - Poly2d casts under a rotation or a scale collect the polygon's turned vertices into a `Vec`
   on every call. Under a translation alone they don't.

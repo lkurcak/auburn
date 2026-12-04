@@ -38,8 +38,9 @@ default branch, so it has to be true there.
   `#[inline(always)]` alone. The randomized suites use each query for every pair under every
   transformation, and in an unoptimized build nothing folds away the arms a pair never takes,
   so each use carried them all. 2D's suite took 31 s and 10.8 GB to compile before capsules,
-  and 107 s and 27 GB with them, more than CI's runners have: it takes 14 s and 2.8 GB now. The
-  benchmarks' profile has no debug assertions, and their code is the same to the byte (#76).
+  and 107 s and 27 GB with them, more than CI's runners have: built as CI builds it, it takes
+  12 s and 2.4 GB now. The benchmarks' profile has no debug assertions, and their code is the
+  same to the byte (#76).
 
 ## Benchmarks
 
@@ -60,7 +61,7 @@ default branch, so it has to be true there.
   where the loop landed let it: 3D box–box `penetrates` at `Vec3` took 1.5 ns before #67 and
   6.4 since, with the loop the same to the byte, and 15.9 at random, until #71 took out the
   branches the formula doesn't have. A branch on the pairs costs what it would in a game: the
-  formula's `penetrates` takes 8.2 ns there to its `collides`' 1.4, though it branches only on
+  formula's `penetrates` takes 8.6 ns there to its `collides`' 1.4, though it branches only on
   whether the boxes overlap, one pair in four, and on the face. So a query slower than the
   formula branches where the formula doesn't: count the conditional jumps in their loops.
   Times taken before #70, as in some of the code's comments, had the pairs in turn.
@@ -92,8 +93,13 @@ default branch, so it has to be true there.
   same to the byte, as parry's loops of a pair at `Vec2` and under `Transform2d` are: the
   script finds each benchmark's from its pair's `queries`, through the calls and vtables.
 - A rare path kept as a call, `#[cold]` or not, slows the loop though it is never taken: 2D
-  ball–ball `toi` takes 10.1 ns with `point_ball_times_scaled` a `#[cold]` call, and 7.8 with
-  it inlined.
+  ball–ball `toi` took 10.1 ns with `point_ball_times_scaled` a `#[cold]` call, and 7.8 with
+  it inlined (#71). So does one that takes what it needs by value: #86's path along a
+  segment's line takes two vectors, and kept a cold call, it costs a ray's casts 0.2 to 0.4 ns
+  (fourth review). A path that needs the forms in memory, as the polygons' test takes them by
+  reference, is the exception: inlined, LLVM builds and stores them on every pass of a loop that
+  never takes it, and a box's `toi` against a segment took 14.2 ns, where it takes 5.4 with that
+  path a call that takes the colliders (#87).
 - Branch where most pairs go one way, and answer there, as a game's formula does: a path from
   outside that misses a ball. Where they split about evenly, as which face of a box a point is
   nearest, whether a path that meets a ball is ahead, or whether two balls overlap, pick by
@@ -102,7 +108,7 @@ default branch, so it has to be true there.
   the order their inputs are ready, puts alike comparisons into one vector comparison and
   branches on each lane of it, and `f32::min` adds a fixup for NaN. Count the loop's jumps
   after each change. So 2D box–box `penetrates` takes 8.3 ns, where the formula's, which
-  branches on the face, takes 10.0, and 2D ball–ball `toi` 7.8, where it took 14.4 with a
+  branches on the face, takes 10.0, and 2D ball–ball `toi` 8.1, where it took 14.4 with a
   branch on whether the balls overlap.
 - To time `main` beside a branch, give a worktree of `main` a target dir of its own. In this
   one's, cargo took the build of one checkout as fresh for the other, as it hashes a
@@ -429,6 +435,28 @@ The API before 0.6.0 (agent, 3 Dec 2026, #79):
   so that the `Rotation2d` is of unit length, as `from_cos_sin` checks in a debug build. Divided
   by the whole quaternion's length, as it was, it came out shorter and shrank the shape: to
   nothing, under a quarter turn about x.
+
+The fourth review (agent, 4 Dec 2026, #89). What it changes goes out in 0.7.0:
+
+- The hidden constants that pick a query's path, `Shape::BASIC`, `BOX` and `SEGMENT`, and the
+  transformations' `TURNS`, are sealed, of a type a game can't name. They say which path auburn
+  takes, not what a game means, and each fast path since #82 has added one, so they have to be
+  free to change. A game's shapes and transformations keep the defaults, which are always right:
+  set wrongly, the constants gave the same answers by slower paths, but `BASIC` on a capsule,
+  whose `penetrates` then went through EPA.
+- `Rotation2d` is made from an angle by `from_angle`, as `Transform2d` is, and gives it back by
+  `angle`.
+- `Shape2d` stays `Copy`, with `const fn` constructors, and has no polygon, whose vertices are an
+  `Arc`: a game with polygons and other shapes in one enum makes its own.
+- Now that `Shape` takes no `dyn`, a game with shapes of several kinds makes an enum of them that
+  hands out each one's `primitive`, as `Shape2d` does. Through it, the basic pairs take the other
+  pairs' path, up to 14 times their own types' time: the split by type keeps them as fast as the
+  formula only where their types are known.
+- The split held: #86 to #88 changed segments' and capsules' code, and moved none of the basic
+  pairs' loops, in 2D or 3D, but for the numbers of one callee's blocks. Among the other pairs,
+  code a pair never runs still moves its loop: in the shared matches, #87's test of a box and a
+  segment made 2D ball–capsule `cast` three times the size, so each query takes them first, by
+  `Shape::SEGMENT`.
 
 ## Reviews
 

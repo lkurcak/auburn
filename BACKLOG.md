@@ -2,15 +2,26 @@
 
 ## Now
 
-1. [Fourth review: the API, and what the pull requests since #78 chose](backlog/fourth-review.md),
-   before 0.7.0.
+1. [The API before 0.7.0](backlog/api-before-0-7-0.md): seal the hidden constants, so that a
+   game's own shapes and transformations can't set them, and `Rotation2d::from_angle` for
+   `radians`.
+1. Release 0.7.0.
+1. [`Shape2d`'s pairs at their shapes' speed](backlog/shape2d-pairs.md): through `Shape2d`, or a
+   game's own enum, the basic pairs take up to 14 times their own types' time, as they take the
+   other pairs' path.
 
 ## Later
 
 ### Base layer and upkeep
 
-- More shapes in the enums: `Poly2d` in `Shape2d`; a 3D convex hull/polyhedron shape and a `Shape3d` enum.
-- Cleanup: remove the commented-out code and the duplicated iteration constants.
+- More shapes: a 3D convex hull/polyhedron shape, and a `Shape3d` enum.
+- Cleanup: remove the commented-out code and the duplicated iteration constants. In 2D's casts,
+  `pair_with_capsule`'s docs and the module's still say that its name moves the basic pairs'
+  loops, which #82 ended.
+- `diff-loops.py` lists a function as changed where only its blocks' numbers did: it takes a
+  label's function number out, `.LBB12_66` as `.LBB_66`, but not its block's. Across #87, 3D
+  box–box `collides` under `Transform3d`, out of line, differs from `main`'s only by `.LBB_66`
+  for `.LBB_65`. Numbering the blocks in the order they come would take that out.
 - American spelling throughout: `centre` is still in identifiers, such as the `centre` fields of
   the casts' `Rect` and `Cuboid`, and in older comments.
 - [Performance](backlog/performance.md): GJK, EPA and the casts that have no formula.
@@ -99,7 +110,9 @@
   and 5.8 to 3.2 under `Transform2d`, and turned in `collides` and `penetrates`, 2.5 to 1.4: a
   segment's form is two ends about an origin, where the formula's is a half vector about a
   centre, and under a turn, both ends turn, after a test of whether the turn is none. The test
-  of whether a cast is at rest costs 0.5 ns of `toi` (#86).
+  of whether a cast is at rest costs 0.5 ns of `toi` (#86). Inlined, the cold path along the
+  segment's line, which takes its arguments in registers, took `toi` at `Vec2` to 3.64 ns, from
+  3.87, `toi_and_exit` to 3.64, from 4.07, and `cast` to 9.35, from 9.93 (fourth review).
 - A ball against a turned 3D segment takes 4 to 5 times the formula's time, `collides` 38.3 ns to
   7.8 and `toi` 62.4 to 23.0, where along an axis at `Vec3` it takes 4.7 and 20.3, to 3.7 and
   17.9: a segment along none of its frame's axes is a box turned by a quaternion of its own
@@ -116,7 +129,7 @@
   boxes have (#72, #67), could give them a formula.
 - A 2D capsule against a shape turned another way, or a polygon, casts through support
   functions (#76): against a box, `toi` takes 317 ns and `cast` 607, against parry's 652 and
-  654, against a capsule 318 and 551, against 973 and 944, and against a segment 305 and 459,
+  654, against a capsule 306 and 554, against 973 and 944, and against a segment 305 and 459,
   against 527 and 534. `collides` and `penetrates` take the separating axis test, 70 and 134 ns
   against a box (#85). A test of their own, as two turned boxes have (#72), could give them a
   formula.
@@ -153,6 +166,12 @@
 
 ## Done
 
+- The fourth review, before 0.7.0: of the API, the hidden constants, which a game's own shapes can
+  set, are sealed next, and `Rotation2d::radians` becomes `from_angle`. The pairs by type (#82 to
+  #84) kept the basic pairs' loops as they were through #86 to #88, but through `Shape2d` those
+  pairs take up to 14 times their own types' time. The timings the notes and the backlog give
+  still hold, within 5%, and a rare path kept as a call, as #86's, still costs 0.2 to 0.4 ns
+  (#89)
 - A ball against a 2D segment along x or along y: whether it lies along either is one comparison,
   where `Rect::along` branched on each axis, which a level's segments split evenly, and a capsule's
   box takes it too. `collides` takes the box that doesn't turn by a copy of the formula of its
@@ -172,4 +191,3 @@
 - The basic pairs by their shapes' types: each query takes points, balls and boxes against each other by a path of their own, which it picks by an `if` on a hidden constant, `Shape::BASIC`, that rustc resolves before LLVM sees the code, so the other pairs' code never reaches theirs. Renaming `pair_with_capsule` and making 3D's `capsules::toi` `#[inline]`, which moved their loops in #76 and #77, left all 284 as they were. The split moved 16 loops once, 2D casts but for one, which time as `main`'s, 2D box–box `cast` at `Vec2` in half the instructions. A capsule's arms are back in 2D's shared matches, and its `collides` takes 3.4 to 6.8 ns, from 4.1 to 10.8. `Shape` is no longer dyn compatible, for 0.7.0 (#82)
 - `benches/diff-loops.py` diffs each benchmark's loop with a commit's, `main`'s by default, and says which loops a change moved and how: their instructions, jumps and calls, the instructions that came or went, and the functions they call that changed, auburn's out-of-line ones included. It finds each loop from its pair's `queries`, as LLVM merges loops that are the same, and writes them by benchmark id for `diff -r` and `llvm-mca`. It finds what #72 and #76 found by hand, and that #77 changed what two turned 3D boxes' casts call out of line, though not their loops (#81)
 - Released 0.6.0 on crates.io: one path for each public type (#73), 2D and 3D segments and capsules, and rays as a point's cast (#74 to #77), and the API the third review settled, with `Shape2d`'s `const fn` constructors and bevy's `Transform` in 2D as in 3D (#78, #79). Since 0.5.0, the basic pairs branch only where the formula does (#66, #70, #71), and two boxes turned different ways have a test of their own, in 2D and 3D (#67, #72) (#80)
-- The API before 0.6.0: `Shape2d`'s constructors are `const fn` and take what the shapes' `new` take, so `box2d` takes a `Vec2` half size, and the platformer's statics call them. With `bevy`, 2D converts a `Transform2d` into bevy's `Transform` as 3D does, with a z scale of 1, and the `Isometry2d` conversion went. `Quat` went from auburn2d's root with `Rotation2d`'s quaternion methods, and `Rotation2d::from_cos_sin` came in. A bevy `Transform` turned off the z axis converts into its turn about z, of unit length. The cast docs say, in both crates, that a point that crosses a segment enters and exits it at once, and 2D's `Segment` and `collides` say what 3D's do. The 2D benchmarks' code is `main`'s (#79)
