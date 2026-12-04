@@ -3,7 +3,10 @@
 //! Built-in shapes that their transformations keep as they are (see [`Shape::primitive`] and
 //! [`Transformation3d::rotation_and_scale`]) have exact formulas: points, balls and boxes against
 //! each other, and two boxes turned different ways by the separating axis test, in
-//! [`separating_axes`], which each cast takes first, by [`turned_boxes`]. A segment has formulas
+//! [`separating_axes`], which each cast takes first, by [`turned_boxes`]. A box that doesn't turn
+//! and a segment along x, y or z are two boxes turned the same way, which each cast takes next,
+//! by [`upright_boxes`], and any other box and segment out of line, by [`are_box_and_segment`].
+//! A segment has formulas
 //! against a point, a box or another segment, out of line, in [`segments`], and so do a capsule and
 //! a ball against a segment, against the shapes turned the same way, in [`capsules`]. Every other
 //! pair goes through [`rounded_shape_cast`], on the colliders' support functions, with a ball as
@@ -64,6 +67,31 @@ where
     {
         return from_span::toi_and_exit(separating_axes::span(&r, &s, vel));
     }
+    if const { can_be_box_and_segment::<S1, S2>() }
+        && let Some((r, s)) = upright_boxes(a, b)
+    {
+        return entry_and_exit(&r, &s, vel).flatten();
+    }
+    if const { are_box_and_segment::<S1, S2>() } {
+        return toi_and_exit_out_of_line(*a, *b, vel.x, vel.y, vel.z);
+    }
+    toi_and_exit_by_forms(a, b, vel)
+}
+
+/// [`toi_and_exit`] by the pair's forms, as [`Form::of`] finds them: all but two boxes turned different
+/// ways, and a box that doesn't turn and a segment along an axis, which it takes first.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn toi_and_exit_by_forms<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+    vel: Vec3,
+) -> Option<(f32, f32)>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
     let (x, y) = (Form::of(a), Form::of(b));
     match entry_and_exit(&x, &y, vel) {
         Some(entry_and_exit) => entry_and_exit,
@@ -73,6 +101,25 @@ where
             out_of_line_span(a, b, vel)
         }),
     }
+}
+
+/// [`toi_and_exit_by_forms`], out of line, for a box and a segment that aren't two upright boxes:
+/// see [`are_box_and_segment`].
+#[inline(never)]
+fn toi_and_exit_out_of_line<S1, S2, T1, T2>(
+    a: Collider<'_, S1, T1>,
+    b: Collider<'_, S2, T2>,
+    x: f32,
+    y: f32,
+    z: f32,
+) -> Option<(f32, f32)>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    toi_and_exit_by_forms(&a, &b, Vec3::new(x, y, z))
 }
 
 /// [`Collider::toi`].
@@ -93,6 +140,31 @@ where
     {
         return from_span::toi(separating_axes::span(&r, &s, vel));
     }
+    if const { can_be_box_and_segment::<S1, S2>() }
+        && let Some((r, s)) = upright_boxes(a, b)
+    {
+        return entry(&r, &s, vel).flatten();
+    }
+    if const { are_box_and_segment::<S1, S2>() } {
+        return toi_out_of_line(*a, *b, vel.x, vel.y, vel.z);
+    }
+    toi_by_forms(a, b, vel)
+}
+
+/// [`toi`] by the pair's forms, as [`Form::of`] finds them: all but two boxes turned different
+/// ways, and a box that doesn't turn and a segment along an axis, which it takes first.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn toi_by_forms<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+    vel: Vec3,
+) -> Option<f32>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
     let (x, y) = (Form::of(a), Form::of(b));
     if S1::BASIC && S2::BASIC {
         return match entry(&x, &y, vel) {
@@ -105,6 +177,25 @@ where
         None if capsules::is_pair(&x, &y) => capsules::toi(a, b, vel),
         None => from_span::toi(out_of_line_span(a, b, vel)),
     }
+}
+
+/// [`toi_by_forms`], out of line, for a box and a segment that aren't two upright boxes:
+/// see [`are_box_and_segment`].
+#[inline(never)]
+fn toi_out_of_line<S1, S2, T1, T2>(
+    a: Collider<'_, S1, T1>,
+    b: Collider<'_, S2, T2>,
+    x: f32,
+    y: f32,
+    z: f32,
+) -> Option<f32>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    toi_by_forms(&a, &b, Vec3::new(x, y, z))
 }
 
 /// Whether shapes `S1` and `S2`, under `T1` and `T2`, can be two boxes turned different ways:
@@ -143,6 +234,79 @@ where
         (Form::Cuboid(a), Form::Cuboid(b)) if !a.turned_as(&b) => Some((a, b)),
         _ => None,
     }
+}
+
+/// Whether shapes `S1` and `S2` can be a box and a segment, either way round, by [`Shape::BOX`]
+/// and [`Shape::SEGMENT`].
+///
+/// Each query takes a box that doesn't turn and a segment along an axis first, by
+/// [`upright_boxes`], after an `if` on this, in an inline `const`, as it takes two turned boxes,
+/// so that rustc leaves the test out of every other pair's code.
+pub(super) const fn can_be_box_and_segment<S1: Shape, S2: Shape>() -> bool {
+    (S1::BOX && S2::SEGMENT) || (S1::SEGMENT && S2::BOX)
+}
+
+/// Whether shapes `S1` and `S2` can only be a box and a segment, either way round, as a [`Box3d`]
+/// and a [`Segment`](crate::shape::Segment) are: one can't be a segment, and the other can't be a
+/// box.
+///
+/// Each query takes such a pair, but for two upright boxes, out of line, by a copy of itself that
+/// takes the colliders, as 2D's do: inlined, the forms it built for the polygons' test were
+/// stored on every pass of a loop that took the formula.
+///
+/// The casts' copies take `vel` as three `f32`s, which go in vector registers. A `Vec3` goes in
+/// integer ones, as a struct of 12 bytes: the loop stored it to the stack for the call, as 8 bytes
+/// and 4, and the formula read its y and z back with one load across both stores, which stalls.
+/// Passed by reference, it moved three of the loops of two turned boxes, which never take it.
+///
+/// [`Box3d`]: crate::shape::Box3d
+pub(super) const fn are_box_and_segment<S1: Shape, S2: Shape>() -> bool {
+    (S1::BOX && !S1::SEGMENT && S2::SEGMENT && !S2::BOX)
+        || (S1::SEGMENT && !S1::BOX && S2::BOX && !S2::SEGMENT)
+}
+
+/// A box that doesn't turn and a segment along x, y or z, if `a` and `b` are, as a game's crates
+/// against a level's beams and posts: as two boxes turned the same way, in the order of `a` and
+/// `b`, the segment's the box of no width along it, by [`Segment::upright_box`]. `None` for any
+/// other pair.
+///
+/// Each query takes them after two turned boxes, if [`can_be_box_and_segment`], by the basic
+/// pairs' formulas. By the separating axis test, out of line, a box's `collides` against a
+/// segment took 18.1 ns at `Vec3`, to the formula's 1.4, and its `toi` 56.3, to 3.4.
+///
+/// It finds the box's form first, and the segment's only if the box doesn't turn: finding both
+/// first, it made a turned box's `collides` against a segment take 41.6 ns instead of 34.6, as a
+/// turned segment's ends turn by a quaternion each.
+#[cfg_attr(not(debug_assertions), inline(always))]
+pub(super) fn upright_boxes<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+) -> Option<(Form, Form)>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    if S1::BOX
+        && let Form::Cuboid(c) = Form::of(a)
+        && c.upright()
+    {
+        return match Form::of(b) {
+            Form::Segment(s) => Some((Form::Cuboid(c), Form::Cuboid(s.upright_box()?))),
+            _ => None,
+        };
+    }
+    if S2::BOX
+        && let Form::Cuboid(c) = Form::of(b)
+        && c.upright()
+    {
+        return match Form::of(a) {
+            Form::Segment(s) => Some((Form::Cuboid(s.upright_box()?), Form::Cuboid(c))),
+            _ => None,
+        };
+    }
+    None
 }
 
 /// When `a`, moving at `vel`, overlaps `b`, over all of time (touching counts), for a pair that
@@ -212,6 +376,31 @@ where
     {
         return separating_axes::hit(&r, &s, vel);
     }
+    if const { can_be_box_and_segment::<S1, S2>() }
+        && let Some((r, s)) = upright_boxes(a, b)
+    {
+        return formula_hit(&r, &s, vel).flatten();
+    }
+    if const { are_box_and_segment::<S1, S2>() } {
+        return hit_out_of_line(*a, *b, vel.x, vel.y, vel.z);
+    }
+    hit_by_forms(a, b, vel)
+}
+
+/// [`hit`] by the pair's forms, as [`Form::of`] finds them: all but two boxes turned different
+/// ways, and a box that doesn't turn and a segment along an axis, which it takes first.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn hit_by_forms<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+    vel: Vec3,
+) -> Option<CastHit>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
     let (x, y) = (Form::of(a), Form::of(b));
     let Some(touch) = touch(&x, &y, vel) else {
         if S1::BASIC && S2::BASIC {
@@ -235,6 +424,51 @@ where
             point: contact_point(&x, &y, depth * normal, normal),
         }
     })
+}
+
+/// [`hit_by_forms`], out of line, for a box and a segment that aren't two upright boxes:
+/// see [`are_box_and_segment`].
+#[inline(never)]
+fn hit_out_of_line<S1, S2, T1, T2>(
+    a: Collider<'_, S1, T1>,
+    b: Collider<'_, S2, T2>,
+    x: f32,
+    y: f32,
+    z: f32,
+) -> Option<CastHit>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    hit_by_forms(&a, &b, Vec3::new(x, y, z))
+}
+
+/// When and how `a`, moving at `vel`, first touches `b` from now on, by the pair's exact
+/// formula, as [`hit`] has it: `None` if it has none, and `Some(None)` if they never touch from
+/// now on. For a box and a segment along an axis, which `hit` takes first: with `hit` taking its
+/// own pairs by this, the basic pairs' loops of `cast` moved.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn formula_hit(a: &Form, b: &Form, vel: Vec3) -> Option<Option<CastHit>> {
+    let Some(Touch { time, normal }) = touch(a, b, vel)? else {
+        return Some(None);
+    };
+    Some(Some(if time > 0.0 {
+        CastHit {
+            time,
+            normal,
+            point: contact_point(a, b, time * vel, normal),
+        }
+    } else {
+        // They overlap now, touching counts: out by the shortest move.
+        let (normal, depth) = penetration(a, b, vel);
+        CastHit {
+            time: 0.0,
+            normal,
+            point: contact_point(a, b, depth * normal, normal),
+        }
+    }))
 }
 
 /// [`hit`] for a pair that the matches on the forms leave out, as [`out_of_line_span`] has it, so
@@ -535,6 +769,22 @@ impl Segment {
         let [p, q] = self.ends;
         Cuboid::along(self.origin + 0.5 * (p + q), q - p, Quat::IDENTITY)
     }
+
+    /// The segment as a box of no width that doesn't turn, if it lies along x, y or z, as a
+    /// level's beams and posts do: `None` if it lies along none of them. Against a box that
+    /// doesn't turn, it makes two boxes turned the same way: see [`upright_boxes`].
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn upright_box(&self) -> Option<Cuboid> {
+        let [p, q] = self.ends;
+        let e = q - p;
+        // One test of all three axes, as `Cuboid::along` has it.
+        let along_an_axis = e.cmpeq(Vec3::ZERO).bitmask().count_ones() >= 2;
+        along_an_axis.then(|| Cuboid {
+            centre: self.origin + 0.5 * (p + q),
+            rot: Quat::IDENTITY,
+            half: 0.5 * e.abs(),
+        })
+    }
 }
 
 impl Form {
@@ -547,6 +797,10 @@ impl Form {
         debug_assert!(
             S::BOX || !matches!(shape, Primitive::Box3d(_)),
             "a shape that can't be a box is one"
+        );
+        debug_assert!(
+            S::SEGMENT || !matches!(shape, Primitive::Segment(_)),
+            "a shape that can't be a segment is one"
         );
         debug_assert!(
             T::TURNS

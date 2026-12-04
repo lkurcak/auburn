@@ -57,6 +57,17 @@ pub trait Shape {
     #[doc(hidden)]
     const BOX: bool = true;
 
+    /// Whether the shape can be a segment: `false` for those that never are, as a [`Point`], a
+    /// [`Ball`], a [`Box2d`], a [`Capsule`] and a [`Poly2d`]. Any other shape keeps `true`, as its
+    /// [`primitive`](Self::primitive) can be a [`Segment`].
+    ///
+    /// A query takes a box that doesn't turn and a segment along an axis by the formulas of two
+    /// boxes, only if one shape can be a box and the other a segment, after an `if` on this
+    /// constant and [`BOX`](Self::BOX). So rustc leaves the test out of the other pairs' code,
+    /// which it moved, though they never ran it.
+    #[doc(hidden)]
+    const SEGMENT: bool = true;
+
     fn at<'a, T: Transformation2d>(&'a self, transformation: &'a T) -> Collider<'a, Self, T>
     where
         Self: Sized,

@@ -199,6 +199,65 @@ fn a_box_slides_into_a_ramp() {
 }
 
 #[test]
+fn a_crate_slides_into_a_wall() {
+    // A wall along an axis is a box of no width, so a crate meets it by two boxes' formulas.
+    let crate_box = Box2d::square(1.0);
+    let crate_at = Vec2::new(-1.0, 0.0);
+    let wall = WALL.at(&Vec2::ZERO);
+    let hit = crate_box.at(&crate_at).cast(&wall, Vec2::X).unwrap();
+    assert_eq!(
+        (hit.time, hit.normal, hit.point),
+        (2.0, Vec2::NEG_X, Vec2::new(2.0, 0.0))
+    );
+    assert_eq!(crate_box.at(&crate_at).toi(&wall, Vec2::X), Some(2.0));
+    assert_eq!(
+        crate_box.at(&crate_at).toi_and_exit(&wall, Vec2::X),
+        Some((2.0, 4.0))
+    );
+    // The wall, moving the other way, hits the crate's face, in the middle of where they touch.
+    let hit = wall.cast(&crate_box.at(&crate_at), Vec2::NEG_X).unwrap();
+    assert_eq!(
+        (hit.time, hit.normal, hit.point),
+        (2.0, Vec2::X, Vec2::new(0.0, 0.0))
+    );
+    // Touching counts, at its end too.
+    let touching_at = Vec2::new(1.0, 2.0);
+    let touching = crate_box.at(&touching_at);
+    assert!(touching.collides(&wall) && wall.collides(&touching));
+    assert!(!crate_box.at(&Vec2::new(1.0, 2.01)).collides(&wall));
+    // Through it, the crate comes out the nearest way, and the wall the other.
+    let through_at = Vec2::new(1.25, 0.0);
+    let through = crate_box.at(&through_at);
+    assert_eq!(through.penetrates(&wall), Some(Vec2::new(-0.25, 0.0)));
+    assert_eq!(wall.penetrates(&through), Some(Vec2::new(0.25, 0.0)));
+}
+
+#[test]
+fn a_crate_falls_onto_a_floor() {
+    let floor = Segment::new(Vec2::new(-3.0, 0.0), Vec2::new(3.0, 0.0));
+    let floor = floor.at(&Vec2::ZERO);
+    let crate_box = Box2d::square(1.0);
+    let hit = crate_box
+        .at(&Vec2::new(0.5, 3.0))
+        .cast(&floor, Vec2::NEG_Y)
+        .unwrap();
+    assert_eq!(
+        (hit.time, hit.normal, hit.point),
+        (2.0, Vec2::Y, Vec2::new(0.5, 0.0))
+    );
+    // Turned by 45°, it lands on its corner, by the polygons' test.
+    let turned =
+        Transform2d::from_translation(Vec2::new(0.5, 3.0)).with_angle(std::f32::consts::FRAC_PI_4);
+    let hit = crate_box.at(&turned).cast(&floor, Vec2::NEG_Y).unwrap();
+    assert!(
+        (hit.time - (3.0 - std::f32::consts::SQRT_2)).abs() < 1e-5,
+        "{hit:?}"
+    );
+    assert_near(hit.normal, Vec2::Y);
+    assert_near(hit.point, Vec2::new(0.5, 0.0));
+}
+
+#[test]
 fn a_ball_against_a_wall() {
     let wall = WALL.at(&Vec2::ZERO);
     let ball = Ball::new(0.5);

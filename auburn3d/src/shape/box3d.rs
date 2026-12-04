@@ -50,4 +50,5 @@ impl Shape for Box3d {
     }
 
     const BASIC: bool = true;
+    const SEGMENT: bool = false;
 }

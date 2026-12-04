@@ -210,6 +210,29 @@ fn a_crate_slides_into_a_pole() {
 }
 
 #[test]
+fn a_crate_touches_a_beam_along_its_edge() {
+    // A beam along z, a box of no width, against a crate's edge along z.
+    let beam = Segment::new(Vec3::new(1.0, 1.0, -3.0), Vec3::new(1.0, 1.0, 3.0));
+    let beam = beam.at(&Vec3::ZERO);
+    let cube = Box3d::cube(1.0);
+    assert!(cube.at(&Vec3::ZERO).collides(&beam) && beam.collides(&cube.at(&Vec3::ZERO)));
+    assert!(!cube.at(&Vec3::new(-0.01, 0.0, 0.0)).collides(&beam));
+    // Falling onto it from above, the crate meets it along the crate's width, at its middle.
+    let hit = cube
+        .at(&Vec3::new(0.5, 3.0, 0.5))
+        .cast(&beam, Vec3::NEG_Y)
+        .unwrap();
+    assert_eq!(
+        (hit.time, hit.normal, hit.point),
+        (1.0, Vec3::Y, Vec3::new(1.0, 1.0, 0.5))
+    );
+    assert_eq!(
+        cube.at(&Vec3::new(0.5, 3.0, 0.5)).toi(&beam, Vec3::NEG_Y),
+        Some(1.0)
+    );
+}
+
+#[test]
 fn a_pole_through_a_crate_comes_out_the_nearest_way() {
     let cube = Box3d::cube(1.0);
     let crate_box = cube.at(&Vec3::ZERO);

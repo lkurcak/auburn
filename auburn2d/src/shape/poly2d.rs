@@ -174,4 +174,5 @@ impl Shape for Poly2d {
     }
 
     const BOX: bool = false;
+    const SEGMENT: bool = false;
 }
