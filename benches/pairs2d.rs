@@ -414,7 +414,11 @@ fn moving<R>(pairs: &[Pair], f: impl Fn(&Body, &Body, Vec2) -> R) -> impl Fn(usi
 }
 
 /// The five queries for one kind of pair: auburn's answers, parry's, and the formulas'.
+///
+/// Out of line, so that `diff-loops.py` finds each pair's loops from it, by its type: LLVM
+/// inlined those of `enums3d`'s turned pairs.
 #[allow(clippy::too_many_arguments)]
+#[inline(never)]
 pub fn queries(
     c: &mut Criterion,
     name: &str,
