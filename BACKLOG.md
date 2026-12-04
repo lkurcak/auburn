@@ -2,9 +2,10 @@
 
 ## Now
 
-1. [Segments and capsules in the benchmarks](backlog/benchmark-segments-capsules.md), next to
-   parry and the formula, so that `diff-loops.py` sees their loops and they are timed as the
-   basic pairs are.
+1. A ray against a segment as fast as the formula: in 2D, a point's `toi` against a segment takes
+   17.0 ns at `Vec2`, to the formula's 2.5, which is the crossing alone, and `toi_and_exit` 17.7,
+   to 5.0. A point's `collides` and `penetrates` take 15.8 and 16.8 ns, through the polygons'
+   test, to 1.1 (#85).
 
 ## Later
 
@@ -83,34 +84,50 @@
 - 2D ball–box `cast` takes 1.1 times the formula's time, 18.9 ns against 17.2 at `Vec2` and
   23.3 against 21.2 under `Transform2d`, and 2D ball–ball `penetrates` under `Transform2d` 1.13
   times, 7.8 against 6.9 (#71).
-- A 2D capsule at `Vec2` is slower than the formula in `collides`, `penetrates` and `cast` (#76):
-  `collides` takes 3.7 ns against a ball, 5.9 against a box and 11.1 against a capsule, to the
-  formula's 1.3 to 1.6, `penetrates` 12.7, 18.9 and 19.0, to 9.5, 13.6 and 8.3, and `cast`
-  24.5, 36.5 and 39.6, to 17.6, 12.9 and 15.1, where the way out and the contact point are
-  calls. `toi` is within 1.4 ns of it, but for two capsules: 20.6, to 13.7. With a capsule's
-  arms back in the shared matches (#82), `collides` took 3.4, 4.2 and 6.8 ns, from 4.1, 6.1
-  and 10.8, and `penetrates` 13.1, 17.8 and 17.2, from 13.1, 18.9 and 19.8, on a scratch
-  benchmark's pairs.
+- A 2D capsule at `Vec2` is slower than the formula, most in `collides` and `cast`, where the
+  way out and the contact point were calls in #76: `collides` takes 3.8 ns against a box, 6.4
+  against a capsule and 11.5 against a segment, to the formula's 1.4 to 1.5, and `cast` 35.8,
+  36.2 and 49.3, to 13.6, 15.6 and 18.2. `toi` takes 18.4, 19.7 and 25.5, to 10.2, 13.8 and
+  15.0, and `penetrates` 1.2 to 2 times the formula's time. A ball's `collides` against a
+  capsule takes 3.0, to 1.4 (#85).
+- A ball against a 2D segment along x or along y, as a level's floors and walls, takes 6.8 times
+  the formula's time in `collides`, 8.7 ns to 1.3, where against an upright capsule it takes
+  3.0 to 1.4: its loop has 15 jumps to the capsule's 3, among them equality tests on floats, as
+  `Rect::along` makes on which axis a segment lies along, which these pairs split evenly. A
+  capsule's `collides` against a segment takes 11.5 to 1.5 (#85).
+- A box against a segment along an axis takes the polygons' separating axis test, out of line,
+  where it is two boxes' formula: at `Vec2`, `collides` takes 24.9 ns to 1.1, and `toi` 59.7 to
+  2.1, and at `Vec3` 18.2 to 1.4 and 56.2 to 3.4 (#85).
+- A ball against a turned 3D segment takes 4 to 5 times the formula's time, `collides` 38.3 ns to
+  7.8 and `toi` 62.4 to 23.0, where along an axis at `Vec3` it takes 4.7 and 20.3, to 3.7 and
+  17.9: a segment along none of its frame's axes is a box turned by a quaternion of its own
+  (#77) (#85).
 - A 2D capsule against a shape turned another way, or a polygon, casts through support
-  functions (#76): against a box, `toi` takes 314 ns and `cast` 582, against parry's 608 and
-  591, and against a capsule 293 and 518, against 766 and 784. `collides` and `penetrates` take
-  the separating axis test, 74 and 138 ns against a box. A test of their own, as two turned
-  boxes have (#72), could give them a formula.
+  functions (#76): against a box, `toi` takes 317 ns and `cast` 607, against parry's 652 and
+  654, against a capsule 318 and 551, against 973 and 944, and against a segment 305 and 459,
+  against 527 and 534. `collides` and `penetrates` take the separating axis test, 70 and 134 ns
+  against a box (#85). A test of their own, as two turned boxes have (#72), could give them a
+  formula.
 - A point or a ball meets a 3D capsule's box of no width at its rounded edges, out of line in
   `rounded_edges_touch`, on nearly every path (#77): at `Vec3`, ball–capsule `toi` takes
-  28.3 ns, `cast` 38.2 and `toi_and_exit` 49.4, where an upright capsule's against a box takes
-  20.6, 33.1 and 32.7. `capsule_touch`, along the capsule's axis, could answer directly.
+  37.5 ns, `cast` 49.3 and `toi_and_exit` 64.0, to the formula's 24.9, 30.3 and 31.0, and two
+  upright capsules' 36.5, 52.5 and 66.5, to 25.4, 32.6 and 31.1, where an upright capsule's
+  against a box takes 26.9, 37.5 and 44.5 (#85). `capsule_touch`, along the capsule's axis,
+  could answer directly.
 - A 3D capsule against a box, a segment or a capsule turned another way (#77): `collides` and
-  `penetrates` against a box take 406 and 410 ns, against parry's 271 and 1048, by GJK's
+  `penetrates` against a box take 409 and 405 ns, against parry's 333 and 2481, by GJK's
   distance where the segment is outside the box, and the casts go through support functions:
-  against a box, `toi` takes 1376 ns and `cast` 1975, against parry's 1491 and 1506, and
-  against a capsule 724 and 884, against 1480 and 1488. A test of their own, as two turned
-  boxes have (#67), could give them a formula.
+  against a box, `toi` takes 1471 ns and `cast` 2441, against parry's 3058 and 3089, against a
+  capsule 997 and 1473, against 5492 and 5450, and against a segment 758 and 880, against 1479
+  and 1449 (#85). A test of their own, as two turned boxes have (#67), could give them a
+  formula.
 - Two 3D segments that are parallel, or that move in the plane of both, cast through support
   functions (#75): as rods end to end, or a plank that falls flat onto a floor, they hit within
   1e-5 of the time. A point along a segment's line has a formula of its own.
 - A formula for a 3D ball's casts against a box in the benchmarks, through the rounded box's
-  edges and corners, so that they check auburn's against one, as for the other basic pairs.
+  edges and corners, so that they check auburn's against one, as for the other basic pairs. An
+  upright capsule's casts against a box or a segment at `Vec3` are the same rounded box's, and
+  have none either (#85).
 - At 1000 times the cases, `cast::transform2d_huge` fails on two `Poly2d`s some 10,000 across:
   the cast's point is 82 outside `a` and 2.7e-3 outside `b`, at the right time, though the line
   across the normal cuts only 1.9e-3 into them. It fails on `main` too (#72).
@@ -124,6 +141,7 @@
 
 ## Done
 
+- Segments and capsules in the benchmarks: `segments2d` and `segments3d` time a ray against a segment, in 2D, a ball and a box against a segment, a ball against a capsule, and a capsule against a box, a segment and a capsule, at positions and turned, next to parry and a formula wherever there is a short one. They are binaries of their own, so that the basic pairs' has none of their code, as rustc splits a crate into units of code generation by size, and `diff-loops.py` diffs all four. Where parry alone is off, on 29 of their answers, the first of each kind checked in `f64`, `compare` says so rather than stopping. That moved 22 of the basic pairs' loops once, by registers: 3D box–box `cast` under `Transform3d` takes 227 ns, from 219, and `toi_and_exit` 137, from 141 (#85)
 - Transformations that never turn, by type, in 2D: `Vec2` and `ScaleTranslate2d` say so by `Transformation2d::TURNS`, and points, balls, segments, capsules and polygons that they are never boxes, by `Shape::BOX`. Each query takes two boxes turned different ways first, as 3D's do, so their arms left the shared matches, and `toi_and_exit`'s span and the contact point are inlined: two turned boxes take 34.7 ns in `cast`, from 38.7, and 16.1 in `toi`, from 18.6. That moved 15 of the other basic pairs' loops once, by registers and layout, and they time as `main`'s. `Transformation2d` is no longer dyn compatible, for 0.7.0 (#84)
 - Transformations that never turn, by type, in 3D: `Vec3` and `ScaleTranslate3d` say so by a hidden constant, `Transformation3d::TURNS`, and points, balls, segments and capsules that they are never boxes, by `Shape::BOX`. Each query takes two boxes turned different ways first, after an `if` on both, so rustc leaves the separating axis test out of every other pair's code, and it is inlined: two turned boxes take 32.7 ns in `collides`, from 35.6, and 219 in `cast`, from 231. Only their loops changed, and ball–box `penetrates` by a register. `Transformation3d` is no longer dyn compatible, for 0.7.0 (#83)
 - The basic pairs by their shapes' types: each query takes points, balls and boxes against each other by a path of their own, which it picks by an `if` on a hidden constant, `Shape::BASIC`, that rustc resolves before LLVM sees the code, so the other pairs' code never reaches theirs. Renaming `pair_with_capsule` and making 3D's `capsules::toi` `#[inline]`, which moved their loops in #76 and #77, left all 284 as they were. The split moved 16 loops once, 2D casts but for one, which time as `main`'s, 2D box–box `cast` at `Vec2` in half the instructions. A capsule's arms are back in 2D's shared matches, and its `collides` takes 3.4 to 6.8 ns, from 4.1 to 10.8. `Shape` is no longer dyn compatible, for 0.7.0 (#82)

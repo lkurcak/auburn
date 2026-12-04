@@ -3,7 +3,7 @@ name = "auburn-benches"
 version = { workspace = true }
 edition = { workspace = true }
 license = { workspace = true }
-description = "Benchmarks of auburn's basic queries, next to parry and the formulas a game would write by hand."
+description = "Benchmarks of auburn's queries, next to parry and the formulas a game would write by hand."
 repository = { workspace = true }
 publish = false
 
@@ -23,6 +23,16 @@ harness = false
 [[bench]]
 name = "queries3d"
 path = "queries3d.rs"
+harness = false
+
+[[bench]]
+name = "segments2d"
+path = "segments2d.rs"
+harness = false
+
+[[bench]]
+name = "segments3d"
+path = "segments3d.rs"
 harness = false
 
 [lints]

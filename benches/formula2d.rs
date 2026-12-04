@@ -21,19 +21,20 @@ pub struct Body {
     pub rot: Vec2,
     /// The radius, if it is a ball.
     pub radius: f32,
-    /// The half size, if it is a box.
+    /// The half size, if it is a box, and the core's, if it is a segment or a capsule: the box
+    /// of no width along it, from `-half_size` to `half_size`.
     pub half_size: Vec2,
 }
 
 /// `v` in the frame of something turned by `rot`.
 #[inline(always)]
-fn to_local(v: Vec2, rot: Vec2) -> Vec2 {
+pub fn to_local(v: Vec2, rot: Vec2) -> Vec2 {
     Vec2::new(rot.x, -rot.y).rotate(v)
 }
 
 /// The time, the normal out of the shape, and how deep the point is in it then: 0 unless it
 /// is inside from the start.
-type Entry = (f32, Vec2, f32);
+pub type Entry = (f32, Vec2, f32);
 
 /// A circle of `radius` at the origin, and a point at `p` moving at `v`.
 pub mod circle {
@@ -257,7 +258,7 @@ pub mod rounded {
 /// `a`'s centre where it first touches `b`, from an entry relative to `b`'s centre: moved out
 /// along the normal if it starts inside.
 #[inline(always)]
-fn hit((time, normal, depth): Entry, a: &Body, vel: Vec2) -> (f32, Vec2, Vec2) {
+pub fn hit((time, normal, depth): Entry, a: &Body, vel: Vec2) -> (f32, Vec2, Vec2) {
     (time, normal, a.pos + vel * time + normal * depth)
 }
 
@@ -420,7 +421,7 @@ pub fn box_box_toi_and_exit(a: &Body, b: &Body, vel: Vec2) -> Option<(f32, f32)>
 /// A point or a ball against a turned box, in the box's frame: `a`'s position and velocity
 /// there, and `b` as if it were not turned.
 #[inline(always)]
-fn in_frame_of(a: &Body, b: &Body, vel: Vec2) -> (Body, Body, Vec2) {
+pub fn in_frame_of(a: &Body, b: &Body, vel: Vec2) -> (Body, Body, Vec2) {
     let at = |pos| Body {
         pos,
         angle: 0.0,
@@ -441,7 +442,7 @@ fn in_frame_of(a: &Body, b: &Body, vel: Vec2) -> (Body, Body, Vec2) {
 
 /// A hit found in `b`'s frame, back in the world.
 #[inline(always)]
-fn to_world(hit: CastHit, b: &Body) -> CastHit {
+pub fn to_world(hit: CastHit, b: &Body) -> CastHit {
     CastHit {
         normal: b.rot.rotate(hit.normal),
         point: b.pos + b.rot.rotate(hit.point),

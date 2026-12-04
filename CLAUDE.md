@@ -43,10 +43,12 @@ default branch, so it has to be true there.
 
 ## Benchmarks
 
-- `cargo bench -p auburn-benches` times the basic queries next to parry and the hand-written
-  formula ([`benches/README.md`](benches/README.md)). For a change to a query's speed, run the
-  benchmarks it touches before and after it (`-- --save-baseline before`, then
-  `-- --baseline before`) and put the numbers in the pull request.
+- `cargo bench -p auburn-benches` times the queries next to parry and the hand-written formula:
+  the basic pairs in `queries2d` and `queries3d`, and the pairs a game has most of segments and
+  capsules in `segments2d` and `segments3d` ([`benches/README.md`](benches/README.md)). For a
+  change to a query's speed, run the benchmarks it touches before and after it
+  (`-- --save-baseline before`, then `-- --baseline before`) and put the numbers in the pull
+  request.
 - Run them on a quiet machine: another busy process inflates every time. `cat /proc/loadavg`
   first.
 - Times of a few nanoseconds move by up to one when unrelated code changes, the formula's too,
@@ -75,7 +77,13 @@ default branch, so it has to be true there.
   went, the jumps and the calls, and the functions they call that changed, auburn's out-of-line
   ones included ([`benches/README.md`](benches/README.md)). Put what it says in the pull
   request. The other pairs' code never reaches those loops: see the pairs by their shapes'
-  types, under Design.
+  types, under Design. Nor does the segments' and capsules' benchmarks' code, as the basic
+  pairs' are binaries of their own: rustc splits a crate into units of code generation by their
+  sizes, and what LLVM makes of a loop depends on which of its callees share its unit. A change
+  to the code the benchmarks share, `common.rs` and `pairs2d.rs`, still moves them: #85's
+  `compare` moved 22 of the basic pairs' loops, by registers, and 3D box–box `cast` under
+  `Transform3d` took 227 ns instead of 219, and its `toi_and_exit` 137 instead of 141. Diff the
+  loops after such a change too.
 - To see why a query is slower than the formula, read the loop that times it: the script
   writes each one to `target/loops/head/<id>.s`, by benchmark id, followed by the functions it
   calls. `llvm-mca -mcpu=znver4` on a loop's body estimates its cycles. A call left in it hides

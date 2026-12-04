@@ -1,13 +1,18 @@
 # auburn benchmarks
 
-How fast auburn's basic queries are, next to [parry](https://parry.rs) and the formula a game
-would write by hand: `collides`, `penetrates`, `toi`, `cast` and `toi_and_exit`, between
-points, balls and boxes, at `Vec2`/`Vec3` positions and turned by a
-`Transform2d`/`Transform3d`.
-These pairs are auburn's hot path, and they should be as fast as the formula.
+How fast auburn's queries are, next to [parry](https://parry.rs) and the formula a game would
+write by hand: `collides`, `penetrates`, `toi`, `cast` and `toi_and_exit`, at `Vec2`/`Vec3`
+positions and turned by a `Transform2d`/`Transform3d`.
+
+- `queries2d` and `queries3d` time the basic pairs, points, balls and boxes against each other.
+  These pairs are auburn's hot path, and they should be as fast as the formula.
+- `segments2d` and `segments3d` time the pairs a game has most of segments and capsules: a ray
+  against a segment, in 2D, a ball and a box against a segment, a ball against a capsule, and a
+  capsule against a box, a segment and a capsule.
 
 ```sh
-cargo bench -p auburn-benches                     # all of them, about nine minutes
+cargo bench -p auburn-benches                     # all of them, about twenty minutes
+cargo bench -p auburn-benches --bench queries2d   # the basic pairs in 2D
 cargo bench -p auburn-benches -- 2d/collides      # those whose id starts so
 cargo bench -p auburn-benches -- --save-baseline before   # then, after a change:
 cargo bench -p auburn-benches -- --baseline before        # each one's change since
@@ -27,10 +32,17 @@ with `auburn`, `parry` or `formula` last. The time criterion gives is for one qu
   costs about 0.2 ns of each time. In 2D, a point is in the other shape in about one pair in
   eight, and two balls or boxes overlap in about two in five; in 3D, in one in thirty to sixty,
   and one in six to one in four. From a quarter to two thirds of the casts hit.
+- **Segments and capsules** are the same bodies, each with its core, the box of no width along
+  it, as its half size along one axis of its frame, so that it is its box's size. At positions,
+  a segment lies along x or y, or z, drawn for each, as a level's floors and walls, and a
+  capsule along y, upright, as a character; under a transformation, they turn with their
+  bodies, as the boxes do. There is no ray against a segment in 3D, where a point's path almost
+  never meets one.
 - **auburn** through its public API, as a game calls it: `a.at(&pos).collides(&b.at(&pos))`.
 - **parry** 0.31 through its public query functions: `intersection_test`, `contact`, and
   `cast_shapes` for `toi` and `cast`, or a point query and a ray cast for a point, as parry
-  has no point shape. It has no exit, so its `toi_and_exit` is two casts: the second one back
+  has no point shape, and its `Segment` and `Capsule`. It has no exit, so its `toi_and_exit` is
+  two casts: the second one back
   from where the moving shape is past the other one. They choose the algorithm at run time
   from the shapes, as they would in a game. Every answer is turned into auburn's terms, which
   costs a move or two.
@@ -39,17 +51,36 @@ with `auburn`, `parry` or `formula` last. The time criterion gives is for one qu
   in its own frame. Two boxes turned different ways have none, as that takes the separating
   axis test, and nor do a 3D ball's casts against a box, whose edges are rounded as well as
   its corners.
+- **The segments' formula** in [`segments_formula2d.rs`](segments_formula2d.rs) and
+  [`segments_formula3d.rs`](segments_formula3d.rs), as auburn takes those pairs: a ray against a
+  segment where their lines cross, and a capsule, or a ball against a segment, as a point
+  against a rounded box of both cores and both radii, in 3D a capsule where it is one. So a ball
+  against a segment, or a box at positions, is the basic pairs' formula. A box against a turned
+  segment has none, nor a capsule against a shape turned another way, nor a 3D capsule's casts
+  against a box or a segment, whose rounded box has edges.
 - **The loop** around each query, the wrappers that make the three implementations alike and
   the formulas are `#[inline(always)]`, so that it compiles as a game's own loop would: the
   formula written into it, and auburn's and parry's queries inlined or called as their own
   attributes have it. A formula is passed as a closure, `formula!(f)`, as LLVM left some out
   of line when they were passed as functions.
 
-Before timing anything, each benchmark checks that the formula and parry agree on every
-pair, so that they answer the same question. Where auburn's answers differ from theirs, it
-prints how many and the first one. Today one does, where parry is off: in 3D, a ball cast
-against a turned box hits it on an edge in pair 330, and parry stops 4e-4 short of it, with
-its normal off by 0.03.
+Before timing anything, each benchmark checks that the formula agrees with parry or with
+auburn on every pair, so that they answer the same question: a formula with a wrong sign or the
+wrong side agrees with neither. Where auburn's answers differ from the formula's, or from
+parry's where there is none, it prints how many and the first one, and so it does where parry's
+alone differ from the formula's. Today they do where parry is off, as the first pair of each
+kind shows, checked in `f64`:
+
+- In 3D, a ball cast against a turned box hits it on an edge in pair 330, and parry stops 4e-4
+  short of it, with its normal off by 0.03.
+- parry's `toi_and_exit`, as two casts, has a ball and a capsule leave a 2D segment that they
+  move nearly along up to 3e-3 late, on a pair each.
+- Its `penetrates` of a 2D capsule is short: against a capsule where their ends meet, on 3 pairs
+  at `Vec2`, and against a box, a segment or a capsule turned another way, on 7.
+- Its casts of a 3D ball against a segment or a capsule hit up to 5e-4 late, with the normal
+  off by up to 0.02, on 9 pairs, of a capsule against a segment at `Vec3` 4e-4 late on 2, and
+  against a turned box or segment up to 1.7e-4 early on 4. It has two upright capsules that miss
+  by 5.6e-4 touch, in pair 677.
 
 Times depend on the machine and on what else runs on it, so there are none here: run them.
 
@@ -58,13 +89,13 @@ Times depend on the machine and on what else runs on it, so there are none here:
 A change to one basic pair's code can move the loops of the others, which never run it, as LLVM
 inlines and lays out a query before it folds away the arms that a pair never takes. The other
 pairs' code can't: a query takes the basic pairs by a path of their own, which leaves it out
-(`Shape::BASIC`). [`diff-loops.py`](diff-loops.py) builds the benchmarks' assembly for two
+(`Shape::BASIC`). [`diff-loops.py`](diff-loops.py) builds the four benchmarks' assembly for two
 versions of the code, and diffs the loop that times each benchmark with the other version's:
 
 ```sh
 python3 benches/diff-loops.py                     # the working tree against main
 python3 benches/diff-loops.py HEAD~1 HEAD         # two commits
-python3 benches/diff-loops.py --bench 2d --diff   # 2D only, and print the diffs
+python3 benches/diff-loops.py --bench 2d --diff   # 2D's two only, and print the diffs
 python3 benches/diff-loops.py --toolchain stable  # built by rustup's stable
 ```
 
@@ -76,3 +107,12 @@ changed, of auburn's or of the benchmark's own, is listed too. Each loop goes in
 for `diff -r`, or for `llvm-mca -mcpu=znver4` on its body. Building a commit takes a minute or
 two, once: its assembly is kept. It reads the x86-64 assembly of Linux, and needs `rustfilt`
 (`cargo install rustfilt`).
+
+The basic pairs and those of segments and capsules are separate benchmarks, which share
+[`pairs2d.rs`](pairs2d.rs) and [`pairs3d.rs`](pairs3d.rs), so that the basic pairs' has none of
+the segments' and capsules' code. rustc splits a crate into units of code generation by their
+sizes, and what LLVM makes of a loop depends on which of the functions it calls are in its
+unit: in one benchmark, a change to a capsule's code could move the basic pairs' loops. A change
+to the code the benchmarks share still can: `compare`'s, which checks the formula against auburn
+too since #85, moved 22 of the basic pairs' loops once, by registers and layout, and 3D box–box
+`cast` under `Transform3d` took 227 ns instead of 219.
