@@ -31,6 +31,17 @@ pub trait Shape {
         Primitive::Other
     }
 
+    /// Whether the shape is a [`Point`], a [`Ball`] or a [`Box3d`], whose pairs are the hot
+    /// path: a query takes two of them by a path of their own, with their formulas alone. Any
+    /// other shape keeps `false`, and its pairs go by [`primitive`](Self::primitive), which hands
+    /// a pair of those shapes to the same formulas.
+    ///
+    /// The query picks the path by an `if` on this constant, and once it knows the shapes, rustc
+    /// leaves out the other arm before LLVM sees it. So the other pairs' code never reaches the
+    /// basic pairs', where it moved their loops though they never ran it.
+    #[doc(hidden)]
+    const BASIC: bool = false;
+
     fn at<'a, T: Transformation3d>(&'a self, transformation: &'a T) -> Collider<'a, Self, T>
     where
         Self: Sized,

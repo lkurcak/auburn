@@ -15,10 +15,14 @@
 //! with the ways out that it picks for the basic pairs, is `#[inline(always)]`. A call left in
 //! the caller hides which pair it is, so every other pair's code stays, and it hands its answer
 //! back through memory: a caller that reads it with a load wider than the callee's stores
-//! stalls, for about 5 ns. A capsule's pairs, and a ball against a segment, go first to
-//! [`rounded_collides`] and [`rounded_penetrates`], which say why, and the other pairs that
-//! aren't points, balls and boxes alone are out of line, in `other_overlap` and
-//! `other_penetration`.
+//! stalls, for about 5 ns.
+//!
+//! Points, balls and boxes against each other go by matches of their own, [`basic_overlaps`]
+//! and [`basic_way_out`], which `collides` and `penetrates` pick by an `if` on
+//! [`Shape::BASIC`], so that those pairs' code has none of the other pairs'. The matches for
+//! the other pairs, [`overlaps`] and [`way_out`], hand those pairs to them, take a capsule's
+//! pairs and a ball against a segment by [`RoundedPair`], inlined, and the rest of the polygons'
+//! and segments' by the separating axis test, out of line.
 
 use crate::Vec2;
 use crate::algorithm::{epa, gjk};
@@ -42,30 +46,12 @@ where
     T2: Transformation2d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
-    if RoundedPair::is_pair(&x, &y) {
-        return rounded_collides(a, b);
-    }
-    match overlaps(&x, &y) {
-        Some(overlaps) => overlaps,
-        None => support_collides(a, b),
-    }
-}
-
-/// [`collides`] for a pair of a [`RoundedPair`]'s shapes, which may have its formula: see
-/// [`rounded_penetrates`].
-#[inline]
-fn rounded_collides<S1, S2, T1, T2>(a: &Collider<'_, S1, T1>, b: &Collider<'_, S2, T2>) -> bool
-where
-    S1: Shape,
-    S2: Shape,
-    T1: Transformation2d,
-    T2: Transformation2d,
-{
-    let (x, y) = (Form::of(a), Form::of(b));
-    if let Some(pair) = RoundedPair::of(&x, &y) {
-        return pair.overlaps();
-    }
-    match overlaps(&x, &y) {
+    let overlaps = if S1::BASIC && S2::BASIC {
+        basic_overlaps(&x, &y)
+    } else {
+        overlaps(&x, &y)
+    };
+    match overlaps {
         Some(overlaps) => overlaps,
         None => support_collides(a, b),
     }
@@ -100,42 +86,12 @@ where
     T2: Transformation2d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
-    if RoundedPair::is_pair(&x, &y) {
-        return rounded_penetrates(a, b);
-    }
-    let Some(way_out) = way_out(&x, &y) else {
-        return support_penetrates(a, b);
+    let way_out = if S1::BASIC && S2::BASIC {
+        basic_way_out(&x, &y)
+    } else {
+        way_out(&x, &y)
     };
-    way_out.map(|(normal, depth)| normal * depth)
-}
-
-/// [`penetrates`] for a pair of a [`RoundedPair`]'s shapes, which may have its formula.
-///
-/// [`collides`] and `penetrates` take these pairs first, and these functions build the pair's
-/// forms again, so that LLVM leaves them out for the other pairs, whose forms show they aren't
-/// one. Inlined into [`overlaps`] and [`penetration`], they changed twelve of the basic pairs'
-/// loops, and left some `penetrates` a call; out of line in those, taking the forms, a capsule's
-/// `collides` took 11 to 13 ns, as the call read back the forms with loads wider than the stores
-/// that wrote them.
-#[inline]
-fn rounded_penetrates<S1, S2, T1, T2>(
-    a: &Collider<'_, S1, T1>,
-    b: &Collider<'_, S2, T2>,
-) -> Option<Vec2>
-where
-    S1: Shape,
-    S2: Shape,
-    T1: Transformation2d,
-    T2: Transformation2d,
-{
-    let (x, y) = (Form::of(a), Form::of(b));
-    if let Some(pair) = RoundedPair::of(&x, &y) {
-        return pair.overlaps().then(|| {
-            let (normal, depth) = pair.penetration();
-            normal * depth
-        });
-    }
-    let Some(way_out) = way_out(&x, &y) else {
+    let Some(way_out) = way_out else {
         return support_penetrates(a, b);
     };
     way_out.map(|(normal, depth)| normal * depth)
@@ -160,12 +116,24 @@ where
 
 /// How to part `a` from `b` by the shortest move, if it overlaps it (touching counts), by the
 /// pair's exact formula: the unit normal out of `b`, and how far. `None` if the pair has none.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn way_out(a: &Form<'_>, b: &Form<'_>) -> Option<Option<(Vec2, f32)>> {
+    if Form::are_basic(a, b) {
+        return basic_way_out(a, b);
+    }
+    if let Some(pair) = RoundedPair::of(a, b) {
+        return Some(pair.overlaps().then(|| pair.penetration()));
+    }
+    Some(overlaps(a, b)?.then(|| penetration(a, b, Vec2::ZERO)))
+}
+
+/// [`way_out`] for points, balls and boxes: `None` for any other pair.
 ///
 /// A point is in a box if it is no less than 0 deep through the side it is the least deep
 /// through, which is the way out: so [`aligned_way_out`] tests the least depth, once, where
-/// [`overlaps`] tests every axis, as in 3D.
+/// [`basic_overlaps`] tests every axis, as in 3D.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn way_out(a: &Form<'_>, b: &Form<'_>) -> Option<Option<(Vec2, f32)>> {
+fn basic_way_out(a: &Form<'_>, b: &Form<'_>) -> Option<Option<(Vec2, f32)>> {
     use Form::{Point, Rect};
     Some(match (a, b) {
         (Point(p), Rect(rect)) => aligned_way_out(*p, rect.half, rect),
@@ -175,7 +143,7 @@ fn way_out(a: &Form<'_>, b: &Form<'_>) -> Option<Option<(Vec2, f32)>> {
         // Turned the same way, out of the box with both half sizes.
         (Rect(r), Rect(s)) if r.rot == s.rot => aligned_way_out(r.centre, r.half + s.half, s),
         (Rect(r), Rect(s)) => turned_boxes::way_out(r, s),
-        _ => overlaps(a, b)?.then(|| penetration(a, b, Vec2::ZERO)),
+        _ => basic_overlaps(a, b)?.then(|| basic_penetration(a, b, Vec2::ZERO)),
     })
 }
 
@@ -183,9 +151,23 @@ fn way_out(a: &Form<'_>, b: &Form<'_>) -> Option<Option<(Vec2, f32)>> {
 /// none.
 #[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn overlaps(a: &Form<'_>, b: &Form<'_>) -> Option<bool> {
-    use Form::{Ball, Other, Point, Rect};
+    if Form::are_basic(a, b) {
+        return basic_overlaps(a, b);
+    }
+    if let (Form::Other, _) | (_, Form::Other) = (a, b) {
+        return None;
+    }
+    Some(match RoundedPair::of(a, b) {
+        Some(pair) => pair.overlaps(),
+        None => separating_axes_overlap(a, b),
+    })
+}
+
+/// [`overlaps`] for points, balls and boxes: `None` for any other pair.
+#[cfg_attr(not(debug_assertions), inline(always))]
+pub(super) fn basic_overlaps(a: &Form<'_>, b: &Form<'_>) -> Option<bool> {
+    use Form::{Ball, Point, Rect};
     Some(match (a, b) {
-        (Other, _) | (_, Other) => return None,
         (Point(p), Point(q)) => p == q,
         (Point(p), Ball(q, r)) | (Ball(p, r), Point(q)) => in_ball(*p - *q, *r),
         (Ball(p, r), Ball(q, s)) => in_ball(*p - *q, r + s),
@@ -195,16 +177,8 @@ pub(super) fn overlaps(a: &Form<'_>, b: &Form<'_>) -> Option<bool> {
         // sizes.
         (Rect(r), Rect(s)) if r.rot == s.rot => in_aabb(s.local(r.centre), r.half + s.half),
         (Rect(r), Rect(s)) => turned_boxes::overlap(r, s),
-        _ => other_overlap(a, b),
+        _ => return None,
     })
-}
-
-/// [`overlaps`] for the pairs that aren't points, balls and boxes alone.
-fn other_overlap(a: &Form<'_>, b: &Form<'_>) -> bool {
-    match RoundedPair::of(a, b) {
-        Some(pair) => pair.overlaps(),
-        None => separating_axes_overlap(a, b),
-    }
 }
 
 /// Whether a point at `p`, relative to the centre of a ball of `radius`, is in it.
@@ -262,6 +236,18 @@ fn separating_axes_overlap(a: &Form<'_>, b: &Form<'_>) -> bool {
 /// an exact formula.
 #[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn penetration(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> (Vec2, f32) {
+    if Form::are_basic(a, b) {
+        return basic_penetration(a, b, vel);
+    }
+    match RoundedPair::of(a, b) {
+        Some(pair) => pair.penetration(),
+        None => separating_axes_penetration(a, b),
+    }
+}
+
+/// [`penetration`] for points, balls and boxes.
+#[cfg_attr(not(debug_assertions), inline(always))]
+pub(super) fn basic_penetration(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> (Vec2, f32) {
     use Form::{Ball, Point, Rect};
     match (a, b) {
         (Point(_), Point(_)) => (against(vel), 0.0),
@@ -278,15 +264,7 @@ pub(super) fn penetration(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> (Vec2, f32) 
             (-normal, depth)
         }
         (Rect(r), Rect(s)) => rect_rect_penetration(r, s),
-        _ => other_penetration(a, b),
-    }
-}
-
-/// [`penetration`] for the pairs that aren't points, balls and boxes alone.
-fn other_penetration(a: &Form<'_>, b: &Form<'_>) -> (Vec2, f32) {
-    match RoundedPair::of(a, b) {
-        Some(pair) => pair.penetration(),
-        None => separating_axes_penetration(a, b),
+        _ => unreachable!("not a point, ball or box"),
     }
 }
 

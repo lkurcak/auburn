@@ -70,10 +70,12 @@ default branch, so it has to be true there.
   itself, a function goes through the shim that makes it a `Fn`, which LLVM left out of line
   for the larger ones, though the function is `#[inline(always)]`. `rg 'callq.*formula'` in the
   loops' assembly finds any that are called.
-- After a change to the queries, `python3 benches/diff-loops.py` lists the benchmark loops it
-  moved, against `main` or another commit, and how: the instructions that came or went, the
-  jumps and the calls, and the functions they call that changed, auburn's out-of-line ones
-  included ([`benches/README.md`](benches/README.md)). Put what it says in the pull request.
+- After a change to the basic pairs' code, `python3 benches/diff-loops.py` lists the benchmark
+  loops it moved, against `main` or another commit, and how: the instructions that came or
+  went, the jumps and the calls, and the functions they call that changed, auburn's out-of-line
+  ones included ([`benches/README.md`](benches/README.md)). Put what it says in the pull
+  request. The other pairs' code never reaches those loops: see the pairs by their shapes'
+  types, under Design.
 - To see why a query is slower than the formula, read the loop that times it: the script
   writes each one to `target/loops/head/<id>.s`, by benchmark id, followed by the functions it
   calls. `llvm-mca -mcpu=znver4` on a loop's body estimates its cycles. A call left in it hides
@@ -181,9 +183,7 @@ Segments in 3D (agent, 3 Dec 2026, #75):
   parallel segments, or a segment moving in the plane of both, go through support functions, as a
   ball does against a segment: its formula is a point's against a capsule.
 - A segment's pairs are out of line, in `interactions/segments.rs`, as only a segment needs them,
-  and a cast at rest takes `collides`' answer, so that the two agree. Each query checks for them
-  first by `segments::is_pair`, inlined, which LLVM folds away for the other pairs, so that their
-  code has no call to them, never taken.
+  and a cast at rest takes `collides`' answer, so that the two agree.
 - The separating axis test's helpers take `a` and `b`, and put them in `b`'s frame where they
   need them, after `vel`, as they did before segments: put there by the caller first, LLVM
   ordered the rest of the out-of-line span otherwise, and two turned boxes' `toi` took 148 ns
@@ -203,18 +203,10 @@ Capsules in 2D (agent, 3 Dec 2026, #76):
   agree, as a ball's against a polygon now does too.
 - `move_and_slide` grows a box by its skin into a box rounded by it, so a box against a capsule
   or a segment has a capsule's exact casts.
-- Where the capsules' cases go moves the basic pairs' code, which never takes them. Inlined into
-  the matches of `collides` and `penetrates`, they changed twelve of the basic pairs' loops, and
-  left some `penetrates` a call. Out of line, taking the forms, a capsule's `collides` took 11 to
-  13 ns, against the formula's 1.4 to 1.6, as the call read the forms back with loads wider
-  than the stores that wrote them. So `collides` and `penetrates` take a capsule's pairs, and a
-  ball against a segment, first, to functions of the colliders that build the forms again,
-  which LLVM leaves out for the other pairs: the three basic `collides` loops that it reorders
-  take what `main`'s do, within 0.02 ns. In the casts, a ball against a segment in one match
-  with the capsules' pairs laid out 2D ball–box `cast` under `Transform2d` otherwise, 0.45 ns
-  slower, and so did a function of the capsules' pairs named `capsule_pair` or `with_capsule`,
-  where `pair_with_capsule` didn't: the name alone moved it. After a change there, diff the
-  basic pairs' loops with `main`'s.
+- A capsule's pairs, and a ball against a segment, are inlined into the matches of `collides`
+  and `penetrates`, by `RoundedPair`, since #82. Out of line, taking the forms, a capsule's
+  `collides` took 11 to 13 ns, against the formula's 1.4 to 1.6, as the call read the forms back
+  with loads wider than the stores that wrote them.
 
 Capsules in 3D (agent, 3 Dec 2026, #77):
 
@@ -230,16 +222,28 @@ Capsules in 3D (agent, 3 Dec 2026, #77):
   the one whose inside the nearest point is in. The casts go through support functions, and at
   rest take `collides`' answer.
 - Each query takes a capsule's pairs to functions of the colliders, which find the forms again.
-  Where it tests for them, and those functions' inline attributes, change the basic pairs'
-  loops, which never run them: tested first in every query, sixteen loops changed. `toi`'s
-  test, first or in the arm for the pairs without a formula, changed five `toi_and_exit` loops
-  while `capsules::toi` was `#[inline]` or `#[inline(never)]`, and `span_by_cores` as
-  `#[inline(never)]` did too, as `hit_by_cores` did to six `cast` loops. As they are, the basic
-  pairs' loops are `main`'s: diff them after a change there.
 - In those functions, the formulas' path takes nothing by reference. `way_out` did, out of line,
   so the forms stayed in memory, and the formulas read a capsule's rotation back with a load
   wider than the stores that wrote it: ball–capsule `collides` took 15.7 ns, where it takes
   5.8. The pairs without a formula go to functions of their own, the `*_by_cores`.
+
+The pairs by their shapes' types (agent, 4 Dec 2026, #82):
+
+- Each query takes points, balls and boxes against each other, the basic pairs, by a path of
+  their own, which it picks by an `if` on `Shape::BASIC`, a hidden constant that only those
+  shapes set. Once a function is monomorphized, rustc leaves out the other arm of an `if` on a
+  constant before LLVM sees it, so the basic pairs' code has none of the other pairs': an
+  unoptimized build of the benchmarks has no function of theirs, where `main`'s had them all.
+  On booleans, as a `match` on an enum constant keeps every arm on stable 1.100.
+- So the other pairs' tests, where they go, their inline attributes and their names no longer
+  move the basic pairs' loops, as they did in #72, #76 and #77: renaming `pair_with_capsule`
+  and making 3D's `capsules::toi` `#[inline]`, which moved them then, left all 284 loops as they
+  were. Only the basic pairs' own code moves them, a turned box's test included.
+- Any other pair, `Shape2d`'s and a game's own shapes included, goes by `primitive`, and the
+  other pairs' matches hand the basic pairs to the same functions, the `basic_*`.
+- `Shape` is no longer dyn compatible, as no trait with a constant is: a collider's shape is
+  sized, so nothing took a `dyn Shape`, and a game with shapes of several kinds of its own makes
+  an enum of them, as `Shape2d` is. That goes out in 0.7.0.
 
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:

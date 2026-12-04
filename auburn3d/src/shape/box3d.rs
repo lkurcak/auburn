@@ -48,4 +48,6 @@ impl Shape for Box3d {
     fn primitive(&self) -> super::Primitive<'_> {
         super::Primitive::Box3d(self)
     }
+
+    const BASIC: bool = true;
 }
