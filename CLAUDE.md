@@ -329,6 +329,33 @@ A box against a segment along an axis (agent, 4 Dec 2026, #87):
   which a level's segments split about evenly.
 - The basic pairs' loops are `main`'s, and so is every other segment's and capsule's.
 
+A ball against a segment along an axis, in 2D (agent, 4 Dec 2026, #88):
+
+- Whether a segment lies along x or along y, or a capsule's segment in its frame, is one
+  comparison, the lesser of its extents against zero, by `upright_extent`, as #87's
+  `upright_box` took it. `Rect::along` branched on `e.y == 0.0` and then on `e.x == 0.0`, and
+  missed the first on every other one of a level's segments: a ball's `collides` against a
+  segment took 8.7 ns at `Vec2`, to the formula's 1.3, and its `toi` 20.4, to 19.2. It takes
+  15.0, and `penetrates` and the other casts take less than the formula too. A capsule's
+  `collides` against a segment takes 5.3 ns, from 11.5, and against a box 4.3, from 7.0.
+- A segment's box, the one that doesn't turn or the one turned as it points, merges with the
+  other before the formula, which then tests whether it turns: LLVM doesn't thread a float
+  comparison through the merge. `collides` takes each box by a copy of the formula of its own, by
+  `Segment::by_box`, and takes 2.2 ns, from 2.6, though LLVM leaves it a call at `Vec2`, which
+  hands back a `bool` in a register. The other queries take one box: with a copy for each, a
+  ball's `penetrates` took 9.3 ns, from 7.1, and its casts up to 6 ns longer, and under a
+  `Transform2d` up to 10.
+- A segment's box is `by_box`'s, which `as_box` takes as it is, so that `collides` and the other
+  queries find the same one. The turned one no longer turns the segment's vector by the identity,
+  which a capsule's box needs, and under a `Transform2d`, a ball's `penetrates` against a segment
+  takes 14.6 ns, from 16.6, and `cast` 28.9, from 31.1.
+- What is left of the gap in `collides` is the call, the segment's form, two ends about an origin,
+  as for a ray (#86), and the test of whether it lies along an axis: with the box known not to
+  turn and no test, it took 1.9 ns. Forced inline, `collides` moved eight of the basic pairs'
+  loops and inlined every capsule's, which are calls on `main` too.
+- The basic pairs' loops are `main`'s. A capsule's casts through support functions, under a
+  `Transform2d`, take within 2% of `main`'s time.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 
