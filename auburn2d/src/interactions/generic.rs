@@ -20,9 +20,10 @@
 //! Points, balls and boxes against each other go by matches of their own, [`basic_overlaps`]
 //! and [`basic_way_out`], which `collides` and `penetrates` pick by an `if` on
 //! [`Shape::BASIC`], so that those pairs' code has none of the other pairs'. The matches for
-//! the other pairs, [`overlaps`] and [`way_out`], hand those pairs to them, take a capsule's
-//! pairs and a ball against a segment by [`RoundedPair`], inlined, and the rest of the polygons'
-//! and segments' by the separating axis test, out of line.
+//! the other pairs, [`overlaps`] and [`shortest_move`], hand those pairs to them, take a
+//! capsule's pairs and a ball against a segment by [`RoundedPair`], inlined, a point against a
+//! segment by whether it is on it, inlined too, and the rest of the polygons' and segments' by
+//! the separating axis test, out of line.
 //!
 //! Two boxes turned different ways take a test of their own, in [`turned_boxes`], inlined:
 //! `collides` and `penetrates` take them first, by [`turned_boxes::of`], after an `if` on
@@ -34,7 +35,7 @@ use crate::Vec2;
 use crate::algorithm::{epa, gjk};
 use crate::cast::{against, unit};
 use crate::collider::Collider;
-use crate::interactions::cast::{Form, Rect, RoundedPair, each_axis, overlap};
+use crate::interactions::cast::{Form, Rect, RoundedPair, Segment, each_axis, overlap};
 use crate::interactions::turned_boxes;
 use crate::shape::Shape;
 use crate::transformation::Transformation2d;
@@ -102,12 +103,13 @@ where
     {
         return turned_boxes::way_out(r, s).map(|(normal, depth)| normal * depth);
     }
-    let way_out = if S1::BASIC && S2::BASIC {
-        basic_way_out(&x, &y)
-    } else {
-        way_out(&x, &y)
-    };
-    let Some(way_out) = way_out else {
+    if !(S1::BASIC && S2::BASIC) {
+        return match shortest_move(&x, &y) {
+            Some(shortest) => shortest,
+            None => support_penetrates(a, b),
+        };
+    }
+    let Some(way_out) = basic_way_out(&x, &y) else {
         return support_penetrates(a, b);
     };
     way_out.map(|(normal, depth)| normal * depth)
@@ -130,20 +132,29 @@ where
     Some(-epa(simplex, support_a, support_b))
 }
 
-/// How to part `a` from `b` by the shortest move, if it overlaps it (touching counts), by the
-/// pair's exact formula: the unit normal out of `b`, and how far. `None` if the pair has none.
+/// The shortest move that parts `a` from `b`, if it overlaps it (touching counts), by the pair's
+/// exact formula: `None` if the pair has none.
+///
+/// A point on a segment parts from it by no move at all, which needs no normal: with the
+/// normal, `penetrates` of a point against a turned segment was too large for LLVM to inline.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn way_out(a: &Form<'_>, b: &Form<'_>) -> Option<Option<(Vec2, f32)>> {
+fn shortest_move(a: &Form<'_>, b: &Form<'_>) -> Option<Option<Vec2>> {
+    let moved = |(normal, depth): (Vec2, f32)| normal * depth;
     if Form::are_basic(a, b) {
-        return basic_way_out(a, b);
+        return Some(basic_way_out(a, b)?.map(moved));
     }
     if let Some(pair) = RoundedPair::of(a, b) {
-        return Some(pair.overlaps().then(|| pair.penetration()));
+        return Some(pair.overlaps().then(|| moved(pair.penetration())));
     }
-    Some(overlaps(a, b)?.then(|| penetration(a, b, Vec2::ZERO)))
+    if let Some((p, segment, _)) = point_and_segment(a, b) {
+        return Some(segment.holds(p).then_some(Vec2::ZERO));
+    }
+    Some(overlaps(a, b)?.then(|| moved(penetration(a, b, Vec2::ZERO))))
 }
 
-/// [`way_out`] for points, balls and boxes: `None` for any other pair.
+/// How to part `a` from `b` by the shortest move, if it overlaps it (touching counts), by the
+/// formula of points, balls and boxes: the unit normal out of `b`, and how far. `None` for any
+/// other pair.
 ///
 /// A point is in a box if it is no less than 0 deep through the side it is the least deep
 /// through, which is the way out: so [`aligned_way_out`] tests the least depth, once, where
@@ -174,10 +185,55 @@ pub(super) fn overlaps(a: &Form<'_>, b: &Form<'_>) -> Option<bool> {
     if let (Form::Other, _) | (_, Form::Other) = (a, b) {
         return None;
     }
+    if let Some((p, segment, _)) = point_and_segment(a, b) {
+        return Some(segment.holds(p));
+    }
     Some(match RoundedPair::of(a, b) {
         Some(pair) => pair.overlaps(),
         None => separating_axes_overlap(a, b),
     })
+}
+
+/// A point and a segment, `a` and `b` either way round: the point, the segment, and whether the
+/// segment is `a`. `None` for any other pair.
+///
+/// A point touches a segment only where it is on it, as [`Segment::holds`] has it, which a cast
+/// at rest takes too, and it parts from it by no move at all, across it.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn point_and_segment<'f>(a: &'f Form<'_>, b: &'f Form<'_>) -> Option<(Vec2, &'f Segment, bool)> {
+    match (a, b) {
+        (Form::Point(p), Form::Segment(segment)) => Some((*p, segment, false)),
+        (Form::Segment(segment), Form::Point(p)) => Some((*p, segment, true)),
+        _ => None,
+    }
+}
+
+/// How to part a point from `segment`, which it is on, by the shortest move: by none, across
+/// it, as [`across`] has it. `swapped` if the segment moves at `vel`, and the normal is out of
+/// the point.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn point_segment_penetration(segment: &Segment, swapped: bool, vel: Vec2) -> (Vec2, f32) {
+    let e = segment.vector();
+    // `b` moving at `-vel` is `a` moving at `vel`, with the normal out of the other shape.
+    let normal = if swapped {
+        -across(e, -vel)
+    } else {
+        across(e, vel)
+    };
+    (normal, 0.0)
+}
+
+/// A unit vector square on to the segment along `e`, against `vel` as far as that goes: the way
+/// out for a point on it, which any way across it parts from it at once, as in 3D. Where `vel`
+/// runs along the segment or is at rest, it is the segment's left, and where `e` is zero, against
+/// `vel`, as for two points.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn across(e: Vec2, vel: Vec2) -> Vec2 {
+    let Some(along) = unit(e) else {
+        return against(vel);
+    };
+    let left = along.perp();
+    if left.dot(vel) > 0.0 { -left } else { left }
 }
 
 /// [`overlaps`] for points, balls and boxes: `None` for any other pair.
@@ -255,6 +311,9 @@ fn separating_axes_overlap(a: &Form<'_>, b: &Form<'_>) -> bool {
 pub(super) fn penetration(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> (Vec2, f32) {
     if Form::are_basic(a, b) {
         return basic_penetration(a, b, vel);
+    }
+    if let Some((_, segment, swapped)) = point_and_segment(a, b) {
+        return point_segment_penetration(segment, swapped, vel);
     }
     match RoundedPair::of(a, b) {
         Some(pair) => pair.penetration(),

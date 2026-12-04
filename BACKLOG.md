@@ -2,10 +2,15 @@
 
 ## Now
 
-1. A ray against a segment as fast as the formula: in 2D, a point's `toi` against a segment takes
-   17.0 ns at `Vec2`, to the formula's 2.5, which is the crossing alone, and `toi_and_exit` 17.7,
-   to 5.0. A point's `collides` and `penetrates` take 15.8 and 16.8 ns, through the polygons'
-   test, to 1.1 (#85).
+1. A box against a segment along an axis by two boxes' formula: it takes the polygons' separating
+   axis test, out of line, and at `Vec2`, `collides` takes 24.9 ns to the formula's 1.1, and
+   `toi` 59.7 to 2.1, and at `Vec3` 18.2 to 1.4 and 56.2 to 3.4 (#85).
+1. A ball against a 2D segment along x or along y, as a level's floors and walls, as fast as the
+   formula: `collides` takes 8.7 ns to 1.3, where against an upright capsule it takes 3.0 to 1.4:
+   its loop has 15 jumps to the capsule's 3, among them equality tests on floats, as
+   `Rect::along` makes on which axis a segment lies along, which these pairs split evenly. A
+   capsule's `collides` against a segment takes 11.5 to 1.5 (#85).
+1. [Fourth review: the API, and what #79 to #88 chose](backlog/fourth-review.md), before 0.7.0.
 
 ## Later
 
@@ -90,14 +95,11 @@
   36.2 and 49.3, to 13.6, 15.6 and 18.2. `toi` takes 18.4, 19.7 and 25.5, to 10.2, 13.8 and
   15.0, and `penetrates` 1.2 to 2 times the formula's time. A ball's `collides` against a
   capsule takes 3.0, to 1.4 (#85).
-- A ball against a 2D segment along x or along y, as a level's floors and walls, takes 6.8 times
-  the formula's time in `collides`, 8.7 ns to 1.3, where against an upright capsule it takes
-  3.0 to 1.4: its loop has 15 jumps to the capsule's 3, among them equality tests on floats, as
-  `Rect::along` makes on which axis a segment lies along, which these pairs split evenly. A
-  capsule's `collides` against a segment takes 11.5 to 1.5 (#85).
-- A box against a segment along an axis takes the polygons' separating axis test, out of line,
-  where it is two boxes' formula: at `Vec2`, `collides` takes 24.9 ns to 1.1, and `toi` 59.7 to
-  2.1, and at `Vec3` 18.2 to 1.4 and 56.2 to 3.4 (#85).
+- A ray against a 2D segment is still slower than the formula in `toi`, 3.8 ns to 2.5 at `Vec2`
+  and 5.8 to 3.2 under `Transform2d`, and turned in `collides` and `penetrates`, 2.5 to 1.4: a
+  segment's form is two ends about an origin, where the formula's is a half vector about a
+  centre, and under a turn, both ends turn, after a test of whether the turn is none. The test
+  of whether a cast is at rest costs 0.5 ns of `toi` (#86).
 - A ball against a turned 3D segment takes 4 to 5 times the formula's time, `collides` 38.3 ns to
   7.8 and `toi` 62.4 to 23.0, where along an axis at `Vec3` it takes 4.7 and 20.3, to 3.7 and
   17.9: a segment along none of its frame's axes is a box turned by a quaternion of its own
@@ -141,6 +143,7 @@
 
 ## Done
 
+- A ray against a segment, in 2D: a point is on a segment by a cross product of zero and between its ends, as in 3D, for `collides`, `penetrates` and the casts at rest, and a moving point's crossing picks its answer by a select, with the path along the segment's line out of line and cold. At `Vec2`, `collides` and `penetrates` take 1.1 ns, from 15.9 and 16.9, as the formula, `toi` 3.8, from 17.1, to its 2.5, and `toi_and_exit` and `cast` 4.0 and 9.7, from 17.5 and 18.8, under its 5.0 and 12.8. On a slope, `penetrates` gives no move, where it gave 3e-8. The basic pairs' loops are `main`'s (#86)
 - Segments and capsules in the benchmarks: `segments2d` and `segments3d` time a ray against a segment, in 2D, a ball and a box against a segment, a ball against a capsule, and a capsule against a box, a segment and a capsule, at positions and turned, next to parry and a formula wherever there is a short one. They are binaries of their own, so that the basic pairs' has none of their code, as rustc splits a crate into units of code generation by size, and `diff-loops.py` diffs all four. Where parry alone is off, on 29 of their answers, the first of each kind checked in `f64`, `compare` says so rather than stopping. That moved 22 of the basic pairs' loops once, by registers: 3D box–box `cast` under `Transform3d` takes 227 ns, from 219, and `toi_and_exit` 137, from 141 (#85)
 - Transformations that never turn, by type, in 2D: `Vec2` and `ScaleTranslate2d` say so by `Transformation2d::TURNS`, and points, balls, segments, capsules and polygons that they are never boxes, by `Shape::BOX`. Each query takes two boxes turned different ways first, as 3D's do, so their arms left the shared matches, and `toi_and_exit`'s span and the contact point are inlined: two turned boxes take 34.7 ns in `cast`, from 38.7, and 16.1 in `toi`, from 18.6. That moved 15 of the other basic pairs' loops once, by registers and layout, and they time as `main`'s. `Transformation2d` is no longer dyn compatible, for 0.7.0 (#84)
 - Transformations that never turn, by type, in 3D: `Vec3` and `ScaleTranslate3d` say so by a hidden constant, `Transformation3d::TURNS`, and points, balls, segments and capsules that they are never boxes, by `Shape::BOX`. Each query takes two boxes turned different ways first, after an `if` on both, so rustc leaves the separating axis test out of every other pair's code, and it is inlined: two turned boxes take 32.7 ns in `collides`, from 35.6, and 219 in `cast`, from 231. Only their loops changed, and ball–box `penetrates` by a register. `Transformation3d` is no longer dyn compatible, for 0.7.0 (#83)
@@ -151,4 +154,3 @@
 - The third review of the public API, and of what #69 to #77 chose. Under Now, before 0.6.0: `Shape2d::box2d` takes a `Vec2` as `Box2d::new` does, 2D converts into bevy's `Transform` as 3D does, auburn2d's `Quat` gives way to `Rotation2d::from_cos_sin`, and the cast docs say that a point that crosses a segment enters and exits it at once. Then the release, a script that diffs the benchmark loops, and the pairs by their shapes' types: once a function is monomorphized, rustc leaves out the arm of an `if` on a constant, so the other pairs' code, which moved the basic pairs' loops in #72, #76 and #77, would never reach them. The basic pairs time as #71 and #72 left them (#78)
 - A 3D `Capsule` from `a` to `b` in its own frame, with a radius, in the prelude. A point, a ball, and a capsule against a box, a segment or a capsule turned the same way go by the formula of a ball against a box, as a ball against a segment now does, whose `toi` takes 63.5 ns from 567, turned. Turned another way, `collides` and `penetrates` are exact, by the segments' nearest points, or the separating axis test and GJK's distance against a box, and the casts go through support functions, which at rest take `collides`' answer. The randomized suite has capsules in every pair and passes at 100 times the cases. The basic pairs' loops are `main`'s (#77)
 - A 2D `Capsule` from `a` to `b` in its own frame, with a radius, in the prelude and `Shape2d`, and in the platformer. A point, a ball, and a capsule against a box, a segment or a capsule turned the same way go by the formula of a ball against a box, as a ball against a segment now does, whose `toi` takes 15.7 ns from 235. Other pairs take the separating axis test with the radii, and the casts support functions, which at rest take `collides`' answer, as a ball's against a polygon now does. `move_and_slide` grows a box into a rounded box, with a capsule's casts. The randomized suite has capsules in every pair and passes at 20 times the cases. The basic pairs' loops are `main`'s, but for three `collides` reordered, which take as long (#76)
-- A 3D `Segment` from `a` to `b` in its own frame, in the prelude. Against a box, it takes the separating axis test on six axes, in the box's frame, which shares the turned boxes' sweeps. A point or a segment touches one only where it is on it; moving, a point's path through one hits it within rounding, and a segment hits one at the moment it sweeps across it. A ball's casts against it, and two parallel segments', go through support functions. The randomized suite has segments in every pair, against an exact sweep of a segment across another, and passes at 20 times the cases. The basic pairs' loops are `main`'s (#75)

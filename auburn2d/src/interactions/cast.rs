@@ -4,7 +4,8 @@
 //! [`Transformation2d::rotation_and_scale`]) have exact formulas: points, balls and boxes
 //! against each other, polygons and segments against points, boxes, polygons and segments, a
 //! point or a segment that moves against a segment by where it crosses it, as a game's own ray
-//! does, and the pairs of a [`RoundedPair`] by the formula of a ball against a box: a ball
+//! does, with a point at rest on a segment only where `collides` finds it, and the pairs of a
+//! [`RoundedPair`] by the formula of a ball against a box: a ball
 //! against a segment or a capsule, and a capsule against a box, a segment or a capsule turned
 //! the same way. Every other pair goes through [`rounded_shape_cast`], on the colliders' support
 //! functions, with a ball as its center rounded by its radius, and a capsule as its segment
@@ -234,9 +235,10 @@ pub(super) fn touch(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<Touc
         return basic_touch(a, b, vel);
     }
     Some(match (a, b) {
-        (Point(_), Segment(_)) | (Segment(_), Point(_) | Segment(_)) => {
-            Touch::inlined_from_span(crossing_span(a, b, vel), vel)
-        }
+        (Point(p), Segment(s)) => point_segment(*p, s, vel, |touch, _| touch),
+        // `b` moving at `-vel` is `a` moving at `vel`.
+        (Segment(s), Point(p)) => point_segment(*p, s, -vel, |touch, _| touch.swapped()),
+        (Segment(s), Segment(t)) => Touch::inlined_from_span(crossing_span(s, t, a, b, vel), vel),
         (
             Point(_) | Rect(_) | Polygon(_) | Segment(_),
             Point(_) | Rect(_) | Polygon(_) | Segment(_),
@@ -295,10 +297,16 @@ fn at_rest(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<bool> {
 /// in five, and 2D ball–ball `toi` took 14.4 ns that way, where it takes 7.8 this way.
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn entry(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<f32>> {
+    use Form::{Point, Segment};
     if Form::are_basic(a, b) {
         return basic_entry(a, b, vel);
     }
-    Some(touch(a, b, vel)?.map(Touch::time))
+    Some(match (a, b) {
+        // As `touch` has them, which the compiler finds without the normal.
+        (Point(p), Segment(s)) => point_segment(*p, s, vel, |touch, _| touch.time()),
+        (Segment(s), Point(p)) => point_segment(*p, s, -vel, |touch, _| touch.time()),
+        _ => touch(a, b, vel)?.map(Touch::time),
+    })
 }
 
 /// [`entry`] for points, balls and boxes: `None` for any other pair.
@@ -322,10 +330,11 @@ fn entry_and_exit(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<(f32, 
     if Form::are_basic(a, b) {
         return basic_entry_and_exit(a, b, vel);
     }
+    let times = |touch: Touch, exit| (touch.time(), exit);
     Some(match (a, b) {
-        (Point(_), Segment(_)) | (Segment(_), Point(_) | Segment(_)) => {
-            Span::forward(crossing_span(a, b, vel))
-        }
+        (Point(p), Segment(s)) => point_segment(*p, s, vel, times),
+        (Segment(s), Point(p)) => point_segment(*p, s, -vel, times),
+        (Segment(s), Segment(t)) => Span::forward(crossing_span(s, t, a, b, vel)),
         (
             Point(_) | Rect(_) | Polygon(_) | Segment(_),
             Point(_) | Rect(_) | Polygon(_) | Segment(_),
@@ -591,12 +600,12 @@ impl Touch {
         Self::inlined_from_span(span, vel)
     }
 
-    /// [`Touch::from_span`], inlined, for a segment's crossing. As a call, LLVM can't tell that
+    /// [`Touch::from_span`], inlined, for two segments' crossing. As a call, LLVM can't tell that
     /// what [`touch`] makes of its answer is never `None`, a value of the answer's own tag, so
-    /// it kept the cast through support functions in the loop of a point against a segment, and
-    /// a jump on the forms to every pair's code: a ray's `toi` took 21.2 ns, and 17.4 inlined.
-    /// Inlined everywhere, it changed the loops of other pairs, and 2D box–box `cast` at `Vec2`
-    /// took 13.1 ns instead of 12.6.
+    /// it kept the cast through support functions in the loop of a point against a segment, which
+    /// came this way until [`point_segment`], and a jump on the forms to every pair's code: a
+    /// ray's `toi` took 21.2 ns, and 17.4 inlined. Inlined everywhere, it changed the loops of
+    /// other pairs, and 2D box–box `cast` at `Vec2` took 13.1 ns instead of 12.6.
     #[cfg_attr(not(debug_assertions), inline(always))]
     fn inlined_from_span(span: Option<Span>, vel: Vec2) -> Option<Self> {
         let span = span.filter(|span| span.exit >= 0.0)?;
@@ -679,9 +688,9 @@ pub(super) struct Polygon<'a> {
 
 /// A segment in world space: its ends, relative to `origin`.
 ///
-/// A point or a segment that moves crosses it as a game's ray would, by [`point_segment`] and
-/// [`segment_segment`]. Otherwise, the polygons' test takes it as a polygon of two vertices, its
-/// ends.
+/// A point is on it as [`holds`](Self::holds) has it, and a point or a segment that moves
+/// crosses it as a game's ray would, by [`point_segment`] and [`segment_segment`]. Otherwise, the
+/// polygons' test takes it as a polygon of two vertices, its ends.
 #[derive(Clone, Copy)]
 pub(super) struct Segment {
     origin: Vec2,
@@ -689,6 +698,30 @@ pub(super) struct Segment {
 }
 
 impl Segment {
+    /// Whether the point `p` is on the segment, as computed: on its line, by a cross product of
+    /// zero, and between its ends, as in 3D. A point touches a segment only there, as two points
+    /// touch only where they coincide.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn holds(&self, p: Vec2) -> bool {
+        let (w, e) = self.offsets(p);
+        on_segment(w, e)
+    }
+
+    /// From its first end to its second.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn vector(&self) -> Vec2 {
+        let [a, b] = self.ends;
+        b - a
+    }
+
+    /// The point `p` from the segment's first end, and its second end from its first. From its
+    /// anchor first, so that it is as precise far from the origin as near it.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn offsets(&self, p: Vec2) -> (Vec2, Vec2) {
+        let [a, _] = self.ends;
+        (p - self.origin - a, self.vector())
+    }
+
     /// The segment as a box of no width along it, which a ball rounds by its radius, as it
     /// rounds a capsule's: see [`RoundedPair`].
     #[cfg_attr(not(debug_assertions), inline(always))]
@@ -1119,43 +1152,97 @@ fn point_point(a: Vec2, b: Vec2, vel: Vec2) -> Option<Span> {
     })
 }
 
-/// When `a`, a point or a segment moving at `vel`, overlaps segment `b`, or segment `a` overlaps
-/// point `b`, over all of time: by where one crosses the other, as a game's ray does, but where
-/// that has no answer, which the polygons' test has. See [`point_segment`].
+/// When segment `a`, moving at `vel`, overlaps segment `b`, over all of time, `x` and `y` being
+/// their forms: by where one crosses the other, as [`segment_segment`] has it, but where that
+/// has no answer, which the polygons' test has.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn crossing_span(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Span> {
-    let crossed = match (a, b) {
-        (Form::Point(p), Form::Segment(s)) => point_segment(*p, s, vel),
-        // `b` moving at `-vel` is `a` moving at `vel`.
-        (Form::Segment(s), Form::Point(p)) => {
-            point_segment(*p, s, -vel).map(|span| span.map(Span::swapped))
-        }
-        (Form::Segment(s), Form::Segment(t)) => segment_segment(s, t, vel),
-        _ => None,
-    };
-    match crossed {
+fn crossing_span(a: &Segment, b: &Segment, x: &Form<'_>, y: &Form<'_>, vel: Vec2) -> Option<Span> {
+    match segment_segment(a, b, vel) {
         Some(span) => span,
-        None => separating_axes(a, b, vel),
+        None => separating_axes(x, y, vel),
     }
 }
 
-/// When a point at `p`, moving at `vel`, crosses `segment`, over all of time: the moment it
-/// crosses its line between its ends (touching counts), or `Some(None)` if it misses. The
-/// normal is the line's, against `vel`. `None` where that has no answer: at rest, moving along
-/// the segment's line, or against a segment whose ends are the same point.
+/// How a point at `p`, moving at `vel`, first touches `segment` from now on, and when it last
+/// does, as `answer` of the two makes the query's answer, or `None` if never.
+///
+/// It touches it as it crosses the segment's line between its ends (touching counts), and leaves
+/// it at once, out of the side it comes from. At rest, it is on it forever if it is on it as
+/// [`Segment::holds`] has it, so that a cast at rest agrees with `collides`. Moving along the
+/// segment's line, or against a segment whose ends are the same point, where a crossing has no
+/// answer, it takes the polygons' test, by [`point_along_segment`].
 ///
 /// It is the formula a game writes for a ray: where `p + vel t = a + (b - a) s`, crossed with
 /// `b - a` and with `vel`. A segment has no width, so the polygons' test takes the moment twice,
 /// across its normal and across X or Y, and where the two differ by rounding, as for a segment
 /// turned by a right angle that rounds, it misses.
+///
+/// Whether a path crosses the segment, and whether ahead, are a toss-up for paths at random, so
+/// it picks its answer by a select, as the formula does, between `answer`'s and none: with a
+/// branch on each, a ray's `toi` took 17.1 ns, to the formula's 2.5.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn point_segment(p: Vec2, segment: &Segment, vel: Vec2) -> Option<Option<Span>> {
-    // From the segment's anchor, so that it is as precise far from the origin as near it.
-    crossing(p - segment.origin, segment.ends, vel)
+fn point_segment<R>(
+    p: Vec2,
+    segment: &Segment,
+    vel: Vec2,
+    answer: impl FnOnce(Touch, f32) -> R,
+) -> Option<R> {
+    let (w, e) = segment.offsets(p);
+    let cross = vel.perp_dot(e);
+    if cross == 0.0 || is_at_rest(vel) {
+        if is_at_rest(vel) {
+            return on_segment(w, e).then(|| answer(Touch::Overlapping, f32::INFINITY));
+        }
+        let span = point_along_segment(w, e, vel)?;
+        return Touch::from_span(Some(span), vel).map(|touch| answer(touch, span.exit));
+    }
+    let (time, along) = (e.perp_dot(w) / cross, vel.perp_dot(w) / cross);
+    // Each test as a bool of its own, as `&&`, and `contains`, would branch on each.
+    #[allow(clippy::manual_range_contains)]
+    let hits = (time >= 0.0) & (along >= 0.0) & (along <= 1.0);
+    // Out of the side it comes from, against `vel`.
+    let normal = unit(e.perp() * cross.signum()).unwrap_or_else(|| against(vel));
+    let crossed = answer(Touch::At { time, normal }, time);
+    select_unpredictable(hits, Some(crossed), None)
 }
 
-/// [`point_segment`], for a point at `p` and the segment from `a` to `b`, all from the segment's
-/// anchor.
+/// When a point at `w`, moving at `vel` along the line of the segment from the origin to `e`, or
+/// against a segment whose ends are the same point, overlaps it, over all of time, by the
+/// polygons' test: see [`point_segment`].
+///
+/// Out of line and cold, as it is hardly ever taken, and with forms of its own, from the
+/// segment's first end, as `w` and `e` go in registers: handed the forms, the loop of a ray's
+/// `toi` stored them on every pass.
+#[cold]
+#[inline(never)]
+fn point_along_segment(w: Vec2, e: Vec2, vel: Vec2) -> Option<Span> {
+    let segment = Segment {
+        origin: Vec2::ZERO,
+        ends: [Vec2::ZERO, e],
+    };
+    separating_axes(&Form::Point(w), &Form::Segment(segment), vel)
+}
+
+/// Whether the point `w` is on the segment from the origin to `e`, as computed: on its line, by
+/// a cross product of zero, and between its ends, as in 3D. Most points are off its line, which
+/// it answers first.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn on_segment(w: Vec2, e: Vec2) -> bool {
+    if w.perp_dot(e) != 0.0 {
+        return false;
+    }
+    if e == Vec2::ZERO {
+        return w == Vec2::ZERO;
+    }
+    let along = w.dot(e);
+    0.0 <= along && along <= e.dot(e)
+}
+
+/// When a point at `p`, moving at `vel`, crosses the segment from `a` to `b`, all from the
+/// segment's anchor, over all of time: the moment it crosses its line between its ends
+/// (touching counts), or `Some(None)` if it misses. The normal is the line's, against `vel`.
+/// `None` where that has no answer: at rest, moving along the segment's line, or against a
+/// segment whose ends are the same point.
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn crossing(p: Vec2, [a, b]: [Vec2; 2], vel: Vec2) -> Option<Option<Span>> {
     let (w, e) = (p - a, b - a);
@@ -1176,7 +1263,7 @@ fn crossing(p: Vec2, [a, b]: [Vec2; 2], vel: Vec2) -> Option<Option<Span>> {
 
 /// When segment `a`, moving at `vel`, overlaps segment `b`, over all of time: from when an end
 /// of either first crosses the other to when one last does, or `Some(None)` if none does. `None`
-/// where a crossing has no answer, as [`point_segment`] says.
+/// where a crossing has no answer, as [`crossing`] says.
 ///
 /// The moves that put `a` onto `b` make a parallelogram, whose sides are the moves that put an
 /// end of one on the other, so the path through it enters and leaves through two of them: four

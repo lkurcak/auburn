@@ -171,12 +171,13 @@ Segments and rays (agent, 3 Dec 2026, #74):
   test takes that one moment across two flat slabs, one along each normal, and rounding can put
   one slab's entry after the other's exit: a ray missed a wall turned by a quarter turn. A path
   along the segment, at rest, or against a segment of one point goes through the polygons'
-  test, which has no flat slab there. Against the other shapes, a segment is a polygon of two
-  vertices, with one edge's normal.
+  test, which has no flat slab there, but for a point at rest since #86. Against the other
+  shapes, a segment is a polygon of two vertices, with one edge's normal.
 - Only the crossing's arm inlines the touch it makes of its span, by a copy of `from_span`
   that is `#[inline(always)]`: as a call, LLVM kept the cast through support functions in a
   ray's loop, and `toi` took 21.2 ns instead of 17.4. Inlined everywhere, it changed thirteen
   of the other pairs' loops, and 2D box–box `cast` at `Vec2` took 13.1 ns instead of 12.6.
+  Since #86, only two segments take that arm.
 
 Segments in 3D (agent, 3 Dec 2026, #75):
 
@@ -280,6 +281,27 @@ Transformations that never turn, by type (agent, 4 Dec 2026, #83):
   Then `toi_and_exit`'s span and the contact point, calls since #72, were inlined, and moved
   only two turned boxes' loops: their `cast` takes 34.7 ns instead of 38.7, and `toi_and_exit`
   16.2, as before. `Transformation2d` is no longer dyn compatible either, for 0.7.0.
+
+A ray against a segment, in 2D (agent, 4 Dec 2026, #86):
+
+- A point is on a segment where it is on its line, by a cross product of zero, and between its
+  ends, as in 3D: `collides`, `penetrates` and the casts at rest take `Segment::holds`, and a
+  point on it parts from it by no move at all. The polygons' test, which they took, gave a point
+  on a slope a way out of 3e-8.
+- A moving point crosses a segment where the formula has it, and picks its answer by a select
+  between the query's own and none, as whether it crosses, and whether ahead, split about
+  evenly: with a branch on each, a ray's `toi` took 17.1 ns, to the formula's 2.5, and it takes
+  3.8. Along the segment's line, it takes the polygons' test, out of line and cold, handed the
+  point and the segment's vector: handed the forms, the loop stored them on every pass. While
+  that path's `None` was the one that tells the query the pair has no formula, LLVM kept the
+  cast through support functions in the loop, though it could never be taken.
+- `penetrates` of the other pairs takes the move itself from `shortest_move`, and a point on a
+  segment needs no normal there: with one, `penetrates` was too large for LLVM to inline under a
+  `Transform2d`. A call in it, even a cold one, kept it out of line at `Vec2` too.
+- What is left of the gap is the segment's form, two ends about an origin, where the formula
+  has a half vector about a centre, and under a turn, turns them both. The test of whether it is
+  at rest costs 0.5 ns of `toi`, and testing that with the cross product in one comparison
+  saved 0.05.
 
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:

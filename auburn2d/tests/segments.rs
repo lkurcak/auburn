@@ -60,6 +60,70 @@ fn a_point_that_moves_along_a_wall_touches_it_while_it_is_beside_it() {
 }
 
 #[test]
+fn a_point_on_a_slope_touches_it_where_it_is_on_it() {
+    // A slope from (0, 0) to (3, 1), and points on it, past its end along its line, and off it.
+    let slope = Segment::new(Vec2::ZERO, Vec2::new(3.0, 1.0));
+    let slope = slope.at(&Vec2::ZERO);
+    let left = Vec2::new(-1.0, 3.0).normalize();
+    for (at, on) in [
+        (Vec2::new(1.5, 0.5), true),
+        (Vec2::new(3.0, 1.0), true),
+        (Vec2::new(4.5, 1.5), false),
+        (Vec2::new(1.5, 0.6), false),
+    ] {
+        let point = Point.at(&at);
+        assert_eq!(point.collides(&slope), on, "{at}");
+        assert_eq!(slope.collides(&point), on, "{at}");
+        // On it, it parts from it by no move at all.
+        assert_eq!(point.penetrates(&slope), on.then_some(Vec2::ZERO), "{at}");
+        assert_eq!(slope.penetrates(&point), on.then_some(Vec2::ZERO), "{at}");
+        // At rest, the casts find it on it as `collides` does.
+        assert_eq!(point.toi(&slope, Vec2::ZERO), on.then_some(0.0), "{at}");
+        let forever = on.then_some((0.0, f32::INFINITY));
+        assert_eq!(point.toi_and_exit(&slope, Vec2::ZERO), forever, "{at}");
+        let hit = point.cast(&slope, Vec2::ZERO);
+        assert_eq!(hit.is_some(), on, "{at}");
+        if let Some(hit) = hit {
+            // Out across the slope, to its left, as nothing else picks a side.
+            assert_eq!((hit.time, hit.point), (0.0, at));
+            assert_near(hit.normal, left);
+        }
+    }
+}
+
+#[test]
+fn a_point_that_moves_along_a_slope_touches_it_from_end_to_end() {
+    let slope = Segment::new(Vec2::ZERO, Vec2::new(3.0, 1.0));
+    let slope = slope.at(&Vec2::ZERO);
+    let (below, beside) = (Vec2::new(-3.0, -1.0), Vec2::new(-3.0, 0.0));
+    let along = Vec2::new(3.0, 1.0);
+    assert_eq!(
+        Point.at(&below).toi_and_exit(&slope, along),
+        Some((1.0, 2.0))
+    );
+    assert_eq!(Point.at(&below).toi(&slope, along), Some(1.0));
+    // Beside its line, it misses it.
+    assert_eq!(Point.at(&beside).toi(&slope, along), None);
+}
+
+#[test]
+fn a_point_touches_a_segment_whose_ends_are_the_same_only_there() {
+    let dot = Segment::new(Vec2::ONE, Vec2::ONE);
+    let dot = dot.at(&Vec2::ZERO);
+    assert!(Point.at(&Vec2::ONE).collides(&dot));
+    assert_eq!(Point.at(&Vec2::ONE).penetrates(&dot), Some(Vec2::ZERO));
+    let (beside, level) = (Vec2::new(1.0, 1.5), Vec2::new(0.0, 1.0));
+    let beside = Point.at(&beside);
+    assert!(!beside.collides(&dot));
+    assert_eq!(beside.penetrates(&dot), None);
+    assert_eq!(beside.toi(&dot, Vec2::ZERO), None);
+    // A ray through it touches it as it passes, and one beside it misses it.
+    let ray = Point.at(&level);
+    assert_eq!(ray.toi_and_exit(&dot, Vec2::X), Some((1.0, 1.0)));
+    assert_eq!(beside.toi(&dot, Vec2::X), None);
+}
+
+#[test]
 fn a_wall_that_moves_onto_a_point_touches_it_from_its_side() {
     let wall = Segment::new(Vec2::new(0.0, -1.0), Vec2::new(0.0, 1.0));
     let hit = wall
