@@ -46,6 +46,17 @@ pub trait Shape {
     #[doc(hidden)]
     const BASIC: bool = false;
 
+    /// Whether the shape can be a box: `false` for those that never are, as a [`Point`], a
+    /// [`Ball`], a [`Segment`], a [`Capsule`] and a [`Poly2d`]. Any other shape keeps `true`, as
+    /// its [`primitive`](Self::primitive) can be a [`Box2d`].
+    ///
+    /// A query tests two boxes turned different ways only if both shapes can be boxes, and one
+    /// of their transformations can turn them, after an `if` on this constant and
+    /// [`Transformation2d::TURNS`]. So rustc leaves the test out of the other pairs' code, which
+    /// it moved, though they never ran it.
+    #[doc(hidden)]
+    const BOX: bool = true;
+
     fn at<'a, T: Transformation2d>(&'a self, transformation: &'a T) -> Collider<'a, Self, T>
     where
         Self: Sized,

@@ -68,4 +68,6 @@ impl Shape for Segment {
     fn primitive(&self) -> super::Primitive<'_> {
         super::Primitive::Segment(self)
     }
+
+    const BOX: bool = false;
 }

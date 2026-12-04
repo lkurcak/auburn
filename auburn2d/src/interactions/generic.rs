@@ -23,6 +23,12 @@
 //! the other pairs, [`overlaps`] and [`way_out`], hand those pairs to them, take a capsule's
 //! pairs and a ball against a segment by [`RoundedPair`], inlined, and the rest of the polygons'
 //! and segments' by the separating axis test, out of line.
+//!
+//! Two boxes turned different ways take a test of their own, in [`turned_boxes`], inlined:
+//! `collides` and `penetrates` take them first, by [`turned_boxes::of`], after an `if` on
+//! [`turned_boxes::can_be`], which rustc settles for each pair of types, so that no other pair's
+//! code has the test. For two turned boxes, LLVM leaves `collides` a call in the benchmarks'
+//! loop, as it did before.
 
 use crate::Vec2;
 use crate::algorithm::{epa, gjk};
@@ -46,6 +52,11 @@ where
     T2: Transformation2d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
+    if const { turned_boxes::can_be::<S1, S2, T1, T2>() }
+        && let Some((r, s)) = turned_boxes::of(&x, &y)
+    {
+        return turned_boxes::overlap(r, s);
+    }
     let overlaps = if S1::BASIC && S2::BASIC {
         basic_overlaps(&x, &y)
     } else {
@@ -86,6 +97,11 @@ where
     T2: Transformation2d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
+    if const { turned_boxes::can_be::<S1, S2, T1, T2>() }
+        && let Some((r, s)) = turned_boxes::of(&x, &y)
+    {
+        return turned_boxes::way_out(r, s).map(|(normal, depth)| normal * depth);
+    }
     let way_out = if S1::BASIC && S2::BASIC {
         basic_way_out(&x, &y)
     } else {
@@ -142,7 +158,8 @@ fn basic_way_out(a: &Form<'_>, b: &Form<'_>) -> Option<Option<(Vec2, f32)>> {
         }
         // Turned the same way, out of the box with both half sizes.
         (Rect(r), Rect(s)) if r.rot == s.rot => aligned_way_out(r.centre, r.half + s.half, s),
-        (Rect(r), Rect(s)) => turned_boxes::way_out(r, s),
+        // Turned different ways, `penetrates` takes them first, by `turned_boxes::of`, and
+        // `basic_overlaps` leaves them out.
         _ => basic_overlaps(a, b)?.then(|| basic_penetration(a, b, Vec2::ZERO)),
     })
 }
@@ -176,7 +193,7 @@ pub(super) fn basic_overlaps(a: &Form<'_>, b: &Form<'_>) -> Option<bool> {
         // Turned the same way, `a` overlaps `b` while its centre is in a box with both half
         // sizes.
         (Rect(r), Rect(s)) if r.rot == s.rot => in_aabb(s.local(r.centre), r.half + s.half),
-        (Rect(r), Rect(s)) => turned_boxes::overlap(r, s),
+        // Turned different ways, `collides` takes them first, by `turned_boxes::of`.
         _ => return None,
     })
 }
@@ -263,7 +280,7 @@ pub(super) fn basic_penetration(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> (Vec2,
             let (normal, depth) = aligned_penetration(*p, rect.half, rect);
             (-normal, depth)
         }
-        (Rect(r), Rect(s)) => rect_rect_penetration(r, s),
+        (Rect(r), Rect(s)) => aligned_rect_penetration(r, s),
         _ => unreachable!("not a point, ball or box"),
     }
 }
@@ -278,13 +295,12 @@ fn point_ball_penetration(p: Vec2, radius: f32, vel: Vec2) -> (Vec2, f32) {
     }
 }
 
-/// How to part box `a` from box `b`, which it overlaps, by the shortest move.
+/// How to part box `a` from box `b`, turned the same way, which it overlaps, by the shortest
+/// move: out of the box with both half sizes. The queries take boxes turned different ways
+/// first, by `turned_boxes::of`, and the matches that lead here leave them out.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn rect_rect_penetration(a: &Rect, b: &Rect) -> (Vec2, f32) {
-    if a.rot != b.rot {
-        return turned_boxes::penetration(a, b);
-    }
-    // Out of the box with both half sizes.
+fn aligned_rect_penetration(a: &Rect, b: &Rect) -> (Vec2, f32) {
+    debug_assert!(a.rot == b.rot, "boxes turned different ways");
     aligned_penetration(a.centre, a.half + b.half, b)
 }
 

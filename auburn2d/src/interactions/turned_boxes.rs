@@ -17,22 +17,50 @@
 //! test, in the world from `b`'s centre, which polygons keep: in `b`'s frame, a polygon's
 //! vertices would turn on every call.
 //!
-//! They are reached where turned boxes went to the polygons' test, after a test of whether the
-//! boxes turn alike, which the other pairs' forms settle as they compile. Out of line, as 3D's
-//! test is, the boxes reached it through memory, read back with loads wider than the stores
-//! that put them there, which stalled: `collides` took 16.8 ns instead of 3.9. So the tests
-//! that `collides`, `penetrates`, `toi` and `cast` take are `#[inline(always)]`. The span that
-//! `toi_and_exit` takes, and the contact point, are `#[inline]`, which LLVM keeps as calls, but
-//! in the caller's crate: there `toi_and_exit` took 16 ns, where a call into auburn2d took 28.
-//! Inlined, the span changed the loops of 2D ball–ball and point–ball `toi`, which never run it,
-//! by a branch, and the contact point took 0.7 ns off `cast`, which took 45 then.
+//! Each query takes them first, by [`of`], after an `if` on [`can_be`], which rustc settles for
+//! each pair of types, so that no other pair's code has the test, and the matches on the pair's
+//! forms leave them out. Out of line, the boxes reached the test through memory, read back with
+//! loads wider than the stores that put them there, which stalled: `collides` took 16.8 ns
+//! instead of 3.9 (#72). So every test here is `#[inline(always)]`. Reached from those matches,
+//! as they were until #84, the span that `toi_and_exit` takes, and the contact point, stayed
+//! calls: inlined there, the span changed the loops of 2D ball–ball and point–ball `toi`, which
+//! never run it, by a branch. Inlined since, they leave the other pairs' loops as they were, and
+//! two turned boxes' `cast` takes 34.7 ns instead of 38.7, and `toi_and_exit` 16.2, as before.
 
 use crate::Rotation2d;
 use crate::Vec2;
-use crate::cast::is_at_rest;
+use crate::cast::{CastHit, is_at_rest};
 use crate::interactions::cast::{Form, Rect, Touch, later, slab_times, unbounded};
 use crate::interactions::generic::nearest_side;
+use crate::shape::Shape;
+use crate::transformation::Transformation2d;
 use std::hint::select_unpredictable;
+
+/// Whether shapes `S1` and `S2`, under `T1` and `T2`, can be two boxes turned different ways:
+/// whether both can be boxes and one of the transformations can turn its shape.
+///
+/// Each query takes such boxes first, by [`of`], after an `if` on this, in an inline `const`,
+/// so that rustc leaves the test out of every other pair's code before LLVM sees it, as 3D's
+/// queries do since #83.
+pub(super) const fn can_be<S1, S2, T1, T2>() -> bool
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation2d,
+    T2: Transformation2d,
+{
+    S1::BOX && S2::BOX && (T1::TURNS || T2::TURNS)
+}
+
+/// The boxes of forms `a` and `b`, if they are two boxes turned different ways, which each query
+/// takes first, if [`can_be`] says they can be. The matches on the pair's forms leave them out.
+#[cfg_attr(not(debug_assertions), inline(always))]
+pub(super) fn of<'f>(a: &'f Form<'_>, b: &'f Form<'_>) -> Option<(&'f Rect, &'f Rect)> {
+    match (a, b) {
+        (Form::Rect(a), Form::Rect(b)) if a.rot != b.rot => Some((a, b)),
+        _ => None,
+    }
+}
 
 /// Whether box `a` overlaps box `b`, turned a different way (touching counts).
 #[cfg_attr(not(debug_assertions), inline(always))]
@@ -98,10 +126,32 @@ pub(super) fn touch(a: &Rect, b: &Rect, vel: Vec2) -> Option<Touch> {
     })
 }
 
+/// [`Collider::cast`](crate::collider::Collider::cast) for box `a`, moving at `vel`, against box
+/// `b`, turned a different way: when they first touch from now on, as [`touch`] has it, and
+/// where. If they overlap now, they part by the shortest move instead.
+#[cfg_attr(not(debug_assertions), inline(always))]
+pub(super) fn hit(a: &Rect, b: &Rect, vel: Vec2) -> Option<CastHit> {
+    Some(match touch(a, b, vel)? {
+        Touch::At { time, normal } => CastHit {
+            time,
+            normal,
+            point: contact_point(a, b, time * vel, normal),
+        },
+        Touch::Overlapping => {
+            let (normal, depth) = penetration(a, b);
+            CastHit {
+                time: 0.0,
+                normal,
+                point: contact_point(a, b, depth * normal, normal),
+            }
+        }
+    })
+}
+
 /// When box `a`, moving at `vel`, first touches box `b`, turned a different way, from now on,
 /// as [`touch`] finds it, and when it last does: ∞ if it never leaves, as at rest. `None` if
 /// never.
-#[inline]
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn entry_and_exit(a: &Rect, b: &Rect, vel: Vec2) -> Option<(f32, f32)> {
     let pair = Pair::new(a, b);
     let (vel_b, vel_a) = pair.velocities(b, vel);
@@ -112,15 +162,8 @@ pub(super) fn entry_and_exit(a: &Rect, b: &Rect, vel: Vec2) -> Option<(f32, f32)
 /// A point where box `a`, moved by `shift`, touches box `b`, turned a different way, with
 /// `normal` the contact's normal, out of `b`: where the side or corner of each that faces the
 /// other overlap, along the contact, the middle of it, on `b`'s side, as for the polygons.
-///
-/// It takes the boxes as forms, as the polygons' contact point does, which they went to before:
-/// taking the boxes alone, it changed the loops of other boxes' `cast`, which never call it,
-/// and box–box `cast` at `Vec2` took 13.05 ns instead of 12.73.
-#[inline]
-pub(super) fn contact_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec2) -> Vec2 {
-    let (Form::Rect(a), Form::Rect(b)) = (a, b) else {
-        unreachable!("not two boxes")
-    };
+#[cfg_attr(not(debug_assertions), inline(always))]
+pub(super) fn contact_point(a: &Rect, b: &Rect, shift: Vec2, normal: Vec2) -> Vec2 {
     let to_b = b.rot.inverse();
     let (m, offset) = (to_b * normal, to_b * (a.centre + shift - b.centre));
     let across = m.perp();
@@ -143,6 +186,7 @@ pub(super) fn contact_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec
 /// The corner at the other end of a side is weighed in by 1 or 0, with no branch, and the span
 /// taken by [`lesser`] and [`greater`]: with a branch for each side and `f32::min` and `max`,
 /// `cast` took 45 ns instead of 39.
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn facing(turn: Rotation2d, half: Vec2, m: Vec2, across: Vec2) -> (f32, f32, f32) {
     /// As a fraction of the box's size: as for the polygons.
     const TOLERANCE: f32 = 1e-5;

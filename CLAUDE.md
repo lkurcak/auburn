@@ -148,11 +148,10 @@ Two 2D boxes turned different ways (agent, 3 Dec 2026, #72):
 - They have a test of their own, from `b`'s frame: `a`'s centre is in a box along `b`'s axes
   and in one along `a`'s, each of half size how far the two reach together, so each query is
   the formula of a point and a box that doesn't turn, twice. Polygons keep the polygons' test.
-- It is inlined, as 3D's is since #83: out of line, the boxes reached it through memory,
-  read back with loads wider than the stores that wrote them, and `collides` took 16.8 ns
-  instead of 3.9. What changed the loops of other pairs, which never run it, stays a call:
-  `toi_and_exit`'s span, and the contact point, which takes the forms, as the polygons' does.
-  After a change to it, diff the other pairs' loops with `main`'s.
+- It is inlined, all of it since #84: out of line, the boxes reached it through memory, read
+  back with loads wider than the stores that wrote them, and `collides` took 16.8 ns instead of
+  3.9. Each query takes two turned boxes first, by type, as 3D's do (#83), so no other pair's
+  code has the test, and a change to it moves only two turned boxes' loops.
 
 Segments and rays (agent, 3 Dec 2026, #74):
 
@@ -265,6 +264,14 @@ Transformations that never turn, by type (agent, 4 Dec 2026, #83):
   with wider loads.
 - `Transformation3d` is no longer dyn compatible, as `Shape` isn't since #82: a collider's
   transformation is sized too. That goes out in 0.7.0.
+- 2D does the same since #84, by `Transformation2d::TURNS`, with a polygon never a box too. Its
+  queries take the boxes from the forms they have found, by `turned_boxes::of`, rather than
+  finding them again, as a polygon's form under a turn collects its vertices. Taking the turned
+  arms out of the shared matches moved 15 of the other basic pairs' loops once, by registers and
+  layout, and they time as `main`'s, and two turned boxes' `toi` took 16.1 ns instead of 18.6.
+  Then `toi_and_exit`'s span and the contact point, calls since #72, were inlined, and moved
+  only two turned boxes' loops: their `cast` takes 34.7 ns instead of 38.7, and `toi_and_exit`
+  16.2, as before. `Transformation2d` is no longer dyn compatible either, for 0.7.0.
 
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:

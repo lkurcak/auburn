@@ -27,6 +27,8 @@ pub struct ScaleTranslate2d {
 }
 
 impl Transformation2d for ScaleTranslate2d {
+    const TURNS: bool = false;
+
     fn apply_to_origin(&self) -> Vec2 {
         self.translation
     }

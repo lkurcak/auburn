@@ -172,4 +172,6 @@ impl Shape for Poly2d {
     fn primitive(&self) -> super::Primitive<'_> {
         super::Primitive::Poly2d(self)
     }
+
+    const BOX: bool = false;
 }

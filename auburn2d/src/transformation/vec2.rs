@@ -4,6 +4,8 @@ use crate::Vec2;
 
 /// A translation alone. Its inverse is `-v`, and two compose as `a + b`.
 impl Transformation2d for Vec2 {
+    const TURNS: bool = false;
+
     fn apply_to_origin(&self) -> Vec2 {
         *self
     }
