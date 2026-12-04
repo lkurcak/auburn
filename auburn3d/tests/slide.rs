@@ -1,0 +1,1058 @@
+//! `move_and_slide`: moves worked out by hand, creases and corners, a character running over the
+//! seams of a tiled floor and walking up a curb, and random scenes and a city it must never end
+//! up in.
+
+use auburn3d::prelude::*;
+use std::f32::consts::FRAC_PI_4;
+
+/// How far a hit leaves a shape of `size` from what it hit: the skin, 1/256 of its size, and
+/// 1/16 of that more.
+fn rest(size: f32) -> f32 {
+    size / 256.0 * (1.0 + 1.0 / 16.0)
+}
+
+#[track_caller]
+fn assert_near(got: Vec3, want: Vec3) {
+    assert!((got - want).length() < 1e-5, "got {got}, want {want}");
+}
+
+/// A floor whose top is at y = 0.
+const FLOOR: Box3d = Box3d::new(Vec3::new(10.0, 1.0, 10.0));
+const FLOOR_AT: Vec3 = Vec3::new(0.0, -1.0, 0.0);
+/// A character 1 wide and deep, and 2 tall.
+const PLAYER: Box3d = Box3d::new(Vec3::new(0.5, 1.0, 0.5));
+/// A character 1.8 tall, of radius 0.3, as the city's: its feet are 0.9 below its center.
+const CAPSULE: Capsule = Capsule::new(Vec3::new(0.0, -0.6, 0.0), Vec3::new(0.0, 0.6, 0.0), 0.3);
+/// A wall whose west face is at x = 3.
+const WALL: Box3d = Box3d::new(Vec3::new(1.0, 10.0, 10.0));
+const WALL_AT: Vec3 = Vec3::new(4.0, 0.0, 0.0);
+
+#[test]
+fn moves_all_the_way_with_nothing_in_the_way() {
+    let vel = Vec3::new(3.0, -1.5, 2.0);
+    let slide =
+        PLAYER
+            .at(&Vec3::new(0.0, 5.0, 0.0))
+            .move_and_slide([FLOOR.at(&FLOOR_AT)], vel, 2.0);
+    assert_eq!(slide.moved, vel * 2.0);
+    assert_eq!(slide.vel, vel);
+    assert!(slide.hits().is_empty());
+}
+
+#[test]
+fn falls_onto_a_floor_and_stops_a_skin_above_it() {
+    let slide = PLAYER.at(&Vec3::new(0.0, 3.0, 0.0)).move_and_slide(
+        [FLOOR.at(&FLOOR_AT)],
+        Vec3::new(1.0, -4.0, 0.5),
+        1.0,
+    );
+    // It falls 2 less the skin, in about half the time, and runs on along the floor.
+    let skin = 0.5 / 256.0;
+    let fell = 2.0 - skin;
+    assert_near(slide.moved, Vec3::new(1.0, -fell + rest(0.5) - skin, 0.5));
+    assert_eq!(slide.vel, Vec3::new(1.0, 0.0, 0.5));
+    let [hit] = slide.hits() else {
+        panic!("one hit: {slide:?}");
+    };
+    assert_eq!((hit.obstacle, hit.normal), (0, Vec3::Y));
+    assert!((hit.time - fell / 4.0).abs() < 1e-6, "{hit:?}");
+    // Where its bottom face, then a skin above the floor, would touch it.
+    assert_near(hit.point, Vec3::new(fell / 4.0, 0.0, fell / 8.0));
+}
+
+#[test]
+fn a_capsule_falls_onto_a_floor_and_stops_a_skin_above_it() {
+    let slide = CAPSULE.at(&Vec3::new(0.0, 3.0, 0.0)).move_and_slide(
+        [FLOOR.at(&FLOOR_AT)],
+        Vec3::new(1.0, -4.0, 0.0),
+        1.0,
+    );
+    let fell = 2.1 - 0.3 / 256.0;
+    assert_near(slide.moved, Vec3::new(1.0, -2.1 + rest(0.3), 0.0));
+    assert_eq!(slide.vel, Vec3::new(1.0, 0.0, 0.0));
+    let [hit] = slide.hits() else {
+        panic!("one hit: {slide:?}");
+    };
+    assert_eq!(hit.normal, Vec3::Y);
+    assert!((hit.time - fell / 4.0).abs() < 1e-6, "{hit:?}");
+    // Right below its center.
+    assert_near(hit.point, Vec3::new(fell / 4.0, 0.0, 0.0));
+}
+
+#[test]
+fn slides_along_a_wall() {
+    let ball = Ball::new(1.0);
+    let slide =
+        ball.at(&Vec3::ZERO)
+            .move_and_slide([WALL.at(&WALL_AT)], Vec3::new(4.0, 1.0, -1.0), 1.0);
+    assert_near(slide.moved, Vec3::new(2.0 - rest(1.0), 1.0, -1.0));
+    assert_eq!(slide.vel, Vec3::new(0.0, 1.0, -1.0));
+    let [hit] = slide.hits() else {
+        panic!("one hit: {slide:?}");
+    };
+    assert_eq!(hit.normal, Vec3::NEG_X);
+    assert!((hit.point.x - 3.0).abs() < 1e-6, "{hit:?}");
+}
+
+#[test]
+fn stops_against_a_floor_and_a_wall() {
+    let obstacles = [FLOOR.at(&FLOOR_AT), WALL.at(&WALL_AT)];
+    let slide = PLAYER.at(&Vec3::new(0.0, 1.5, 0.0)).move_and_slide(
+        obstacles,
+        Vec3::new(5.0, -5.0, 0.0),
+        1.0,
+    );
+    // Against the floor and the wall, a skin from each.
+    assert_near(
+        slide.moved,
+        Vec3::new(2.5 - rest(0.5), -0.5 + rest(0.5), 0.0),
+    );
+    assert_eq!(slide.vel, Vec3::ZERO);
+    let normals: Vec<Vec3> = slide.hits().iter().map(|hit| hit.normal).collect();
+    assert_eq!(normals, [Vec3::Y, Vec3::NEG_X]);
+}
+
+#[test]
+fn slides_along_the_foot_of_a_wall() {
+    let obstacles = [FLOOR.at(&FLOOR_AT), WALL.at(&WALL_AT)];
+    let slide = PLAYER.at(&Vec3::new(0.0, 1.5, 0.0)).move_and_slide(
+        obstacles,
+        Vec3::new(5.0, -5.0, 2.0),
+        1.0,
+    );
+    assert_near(
+        slide.moved,
+        Vec3::new(2.5 - rest(0.5), -0.5 + rest(0.5), 2.0),
+    );
+    assert_eq!(slide.vel, Vec3::new(0.0, 0.0, 2.0));
+    assert_eq!(slide.hits().len(), 2);
+}
+
+/// A floor, and a ceiling that slopes down along +x to meet it along z, at x = 3.
+fn wedge() -> [(Box3d, Transform3d); 2] {
+    let slab = Box3d::new(Vec3::new(10.0, 1.0, 10.0));
+    let ceiling = Transform3d::from_rotation(Quat::from_rotation_z(-FRAC_PI_4))
+        .with_translation(Vec3::new(3.0, std::f32::consts::SQRT_2, 0.0));
+    [
+        (slab, Transform3d::from_translation(FLOOR_AT)),
+        (slab, ceiling),
+    ]
+}
+
+#[test]
+fn stops_where_sliding_along_one_obstacle_goes_into_another_square_on_to_their_crease() {
+    // Sliding right along the floor goes into the ceiling, and their crease is along z, which
+    // the move doesn't go along at all.
+    let obstacles = wedge();
+    let ball = Ball::new(0.25);
+    let start = Vec3::new(0.0, 0.5, 0.0);
+    let slide = ball.at(&start).move_and_slide(
+        obstacles.iter().map(|(b, at)| b.at(at)),
+        Vec3::new(10.0, -1.0, 0.0),
+        1.0,
+    );
+    assert_eq!(slide.vel, Vec3::ZERO);
+    assert_eq!(slide.hits().len(), 2);
+    for (obstacle, (b, at)) in obstacles.iter().enumerate() {
+        let end = start + slide.moved;
+        assert!(!ball.at(&end).collides(&b.at(at)), "in obstacle {obstacle}");
+    }
+}
+
+#[test]
+fn slides_along_the_crease_of_two_obstacles() {
+    // As above, but moving along z too: it goes on along the crease, at what of the move goes
+    // along it.
+    let obstacles = wedge();
+    let ball = Ball::new(0.25);
+    let start = Vec3::new(0.0, 0.5, 0.0);
+    let slide = ball.at(&start).move_and_slide(
+        obstacles.iter().map(|(b, at)| b.at(at)),
+        Vec3::new(10.0, -1.0, 2.0),
+        1.0,
+    );
+    assert_near(slide.vel, Vec3::new(0.0, 0.0, 2.0));
+    assert!((slide.moved.z - 2.0).abs() < 1e-5, "{slide:?}");
+    // The ceiling first, which the ball's top meets as it falls onto the floor.
+    let obstacles: Vec<usize> = slide.hits().iter().map(|hit| hit.obstacle).collect();
+    assert_eq!(obstacles, [1, 0]);
+}
+
+/// Two slopes at `angle` degrees, which meet in a gutter along z, through the origin: each a big
+/// box, with its top face through the gutter.
+fn gutter(angle: f32) -> [(Box3d, Transform3d); 2] {
+    let slab = Box3d::new(Vec3::new(20.0, 1.0, 20.0));
+    let angle = angle.to_radians();
+    [angle, -angle].map(|angle| {
+        let turn = Quat::from_rotation_z(angle);
+        (
+            slab,
+            Transform3d::from_rotation(turn).with_translation(-(turn * Vec3::Y)),
+        )
+    })
+}
+
+#[test]
+fn falls_into_a_gutter_and_runs_along_it() {
+    // A ball falls onto one slope, slides down it into the other, and on along the gutter where
+    // they meet. Between slopes at 60°, sliding along the second would take it into the first,
+    // and between slopes at 30°, up the second, back against its fall: in 2D, it would stop
+    // between the steep ones, and go up the shallow one.
+    for angle in [60.0, 30.0] {
+        let obstacles = gutter(angle);
+        let ball = Ball::new(0.5);
+        let start = Vec3::new(0.3, 3.0, 0.0);
+        let slide = ball.at(&start).move_and_slide(
+            obstacles.iter().map(|(b, at)| b.at(at)),
+            Vec3::new(0.0, -10.0, 3.0),
+            1.0,
+        );
+        assert_near(slide.vel, Vec3::new(0.0, 0.0, 3.0));
+        assert_eq!(slide.hits().len(), 2, "at {angle}°: {slide:?}");
+        let end = start + slide.moved;
+        // In the gutter, as far along it as the move went: a radius from each slope, by its
+        // normal's height up, and a skin more.
+        let height = 0.5 / angle.to_radians().cos();
+        assert!((end.z - 3.0).abs() < 1e-4, "at {angle}°: at {end}");
+        assert!(end.x.abs() < 1e-3, "at {angle}°: at {end}");
+        assert!(
+            (end.y - height).abs() < 4.0 * rest(0.5),
+            "at {angle}°: at {end}"
+        );
+        for (b, at) in &obstacles {
+            assert!(!ball.at(&end).collides(&b.at(at)), "at {angle}°: at {end}");
+        }
+    }
+}
+
+/// A pit with three sides, each a slope at 45°, which meet in a corner at the origin: each a big
+/// box, with its top face through the corner.
+fn pit() -> [(Box3d, Transform3d); 3] {
+    let slab = Box3d::new(Vec3::new(20.0, 1.0, 20.0));
+    [0.0, 120.0, 240.0f32].map(|around| {
+        let turn = Quat::from_rotation_y(around.to_radians()) * Quat::from_rotation_z(FRAC_PI_4);
+        (
+            slab,
+            Transform3d::from_rotation(turn).with_translation(-(turn * Vec3::Y)),
+        )
+    })
+}
+
+#[test]
+fn stops_in_a_corner_of_three_sides() {
+    // A ball falls into the pit, slides down one side, across another and into the third, and
+    // stops: sliding on would take it up the third, back against its fall.
+    let obstacles = pit();
+    let ball = Ball::new(0.5);
+    let start = Vec3::new(0.2, 3.0, 0.1);
+    let slide = ball.at(&start).move_and_slide(
+        obstacles.iter().map(|(b, at)| b.at(at)),
+        Vec3::new(0.0, -10.0, 0.0),
+        1.0,
+    );
+    assert_eq!(slide.vel, Vec3::ZERO, "{slide:?}");
+    let mut hit: Vec<usize> = slide.hits().iter().map(|hit| hit.obstacle).collect();
+    hit.sort();
+    assert_eq!(hit, [0, 1, 2], "{slide:?}");
+    // Under gravity, it settles in the corner: a radius from each side, by its normal's height
+    // up, and a skin more, and stays there.
+    let (mut pos, mut vel) = (start + slide.moved, Vec3::ZERO);
+    for _ in 0..60 {
+        vel.y -= 20.0 / 60.0;
+        let sides = obstacles.iter().map(|(b, at)| b.at(at));
+        let slide = ball.at(&pos).move_and_slide(sides, vel, 1.0 / 60.0);
+        pos += slide.moved;
+        vel = slide.vel;
+    }
+    let height = 0.5 / FRAC_PI_4.cos();
+    assert_eq!(vel, Vec3::ZERO, "at {pos}");
+    assert!(
+        (pos - Vec3::new(0.0, height, 0.0)).length() < 4.0 * rest(0.5),
+        "at {pos}"
+    );
+    for (b, at) in &obstacles {
+        assert!(!ball.at(&pos).collides(&b.at(at)), "at {pos}");
+    }
+}
+
+#[test]
+fn hits_a_ceiling_and_stops_rising() {
+    let ceiling_at = Vec3::new(0.0, 5.0, 0.0);
+    let slide = PLAYER.at(&Vec3::ZERO).move_and_slide(
+        [FLOOR.at(&ceiling_at)],
+        Vec3::new(1.0, 10.0, 0.0),
+        1.0,
+    );
+    assert_eq!(slide.vel, Vec3::new(1.0, 0.0, 0.0));
+    assert_eq!(slide.hits()[0].normal, Vec3::NEG_Y);
+    assert!(
+        (slide.moved.y - (3.0 - rest(0.5))).abs() < 1e-5,
+        "{slide:?}"
+    );
+}
+
+#[test]
+fn moving_away_from_what_it_touches_is_not_stopped() {
+    // Standing on the floor, a skin above it.
+    let at = Vec3::new(0.0, 1.0 + rest(0.5), 0.0);
+    let floor = [FLOOR.at(&FLOOR_AT)];
+    for vel in [
+        Vec3::new(0.0, 3.0, 0.0),
+        Vec3::new(-2.0, 0.0, 1.0),
+        Vec3::new(1.0, 1.0, 1.0),
+    ] {
+        let slide = PLAYER.at(&at).move_and_slide(floor, vel, 1.0);
+        assert_eq!(slide.moved, vel, "at {vel}");
+        assert!(slide.hits().is_empty(), "at {vel}");
+    }
+}
+
+#[test]
+fn stands_still_at_rest() {
+    let at = Vec3::new(0.0, 1.0 + rest(0.5), 0.0);
+    let slide = PLAYER
+        .at(&at)
+        .move_and_slide([FLOOR.at(&FLOOR_AT)], Vec3::ZERO, 1.0);
+    assert_eq!(slide.moved, Vec3::ZERO);
+    assert!(slide.hits().is_empty());
+}
+
+/// Steps on the floor at `steps_a_second` for a second, under gravity, from `start`: every step
+/// hits the floor right below, and leaves it at rest where it started.
+fn stands_on_the_floor<S: Shape>(shape: &S, start: Vec3, steps_a_second: f32, name: &str) {
+    let dt = 1.0 / steps_a_second;
+    let (mut pos, mut vel) = (start, Vec3::ZERO);
+    for step in 0..1000 {
+        vel.y -= 50.0 * dt;
+        let slide = Collider::new(shape, &pos).move_and_slide([FLOOR.at(&FLOOR_AT)], vel, dt);
+        pos += slide.moved;
+        vel = slide.vel;
+        let normals: Vec<Vec3> = slide.hits().iter().map(|hit| hit.normal).collect();
+        let at = format!("{name}, {steps_a_second} steps a second, step {step}");
+        assert_eq!(normals, [Vec3::Y], "{at}: {slide:?}");
+        assert_eq!(vel, Vec3::ZERO, "{at}");
+        // Right below it.
+        let point = slide.hits()[0].point;
+        assert!((point - start.with_y(0.0)).length() < 1e-5, "{at}: {point}");
+    }
+    assert_near(pos, start);
+}
+
+#[test]
+fn hits_the_floor_it_stands_on_on_every_step_however_short() {
+    // On the shortest steps, gravity pulls the character down by less than a millionth of its
+    // size, much less than the skin.
+    for steps_a_second in [60.0, 480.0, 960.0, 1920.0, 3840.0, 10_000.0] {
+        let player = Box3d::new(Vec3::new(0.4, 0.75, 0.4));
+        let start = Vec3::new(0.0, 0.75 + rest(0.4), 0.0);
+        stands_on_the_floor(&player, start, steps_a_second, "box");
+        let start = Vec3::new(0.0, 0.4 + rest(0.4), 0.0);
+        stands_on_the_floor(&Ball::new(0.4), start, steps_a_second, "ball");
+        let start = Vec3::new(0.0, 0.9 + rest(0.3), 0.0);
+        stands_on_the_floor(&CAPSULE, start, steps_a_second, "capsule");
+    }
+}
+
+#[test]
+fn moves_out_of_what_it_starts_in() {
+    // Sunk 0.25 into the floor, it comes out by the shortest way, up, and then falls back onto
+    // it.
+    let slide = PLAYER.at(&Vec3::new(0.0, 0.75, 0.0)).move_and_slide(
+        [FLOOR.at(&FLOOR_AT)],
+        Vec3::new(0.0, -1.0, 0.0),
+        1.0,
+    );
+    assert_near(slide.moved, Vec3::new(0.0, 0.25 + rest(0.5), 0.0));
+    assert_eq!(slide.hits().len(), 1);
+    // Standing on it, at rest, it comes out too, and so does a capsule.
+    let slide =
+        PLAYER
+            .at(&Vec3::new(0.0, 1.0, 0.0))
+            .move_and_slide([FLOOR.at(&FLOOR_AT)], Vec3::ZERO, 1.0);
+    assert_near(slide.moved, Vec3::new(0.0, rest(0.5), 0.0));
+    let slide = CAPSULE.at(&Vec3::new(0.0, 0.8, 0.0)).move_and_slide(
+        [FLOOR.at(&FLOOR_AT)],
+        Vec3::ZERO,
+        1.0,
+    );
+    assert_near(slide.moved, Vec3::new(0.0, 0.1 + rest(0.3), 0.0));
+}
+
+#[test]
+fn says_which_obstacle_it_hit() {
+    let walls = [
+        Vec3::new(-10.0, 0.0, 0.0),
+        Vec3::new(10.0, 0.0, 0.0),
+        Vec3::new(4.0, 0.0, 0.0),
+    ];
+    let slide = PLAYER.at(&Vec3::ZERO).move_and_slide(
+        walls.iter().map(|at| WALL.at(at)),
+        Vec3::new(5.0, 0.0, 0.0),
+        1.0,
+    );
+    assert_eq!(slide.hits()[0].obstacle, 2);
+    assert!((slide.hits()[0].time - (2.5 - 0.5 / 256.0) / 5.0).abs() < 1e-6);
+}
+
+#[test]
+fn a_point_slides_with_no_skin() {
+    let slide =
+        Point
+            .at(&Vec3::ZERO)
+            .move_and_slide([WALL.at(&WALL_AT)], Vec3::new(4.0, 2.0, 1.0), 1.0);
+    assert_near(slide.moved, Vec3::new(3.0, 2.0, 1.0));
+    assert_eq!(slide.vel, Vec3::new(0.0, 2.0, 1.0));
+}
+
+#[test]
+fn slides_down_a_slope() {
+    // A slope at 30°, through the origin, and a ball, a box and a capsule resting on it, the box
+    // and the capsule turned with it, sliding down.
+    let angle = 30f32.to_radians();
+    let turn = Quat::from_rotation_z(angle);
+    let normal = turn * Vec3::Y;
+    let down = turn * Vec3::NEG_X;
+    let slope = Box3d::new(Vec3::new(50.0, 1.0, 50.0));
+    let slope_at = Transform3d::from_rotation(turn).with_translation(-normal);
+    let gravity = Vec3::new(0.0, -4.0, 0.0);
+    let along = gravity.dot(down) * down;
+    let place = |height: f32, size: f32| {
+        Transform3d::from_rotation(turn).with_translation(normal * (height + rest(size)))
+    };
+    let check = |name: &str, place: Transform3d, slide: Slide, collides: bool| {
+        assert!((slide.vel - along).length() < 1e-4, "{name}: {slide:?}");
+        assert!((slide.moved - along).length() < 1e-3, "{name}: {slide:?}");
+        assert!(
+            (slide.hits()[0].normal - normal).length() < 1e-4,
+            "{name}: {slide:?}"
+        );
+        assert!(!collides, "{name} at {}", place.translation + slide.moved);
+    };
+    let slope = [slope.at(&slope_at)];
+    let ball = Ball::new(0.5);
+    let at = place(0.5, 0.5);
+    let slide = ball.at(&at).move_and_slide(slope, gravity, 1.0);
+    let end = at.with_translation(at.translation + slide.moved);
+    check("ball", at, slide, ball.at(&end).collides(&slope[0]));
+    let cube = Box3d::cube(0.5);
+    let at = place(0.5, 0.5);
+    let slide = cube.at(&at).move_and_slide(slope, gravity, 1.0);
+    let end = at.with_translation(at.translation + slide.moved);
+    check("box", at, slide, cube.at(&end).collides(&slope[0]));
+    let at = place(0.9, 0.3);
+    let slide = CAPSULE.at(&at).move_and_slide(slope, gravity, 1.0);
+    let end = at.with_translation(at.translation + slide.moved);
+    check("capsule", at, slide, CAPSULE.at(&end).collides(&slope[0]));
+}
+
+#[test]
+fn moves_along_a_turned_corridor_barely_wider_than_it() {
+    // A ball in a corridor 1.5 skins wider than it, turned to many angles, so that it is always
+    // within the skin of the floor or the ceiling, and moving along it. Rounding leaves its
+    // velocity going a little into one or the other, or away.
+    let ball = Ball::new(0.5);
+    let skin = 0.5 / 256.0;
+    let side = Box3d::new(Vec3::new(50.0, 1.0, 50.0));
+    for i in 0..64 {
+        let i = i as f32;
+        let turn = Quat::from_rotation_y(i * 0.21)
+            * Quat::from_rotation_x(i * 0.37)
+            * Quat::from_rotation_z(i * 0.1 - 3.2);
+        let (along, normal) = (turn * Vec3::new(0.6, 0.0, 0.8), turn * Vec3::Y);
+        let floor_at = Transform3d::from_rotation(turn).with_translation(-normal);
+        let ceiling_at =
+            Transform3d::from_rotation(turn).with_translation(normal * (1.0 + 1.5 * skin + 1.0));
+        let start = normal * (0.5 + 0.75 * skin);
+        let obstacles = [side.at(&floor_at), side.at(&ceiling_at)];
+        let vel = along * 3.0;
+        let slide = ball.at(&start).move_and_slide(obstacles, vel, 1.0);
+        let off = slide.moved - vel;
+        assert!(off.dot(along).abs() < 1e-4, "at {i}: {slide:?}");
+        assert!(off.dot(normal).abs() < skin, "at {i}: {slide:?}");
+    }
+}
+
+/// A character runs and falls over floors and walls of tiles, cubes side by side, for a few
+/// seconds of 60 steps each: the seams between them never stop it.
+mod tiles {
+    use super::*;
+
+    const DT: f32 = 1.0 / 60.0;
+    const TILE: Box3d = Box3d::cube(0.5);
+
+    /// A floor of `n` by `m` tiles of side 1, along x and z from the origin, with tops at y = 0.
+    fn floor(n: usize, m: usize) -> Vec<Vec3> {
+        (0..n)
+            .flat_map(|i| (0..m).map(move |j| Vec3::new(i as f32 + 0.5, -0.5, j as f32 + 0.5)))
+            .collect()
+    }
+
+    /// Runs `shape` at `run` across the floor from `at`, with gravity pulling it down at 30,
+    /// for `n` steps of 1/60 s: where it ends, and whether every step after the first
+    /// `landing` hit only the floor's top, and nothing else, below the shape or where the step
+    /// took it. It moves against the tiles nearby, as a game would.
+    fn run<S: Shape>(
+        shape: &S,
+        at: Vec3,
+        run: Vec3,
+        tiles: &[Vec3],
+        landing: usize,
+        n: usize,
+    ) -> Vec3 {
+        let reach = shape.support(run).dot(run.normalize()) + run.length() * DT;
+        let (mut pos, mut vel) = (at, run);
+        for step in 0..n {
+            let from = pos;
+            vel = run.with_y(vel.y - 30.0 * DT);
+            let nearby = tiles
+                .iter()
+                .filter(|at| (**at - pos).with_y(0.0).abs().max_element() < 3.0)
+                .map(|at| TILE.at(at));
+            let slide = Collider::new(shape, &pos).move_and_slide(nearby, vel, DT);
+            pos += slide.moved;
+            vel = slide.vel;
+            if step >= landing {
+                let at = format!("step {step}, at {pos}: {slide:?}");
+                let [hit] = slide.hits() else {
+                    panic!("one hit, {at}");
+                };
+                assert_eq!(hit.normal, Vec3::Y, "{at}");
+                assert_eq!(vel, run, "{at}");
+                let ran = slide.moved.with_y(0.0) - run * DT;
+                assert!(ran.length() < 1e-6, "{at}");
+                assert!(hit.point.y.abs() <= 1e-5, "{at}");
+                assert!((hit.point - from).with_y(0.0).length() <= reach, "{at}");
+            }
+        }
+        pos
+    }
+
+    #[test]
+    fn a_box_runs_over_the_seams_of_a_floor() {
+        let tiles = floor(60, 60);
+        for (start, landing) in [(1.0, 0), (1.0 + 1e-6, 1), (2.0, 20)] {
+            // Along a seam, over the corners where four tiles meet, and across seams at a slant.
+            for (from, vel) in [
+                (Vec3::new(1.0, start, 5.0), Vec3::new(5.0, 0.0, 0.0)),
+                (Vec3::new(1.0, start, 1.0), Vec3::new(4.0, 0.0, 3.0)),
+            ] {
+                let end = run(&PLAYER, from, vel, &tiles, landing, 600);
+                // For 10 seconds.
+                let want = from + vel * 10.0;
+                assert!(
+                    (end - want).with_y(0.0).length() < 1e-3,
+                    "from {from}: at {end}"
+                );
+                assert!(
+                    (end.y - 1.0).abs() < 2.0 * rest(0.5),
+                    "from {from}: at {end}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_ball_and_a_capsule_run_over_the_seams_of_a_floor() {
+        let tiles = floor(60, 60);
+        let vel = Vec3::new(4.0, 0.0, 3.0);
+        let end = run(
+            &Ball::new(0.5),
+            Vec3::new(1.0, 0.5, 1.0),
+            vel,
+            &tiles,
+            0,
+            600,
+        );
+        assert!(
+            (end - Vec3::new(41.0, 0.5 + rest(0.5), 31.0)).length() < 1e-3,
+            "at {end}"
+        );
+        let end = run(
+            &CAPSULE,
+            Vec3::new(1.0, 0.9, 5.0),
+            Vec3::X * 5.0,
+            &tiles,
+            0,
+            600,
+        );
+        assert!(
+            (end - Vec3::new(51.0, 0.9 + rest(0.3), 5.0)).length() < 1e-3,
+            "at {end}"
+        );
+    }
+
+    #[test]
+    fn slides_up_and_down_along_a_wall_of_tiles() {
+        // A wall of tiles, with its west face at x = 0, and a character pushed into it as it
+        // rises and falls past the seams, and along them, as in a game seen from above.
+        let wall: Vec<Vec3> = (0..40)
+            .flat_map(|i| (0..8).map(move |j| Vec3::new(0.5, i as f32 - 20.0, j as f32 - 4.0)))
+            .collect();
+        let mut pos = Vec3::new(-0.5, 0.0, 0.0);
+        for step in 0..600 {
+            let up = if (step / 100) % 2 == 0 { 3.0 } else { -3.0 };
+            let vel = Vec3::new(1.0, up, 0.5 * up);
+            let slide = PLAYER
+                .at(&pos)
+                .move_and_slide(wall.iter().map(|at| TILE.at(at)), vel, DT);
+            pos += slide.moved;
+            let normals: Vec<Vec3> = slide.hits().iter().map(|hit| hit.normal).collect();
+            assert_eq!(normals, [Vec3::NEG_X], "step {step}, at {pos}");
+            assert_eq!(slide.vel, vel.with_x(0.0), "step {step}, at {pos}");
+            assert!(
+                (slide.moved - vel.with_x(0.0) * DT).with_x(0.0).length() < 1e-5,
+                "step {step}, at {pos}"
+            );
+        }
+    }
+}
+
+/// A capsule character, as the city's, walking by one `move_and_slide` a step under gravity:
+/// up a curb by its rounded bottom, and up a step too tall for that, by a step a game builds on
+/// top from the hits' normals.
+mod walking {
+    use super::*;
+
+    const DT: f32 = 1.0 / 60.0;
+    const GRAVITY: f32 = 20.0;
+    /// The sidewalk's top, above the road at y = 0.
+    const CURB: f32 = 0.15;
+    /// From the capsule's center to its feet.
+    const HALF_HEIGHT: f32 = 0.9;
+
+    /// The road, and a sidewalk on it, for z below -5.
+    fn street() -> [(Box3d, Vec3); 2] {
+        let road = (
+            Box3d::new(Vec3::new(50.0, 1.0, 50.0)),
+            Vec3::new(0.0, -1.0, 0.0),
+        );
+        let sidewalk = (
+            Box3d::new(Vec3::new(50.0, 0.5 + 0.5 * CURB, 20.0)),
+            Vec3::new(0.0, 0.5 * CURB - 0.5, -25.0),
+        );
+        [road, sidewalk]
+    }
+
+    /// A step of `shape` at `pos` and `vel`, walking at `wish` along the ground: where it ends,
+    /// its velocity, and whether it stands on something.
+    fn step<S: Shape>(
+        shape: &S,
+        solids: &[(Box3d, Vec3)],
+        pos: Vec3,
+        vel: Vec3,
+        wish: Vec3,
+    ) -> (Vec3, Vec3, bool) {
+        let vel = wish.with_y(vel.y - GRAVITY * DT);
+        let obstacles = solids.iter().map(|(b, at)| b.at(at));
+        let slide = Collider::new(shape, &pos).move_and_slide(obstacles, vel, DT);
+        let grounded = slide.hits().iter().any(|hit| hit.normal.y > 0.05);
+        (pos + slide.moved, slide.vel, grounded)
+    }
+
+    #[test]
+    fn walks_up_a_curb_and_down_again() {
+        let solids = street();
+        let feet = |pos: Vec3| pos.y - HALF_HEIGHT;
+        let (mut pos, mut vel) = (Vec3::new(0.0, HALF_HEIGHT + rest(0.3), 0.0), Vec3::ZERO);
+        let mut grounded = false;
+        for _ in 0..120 {
+            (pos, vel, grounded) = step(&CAPSULE, &solids, pos, vel, Vec3::NEG_Z * 4.0);
+        }
+        assert!(grounded, "at {pos}");
+        assert!((feet(pos) - CURB).abs() < 0.01, "at {pos}");
+        assert!(pos.z < -6.0, "at {pos}");
+        for _ in 0..120 {
+            (pos, vel, grounded) = step(&CAPSULE, &solids, pos, vel, Vec3::Z * 4.0);
+        }
+        assert!(grounded, "at {pos}");
+        assert!(feet(pos).abs() < 0.01, "at {pos}");
+        assert!(pos.z > -2.0, "at {pos}");
+    }
+
+    #[test]
+    fn stands_on_a_curb_and_slides_off_its_edge() {
+        let solids = street();
+        // With its center over the sidewalk, it stands on it, and with its center over the road,
+        // its rounded bottom on the curb's edge, it slides off, down to the road.
+        let on = Vec3::new(0.0, CURB + HALF_HEIGHT + rest(0.3), -5.1);
+        let (mut pos, mut vel) = (on, Vec3::ZERO);
+        for _ in 0..60 {
+            (pos, vel, _) = step(&CAPSULE, &solids, pos, vel, Vec3::ZERO);
+        }
+        assert!((pos - on).length() < 1e-5, "at {pos}");
+        let (mut pos, mut vel) = (Vec3::new(0.0, CURB + HALF_HEIGHT, -4.9), Vec3::ZERO);
+        let mut grounded = false;
+        for _ in 0..60 {
+            (pos, vel, grounded) = step(&CAPSULE, &solids, pos, vel, Vec3::ZERO);
+        }
+        assert!(grounded, "at {pos}");
+        assert!((pos.y - HALF_HEIGHT).abs() < 0.01, "at {pos}");
+        assert!(pos.z > -5.0 + 0.25, "at {pos}");
+    }
+
+    /// The tallest step a character walks up.
+    const STEP: f32 = 0.35;
+
+    /// [`step`], with a step up onto what is in its way if it is no taller than [`STEP`], and
+    /// the character stood on something: where a hit was steep, it tries going up, across and
+    /// down again, and keeps that if it gets further.
+    fn step_up<S: Shape>(
+        shape: &S,
+        solids: &[(Box3d, Vec3)],
+        pos: Vec3,
+        vel: Vec3,
+        wish: Vec3,
+        grounded: bool,
+    ) -> (Vec3, Vec3, bool) {
+        let obstacles = || solids.iter().map(|(b, at)| b.at(at));
+        let plain = Collider::new(shape, &pos).move_and_slide(obstacles(), wish, DT);
+        let steep = plain.hits().iter().any(|hit| hit.normal.y.abs() < 0.7);
+        if grounded && steep {
+            let up = Collider::new(shape, &pos).move_and_slide(obstacles(), Vec3::Y * STEP, 1.0);
+            let high = pos + up.moved;
+            let across = Collider::new(shape, &high).move_and_slide(obstacles(), wish, DT);
+            let there = high + across.moved;
+            let down = Vec3::NEG_Y * (up.moved.y + 0.1);
+            let landed = Collider::new(shape, &there).move_and_slide(obstacles(), down, 1.0);
+            let gained = |moved: Vec3| moved.with_y(0.0).length();
+            let stood = landed.hits().iter().any(|hit| hit.normal.y > 0.7);
+            if stood && gained(there - pos) > gained(plain.moved) + 1e-4 {
+                return (there + landed.moved, vel.with_y(0.0), true);
+            }
+        }
+        step(shape, solids, pos, vel, wish)
+    }
+
+    #[test]
+    fn a_game_steps_up_what_is_too_tall_to_slide_onto() {
+        // A box character walks along +x at a step 0.3 high, whose west face is at x = 3: it
+        // stops at it, as a box has no rounded bottom, and a game steps it up.
+        let solids = [
+            (
+                Box3d::new(Vec3::new(50.0, 1.0, 50.0)),
+                Vec3::new(0.0, -1.0, 0.0),
+            ),
+            (
+                Box3d::new(Vec3::new(10.0, 0.65, 10.0)),
+                Vec3::new(13.0, -0.35, 0.0),
+            ),
+        ];
+        let start = Vec3::new(0.0, 1.0 + rest(0.5), 0.0);
+        let wish = Vec3::X * 3.0;
+        let (mut pos, mut vel, mut grounded) = (start, Vec3::ZERO, true);
+        for _ in 0..120 {
+            (pos, vel, grounded) = step(&PLAYER, &solids, pos, vel, wish);
+        }
+        assert!(grounded && (pos.x - 2.5).abs() < 0.01, "at {pos}");
+        let (mut pos, mut vel, mut grounded) = (start, Vec3::ZERO, true);
+        for _ in 0..120 {
+            (pos, vel, grounded) = step_up(&PLAYER, &solids, pos, vel, wish, grounded);
+        }
+        assert!(grounded, "at {pos}");
+        assert!((pos.y - 1.3).abs() < 0.01, "at {pos}");
+        assert!(pos.x > 5.0, "at {pos}");
+    }
+}
+
+/// A small generator, so that the scenes are the same on every run.
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> f32 {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (self.0 >> 40) as f32 / (1u64 << 24) as f32
+    }
+
+    fn range(&mut self, lo: f32, hi: f32) -> f32 {
+        lo + (hi - lo) * self.next()
+    }
+
+    fn chance(&mut self, p: f32) -> bool {
+        self.next() < p
+    }
+
+    fn turn(&mut self) -> Quat {
+        let axis = Vec3::new(
+            self.range(-1.0, 1.0),
+            self.range(-1.0, 1.0),
+            self.range(-1.0, 1.0),
+        );
+        Quat::from_axis_angle(axis.normalize_or(Vec3::Y), self.range(-3.0, 3.0))
+    }
+}
+
+/// A ball, a box or a capsule: the shapes of the scenes and the city, as a game with shapes of
+/// several kinds makes an enum of them.
+#[derive(Clone, Copy, Debug)]
+enum Solid {
+    Ball(Ball),
+    Box(Box3d),
+    Capsule(Capsule),
+}
+
+impl Shape for Solid {
+    fn support(&self, dir: Vec3) -> Vec3 {
+        match self {
+            Solid::Ball(s) => s.support(dir),
+            Solid::Box(s) => s.support(dir),
+            Solid::Capsule(s) => s.support(dir),
+        }
+    }
+
+    fn primitive(&self) -> auburn3d::shape::Primitive<'_> {
+        match self {
+            Solid::Ball(s) => s.primitive(),
+            Solid::Box(s) => s.primitive(),
+            Solid::Capsule(s) => s.primitive(),
+        }
+    }
+}
+
+/// Random scenes of boxes, some turned, balls and capsules, with a ball, a box or a capsule
+/// moving through them: wherever it starts outside them, it never ends in one.
+mod scenes {
+    use super::*;
+
+    #[test]
+    fn never_ends_in_an_obstacle() {
+        let mut rng = Rng(7);
+        let mut moves = 0;
+        for scene in 0..300 {
+            let obstacles: Vec<(Solid, Transform3d)> = (0..8)
+                .map(|_| {
+                    let kind = rng.next();
+                    let shape = if kind < 0.25 {
+                        Solid::Ball(Ball::new(rng.range(0.2, 2.0)))
+                    } else if kind < 0.45 {
+                        let a = Vec3::new(0.0, -rng.range(0.0, 2.0), 0.0);
+                        Solid::Capsule(Capsule::new(a, -a, rng.range(0.2, 1.5)))
+                    } else {
+                        Solid::Box(Box3d::new(Vec3::new(
+                            rng.range(0.2, 3.0),
+                            rng.range(0.2, 3.0),
+                            rng.range(0.2, 3.0),
+                        )))
+                    };
+                    let turn = if rng.chance(0.5) {
+                        Quat::IDENTITY
+                    } else {
+                        rng.turn()
+                    };
+                    let at = Vec3::new(
+                        rng.range(-8.0, 8.0),
+                        rng.range(-8.0, 8.0),
+                        rng.range(-8.0, 8.0),
+                    );
+                    (shape, Transform3d::from_rotation(turn).with_translation(at))
+                })
+                .collect();
+            let (r, h, d) = (
+                rng.range(0.2, 1.0),
+                rng.range(0.2, 1.0),
+                rng.range(0.2, 1.0),
+            );
+            let shape = match scene % 3 {
+                0 => Solid::Ball(Ball::new(r)),
+                1 => Solid::Box(Box3d::new(Vec3::new(r, h, d))),
+                _ => {
+                    let a = Vec3::new(0.0, -h, 0.0);
+                    Solid::Capsule(Capsule::new(a, -a, r))
+                }
+            };
+            let mut at = Transform3d::from_translation(Vec3::new(
+                rng.range(-10.0, 10.0),
+                rng.range(-10.0, 10.0),
+                rng.range(-10.0, 10.0),
+            ));
+            let inside = |at: &Transform3d| {
+                obstacles
+                    .iter()
+                    .position(|(b, b_at)| shape.at(at).collides(&b.at(b_at)))
+            };
+            if inside(&at).is_some() {
+                continue;
+            }
+            for step in 0..30 {
+                let vel = Vec3::new(
+                    rng.range(-20.0, 20.0),
+                    rng.range(-20.0, 20.0),
+                    rng.range(-20.0, 20.0),
+                );
+                let slide = shape.at(&at).move_and_slide(
+                    obstacles.iter().map(|(b, b_at)| b.at(b_at)),
+                    vel,
+                    rng.range(0.0, 1.0),
+                );
+                let next = at.with_translation(at.translation + slide.moved);
+                if let Some(i) = inside(&next) {
+                    panic!(
+                        "scene {scene}, step {step}: {shape:?} at {} moved by {} into \
+                         {:?}: {slide:?}",
+                        at.translation, slide.moved, obstacles[i]
+                    );
+                }
+                at = next;
+                moves += 1;
+            }
+        }
+        assert!(moves > 3000, "{moves} moves");
+    }
+}
+
+/// A walker in a city of boxes that don't turn, as the owner's city has: a capsule walks it for
+/// 20,000 steps of 1/60 s, turning at random and jumping now and then, by one `move_and_slide` a
+/// step, and never ends up inside anything.
+mod city {
+    use super::*;
+
+    const DT: f32 = 1.0 / 60.0;
+    const GRAVITY: f32 = 20.0;
+    const JUMP: f32 = 6.0;
+    const CURB: f32 = 0.15;
+    /// From the capsule's center to its feet.
+    const HALF_HEIGHT: f32 = 0.9;
+    /// The blocks' side, and the roads' width between them.
+    const BLOCK: f32 = 20.0;
+    const ROAD: f32 = 8.0;
+    const BLOCKS: usize = 5;
+
+    /// A box between two corners.
+    fn between(lo: Vec3, hi: Vec3) -> (Box3d, Vec3) {
+        (Box3d::new(0.5 * (hi - lo)), 0.5 * (lo + hi))
+    }
+
+    /// The ground, a wall around it all, and on each block, a sidewalk [`CURB`] high, buildings,
+    /// lamp posts and tree trunks: about 200 boxes.
+    fn generate(rng: &mut Rng) -> Vec<(Box3d, Vec3)> {
+        let size = BLOCKS as f32 * (BLOCK + ROAD) + ROAD;
+        let mut solids = vec![between(
+            Vec3::new(0.0, -1.0, 0.0),
+            Vec3::new(size, 0.0, size),
+        )];
+        for (lo, hi) in [
+            (Vec3::new(-1.0, 0.0, -1.0), Vec3::new(0.0, 4.0, size + 1.0)),
+            (
+                Vec3::new(size, 0.0, -1.0),
+                Vec3::new(size + 1.0, 4.0, size + 1.0),
+            ),
+            (Vec3::new(0.0, 0.0, -1.0), Vec3::new(size, 4.0, 0.0)),
+            (Vec3::new(0.0, 0.0, size), Vec3::new(size, 4.0, size + 1.0)),
+        ] {
+            solids.push(between(lo, hi));
+        }
+        for i in 0..BLOCKS {
+            for j in 0..BLOCKS {
+                let x = ROAD + i as f32 * (BLOCK + ROAD);
+                let z = ROAD + j as f32 * (BLOCK + ROAD);
+                let corner = Vec3::new(x, 0.0, z);
+                let at = |dx: f32, dz: f32| corner + Vec3::new(dx, CURB, dz);
+                solids.push(between(at(0.0, 0.0) - Vec3::Y, at(BLOCK, BLOCK)));
+                // Buildings, 3 from the curb, from one to three of them side by side.
+                let n = 1 + (rng.next() * 3.0) as usize;
+                let wide = (BLOCK - 6.0) / n as f32;
+                for k in 0..n {
+                    let lo = at(3.0 + k as f32 * wide, 3.0 + rng.range(0.0, 3.0));
+                    let hi = at(
+                        3.0 + (k + 1) as f32 * wide - 0.5,
+                        BLOCK - 3.0 - rng.range(0.0, 3.0),
+                    );
+                    solids.push(between(lo, hi + Vec3::Y * rng.range(4.0, 20.0)));
+                }
+                // Lamp posts at the corners, and trunks along two sides.
+                for (dx, dz) in [
+                    (1.0, 1.0),
+                    (BLOCK - 1.0, 1.0),
+                    (1.0, BLOCK - 1.0),
+                    (BLOCK - 1.0, BLOCK - 1.0),
+                ] {
+                    let foot = at(dx, dz);
+                    solids.push(between(
+                        foot - Vec3::new(0.1, 0.0, 0.1),
+                        foot + Vec3::new(0.1, 4.0, 0.1),
+                    ));
+                }
+                for k in 0..3 {
+                    let along = 5.0 + 5.0 * k as f32 + rng.range(-1.0, 1.0);
+                    for foot in [at(along, 1.5), at(1.5, along)] {
+                        let half = Vec3::new(0.15, 0.0, 0.15);
+                        solids.push(between(foot - half, foot + half + Vec3::Y * 2.0));
+                    }
+                }
+            }
+        }
+        solids
+    }
+
+    /// `from` moved towards `to` by at most `by`.
+    fn approach(from: Vec3, to: Vec3, by: f32) -> Vec3 {
+        let gap = to - from;
+        if gap.length() <= by {
+            to
+        } else {
+            from + gap * (by / gap.length())
+        }
+    }
+
+    /// The solids that a capsule at `center` may touch within a step, as a game finds them.
+    fn near(solids: &[(Box3d, Vec3)], center: Vec3, out: &mut Vec<(Box3d, Vec3)>) {
+        let reach = Vec3::new(1.5, 2.0, 1.5);
+        out.clear();
+        out.extend(
+            solids
+                .iter()
+                .filter(|(b, at)| (*at - center).abs().cmple(b.half_size + reach).all()),
+        );
+    }
+
+    #[test]
+    fn a_wanderer_never_ends_up_inside_anything() {
+        let mut rng = Rng(11);
+        let solids = generate(&mut rng);
+        let real = Capsule::new(CAPSULE.a, CAPSULE.b, CAPSULE.radius);
+        let mut pos = Vec3::new(0.5 * ROAD, HALF_HEIGHT + rest(0.3), 0.5 * ROAD);
+        let (mut vel, mut wish, mut grounded) = (Vec3::ZERO, Vec3::ZERO, false);
+        let mut nearby = Vec::new();
+        let (mut on_sidewalks, mut blocked, mut jumps) = (0, 0, 0);
+        for i in 0..20_000 {
+            if i % 90 == 0 {
+                let angle = rng.range(0.0, std::f32::consts::TAU);
+                let speed = if rng.chance(0.5) { 4.5 } else { 9.0 };
+                wish = Vec3::new(angle.cos(), 0.0, angle.sin()) * speed;
+            }
+            let accel = if grounded { 60.0 } else { 8.0 };
+            vel = approach(vel.with_y(0.0), wish, accel * DT).with_y(vel.y);
+            if grounded && rng.chance(0.01) {
+                vel.y = JUMP;
+                jumps += 1;
+            }
+            vel.y -= GRAVITY * DT;
+            near(&solids, pos, &mut nearby);
+            let obstacles = nearby.iter().map(|(b, at)| b.at(at));
+            let slide = CAPSULE.at(&pos).move_and_slide(obstacles, vel, DT);
+            let before = pos;
+            pos += slide.moved;
+            vel = slide.vel;
+            grounded = slide.hits().iter().any(|hit| hit.normal.y > 0.05);
+            let feet = pos.y - HALF_HEIGHT;
+            assert!(feet > -1e-3, "step {i}: at {pos}");
+            on_sidewalks += (grounded && feet > 0.5 * CURB) as u32;
+            let moved = (pos - before).with_y(0.0).length();
+            blocked += (grounded && moved < wish.length() * DT * 0.5) as u32;
+            near(&solids, pos, &mut nearby);
+            for (b, at) in &nearby {
+                let depth = real.at(&pos).penetrates(&b.at(at));
+                assert!(
+                    depth.is_none_or(|d| d.length() < 1e-3),
+                    "step {i}: at {pos}, in {b:?} at {at} by {depth:?}: {slide:?}"
+                );
+            }
+        }
+        // It went where there is something to bump into, and up onto the sidewalks.
+        assert!(on_sidewalks > 2_000, "{on_sidewalks} steps on sidewalks");
+        assert!(blocked > 500, "{blocked} steps blocked");
+        assert!(jumps > 50, "{jumps} jumps");
+    }
+}

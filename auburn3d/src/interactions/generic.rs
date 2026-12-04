@@ -231,7 +231,7 @@ where
 /// [`overlaps`] tests every axis. With that test, LLVM branched on each axis, which a point at
 /// random passes as often as not, and 3D point–box `penetrates` took 7.6 ns instead of 2.2.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn way_out(a: &Form, b: &Form) -> Option<Option<(Vec3, f32)>> {
+pub(super) fn way_out(a: &Form, b: &Form) -> Option<Option<(Vec3, f32)>> {
     use Form::{Cuboid, Point};
     Some(match (a, b) {
         (Point(p), Cuboid(cuboid)) => aligned_way_out(*p, cuboid.half, cuboid),

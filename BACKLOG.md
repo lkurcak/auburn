@@ -2,8 +2,6 @@
 
 ## Now
 
-1. [3D `move_and_slide`](backlog/move-and-slide-3d.md), as 2D's, with creases: the owner's city
-   walks a capsule through its streets on sliding of its own until then.
 1. [`Shape2d`'s pairs at their shapes' speed](backlog/shape2d-pairs.md): through `Shape2d`, or a
    game's own enum, the basic pairs take up to 14 times their own types' time, as they take the
    other pairs' path.
@@ -58,6 +56,11 @@
 - At a seam of a tiled floor, a ball's hit on a shallow path can come from the next tile's
   rounded corner instead, by rounding, with its normal turned by up to 3e-4 rad, and its point
   as far below the floor: on 1 step in 10,000 at 10,000 steps a second. Boxes don't show it.
+- 2D's `move_and_slide` has no guard against a slide that turns the move back, as 3D's has
+  (#93): a ball that falls between two slopes more than a right angle apart slides on up the
+  second, where 3D's stops it in the gutter between them, keeping only what goes along it. Whether
+  2D should stop there too: a ball would come to rest in a valley at once, where now it goes up
+  the far side and back, step by step.
 - `move_and_slide` in the benchmarks: a character running on a floor of tiles, with gravity.
   Measured by hand on a busy machine, a box or a ball standing on the floor and running takes
   about 70 ns a call on one tile and 330 ns on 16, about 7 ns a tile each time it goes through
@@ -165,6 +168,7 @@
 
 ## Done
 
+- 3D `move_and_slide`, as 2D's, with the same skin and `Slide`, but on along the crease where two obstacles meet, and stopping where a slide would turn the move back, as in a corner of three. An upright capsule walks up a curb half its radius high by its rounded bottom in one move a step, and a game steps up what is taller from the hits' normals, as a test shows. A capsule walking 20,000 steps through a city of its own never ends up inside anything, and takes about 10 ms in a release build. The `cast` docs say that a shape that touches another hits it at 0, moving away or along (#93)
 - Released 0.7.0 on crates.io: the basic pairs by their shapes' types, and transformations that never turn by type, so that no other pair's code reaches the basic pairs' loops, and `Shape`, `Transformation2d` and `Transformation3d` are no longer dyn compatible (#82 to #84). The hidden constants that pick a query's path are sealed, and `Rotation2d::radians` is `from_angle` (#91). Since 0.6.0, a ray against a 2D segment, and a box or a 2D ball against a segment along an axis, go by the formula (#86 to #88), and the benchmarks time segments and capsules, and `diff-loops.py` says which loops a change moved (#81, #85) (#92)
 - The API before 0.7.0: the hidden constants that pick a query's path, `Shape::BASIC`, `BOX` and
   `SEGMENT`, and `TURNS`, are of a type a game can't name, so its own shapes and transformations
@@ -192,4 +196,3 @@
 - Segments and capsules in the benchmarks: `segments2d` and `segments3d` time a ray against a segment, in 2D, a ball and a box against a segment, a ball against a capsule, and a capsule against a box, a segment and a capsule, at positions and turned, next to parry and a formula wherever there is a short one. They are binaries of their own, so that the basic pairs' has none of their code, as rustc splits a crate into units of code generation by size, and `diff-loops.py` diffs all four. Where parry alone is off, on 29 of their answers, the first of each kind checked in `f64`, `compare` says so rather than stopping. That moved 22 of the basic pairs' loops once, by registers: 3D box–box `cast` under `Transform3d` takes 227 ns, from 219, and `toi_and_exit` 137, from 141 (#85)
 - Transformations that never turn, by type, in 2D: `Vec2` and `ScaleTranslate2d` say so by `Transformation2d::TURNS`, and points, balls, segments, capsules and polygons that they are never boxes, by `Shape::BOX`. Each query takes two boxes turned different ways first, as 3D's do, so their arms left the shared matches, and `toi_and_exit`'s span and the contact point are inlined: two turned boxes take 34.7 ns in `cast`, from 38.7, and 16.1 in `toi`, from 18.6. That moved 15 of the other basic pairs' loops once, by registers and layout, and they time as `main`'s. `Transformation2d` is no longer dyn compatible, for 0.7.0 (#84)
 - Transformations that never turn, by type, in 3D: `Vec3` and `ScaleTranslate3d` say so by a hidden constant, `Transformation3d::TURNS`, and points, balls, segments and capsules that they are never boxes, by `Shape::BOX`. Each query takes two boxes turned different ways first, after an `if` on both, so rustc leaves the separating axis test out of every other pair's code, and it is inlined: two turned boxes take 32.7 ns in `collides`, from 35.6, and 219 in `cast`, from 231. Only their loops changed, and ball–box `penetrates` by a register. `Transformation3d` is no longer dyn compatible, for 0.7.0 (#83)
-- The basic pairs by their shapes' types: each query takes points, balls and boxes against each other by a path of their own, which it picks by an `if` on a hidden constant, `Shape::BASIC`, that rustc resolves before LLVM sees the code, so the other pairs' code never reaches theirs. Renaming `pair_with_capsule` and making 3D's `capsules::toi` `#[inline]`, which moved their loops in #76 and #77, left all 284 as they were. The split moved 16 loops once, 2D casts but for one, which time as `main`'s, 2D box–box `cast` at `Vec2` in half the instructions. A capsule's arms are back in 2D's shared matches, and its `collides` takes 3.4 to 6.8 ns, from 4.1 to 10.8. `Shape` is no longer dyn compatible, for 0.7.0 (#82)

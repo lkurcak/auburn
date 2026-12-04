@@ -362,6 +362,26 @@ A ball against a segment along an axis, in 2D (agent, 4 Dec 2026, #88):
 - The basic pairs' loops are `main`'s. A capsule's casts through support functions, under a
   `Transform2d`, take within 2% of `main`'s time.
 
+`move_and_slide` in 3D (agent, 4 Dec 2026, #93):
+
+- It is 2D's, by the same skin, step back and touching, and the same `Slide` and `SlideHit`. A
+  pair grown by the skin has exact casts where 2D's does: the basic pairs, and a capsule's or a
+  segment's that is a `RoundedPair`, as the city's upright capsule against boxes that don't turn
+  is. The way out of what it starts in is exact for a capsule's other pairs too, by their cores.
+- Where sliding along the last hit goes into one before, or back against the way the move set
+  out, it slides along the crease of the two, and stops if that does too. The second is Quake's
+  guard: `vel` has slid along what it hit before, so in a corner of three slopes it slid up the
+  third, into neither of the others, and the third's crease with either points up too, as the
+  corner's edges are more than a right angle apart. Between two slopes more than a right angle
+  apart, it keeps what of `vel` goes along their gutter, where it would slide up the second. 2D
+  stops where 3D takes a crease, and slides on up the second slope.
+- It slides along every hit, whatever its slant, with no mode that stops: an upright capsule
+  walks up a curb half its radius high by its rounded bottom, in one move a step, and slides off
+  an edge it stands past, as a ball rolls off. That settles what the city found, which moved its
+  fall without sliding, so as to stand on a curb's edge. A game steps up what is taller, or stands
+  on an edge, by its own casts or by more than one move, from the hits' normals, as
+  `tests/slide.rs` steps up a box. A parameter comes with a game that needs what that can't do.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 
@@ -396,8 +416,8 @@ release that breaks the API:
   beside `Vec2`, as `Quat` is in 3D. A module of one type, or of trait impls alone, is private. The
   prelude has what a game names.
 - 2D and 3D have the same API, but for what only one of them has: `Rotation2d` and angles in 2D,
-  `area` and `volume`, `square` and `cube`, and `Poly2d`, `Shape2d` and `move_and_slide` until 3D
-  has its own. A method or a constructor that one has, the other has too, by the same name, and
+  `area` and `volume`, `square` and `cube`, and `Poly2d` and `Shape2d` until 3D has its own, as
+  `move_and_slide` was until #93. A method or a constructor that one has, the other has too, by the same name, and
   in its prelude if the other's is.
 - `Collider::new` stays beside a shape's `at`: it is a `const fn`, for a collider in a
   `static`, and `at` calls it.

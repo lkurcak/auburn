@@ -1,5 +1,7 @@
 //! Fast and simple 3D collision queries for games that do their own movement and physics: whether
-//! two shapes overlap, the shortest way out, and when and where a moving shape hits another.
+//! two shapes overlap, the shortest way out, when and where a moving shape hits another, and
+//! [`move_and_slide`](prelude::Collider::move_and_slide), which moves a character up to what is in
+//! its way and on along it.
 //!
 //! auburn3d has no world and runs no simulation. A game calls it from its own update, on the shapes
 //! it has, so it fits any game. Points, balls and boxes that don't turn have a formula for every
@@ -81,6 +83,40 @@
 //! assert_eq!((entry, exit), (0.01, 0.07));
 //! ```
 //!
+//! # Moving a character
+//!
+//! [`move_and_slide`](prelude::Collider::move_and_slide) moves a collider at a velocity for a
+//! step: up to the first obstacle in its way, then on along it, as a character walks along a
+//! floor and slides along a wall, and along the crease where two meet. It gives how far it moved,
+//! the velocity it is left with, and what it hit. See [the `slide` module](slide).
+//!
+//! ```
+//! use auburn3d::prelude::*;
+//!
+//! // A character 1.8 tall walks along +x and falls, onto a floor of two boxes side by side,
+//! // whose top is at y = 0, and over the seam between them, at x = 2.
+//! let player = Capsule::new(Vec3::new(0.0, -0.6, 0.0), Vec3::new(0.0, 0.6, 0.0), 0.3);
+//! let tile = Box3d::new(Vec3::new(2.0, 1.0, 2.0));
+//! let floor = [Vec3::new(0.0, -1.0, 0.0), Vec3::new(4.0, -1.0, 0.0)];
+//! let (mut pos, mut vel) = (Vec3::new(0.0, 1.5, 0.0), Vec3::new(3.0, 0.0, 0.0));
+//! let mut on_floor = false;
+//! let dt = 1.0 / 60.0;
+//! for _ in 0..60 {
+//!     vel.y -= 20.0 * dt;
+//!     let obstacles = floor.iter().map(|at| tile.at(at));
+//!     let slide = player.at(&pos).move_and_slide(obstacles, vel, dt);
+//!     pos += slide.moved;
+//!     // Keeping what of `vel` is left, it stops falling once it lands.
+//!     vel = slide.vel;
+//!     // It is on the floor if something below it stopped it.
+//!     on_floor = slide.hits().iter().any(|hit| hit.normal.y > 0.7);
+//! }
+//! // A second later, it has walked 3 and stands on the floor, a skin above it.
+//! assert!((pos.x - 3.0).abs() < 1e-4);
+//! assert!(pos.y > 0.9 && pos.y < 0.91);
+//! assert!(on_floor);
+//! ```
+//!
 //! # Features
 //!
 //! - `bevy`: bevy's math types in place of glam's, and bevy's `Transform` as a transformation: its
@@ -94,6 +130,7 @@ mod collider;
 mod interactions;
 mod sealed;
 pub mod shape;
+pub mod slide;
 pub mod transformation;
 
 #[cfg(feature = "bevy")]
@@ -110,6 +147,7 @@ pub mod prelude {
     pub use crate::cast::CastHit;
     pub use crate::collider::Collider;
     pub use crate::shape::{Ball, Box3d, Capsule, Point, Segment, Shape};
+    pub use crate::slide::{Slide, SlideHit};
     pub use crate::transformation::{ScaleTranslate3d, Transform3d, Transformation3d};
     pub use crate::{Quat, Vec3};
 }
