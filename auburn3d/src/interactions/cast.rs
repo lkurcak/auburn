@@ -1,11 +1,11 @@
 //! The casts between any two colliders, whatever their shapes and transformations.
 //!
 //! Built-in shapes that their transformations keep as they are (see [`Shape::primitive`] and
-//! [`Transformation3d::rotation_and_scale`]) have exact formulas: points, balls and boxes
-//! against each other, and two boxes turned different ways by the separating axis test, in
-//! [`separating_axes`], out of line, as [`turned_boxes`] says. A segment has formulas against a
-//! point, a box or another segment, out of line too, in [`segments`], and so do a capsule and a
-//! ball against a segment, against the shapes turned the same way, in [`capsules`]. Every other
+//! [`Transformation3d::rotation_and_scale`]) have exact formulas: points, balls and boxes against
+//! each other, and two boxes turned different ways by the separating axis test, in
+//! [`separating_axes`], which each cast takes first, by [`turned_boxes`]. A segment has formulas
+//! against a point, a box or another segment, out of line, in [`segments`], and so do a capsule and
+//! a ball against a segment, against the shapes turned the same way, in [`capsules`]. Every other
 //! pair goes through [`rounded_shape_cast`], on the colliders' support functions, with a ball as
 //! its center and a capsule as its segment, rounded by its radius.
 //!
@@ -59,6 +59,11 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
+    if const { can_be_turned_boxes::<S1, S2, T1, T2>() }
+        && let Some((r, s)) = turned_boxes(a, b)
+    {
+        return from_span::toi_and_exit(separating_axes::span(&r, &s, vel));
+    }
     let (x, y) = (Form::of(a), Form::of(b));
     match entry_and_exit(&x, &y, vel) {
         Some(entry_and_exit) => entry_and_exit,
@@ -83,6 +88,11 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
+    if const { can_be_turned_boxes::<S1, S2, T1, T2>() }
+        && let Some((r, s)) = turned_boxes(a, b)
+    {
+        return from_span::toi(separating_axes::span(&r, &s, vel));
+    }
     let (x, y) = (Form::of(a), Form::of(b));
     if S1::BASIC && S2::BASIC {
         return match entry(&x, &y, vel) {
@@ -97,25 +107,49 @@ where
     }
 }
 
-/// Two boxes turned different ways, if `a` and `b` are: they take the separating axis test,
-/// out of line, where the pairs without a formula go.
+/// Whether shapes `S1` and `S2`, under `T1` and `T2`, can be two boxes turned different ways:
+/// whether both can be boxes and one of the transformations can turn its shape.
 ///
-/// The casts' matches on the pair's forms leave them out, as they did when they went through
-/// GJK. As an arm of those, after the one for boxes turned the same way, which boxes at `Vec3`
-/// positions always are, or as a test before them, the separating axis test never ran for those
-/// boxes, but LLVM laid their `cast` out otherwise, and it took 7.5 ns instead of 6.8.
+/// Each query takes such boxes first, by [`turned_boxes`], after an `if` on this, in an inline
+/// `const`, so that rustc leaves the separating axis test out of every other pair's code
+/// before LLVM sees it. In `turned_boxes` itself, the `if` left the call of it, and the loops
+/// at `Vec3` positions moved: two balls' `toi_and_exit` branched otherwise.
+pub(super) const fn can_be_turned_boxes<S1, S2, T1, T2>() -> bool
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    S1::BOX && S2::BOX && (T1::TURNS || T2::TURNS)
+}
+
+/// Two boxes turned different ways, if `a` and `b` are: they take the separating axis test, in
+/// [`separating_axes`], which each query tries before its match on the pair's forms, if
+/// [`can_be_turned_boxes`]. Those matches leave them out, as they did when they went through
+/// GJK.
 #[cfg_attr(not(debug_assertions), inline(always))]
-pub(super) fn turned_boxes<'f>(a: &'f Form, b: &'f Form) -> Option<(&'f Cuboid, &'f Cuboid)> {
-    match (a, b) {
-        (Form::Cuboid(a), Form::Cuboid(b)) if !a.turned_as(b) => Some((a, b)),
+pub(super) fn turned_boxes<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+) -> Option<(Cuboid, Cuboid)>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    match (Form::of(a), Form::of(b)) {
+        (Form::Cuboid(a), Form::Cuboid(b)) if !a.turned_as(&b) => Some((a, b)),
         _ => None,
     }
 }
 
 /// When `a`, moving at `vel`, overlaps `b`, over all of time (touching counts), for a pair that
-/// the matches on the forms leave out: two boxes turned different ways by the separating axis
-/// test, and any other pair through the support functions of the colliders' cores, a ball's
-/// being its centre, rounded by its radius. From when to when, or `None` if never.
+/// the matches on the forms leave out, but for two boxes turned different ways, which the casts
+/// take first: a capsule's and a segment's pairs by their formulas, and any other pair through
+/// the support functions of the colliders' cores, a ball's being its centre, rounded by its
+/// radius. From when to when, or `None` if never.
 ///
 /// It finds the forms again, rather than taking the caller's: out of line, it wouldn't know
 /// them, and every pair would have the code of all three casts, which made GJK slower.
@@ -143,8 +177,7 @@ where
 }
 
 /// [`out_of_line_span`] for a pair of points, balls and boxes, and for any pair without a
-/// formula: two boxes turned different ways by the separating axis test, and any other pair
-/// through support functions.
+/// formula: through support functions.
 fn basic_out_of_line_span<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
     b: &Collider<'_, S2, T2>,
@@ -157,9 +190,6 @@ where
     T2: Transformation3d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
-    if let Some((a, b)) = turned_boxes(&x, &y) {
-        return separating_axes::span(a, b, vel);
-    }
     let origin = y.origin(b);
     rounded_shape_cast(x.core(a, origin), y.core(b, origin), radii(&x, &y), vel)
 }
@@ -177,6 +207,11 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
+    if const { can_be_turned_boxes::<S1, S2, T1, T2>() }
+        && let Some((r, s)) = turned_boxes(a, b)
+    {
+        return separating_axes::hit(&r, &s, vel);
+    }
     let (x, y) = (Form::of(a), Form::of(b));
     let Some(touch) = touch(&x, &y, vel) else {
         if S1::BASIC && S2::BASIC {
@@ -241,9 +276,6 @@ where
     T2: Transformation3d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
-    if let Some((a, b)) = turned_boxes(&x, &y) {
-        return separating_axes::hit(a, b, vel);
-    }
     let origin = y.origin(b);
     let hit = cores_hit(x.core(a, origin), y.core(b, origin), radii(&x, &y), vel)?;
     Some(CastHit {
@@ -511,6 +543,17 @@ impl Form {
     #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn of<S: Shape, T: Transformation3d>(c: &Collider<'_, S, T>) -> Self {
         let shape = c.shape.primitive();
+        // The queries leave out the test of two boxes turned different ways by these.
+        debug_assert!(
+            S::BOX || !matches!(shape, Primitive::Box3d(_)),
+            "a shape that can't be a box is one"
+        );
+        debug_assert!(
+            T::TURNS
+                || (c.transformation.rotation_and_scale())
+                    .is_none_or(|(rot, _)| same_rotation(rot, Quat::IDENTITY)),
+            "a transformation that can't turn a shape turns it"
+        );
         if S::BASIC {
             return Self::basic(shape, c.transformation);
         }

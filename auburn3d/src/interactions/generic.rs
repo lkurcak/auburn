@@ -19,10 +19,12 @@
 //! answer back through memory: a caller that reads it with a load wider than the callee's stores
 //! stalls, for about 5 ns.
 //!
-//! Two boxes turned different ways take the separating axis test, in [`separating_axes`], out
-//! of line: `collides` from its match on the pair's forms, and `penetrates` before its own.
-//! Either way, the other pairs' code is as it was without them, which [`turned_boxes`] says is
-//! not a given.
+//! Two boxes turned different ways take the separating axis test, in [`separating_axes`],
+//! inlined: `collides` and `penetrates` take them first, by [`turned_boxes`], after an `if` on
+//! [`can_be_turned_boxes`], which rustc settles for each pair of types, so that no other pair's
+//! code has the test. For two turned boxes, LLVM leaves `collides` a call in the benchmarks'
+//! loop, which takes the colliders by reference. Forced inline, `collides` made 3D ball–box at
+//! `Vec3`, which never runs the test, store its forms and read them back with wider loads.
 //!
 //! Points, balls and boxes against each other go by a path of their own, [`basic_overlaps`]
 //! and [`basic_penetrates`], which `collides` and `penetrates` pick by an `if` on
@@ -33,7 +35,7 @@ use crate::Vec3;
 use crate::algorithm::{epa, gjk};
 use crate::cast::{against, unit};
 use crate::collider::Collider;
-use crate::interactions::cast::{Cuboid, Form, turned_boxes};
+use crate::interactions::cast::{Cuboid, Form, can_be_turned_boxes, turned_boxes};
 use crate::interactions::{capsules, segments, separating_axes};
 use crate::shape::Shape;
 use crate::transformation::Transformation3d;
@@ -50,6 +52,11 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
+    if const { can_be_turned_boxes::<S1, S2, T1, T2>() }
+        && let Some((r, s)) = turned_boxes(a, b)
+    {
+        return separating_axes::overlap(&r, &s);
+    }
     if S1::BASIC && S2::BASIC {
         return match basic_overlaps(&Form::of(a), &Form::of(b)) {
             Some(overlaps) => overlaps,
@@ -91,6 +98,11 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
+    if const { can_be_turned_boxes::<S1, S2, T1, T2>() }
+        && let Some((r, s)) = turned_boxes(a, b)
+    {
+        return separating_axes::penetrates(&r, &s);
+    }
     let (x, y) = (Form::of(a), Form::of(b));
     if S1::BASIC && S2::BASIC {
         return basic_penetrates(a, b, &x, &y);
@@ -119,9 +131,6 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    if let Some((a, b)) = turned_boxes(x, y) {
-        return separating_axes::penetrates(a, b);
-    }
     let Some(way_out) = way_out(x, y) else {
         let (support_a, support_b) = (|dir| a.support(dir), |dir| b.support(dir));
         let simplex = gjk(support_a, support_b, GJK_MAX_ITERATIONS)?;
@@ -180,7 +189,7 @@ fn basic_overlaps(a: &Form, b: &Form) -> Option<bool> {
         // Turned the same way, `a` overlaps `b` while its centre is in a box with both half
         // sizes.
         (Cuboid(a), Cuboid(b)) if a.turned_as(b) => in_aabb(b.local(a.centre), a.half + b.half),
-        (Cuboid(a), Cuboid(b)) => separating_axes::overlap(a, b),
+        // Turned different ways, `collides` takes them first, by `turned_boxes`.
         _ => return None,
     })
 }

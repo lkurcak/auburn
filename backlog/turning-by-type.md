@@ -1,30 +1,41 @@
-# Transformations that never turn, by type
+# Transformations that never turn, by type, in 2D
 
-From the pairs by their shapes' types (#82), whose details file proposed it.
+From the pairs by their shapes' types (#82), whose details file proposed it. 3D has it since
+#83: see "Transformations that never turn, by type" under Design in `CLAUDE.md`.
 
 ## Why
 
-A basic pair's code still has every basic pair's arms until LLVM folds them away, the turned
-boxes' test among them. 2D's test is inlined (#72), but what of it moved the other basic pairs'
-loops stays a call: `toi_and_exit`'s span and the contact point (`turned_boxes.rs`). 3D's is out
-of line (#67), and the boxes reach it through memory: in 2D, so, `collides` took 16.8 ns, and
-3.9 inlined (#72). Two turned 3D boxes under `Transform3d` take 35.4 ns in `collides`, 79 in
-`penetrates`, 140 in `toi`, 141 in `toi_and_exit` and 222 in `cast` (#82, at a load of 2).
-`backlog/performance.md` asks to inline what leaves the other pairs' loops as they are.
+2D's turned boxes' test is inlined (#72), but what of it moved the other basic pairs' loops,
+which never run it, stays a call: `toi_and_exit`'s span and the contact point
+(`turned_boxes.rs`). As a call, the span took `toi_and_exit` to 16 ns, and inlined, the contact
+point took 0.7 ns off `cast`, which took 45 then (#72). With the test left out of the other pairs'
+code by type, both can be inlined without moving their loops.
 
-## How
+## What #83 found in 3D
 
-`Vec2`, `Vec3` and the `ScaleTranslate`s never turn. A hidden constant on the transformation
-traits, as `Shape::BASIC` is on the shapes, can say so, and an `if` on it leaves the turned
-boxes' test out of boxes at positions before LLVM sees it, as #82 leaves the other pairs out.
-Then only the loops under `Transform2d` and `Transform3d` carry the test, until LLVM folds it
-away for point–box and ball–box there.
+- The `if` goes in each query itself, on an inline `const` of `Transformation3d::TURNS` and
+  `Shape::BOX` (`can_be_turned_boxes`). In the helper that finds the boxes, the call of it
+  stayed, and loops at `Vec3` moved. With `TURNS` alone, the test moved the other pairs' loops
+  under `Transform3d`, though they never ran it.
+- `collides` stays `#[inline]`: forced inline, it made ball–box `collides` at `Vec3` store its
+  forms and read them back with wider loads.
+- A `debug_assert` in `Form::of` checks both constants against the primitive and the rotation.
+
+## How, in 2D
+
+2D picks the turned boxes' test inside the matches on the forms: `basic_overlaps` and
+`basic_way_out` (`generic.rs`), `rect_rect_penetration`, `rect_rect_touch`,
+`rect_rect_entry_and_exit` and `rect_contact_point` (`cast.rs`). `rect_contact_point` is also
+reached from `rounded_contact_point`, for two capsules' cores turned different ways, so it
+keeps its turned branch there.
 
 ## Steps
 
-1. The constant, and the `if` where the boxes' arms pick the turned boxes' test. Diff the loops
-   (`benches/diff-loops.py`): those at positions should lose the test and nothing else.
-2. Inline 3D's test, and time two turned boxes before and after. Diff the other loops under
-   `Transform3d`. If the test moves them, a constant for which basic shape it is would give each
-   pair its own arm alone.
-3. Then 2D's span and contact point, which stayed calls for the same reason.
+1. `Transformation2d::TURNS`, `false` for `Vec2` and `ScaleTranslate2d`, and `Shape::BOX`,
+   `false` for the shapes whose form is never a `Rect`: a point, a ball, a segment, a capsule
+   and a polygon (check `Form::of`). `Shape2d` keeps `true`. Each query takes two turned boxes
+   first, as 3D's do, and the basic matches' box arms keep the formula of boxes turned the same
+   way. Diff the loops: those at `Vec2`, and the other pairs' under `Transform2d`, should not
+   move.
+2. Inline `toi_and_exit`'s span and the contact point, and time two turned boxes before and
+   after.

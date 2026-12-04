@@ -68,4 +68,6 @@ impl Shape for Capsule {
     fn primitive(&self) -> super::Primitive<'_> {
         super::Primitive::Capsule(self)
     }
+
+    const BOX: bool = false;
 }

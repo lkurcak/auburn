@@ -17,7 +17,14 @@
 //! axis. Two parallel edges give an axis of zero, along which the shapes always overlap, and the
 //! faces' axes test them.
 //!
-//! It is out of line, as only two turned boxes and a segment need it.
+//! Two turned boxes' tests, and the helpers that they share with a segment's, are
+//! `#[inline(always)]`. The queries take two boxes turned different ways first, and only for
+//! shapes and transformations that [can be](super::cast::can_be_turned_boxes) such boxes, so
+//! that no other pair's code has the tests. Inlined, two turned boxes' `collides` took 32.7 ns
+//! instead of 35.6, and `cast` 219 instead of 231 (#83). Left to LLVM, the helpers stayed calls,
+//! and `collides` took 35.5 ns. Their contact point stays out of line: inlined, `cast` took as
+//! long. A segment's tests stay out of line, as only a segment needs them, with the helpers
+//! inlined into them: its `toi` against a box took 77.7 ns instead of 80.7.
 
 use crate::cast::{CastHit, against, is_at_rest, unit};
 use crate::interactions::cast::{Cuboid, Segment};
@@ -25,12 +32,14 @@ use crate::interactions::generic::length_and_direction;
 use crate::{Mat3, Vec2, Vec3, Vec3Swizzles};
 
 /// Whether box `a` overlaps box `b`, turned a different way (touching counts).
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn overlap(a: &Cuboid, b: &Cuboid) -> bool {
     overlapping::<Pair>(a, b)
 }
 
 /// [`Collider::penetrates`](crate::collider::Collider::penetrates) for box `a` against box `b`,
 /// turned a different way.
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn penetrates(a: &Cuboid, b: &Cuboid) -> Option<Vec3> {
     overlap(a, b).then(|| {
         let (normal, depth) = penetration(a, b);
@@ -40,6 +49,7 @@ pub(super) fn penetrates(a: &Cuboid, b: &Cuboid) -> Option<Vec3> {
 
 /// How to part box `a` from box `b`, turned a different way, which it overlaps, by the shortest
 /// move, as [`least_overlap`] has it: the unit normal out of `b`, and how far.
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn penetration(a: &Cuboid, b: &Cuboid) -> (Vec3, f32) {
     let (normal, depth) = least_overlap::<Pair>(a, b);
     (b.in_world(normal), depth)
@@ -47,6 +57,7 @@ fn penetration(a: &Cuboid, b: &Cuboid) -> (Vec3, f32) {
 
 /// When box `a`, moving at `vel`, overlaps box `b`, turned a different way, over all of time:
 /// from when to when, or `None` if never. `toi` and `toi_and_exit` take theirs from it.
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn span(a: &Cuboid, b: &Cuboid, vel: Vec3) -> Option<(f32, f32)> {
     slabs::<Pair>(a, b, vel).map(|span| (span.entry, span.exit))
 }
@@ -55,6 +66,7 @@ pub(super) fn span(a: &Cuboid, b: &Cuboid, vel: Vec3) -> Option<(f32, f32)> {
 /// `b`, turned a different way: when they first touch from now on, as [`span`] has it, the
 /// normal of the slab that `a` enters last, and where they touch. If they overlap now, they part
 /// by the shortest move instead.
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn hit(a: &Cuboid, b: &Cuboid, vel: Vec3) -> Option<CastHit> {
     let (hit, _) = hit_by_slabs::<Pair>(a, b, vel, |shift, normal| {
         contact_point(a, b, shift, normal)
@@ -89,6 +101,7 @@ pub(super) fn segment_hit(a: &Segment, b: &Cuboid, vel: Vec3) -> Option<(CastHit
 }
 
 /// Whether `a` overlaps `b` (touching counts): whether their spans overlap along every axis.
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn overlapping<P: Axes>(a: &P::A, b: &Cuboid) -> bool {
     P::new(a, b)
         .each_axis(Vec3::ZERO, |_, lo, hi, _| {
@@ -100,6 +113,7 @@ fn overlapping<P: Axes>(a: &P::A, b: &Cuboid) -> bool {
 /// How to part `a` from `b`, which it overlaps, by the shortest move: along the axis on which
 /// their spans overlap the least, the first of those that overlap as little. The unit normal
 /// out of `b`, in `b`'s frame, and how far.
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn least_overlap<P: Axes>(a: &P::A, b: &Cuboid) -> (Vec3, f32) {
     let mut best = (Vec3::X, f32::INFINITY);
     P::new(a, b).each_axis(Vec3::ZERO, |axis, lo, hi, _| {
@@ -159,6 +173,7 @@ struct Span {
 
 /// When `a`, moving at `vel`, overlaps box `b`, over all of time: from the latest time it enters
 /// the slab across an axis to the soonest it leaves one, or `None` if never.
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn slabs<P: Axes>(a: &P::A, b: &Cuboid, vel: Vec3) -> Option<Span> {
     // At rest is at rest along every axis, however long.
     let vel = if is_at_rest(vel) {
@@ -187,6 +202,7 @@ fn slabs<P: Axes>(a: &P::A, b: &Cuboid, vel: Vec3) -> Option<Span> {
 /// When something moving at `speed` along an axis is within `lo..=hi` of where it starts: from
 /// when to when, unbounded both ways if it doesn't move, or `None` if never. A speed too small
 /// for its reciprocal to be finite counts as not moving, as in 2D.
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn slab(lo: f32, hi: f32, speed: f32) -> Option<(f32, f32)> {
     let inv = 1.0 / speed;
     if !inv.is_finite() {
