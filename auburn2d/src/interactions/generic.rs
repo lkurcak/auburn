@@ -24,7 +24,11 @@
 //! capsule's pairs and a ball against a segment by [`RoundedPair`], inlined, but for whether a
 //! ball overlaps a segment, which takes the segment's box by [`Segment::by_box`], a point against
 //! a segment by whether it is on it, inlined too, and the rest of the polygons' and segments' by
-//! the separating axis test, out of line.
+//! the separating axis test, out of line. Two points, balls or boxes that a [`Shape2d`] or a
+//! game's enum of shapes hands out, by [`Shape::primitive`], `collides` and `penetrates` hand to
+//! themselves first, with colliders of their own types, by [`by_types!`].
+//!
+//! [`Shape2d`]: crate::shape::Shape2d
 //!
 //! Two boxes turned different ways take a test of their own, in [`turned_boxes`], inlined:
 //! `collides` and `penetrates` take them first, by [`turned_boxes::of`], after an `if` on
@@ -42,6 +46,7 @@ use crate::Vec2;
 use crate::algorithm::{epa, gjk};
 use crate::cast::{against, unit};
 use crate::collider::Collider;
+use crate::interactions::by_type::by_types;
 use crate::interactions::cast::{
     Form, Rect, RoundedPair, Segment, are_box_and_segment, can_be_box_and_segment, each_axis,
     overlap,
@@ -54,8 +59,28 @@ use std::hint::select_unpredictable;
 const GJK_MAX_ITERATIONS: usize = 30;
 
 /// [`Collider::collides`].
+///
+/// Two points, balls or boxes that a [`Shape2d`](crate::shape::Shape2d) or a game's enum of
+/// shapes hands out it hands to itself, with colliders of their own types, and the other pairs of
+/// those shapes to [`collides_others`], out of line. With every pair's code, `collides` of two
+/// `Shape2d`s was 1164 instructions at `Vec2`, and two boxes took 3.2 ns, where it is 135 and they
+/// take 2.3, to their own types' 1.0. LLVM leaves it a call still.
 #[inline]
 pub(crate) fn collides<S1, S2, T1, T2>(a: &Collider<'_, S1, T1>, b: &Collider<'_, S2, T2>) -> bool
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation2d,
+    T2: Transformation2d,
+{
+    by_types!(S1, S2, |a, b| collides(a, b), else collides_others(*a, *b));
+    collides_of_types(a, b)
+}
+
+/// [`collides`] of shapes whose types say what they are, or of the other pairs of those that
+/// don't: all but two points, balls or boxes that a shape's `primitive` gives.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn collides_of_types<S1, S2, T1, T2>(a: &Collider<'_, S1, T1>, b: &Collider<'_, S2, T2>) -> bool
 where
     S1: Shape,
     S2: Shape,
@@ -100,6 +125,19 @@ where
     }
 }
 
+/// [`collides_of_types`], out of line, for the pairs of shapes whose types don't say what they
+/// are, but two points, balls or boxes: see [`collides`].
+#[inline(never)]
+fn collides_others<S1, S2, T1, T2>(a: Collider<'_, S1, T1>, b: Collider<'_, S2, T2>) -> bool
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation2d,
+    T2: Transformation2d,
+{
+    collides_of_types(&a, &b)
+}
+
 /// [`collides_by_forms`], out of line, for a box and a segment that aren't two upright boxes: see
 /// [`are_box_and_segment`].
 #[inline(never)]
@@ -130,8 +168,28 @@ where
 }
 
 /// [`Collider::penetrates`].
+///
+/// As [`collides`], it hands two points, balls or boxes that a shape's `primitive` gives to
+/// itself, and the other pairs of those shapes to [`penetrates_others`], out of line.
 #[inline]
 pub(crate) fn penetrates<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+) -> Option<Vec2>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation2d,
+    T2: Transformation2d,
+{
+    by_types!(S1, S2, |a, b| penetrates(a, b), else penetrates_others(*a, *b));
+    penetrates_of_types(a, b)
+}
+
+/// [`penetrates`] of shapes whose types say what they are, or of the other pairs of those that
+/// don't: all but two points, balls or boxes that a shape's `primitive` gives.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn penetrates_of_types<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
     b: &Collider<'_, S2, T2>,
 ) -> Option<Vec2>
@@ -182,6 +240,22 @@ where
         return support_penetrates(a, b);
     };
     way_out.map(|(normal, depth)| normal * depth)
+}
+
+/// [`penetrates_of_types`], out of line, for the pairs of shapes whose types don't say what they
+/// are, but two points, balls or boxes: see [`penetrates`].
+#[inline(never)]
+fn penetrates_others<S1, S2, T1, T2>(
+    a: Collider<'_, S1, T1>,
+    b: Collider<'_, S2, T2>,
+) -> Option<Vec2>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation2d,
+    T2: Transformation2d,
+{
+    penetrates_of_types(&a, &b)
 }
 
 /// [`penetrates_by_forms`], out of line, for a box and a segment that aren't two upright boxes:

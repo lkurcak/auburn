@@ -35,5 +35,15 @@ name = "segments3d"
 path = "segments3d.rs"
 harness = false
 
+[[bench]]
+name = "enums2d"
+path = "enums2d.rs"
+harness = false
+
+[[bench]]
+name = "enums3d"
+path = "enums3d.rs"
+harness = false
+
 [lints]
 workspace = true

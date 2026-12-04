@@ -34,12 +34,15 @@
 //! of line, to [`out_of_line_span`] and [`out_of_line_hit`]. Points, balls and boxes against each
 //! other go by an `if` on [`Shape::BASIC`] to [`basic_out_of_line_span`] and
 //! [`basic_out_of_line_hit`] instead, which have none of the other pairs' code, and `toi` takes
-//! them by a path without its test for a capsule's pairs.
+//! them by a path without its test for a capsule's pairs. Two of them that a game's enum of
+//! shapes hands out, by [`Shape::primitive`], each cast hands to itself first, with colliders of
+//! their own types, by [`by_types!`].
 
 use crate::algorithm::toi::{Radii, nearest_to_origin, rounded_shape_cast, sweep};
 use crate::algorithm::{epa, gjk};
 use crate::cast::{CastHit, against, direction_and_speed, from_span, is_at_rest, unit};
 use crate::collider::Collider;
+use crate::interactions::by_type::by_types;
 use crate::interactions::generic::{
     in_rounded_aabb, length_and_direction, outside_aabb, penetration,
 };
@@ -62,6 +65,9 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
+    by_types!(S1, S2, |a, b| toi_and_exit_of_types(
+        *a, *b, vel.x, vel.y, vel.z
+    ));
     if const { can_be_turned_boxes::<S1, S2, T1, T2>() }
         && let Some((r, s)) = turned_boxes(a, b)
     {
@@ -135,6 +141,7 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
+    by_types!(S1, S2, |a, b| toi_of_types(*a, *b, vel.x, vel.y, vel.z));
     if const { can_be_turned_boxes::<S1, S2, T1, T2>() }
         && let Some((r, s)) = turned_boxes(a, b)
     {
@@ -309,6 +316,66 @@ where
     None
 }
 
+/// [`toi`] of two points, balls or boxes that a game's enum of shapes hands out, with colliders of
+/// their own types, out of line, and with `vel` as three `f32`s, as [`toi_out_of_line`] takes it:
+/// see [`by_types!`].
+///
+/// Inlined, as in 2D, the nine pairs' casts were one loop, which copied `vel` to the stack in two
+/// stores and read it back with loads across both: ball–ball `toi` at `Vec3` took 19.5 ns, where
+/// it took 14.8 through the forms, and takes 12.4, to its own types' 11.9.
+#[inline(never)]
+fn toi_of_types<S1, S2, T1, T2>(
+    a: Collider<'_, S1, T1>,
+    b: Collider<'_, S2, T2>,
+    x: f32,
+    y: f32,
+    z: f32,
+) -> Option<f32>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    toi(&a, &b, Vec3::new(x, y, z))
+}
+
+/// [`toi_and_exit`] as [`toi_of_types`] takes [`toi`].
+#[inline(never)]
+fn toi_and_exit_of_types<S1, S2, T1, T2>(
+    a: Collider<'_, S1, T1>,
+    b: Collider<'_, S2, T2>,
+    x: f32,
+    y: f32,
+    z: f32,
+) -> Option<(f32, f32)>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    toi_and_exit(&a, &b, Vec3::new(x, y, z))
+}
+
+/// [`hit`] as [`toi_of_types`] takes [`toi`].
+#[inline(never)]
+fn hit_of_types<S1, S2, T1, T2>(
+    a: Collider<'_, S1, T1>,
+    b: Collider<'_, S2, T2>,
+    x: f32,
+    y: f32,
+    z: f32,
+) -> Option<CastHit>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    hit(&a, &b, Vec3::new(x, y, z))
+}
+
 /// When `a`, moving at `vel`, overlaps `b`, over all of time (touching counts), for a pair that
 /// the matches on the forms leave out, but for two boxes turned different ways, which the casts
 /// take first: a capsule's and a segment's pairs by their formulas, and any other pair through
@@ -371,6 +438,7 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
+    by_types!(S1, S2, |a, b| hit_of_types(*a, *b, vel.x, vel.y, vel.z));
     if const { can_be_turned_boxes::<S1, S2, T1, T2>() }
         && let Some((r, s)) = turned_boxes(a, b)
     {

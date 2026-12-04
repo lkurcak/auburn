@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Which of the benchmarks' loops a change moved, and how.
 
-Builds the assembly of the benchmarks, the basic pairs' `queries2d` and `queries3d` and the
-segments' and capsules' `segments2d` and `segments3d`, for two versions of the code, finds the
-loop that times each benchmark, and diffs each with the other version's:
+Builds the assembly of the benchmarks, the basic pairs' `queries2d` and `queries3d`, the
+segments' and capsules' `segments2d` and `segments3d`, and the basic pairs held in an enum's
+`enums2d` and `enums3d`, for two versions of the code, finds the loop that times each
+benchmark, and diffs each with the other version's:
 
     python3 benches/diff-loops.py                    # the working tree against main
     python3 benches/diff-loops.py HEAD~1 HEAD        # two commits
@@ -38,7 +39,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WORK = ROOT / "target" / "loops"
-BENCHES = ("queries2d", "queries3d", "segments2d", "segments3d")
+BENCHES = ("queries2d", "queries3d", "segments2d", "segments3d", "enums2d", "enums3d")
 TOOLCHAIN = None  # rustup's default, or the one `--toolchain` names
 
 LABEL = re.compile(r"^([^\s:#][^\s:]*):")
@@ -60,6 +61,8 @@ NUMBERS = [
     (re.compile(r"\.llvm\.\d+"), ""),
 ]
 LOOP = re.compile(r"^<criterion::bencher::Bencher(<[^>]*>)?>::iter::<")
+# The type that holds a benchmark's pairs, as auburn's, and what the pair's id says of it.
+HOLDERS = [("auburn::Of<", ""), ("in_shape2d::Of<", "/Shape2d"), ("in_enum::Of<", "/enum")]
 QUERY_BY_ANSWER = [
     (re.compile(r"^bool$"), "collides"),
     (re.compile(r"^core::option::Option<.*::Vec[23]>$"), "penetrates"),
@@ -294,10 +297,11 @@ def loops(asm, bench):
 
     Each kind of pair has a function `queries`, which `compare`s the five queries, and each
     `Bencher::iter` that it reaches, through the calls and vtables that lead to one, is one of
-    their loops. The loop's answer says which query it times. auburn's and parry's are closures
-    of `queries`, auburn's first, and a formula's is a closure of `by_pair` or `moving`. They
-    are the bench's own, or of the harness that the benches of a dimension share, `pairs2d` or
-    `pairs3d`."""
+    their loops. The type that holds auburn's pairs, the first that `queries` takes, names the
+    shapes and the transformation, by `HOLDERS`. The loop's answer says which query it times.
+    auburn's and parry's are closures of `queries`, auburn's first, and a formula's is a closure
+    of `by_pair` or `moving`. They are the bench's own, or of the harness that the benches of a
+    dimension share, `pairs2d` or `pairs3d`."""
     found = {}
     dim = bench[-2:]
     harness = rf"{bench}::(?:pairs{dim}::)?"
@@ -308,8 +312,10 @@ def loops(asm, bench):
     if not anchors:
         fail(f"no function {bench}::queries, to find the loops from: inlined?")
     for anchor, name in anchors:
-        a, b, transformation = args_after(args_after(name, "queries::<")[0], "auburn::Of<")
-        pair = f"{shape(a)}-{shape(b)}/{transformation.rsplit('::', 1)[-1]}"
+        holder = args_after(name, "queries::<")[0]
+        prefix, held = next((prefix, held) for prefix, held in HOLDERS if prefix in holder)
+        a, b, transformation = args_after(holder, prefix)
+        pair = f"{shape(a)}-{shape(b)}/{transformation.rsplit('::', 1)[-1]}{held}"
         by_query = collections.defaultdict(lambda: ([], []))
         for loop in asm.reach(anchor, lambda key: not LOOP.match(asm.name[key])):
             if not LOOP.match(asm.name[loop]):
