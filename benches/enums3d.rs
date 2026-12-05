@@ -1,20 +1,17 @@
-//! auburn3d's basic pairs held in a game's own enum of shapes, as a game with shapes of more than
-//! one kind holds them, next to parry3d's and the formulas a game would write by hand: the same
-//! pairs as `queries3d`'s, whose own types' times they are to match. auburn3d has no enum of its
-//! own yet, as auburn2d's `Shape2d`, so the game's hands out each shape's `primitive`, as
-//! `Shape2d` does.
+//! auburn3d's basic pairs held in `Shape3d`s, as a game with shapes of more than one kind holds
+//! them, next to parry3d's and the formulas a game would write by hand: the same pairs as
+//! `queries3d`'s, whose own types' times they are to match.
 //!
 //! A benchmark of its own, so that the basic pairs' has none of these pairs' code, as
-//! `segments3d` is: the enum's shapes can be any shape, and their queries have every pair's
-//! code.
+//! `segments3d` is: a `Shape3d` can be any shape, and its queries have every pair's code.
 //!
-//! Its id says which: `3d/<query>/<moving shape>-<other shape>/<transformation>/enum/
+//! Its id says which: `3d/<query>/<moving shape>-<other shape>/<transformation>/Shape3d/
 //! <implementation>`, the shapes being the variants, and the transformation a `Vec3` position or
 //! a turned `Transform3d`.
 
 mod common;
 mod formula3d;
-#[allow(dead_code)] // `auburn::Of`, of the shapes' own types, which these hold in an enum.
+#[allow(dead_code)] // `auburn::Of`, of the shapes' own types, which these hold in `Shape3d`s.
 mod pairs3d;
 
 use auburn3d::Vec3;
@@ -24,44 +21,17 @@ use criterion::{Criterion, criterion_group, criterion_main};
 use common::formula;
 use pairs3d::{Moving, Overlap, pairs, parry, queries};
 
-/// The pairs as a game's own enum of shapes.
-mod in_enum {
+/// The pairs as `Shape3d`s.
+mod in_shape3d {
     use std::marker::PhantomData;
 
     use auburn3d::Vec3;
     use auburn3d::prelude::*;
-    use auburn3d::shape::Primitive;
 
     use crate::pairs3d::auburn::{Make, Place};
     use crate::pairs3d::{Pair, Queries};
 
-    /// A game's shapes, of more than one kind: its own enum, as auburn3d has none, which hands
-    /// out each one's `primitive`, so that the queries take its formulas.
-    pub enum Shape3d {
-        Point(Point),
-        Ball(Ball),
-        Box3d(Box3d),
-    }
-
-    impl Shape for Shape3d {
-        fn support(&self, dir: Vec3) -> Vec3 {
-            match self {
-                Shape3d::Point(point) => point.support(dir),
-                Shape3d::Ball(ball) => ball.support(dir),
-                Shape3d::Box3d(b) => b.support(dir),
-            }
-        }
-
-        fn primitive(&self) -> Primitive<'_> {
-            match self {
-                Shape3d::Point(point) => point.primitive(),
-                Shape3d::Ball(ball) => ball.primitive(),
-                Shape3d::Box3d(b) => b.primitive(),
-            }
-        }
-    }
-
-    /// A shape that the enum holds.
+    /// A shape that a `Shape3d` holds.
     pub trait Variant: Make {
         fn variant(self) -> Shape3d;
     }
@@ -84,7 +54,7 @@ mod in_enum {
         }
     }
 
-    /// A pair held in the enum, of an `A` and a `B`, which its type names for the benchmark's
+    /// A pair held in `Shape3d`s, of an `A` and a `B`, which its type names for the benchmark's
     /// id.
     pub struct Of<A, B, T> {
         a: Shape3d,
@@ -147,9 +117,9 @@ fn at_positions(c: &mut Criterion) {
 
     queries(
         c,
-        "point-ball/Vec3/enum",
+        "point-ball/Vec3/Shape3d",
         pairs,
-        &in_enum::of::<Point, Ball, Vec3>(pairs),
+        &in_shape3d::of::<Point, Ball, Vec3>(pairs),
         &parry::point_and::<ParryBall>(pairs),
         Some(formula!(point_ball_collides)),
         Some(formula!(point_ball_penetrates)),
@@ -159,9 +129,9 @@ fn at_positions(c: &mut Criterion) {
     );
     queries(
         c,
-        "point-box/Vec3/enum",
+        "point-box/Vec3/Shape3d",
         pairs,
-        &in_enum::of::<Point, Box3d, Vec3>(pairs),
+        &in_shape3d::of::<Point, Box3d, Vec3>(pairs),
         &parry::point_and::<Cuboid>(pairs),
         Some(formula!(point_box_collides)),
         Some(formula!(point_box_penetrates)),
@@ -171,9 +141,9 @@ fn at_positions(c: &mut Criterion) {
     );
     queries(
         c,
-        "ball-ball/Vec3/enum",
+        "ball-ball/Vec3/Shape3d",
         pairs,
-        &in_enum::of::<Ball, Ball, Vec3>(pairs),
+        &in_shape3d::of::<Ball, Ball, Vec3>(pairs),
         &parry::of::<ParryBall, ParryBall>(pairs),
         Some(formula!(ball_ball_collides)),
         Some(formula!(ball_ball_penetrates)),
@@ -183,9 +153,9 @@ fn at_positions(c: &mut Criterion) {
     );
     queries(
         c,
-        "ball-box/Vec3/enum",
+        "ball-box/Vec3/Shape3d",
         pairs,
-        &in_enum::of::<Ball, Box3d, Vec3>(pairs),
+        &in_shape3d::of::<Ball, Box3d, Vec3>(pairs),
         &parry::of::<ParryBall, Cuboid>(pairs),
         Some(formula!(ball_box_collides)),
         Some(formula!(ball_box_penetrates)),
@@ -195,9 +165,9 @@ fn at_positions(c: &mut Criterion) {
     );
     queries(
         c,
-        "box-box/Vec3/enum",
+        "box-box/Vec3/Shape3d",
         pairs,
-        &in_enum::of::<Box3d, Box3d, Vec3>(pairs),
+        &in_shape3d::of::<Box3d, Box3d, Vec3>(pairs),
         &parry::of::<Cuboid, Cuboid>(pairs),
         Some(formula!(box_box_collides)),
         Some(formula!(box_box_penetrates)),
@@ -216,9 +186,9 @@ fn turned(c: &mut Criterion) {
 
     queries(
         c,
-        "point-ball/Transform3d/enum",
+        "point-ball/Transform3d/Shape3d",
         pairs,
-        &in_enum::of::<Point, Ball, Transform3d>(pairs),
+        &in_shape3d::of::<Point, Ball, Transform3d>(pairs),
         &parry::point_and::<ParryBall>(pairs),
         Some(formula!(point_ball_collides)),
         Some(formula!(point_ball_penetrates)),
@@ -228,9 +198,9 @@ fn turned(c: &mut Criterion) {
     );
     queries(
         c,
-        "point-box/Transform3d/enum",
+        "point-box/Transform3d/Shape3d",
         pairs,
-        &in_enum::of::<Point, Box3d, Transform3d>(pairs),
+        &in_shape3d::of::<Point, Box3d, Transform3d>(pairs),
         &parry::point_and::<Cuboid>(pairs),
         Some(formula!(point_turned_box_collides)),
         Some(formula!(point_turned_box_penetrates)),
@@ -240,9 +210,9 @@ fn turned(c: &mut Criterion) {
     );
     queries(
         c,
-        "ball-ball/Transform3d/enum",
+        "ball-ball/Transform3d/Shape3d",
         pairs,
-        &in_enum::of::<Ball, Ball, Transform3d>(pairs),
+        &in_shape3d::of::<Ball, Ball, Transform3d>(pairs),
         &parry::of::<ParryBall, ParryBall>(pairs),
         Some(formula!(ball_ball_collides)),
         Some(formula!(ball_ball_penetrates)),
@@ -252,9 +222,9 @@ fn turned(c: &mut Criterion) {
     );
     queries(
         c,
-        "ball-box/Transform3d/enum",
+        "ball-box/Transform3d/Shape3d",
         pairs,
-        &in_enum::of::<Ball, Box3d, Transform3d>(pairs),
+        &in_shape3d::of::<Ball, Box3d, Transform3d>(pairs),
         &parry::of::<ParryBall, Cuboid>(pairs),
         Some(formula!(ball_turned_box_collides)),
         Some(formula!(ball_turned_box_penetrates)),
@@ -265,9 +235,9 @@ fn turned(c: &mut Criterion) {
     // Two boxes turned different ways have no short formula.
     queries(
         c,
-        "box-box/Transform3d/enum",
+        "box-box/Transform3d/Shape3d",
         pairs,
-        &in_enum::of::<Box3d, Box3d, Transform3d>(pairs),
+        &in_shape3d::of::<Box3d, Box3d, Transform3d>(pairs),
         &parry::of::<Cuboid, Cuboid>(pairs),
         None::<Overlap<bool>>,
         None::<Overlap<Option<Vec3>>>,

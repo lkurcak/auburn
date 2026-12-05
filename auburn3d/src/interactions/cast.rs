@@ -34,9 +34,10 @@
 //! of line, to [`out_of_line_span`] and [`out_of_line_hit`]. Points, balls and boxes against each
 //! other go by an `if` on [`Shape::BASIC`] to [`basic_out_of_line_span`] and
 //! [`basic_out_of_line_hit`] instead, which have none of the other pairs' code, and `toi` takes
-//! them by a path without its test for a capsule's pairs. Two of them that a game's enum of
-//! shapes hands out, by [`Shape::primitive`], each cast hands to itself first, with colliders of
-//! their own types, by [`by_types!`].
+//! them by a path without its test for a capsule's pairs. Two of them that a
+//! [`Shape3d`](crate::shape::Shape3d) or a game's enum of shapes hands out, by
+//! [`Shape::primitive`], each cast hands to itself first, with colliders of their own types, by
+//! [`by_types!`].
 
 use crate::algorithm::toi::{Radii, nearest_to_origin, rounded_shape_cast, sweep};
 use crate::algorithm::{epa, gjk};
@@ -65,9 +66,29 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    by_types!(S1, S2, |a, b| toi_and_exit_of_types(
-        *a, *b, vel.x, vel.y, vel.z
-    ));
+    by_types!(
+        S1,
+        S2,
+        |a, b| toi_and_exit_of_types(*a, *b, vel.x, vel.y, vel.z),
+        else toi_and_exit_others(*a, *b, vel.x, vel.y, vel.z)
+    );
+    toi_and_exit_of_shapes(a, b, vel)
+}
+
+/// [`toi_and_exit`] of any pair but two points, balls or boxes that a shape's `primitive` gives,
+/// which [`toi_and_exit_of_types`] takes.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn toi_and_exit_of_shapes<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+    vel: Vec3,
+) -> Option<(f32, f32)>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
     if const { can_be_turned_boxes::<S1, S2, T1, T2>() }
         && let Some((r, s)) = turned_boxes(a, b)
     {
@@ -141,7 +162,29 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    by_types!(S1, S2, |a, b| toi_of_types(*a, *b, vel.x, vel.y, vel.z));
+    by_types!(
+        S1,
+        S2,
+        |a, b| toi_of_types(*a, *b, vel.x, vel.y, vel.z),
+        else toi_others(*a, *b, vel.x, vel.y, vel.z)
+    );
+    toi_of_shapes(a, b, vel)
+}
+
+/// [`toi`] of any pair but two points, balls or boxes that a shape's `primitive` gives, which
+/// [`toi_of_types`] takes.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn toi_of_shapes<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+    vel: Vec3,
+) -> Option<f32>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
     if const { can_be_turned_boxes::<S1, S2, T1, T2>() }
         && let Some((r, s)) = turned_boxes(a, b)
     {
@@ -340,6 +383,25 @@ where
     toi(&a, &b, Vec3::new(x, y, z))
 }
 
+/// [`toi_of_shapes`], out of line, with `vel` as three `f32`s, for the pairs of shapes whose
+/// types don't say what they are, but two points, balls or boxes: see [`toi`].
+#[inline(never)]
+fn toi_others<S1, S2, T1, T2>(
+    a: Collider<'_, S1, T1>,
+    b: Collider<'_, S2, T2>,
+    x: f32,
+    y: f32,
+    z: f32,
+) -> Option<f32>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    toi_of_shapes(&a, &b, Vec3::new(x, y, z))
+}
+
 /// [`toi_and_exit`] as [`toi_of_types`] takes [`toi`].
 #[inline(never)]
 fn toi_and_exit_of_types<S1, S2, T1, T2>(
@@ -358,6 +420,25 @@ where
     toi_and_exit(&a, &b, Vec3::new(x, y, z))
 }
 
+/// [`toi_and_exit_of_shapes`], out of line, with `vel` as three `f32`s, for the pairs of shapes
+/// whose types don't say what they are, but two points, balls or boxes: see [`toi_and_exit`].
+#[inline(never)]
+fn toi_and_exit_others<S1, S2, T1, T2>(
+    a: Collider<'_, S1, T1>,
+    b: Collider<'_, S2, T2>,
+    x: f32,
+    y: f32,
+    z: f32,
+) -> Option<(f32, f32)>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    toi_and_exit_of_shapes(&a, &b, Vec3::new(x, y, z))
+}
+
 /// [`hit`] as [`toi_of_types`] takes [`toi`].
 #[inline(never)]
 fn hit_of_types<S1, S2, T1, T2>(
@@ -374,6 +455,25 @@ where
     T2: Transformation3d,
 {
     hit(&a, &b, Vec3::new(x, y, z))
+}
+
+/// [`hit_of_shapes`], out of line, with `vel` as three `f32`s, for the pairs of shapes whose
+/// types don't say what they are, but two points, balls or boxes: see [`hit`].
+#[inline(never)]
+fn hit_others<S1, S2, T1, T2>(
+    a: Collider<'_, S1, T1>,
+    b: Collider<'_, S2, T2>,
+    x: f32,
+    y: f32,
+    z: f32,
+) -> Option<CastHit>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    hit_of_shapes(&a, &b, Vec3::new(x, y, z))
 }
 
 /// When `a`, moving at `vel`, overlaps `b`, over all of time (touching counts), for a pair that
@@ -438,7 +538,29 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    by_types!(S1, S2, |a, b| hit_of_types(*a, *b, vel.x, vel.y, vel.z));
+    by_types!(
+        S1,
+        S2,
+        |a, b| hit_of_types(*a, *b, vel.x, vel.y, vel.z),
+        else hit_others(*a, *b, vel.x, vel.y, vel.z)
+    );
+    hit_of_shapes(a, b, vel)
+}
+
+/// [`hit`] of any pair but two points, balls or boxes that a shape's `primitive` gives, which
+/// [`hit_of_types`] takes.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn hit_of_shapes<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+    vel: Vec3,
+) -> Option<CastHit>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
     if const { can_be_turned_boxes::<S1, S2, T1, T2>() }
         && let Some((r, s)) = turned_boxes(a, b)
     {

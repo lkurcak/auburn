@@ -1,5 +1,5 @@
 //! The shapes, each in its own frame: [`Point`], [`Ball`], [`Box3d`], [`Segment`] and
-//! [`Capsule`]. A shape of the game's own implements [`Shape`].
+//! [`Capsule`], and [`Shape3d`], any of them. A shape of the game's own implements [`Shape`].
 
 use crate::sealed::Flag;
 use crate::{Vec3, prelude::Collider, transformation::Transformation3d};
@@ -9,12 +9,14 @@ mod box3d;
 mod capsule;
 mod point;
 mod segment;
+mod shape3d;
 
 pub use ball::Ball;
 pub use box3d::Box3d;
 pub use capsule::Capsule;
 pub use point::Point;
 pub use segment::Segment;
+pub use shape3d::Shape3d;
 
 /// A convex shape, in its own frame, that a [`Collider`] puts somewhere.
 ///
@@ -29,10 +31,10 @@ pub trait Shape {
     /// The built-in shape this is, if it is one: the queries have exact formulas for some pairs
     /// of built-in shapes, and the rest go through the shapes' support functions.
     ///
-    /// The default, [`Primitive::Other`], always works. A shape that wraps a built-in one can
-    /// hand it out to get its formulas: a game's enum of shapes of several kinds. Two points,
-    /// balls or boxes that it hands out take their own types' formulas, after a match on what
-    /// each is.
+    /// The default, [`Primitive::Other`], always works. A shape that wraps a built-in one,
+    /// as [`Shape3d`] does, can hand it out to get its formulas: a game's enum of shapes of
+    /// several kinds. Two points, balls or boxes that it hands out take their own types'
+    /// formulas, after a match on what each is.
     fn primitive(&self) -> Primitive<'_> {
         Primitive::Other
     }

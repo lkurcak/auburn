@@ -481,6 +481,24 @@ Neither glam nor bevy (agent, 5 Dec 2026, #111):
 - The docs' Features say a game on bevy turns the default features off, so as not to build glam
   for nothing, with the line for its `Cargo.toml`.
 
+`Shape3d` (agent, 5 Dec 2026, #115):
+
+- It is 2D's `Shape2d`: `Copy`, exhaustive, with `const fn` constructors that take what the shapes'
+  own `new` take, and `volume` and `cube` where 2D has `area` and `square`. 3D has no polygon, so
+  it holds every built-in shape. A game with shapes of its own beside them makes its own enum.
+- `enums3d` holds its pairs in it, where it held them in an enum of its own, of a point, a ball
+  and a box, with whose `primitive` LLVM left every other pair's code out of the loops. With a
+  segment and a capsule in the enum, `penetrates` and the casts had the other pairs' code inline,
+  and the basic pairs took up to 2.9 times that enum's time: point–ball `penetrates` under
+  `Transform3d` 6.4 ns, to 2.2, and `toi` at `Vec3` 7.5, to 6.1. So they hand the other pairs of
+  those shapes to copies out of line, `penetrates_others` and `toi_others` and its kin, as
+  `collides` does, the casts' with `vel` as three `f32`s.
+- The basic pairs in `Shape3d`s take 0.96 to 1.5 times their own types' time, and 0.98 to 1.34
+  times the old enum's. `collides`, a call, takes 2.3 to 2.8 ns at `Vec3`, to their own types'
+  1.2 to 1.4 and the old enum's 2.1 to 2.5, as through `Shape2d`: LLVM picks the pair by jump
+  tables, with a stack frame on every path. The basic pairs' loops, and the segments' and
+  capsules', are `main`'s.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 
@@ -515,7 +533,7 @@ release that breaks the API:
   beside `Vec2`, as `Quat` is in 3D. A module of one type, or of trait impls alone, is private. The
   prelude has what a game names.
 - 2D and 3D have the same API, but for what only one of them has: `Rotation2d` and angles in 2D,
-  `area` and `volume`, `square` and `cube`, and `Poly2d` and `Shape2d` until 3D has its own, as
+  `area` and `volume`, `square` and `cube`, and `Poly2d` until 3D has its own, as
   `move_and_slide` was until #93. A method or a constructor that one has, the other has too, by the same name, and
   in its prelude if the other's is.
 - `Collider::new` stays beside a shape's `at`: it is a `const fn`, for a collider in a

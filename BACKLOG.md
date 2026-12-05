@@ -2,8 +2,7 @@
 
 ## Now
 
-1. A `Shape3d` enum, as 2D's `Shape2d`, for a game with 3D shapes of more than one kind: the
-   enum benchmarks in 3D hold their pairs in one of their own, as auburn3d has none.
+1. Release 0.7.6, which breaks nothing: `Shape3d`, any of auburn3d's built-in shapes.
 
 ## Later
 
@@ -76,15 +75,18 @@
 - 2D ball–box `cast` takes 1.1 times the formula's time, 18.9 ns against 17.2 at `Vec2` and
   23.3 against 21.2 under `Transform2d`, and 2D ball–ball `penetrates` under `Transform2d` 1.13
   times, 7.8 against 6.9 (#71).
-- Through `Shape2d` or a game's enum, the basic pairs' `collides` is a call, which LLVM leaves out
-  of line: it takes 2.1 to 2.5 ns at `Vec2`, to their own types' 1.0 to 1.2. So is 2D's
+- Through `Shape2d`, `Shape3d` or a game's enum, the basic pairs' `collides` is a call, which LLVM
+  leaves out of line: it takes 2.1 to 2.5 ns at `Vec2`, to their own types' 1.0 to 1.2, and 2.3
+  to 2.8 at `Vec3`, to 1.2 to 1.4, where LLVM picks the pair by jump tables (#115). So is 2D's
   `penetrates`, which hands back its `Option<Vec2>` through memory, read across the stores: a
   point's takes 6.1 ns against a ball, to 3.1. Inlined for those shapes alone, by an `if const` in
   `Collider::collides`, they took 0.2 to 0.4 ns less, and it moved ten of the basic pairs' loops
   (#94).
 - Through `Shape2d`, 2D box–box `cast` under `Transform2d` takes 45.1 ns, to its own types' 34.7,
-  and point–box and box–box `toi` at `Vec2` 3.2, to 1.8 and 2.2; through a game's enum, 3D's
-  casts of a point take 1.2 to 1.4 times their own types' time, a call each (#94).
+  and point–box and box–box `toi` at `Vec2` 3.2, to 1.8 and 2.2; through `Shape3d`, 3D's casts of
+  a point take 1.2 to 1.5 times their own types' time, a call each (#94). 2D's casts have the
+  other pairs of `Shape2d`s inline, where 3D's hand them out of line: with them inline, a
+  `Shape3d`'s point–ball `toi` at `Vec3` took 7.5 ns, to 6.4 (#115).
 - A 2D capsule at `Vec2` is slower than the formula, most in `collides` and `cast`, where the
   way out and the contact point were calls in #76: `collides`, a call in the benchmarks' loops,
   takes 4.3 ns against a box, 6.3 against a capsule and 5.3 against a segment, to the formula's
@@ -163,6 +165,7 @@
 
 ## Done
 
+- `Shape3d`, any of auburn3d's built-in shapes, as 2D's `Shape2d`, for a game with 3D shapes of more than one kind: `enums3d` holds its pairs in it, and `penetrates` and the casts hand the other pairs of such shapes out of line, as `collides` does, so the basic pairs in it take 0.96 to 1.5 times their own types' time, but for `collides`, a call, up to 2.0 (#115)
 - Released 0.7.5 on crates.io, which breaks nothing: 2D's `move_and_slide` stops a slide that turns the move back, as 3D's does, so a ball comes to rest at the bottom of a valley (#113) (#114)
 - 2D's `move_and_slide` stops where a slide would turn the move back against the way it set out, as 3D's does (#93): a ball under gravity, dropped into a valley of slopes at 20° and 40°, comes to rest at the bottom within 2 s, at `vel` zero, where it went side to side for ever, by up to 1.6 mm a step. In 2D two obstacles meet at a point, so 2D's is 3D's on a scene drawn out along z (#113)
 - Released 0.7.4 on crates.io, which breaks nothing: every public item has docs, in the queries' voice (#110), and with neither glam nor bevy, each crate fails by one `compile_error!` that says what to take (#111) (#112)
@@ -172,4 +175,3 @@
 - CI checks both crates in the feature sets a game takes them with, as well as with `--all-features`: their default features and bevy alone, by `features.yml`, a workflow of auburn's own that forge-config lists, with clippy, the tests and the docs, on Linux (#108)
 - `cargo test --no-default-features --features bevy` compiles: the randomized suites take their f64 vectors from `bevy_math`, a dev-dependency in every feature set, where they imported `glam`, which bevy alone leaves out. Their ground truth is in glam 0.33's vectors now, not 0.32's, and they pass at 20 times the cases (#107)
 - `diff-loops.py` numbers a function's blocks in the order they come, so code that differs only by LLVM's numbers of its blocks is the same: across #87, 3D box–box `collides` under `Transform3d`, out of line, no longer counts as changed for a block 65 where it had a 66 (#106)
-- `Cargo.lock` takes `pin-project-lite` 0.2.19, where 0.2.18, which the playground's eframe and bevy take, is yanked: `cargo publish` no longer warns of it (#105)

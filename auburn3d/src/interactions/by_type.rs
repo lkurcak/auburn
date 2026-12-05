@@ -1,6 +1,6 @@
-//! The basic pairs of shapes whose types don't say which they are, as a game's own enum: each
-//! query hands a pair of points, balls and boxes to itself, with colliders of those shapes' own
-//! types, so that it takes their path, with their formulas alone.
+//! The basic pairs of shapes whose types don't say which they are, as two [`Shape3d`]s or a
+//! game's own enum: each query hands a pair of points, balls and boxes to itself, with colliders
+//! of those shapes' own types, so that it takes their path, with their formulas alone.
 //!
 //! Through the other pairs' path, by their forms, with every pair's code in the loop, they took up
 //! to 7 times their own types' time, as the basic pairs held in `Shape2d`s took up to 14 (#89).
@@ -9,15 +9,19 @@
 //! so that rustc leaves it out of the code of every pair whose types say what they are: the basic
 //! pairs', which it would make a call of themselves, and segments' and capsules', which are
 //! never points, balls or boxes.
+//!
+//! [`Shape3d`]: crate::shape::Shape3d
 
 use crate::shape::Shape;
 
 /// Whether shapes `S1` and `S2` can be two of a point, a ball and a box, without their types
 /// saying so: whether each can be one, and one of them isn't known to be.
 ///
-/// A shape that can be a box but isn't one by its type, as a game's own shape, can be any shape,
-/// so that it can be a point or a ball too: a point, a ball, a segment and a capsule can't be a
-/// box.
+/// A shape that can be a box but isn't one by its type, as a [`Shape3d`] or a game's own shape,
+/// can be any shape, so that it can be a point or a ball too: a point, a ball, a segment and a
+/// capsule can't be a box.
+///
+/// [`Shape3d`]: crate::shape::Shape3d
 pub(super) const fn may_be<S1: Shape, S2: Shape>() -> bool {
     const fn can_be<S: Shape>() -> bool {
         S::BASIC.0 || S::BOX.0

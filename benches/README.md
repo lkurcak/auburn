@@ -10,10 +10,10 @@ positions and turned by a `Transform2d`/`Transform3d`.
   against a segment, in 2D, a ball and a box against a segment, a ball against a capsule, and a
   capsule against a box, a segment and a capsule.
 - `enums2d` and `enums3d` time the basic pairs held in an enum of shapes, as a game with shapes
-  of several kinds holds them: auburn2d's `Shape2d`, and in 3D, which has no such enum yet, a
-  game's own, which hands out each shape's `primitive`. Their ids end in `/Shape2d` and `/enum`
-  before the implementation's. A pair held so takes its own types' formulas, after a match on
-  what each shape is, so it should take little longer than in `queries2d` and `queries3d`.
+  of several kinds holds them: auburn2d's `Shape2d` and auburn3d's `Shape3d`. Their ids end in
+  `/Shape2d` and `/Shape3d` before the implementation's. A pair held so takes its own types'
+  formulas, after a match on what each shape is, so it should take little longer than in
+  `queries2d` and `queries3d`.
 
 ```sh
 cargo bench -p auburn-benches                     # all of them, about half an hour

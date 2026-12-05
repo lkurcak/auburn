@@ -13,7 +13,7 @@
 //! [`Ball`](prelude::Ball) by its radius and a [`Box3d`](prelude::Box3d) by its half size, around
 //! it, a [`Segment`](prelude::Segment) by its two ends, a [`Capsule`](prelude::Capsule) by the
 //! ends of its segment and its radius, or a shape of the game's own, which implements
-//! [`Shape`](prelude::Shape).
+//! [`Shape`](prelude::Shape). [`Shape3d`](prelude::Shape3d) is any of the built-in ones.
 //!
 //! A shape's `at` puts it somewhere, as a [`Collider`](prelude::Collider): at a `Vec3`, or under a
 //! [`ScaleTranslate3d`](prelude::ScaleTranslate3d), which scales it too, or a
@@ -180,7 +180,7 @@ with_vectors! {
     pub mod prelude {
         pub use crate::cast::CastHit;
         pub use crate::collider::Collider;
-        pub use crate::shape::{Ball, Box3d, Capsule, Point, Segment, Shape};
+        pub use crate::shape::{Ball, Box3d, Capsule, Point, Segment, Shape, Shape3d};
         pub use crate::slide::{Slide, SlideHit};
         pub use crate::transformation::{ScaleTranslate3d, Transform3d, Transformation3d};
         pub use crate::{Quat, Vec3};
