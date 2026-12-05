@@ -19,3 +19,9 @@ test-log = "0.2"
 
 [workspace.lints.clippy]
 mod_module_files = "warn"
+
+# The randomized suites' scaled runs (`CLAUDE.md`, Tests): optimized, as release is, but with
+# debug assertions on, which turns auburn's forced inlining off and checks its `debug_assert`s.
+[profile.randomized]
+inherits = "release"
+debug-assertions = true

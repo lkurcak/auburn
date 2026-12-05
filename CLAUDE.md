@@ -34,7 +34,12 @@ default branch, so it has to be true there.
   suites (`tests/randomized`), move the pairs that pass into the main test instead.
 - The randomized suites draw the same cases on every run. Check them at 20 times the cases
   before un-ignoring anything:
-  `AUBURN_RANDOMIZED_SCALE=20 cargo test --release --all-features -- --ignored`.
+  `AUBURN_RANDOMIZED_SCALE=20 cargo test --profile randomized --all-features -- --ignored`.
+  The profile is release's with debug assertions on, which turns off the forced inlining
+  below and checks auburn's `debug_assert`s: 2D's suite builds in 86 s at 2.0 GB, where
+  release takes about 11 minutes and 17 GB, and 3D's in 42 s at 1.3 GB, where release takes
+  about 3 minutes. They run as fast as in release, and give the same answers, since Rust
+  doesn't let inlining change a float's result.
 - auburn forces inlining by `#[cfg_attr(not(debug_assertions), inline(always))]`, never
   `#[inline(always)]` alone. The randomized suites use each query for every pair under every
   transformation, and in an unoptimized build nothing folds away the arms a pair never takes,
