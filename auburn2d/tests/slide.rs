@@ -262,6 +262,82 @@ fn slides_down_a_slope() {
     }
 }
 
+/// A valley of two slopes, at `left` and `right` degrees from flat, which meet at the origin:
+/// each a big box, with its top side through it.
+fn valley(left: f32, right: f32) -> [(Box2d, Transform2d); 2] {
+    let slab = Box2d::new(Vec2::new(50.0, 1.0));
+    [-left, right].map(|angle| {
+        let angle = angle.to_radians();
+        let normal = Vec2::from_angle(angle).perp();
+        (
+            slab,
+            Transform2d::from_angle(angle).with_translation(-normal),
+        )
+    })
+}
+
+#[test]
+fn stops_at_the_bottom_of_a_valley() {
+    // A ball falls onto one slope, and slides down it into the other. Between slopes at 60°,
+    // sliding along the second would take it into the first, and between slopes at 30°, up the
+    // second, back against its fall: either way, it stops, where 3D's goes on along the gutter
+    // the two slopes make.
+    let ball = Ball::new(0.5);
+    for angle in [60.0, 30.0] {
+        let obstacles = valley(angle, angle);
+        let start = Vec2::new(0.3, 3.0);
+        let slide = ball.at(&start).move_and_slide(
+            obstacles.iter().map(|(b, at)| b.at(at)),
+            Vec2::new(0.0, -10.0),
+            1.0,
+        );
+        assert_eq!(slide.vel, Vec2::ZERO, "at {angle}°: {slide:?}");
+        let hit: Vec<usize> = slide.hits().iter().map(|hit| hit.obstacle).collect();
+        assert_eq!(hit, [1, 0], "at {angle}°: {slide:?}");
+        // At the bottom: a radius from each slope, by its normal's height up, and a skin more.
+        let end = start + slide.moved;
+        let height = 0.5 / angle.to_radians().cos();
+        assert!(end.x.abs() < 1e-3, "at {angle}°: at {end}");
+        assert!(
+            (end.y - height).abs() < 4.0 * rest(0.5),
+            "at {angle}°: at {end}"
+        );
+        for (b, at) in &obstacles {
+            assert!(!ball.at(&end).collides(&b.at(at)), "at {angle}°: at {end}");
+        }
+    }
+    // Dropped off center into a valley under gravity, it slides up and back, each time less high,
+    // and comes to rest at the bottom, within a second or two. Sliding up the second slope there,
+    // against its fall, it went side to side for ever, by up to 1.6 mm a step, between slopes at
+    // 20° and 40°.
+    let skin = 0.5 / 256.0;
+    for (left, right) in [
+        (20.0, 40.0),
+        (40.0, 20.0),
+        (30.0, 30.0),
+        (10.0, 70.0),
+        (45.0, 44.0),
+    ] {
+        let obstacles = valley(left, right);
+        let (mut pos, mut vel) = (Vec2::new(0.4, 2.0), Vec2::ZERO);
+        for step in 0..240 {
+            vel.y -= 20.0 / 60.0;
+            let slopes = obstacles.iter().map(|(b, at)| b.at(at));
+            let slide = ball.at(&pos).move_and_slide(slopes, vel, 1.0 / 60.0);
+            pos += slide.moved;
+            vel = slide.vel;
+            if step >= 180 {
+                let at = format!("between {left}° and {right}°, step {step}, at {pos}");
+                assert_eq!(vel, Vec2::ZERO, "{at}: {slide:?}");
+                assert!(slide.moved.length() < skin / 8.0, "{at}: {slide:?}");
+            }
+        }
+        for (b, at) in &obstacles {
+            assert!(!ball.at(&pos).collides(&b.at(at)), "at {pos}");
+        }
+    }
+}
+
 #[test]
 fn moves_along_a_turned_corridor_barely_wider_than_it() {
     // A ball in a corridor 1.5 skins wider than it, turned to many angles, so that it is

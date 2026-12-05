@@ -17,7 +17,7 @@ use super::cast::{Form, Touch, contact_point, radii, support_hit, touch, way_out
 use super::generic::{length_and_direction, overlaps, penetration};
 use crate::Vec2;
 use crate::algorithm::toi::{Radii, nearest_to_origin, sweep};
-use crate::cast::{CastHit, is_at_rest};
+use crate::cast::{CastHit, is_at_rest, unit};
 use crate::collider::Collider;
 use crate::shape::Shape;
 use crate::slide::{Slide, SlideHit};
@@ -64,6 +64,8 @@ where
     // function otherwise, and 3D's random scenes took 7% longer.
     let touching = skin * TOUCHING;
     let mut slide = Slide::new(vel);
+    // Where the move set out: no slide turns it back against that.
+    let ahead = unit(vel).unwrap_or(Vec2::ZERO);
     for b in obstacles.clone() {
         if let Some((normal, depth)) = grown_way_out(a, &x, slide.moved, &b, skin) {
             slide.moved += normal * (depth + step_back);
@@ -110,11 +112,7 @@ where
             slide.moved += hit.normal * (step_back - gap).max(0.0);
         }
         hit.time = time - left;
-        let along = vel - hit.normal * vel.dot(hit.normal);
-        // In 2D, a velocity that slides along one obstacle into another that it hit before has
-        // no way on along both.
-        let wedged = slide.hits().iter().any(|h| goes_into(along, h.normal));
-        slide.vel = if wedged { Vec2::ZERO } else { along };
+        slide.vel = along(vel, hit.normal, slide.hits(), ahead);
         slide.push(hit);
     }
     slide
@@ -234,6 +232,21 @@ where
         }
     }
     first
+}
+
+/// What of `vel` goes on along what it hit last, with `normal`, after what it hit before,
+/// `hits`: along the last, unless that goes into one of those, or back against `ahead`, the way
+/// the move set out. Then nothing: in 2D, two obstacles meet at a point, so this is 3D's `along`
+/// on the scene drawn out along z, where every crease runs along z, square on to the move.
+///
+/// `ahead` is Quake's guard. `vel` has slid along what the move hit before, so sliding it along
+/// the last can turn it back: falling between two slopes wider apart than a right angle, it would
+/// slide up the second, and at the bottom of such a valley, a ball under gravity went side to side
+/// for ever, by up to 1.6 mm a step.
+fn along(vel: Vec2, normal: Vec2, hits: &[SlideHit], ahead: Vec2) -> Vec2 {
+    let along = vel - normal * vel.dot(normal);
+    let blocked = hits.iter().any(|h| goes_into(along, h.normal)) || goes_into(along, ahead);
+    if blocked { Vec2::ZERO } else { along }
 }
 
 /// The skin of collider `a`, whose form is `x`.

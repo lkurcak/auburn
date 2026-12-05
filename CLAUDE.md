@@ -380,7 +380,11 @@ A ball against a segment along an axis, in 2D (agent, 4 Dec 2026, #88):
   third, into neither of the others, and the third's crease with either points up too, as the
   corner's edges are more than a right angle apart. Between two slopes more than a right angle
   apart, it keeps what of `vel` goes along their gutter, where it would slide up the second. 2D
-  stops where 3D takes a crease, and slides on up the second slope.
+  stops where 3D takes a crease, as two obstacles meet at a point, so it is 3D's on a scene drawn
+  out along z. Since #113, that is up the second slope too: sliding on up it, a ball under gravity
+  at the bottom of a valley of slopes at 20° and 40° went side to side for ever, by up to 1.6 mm a
+  step, with a `Slide::vel` of up to 0.1, where it now comes to rest within 2 s, as in 3D, moving
+  by a step back, 1/16 of the skin, at `vel` zero. It slides up and back the same until then.
 - It slides along every hit, whatever its slant, with no mode that stops: an upright capsule
   walks up a curb half its radius high by its rounded bottom, in one move a step, and slides off
   an edge it stands past, as a ball rolls off. That settles what the city found, which moved its
