@@ -10,7 +10,8 @@ default branch, so it has to be true there.
   may be numbered `1.`, so that removing one doesn't renumber the rest.
 - An item is one list item of a line or two, and something that can be finished. If it needs
   more, it links to a details file as a plain Markdown link
-  (`1. [Jump and fast fall](backlog/jump.md)`), deleted when the item is done. A standing
+  (`1. [Jump and fast fall](backlog/jump.md)`), deleted when the item is done. A details
+  file starts with a link back, `[← Backlog](../BACKLOG.md)`, above its title. A standing
   practice (read the feedback first, audit the data) isn't an item: it goes in the repo's
   `CLAUDE.md`.
 - An item that can't start before a date starts with it: "From 17 Dec: …". An item only the
@@ -39,8 +40,8 @@ default branch, so it has to be true there.
   transformation, and in an unoptimized build nothing folds away the arms a pair never takes,
   so each use carried them all. 2D's suite took 31 s and 10.8 GB to compile before capsules,
   and 107 s and 27 GB with them, more than CI's runners have: built as CI builds it, it takes
-  12 s and 2.4 GB now. The benchmarks' profile has no debug assertions, and their code is the
-  same to the byte (#76).
+  15 s and 2.8 GB now, and 3D's 7 s and 1.7 GB (fifth review). The benchmarks' profile has no
+  debug assertions, and their code is the same to the byte (#76).
 
 ## Benchmarks
 
@@ -525,14 +526,35 @@ The fourth review (agent, 4 Dec 2026, #89). What it changes goes out in 0.7.0:
 - `Shape2d` stays `Copy`, with `const fn` constructors, and has no polygon, whose vertices are an
   `Arc`: a game with polygons and other shapes in one enum makes its own.
 - Now that `Shape` takes no `dyn`, a game with shapes of several kinds makes an enum of them that
-  hands out each one's `primitive`, as `Shape2d` does. Through it, the basic pairs take the other
-  pairs' path, up to 14 times their own types' time: the split by type keeps them as fast as the
-  formula only where their types are known.
+  hands out each one's `primitive`, as `Shape2d` does. Through it, the basic pairs took the other
+  pairs' path, up to 14 times their own types' time, until #94 handed them to their own types'
+  formulas.
 - The split held: #86 to #88 changed segments' and capsules' code, and moved none of the basic
   pairs' loops, in 2D or 3D, but for the numbers of one callee's blocks. Among the other pairs,
   code a pair never runs still moves its loop: in the shared matches, #87's test of a box and a
   segment made 2D ball–capsule `cast` three times the size, so each query takes them first, by
   `Shape::SEGMENT`.
+
+The fifth review (agent, 5 Dec 2026, #99):
+
+- 2D and 3D have the same API still, but for what only one of them has: 3D's `move_and_slide`,
+  `Slide` and `SlideHit` are 2D's, field for field, with the same `MAX_HITS`, and both have
+  `Collider::bounding_box`.
+- What a walker does beside `move_and_slide`, standing at the edge of a ledge, stepping up and
+  keeping to the ground down a stair, stays the game's: it is a character controller, above the
+  base layer, as the city's walker is. What the base layer owes it is a way to make those moves
+  that keeps the skin auburn's own. A cast leaves the walker touching, inside the skin, and the
+  next `move_and_slide` moves it out the shortest way, which at the edge of a ledge creeps it off,
+  so the city keeps twice the skin clear, by the docs' number (`backlog/own-moves.md`).
+- The seal holds (#91): each `compile_fail` in `sealed.rs` fails with the one error it names, on
+  stable and on nightly, whose rustdoc checks the code.
+- So do #94's two calls, on the nightly of 4 Dec 2026. With the other pairs of `Shape2d`s inline
+  in `collides`, as before `collides_others`, two `Shape2d`s took 1.1 to 1.5 times as long, two
+  boxes 3.4 ns at `Vec2`, to 2.3. With 3D's casts of each pair inlined, as 2D's are, they took up
+  to 2.7 times as long, ball–ball `toi` at `Vec3` 19 ns, to 12.1.
+- Every timing these notes and the backlog's Later give holds within 5%, on a nightly that moved
+  none of the benchmarks' loops, only the ray cast's simplex functions, out of line, which the
+  casts through support functions call. #96 and #98 moved no loop.
 
 ## Reviews
 
