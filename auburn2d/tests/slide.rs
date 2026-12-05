@@ -1,5 +1,6 @@
 //! `move_and_slide`: moves worked out by hand, a character running over the seams of a tiled
-//! floor and wall, and random scenes it must never end up in.
+//! floor and wall, and random scenes it must never end up in. `move_and_collide`, and a character
+//! standing at the edge of a ledge by it.
 
 use auburn2d::prelude::*;
 
@@ -282,6 +283,164 @@ fn moves_along_a_turned_corridor_barely_wider_than_it() {
         let off = slide.moved - vel;
         assert!(off.dot(along).abs() < 1e-4, "at {angle}: {slide:?}");
         assert!(off.dot(normal).abs() < skin, "at {angle}: {slide:?}");
+    }
+}
+
+/// `move_and_collide`: `move_and_slide` stopped at its first hit, back along `vel` from it, and a
+/// character stood at the edge of a ledge by it.
+mod stopping_at_the_first_hit {
+    use super::*;
+
+    #[test]
+    fn moves_all_the_way_with_nothing_in_the_way() {
+        let vel = Vec2::new(3.0, -1.5);
+        let moved =
+            PLAYER
+                .at(&Vec2::new(0.0, 5.0))
+                .move_and_collide([FLOOR.at(&FLOOR_AT)], vel, 2.0);
+        assert_eq!(moved.moved, vel * 2.0);
+        assert_eq!(moved.vel, vel);
+        assert!(moved.hits().is_empty());
+    }
+
+    #[test]
+    fn stops_above_a_floor_on_the_way_it_came() {
+        // Falling onto the floor at a slant, it stops as far above it as `move_and_slide` leaves
+        // it, but on the line it moved along, and keeps what of `vel` goes along the floor.
+        let vel = Vec2::new(1.0, -4.0);
+        let moved =
+            PLAYER
+                .at(&Vec2::new(0.0, 3.0))
+                .move_and_collide([FLOOR.at(&FLOOR_AT)], vel, 1.0);
+        assert_near(moved.moved, vel * (2.0 - rest(0.5)) / 4.0);
+        assert_eq!(moved.vel, Vec2::new(1.0, 0.0));
+        let [hit] = moved.hits() else {
+            panic!("one hit: {moved:?}");
+        };
+        assert_eq!((hit.obstacle, hit.normal), (0, Vec2::Y));
+        // It hit when it reached the skin, a little further on, and touched the floor there but
+        // for the skin, as `move_and_slide`'s hit has it.
+        let fell = 2.0 - 0.5 / 256.0;
+        assert!((hit.time - fell / 4.0).abs() < 1e-6, "{hit:?}");
+        assert_near(hit.point, Vec2::new(fell / 4.0, 0.0));
+    }
+
+    #[test]
+    fn stops_at_the_first_of_the_obstacles_in_its_way() {
+        let wall = Box2d::new(Vec2::new(1.0, 10.0));
+        let walls = [
+            Vec2::new(-10.0, 0.0),
+            Vec2::new(10.0, 0.0),
+            Vec2::new(4.0, 0.0),
+        ];
+        let moved = PLAYER.at(&Vec2::ZERO).move_and_collide(
+            walls.iter().map(|at| wall.at(at)),
+            Vec2::new(5.0, 0.0),
+            1.0,
+        );
+        assert_near(moved.moved, Vec2::new(2.5 - rest(0.5), 0.0));
+        assert_eq!(moved.vel, Vec2::ZERO);
+        let [hit] = moved.hits() else {
+            panic!("one hit: {moved:?}");
+        };
+        assert_eq!((hit.obstacle, hit.normal), (2, Vec2::NEG_X));
+    }
+
+    #[test]
+    fn moves_out_of_what_it_starts_in() {
+        // Sunk 0.25 into the floor, it comes out by the shortest way, up, as `move_and_slide`
+        // does, at rest, and moving along the floor.
+        let at = Vec2::new(0.0, 0.75);
+        for vel in [Vec2::ZERO, Vec2::X] {
+            let moved = PLAYER
+                .at(&at)
+                .move_and_collide([FLOOR.at(&FLOOR_AT)], vel, 1.0);
+            assert_near(moved.moved, Vec2::new(0.0, 0.25 + rest(0.5)) + vel);
+            assert!(moved.hits().is_empty(), "{moved:?}");
+        }
+    }
+
+    #[test]
+    fn goes_no_nearer_to_what_it_is_nearer_than_a_hit_leaves_it() {
+        // Beyond the skin by half as much as a hit leaves it, it stays where it is, though it
+        // moves down, whether the move would take it into the skin or not.
+        let skin = 0.5 / 256.0;
+        let at = Vec2::new(0.0, 1.0 + skin * (1.0 + 1.0 / 32.0));
+        for vel in [Vec2::new(1.0, -1.0), Vec2::new(1.0, -1.0) * 1e-6] {
+            let moved = PLAYER
+                .at(&at)
+                .move_and_collide([FLOOR.at(&FLOOR_AT)], vel, 1.0);
+            assert_eq!(moved.moved, Vec2::ZERO, "at {vel}");
+            assert_eq!(moved.vel, vel.with_y(0.0), "at {vel}");
+            let [hit] = moved.hits() else {
+                panic!("one hit: {moved:?}");
+            };
+            assert_eq!(hit.normal, Vec2::Y, "at {vel}");
+            assert!(hit.point.y.abs() < 1e-5, "at {vel}: {hit:?}");
+        }
+    }
+
+    const DT: f32 = 1.0 / 60.0;
+
+    /// A character 1.8 tall, of radius 0.3: its feet are 0.9 below its center.
+    const CAPSULE: Capsule = Capsule::new(Vec2::new(0.0, -0.6), Vec2::new(0.0, 0.6), 0.3);
+
+    /// A ledge whose top is at y = 0, and whose edge is at x = 0.
+    const LEDGE: Box2d = Box2d::new(Vec2::new(50.0, 50.0));
+    const LEDGE_AT: Vec2 = Vec2::new(-50.0, -50.0);
+
+    /// A step of a character standing still, with nothing pulling it down, by `move_and_slide`,
+    /// and then down onto the ground by `move_and_collide`, if it lands on something that faces
+    /// up.
+    fn stand(pos: Vec2) -> Option<Vec2> {
+        let ledge = LEDGE.at(&LEDGE_AT);
+        let pos = pos
+            + CAPSULE
+                .at(&pos)
+                .move_and_slide([ledge], Vec2::ZERO, DT)
+                .moved;
+        let down = CAPSULE
+            .at(&pos)
+            .move_and_collide([ledge], Vec2::NEG_Y * 0.35, 1.0);
+        let lands = down.hits().first().is_some_and(|hit| hit.normal.y > 0.05);
+        lands.then_some(pos + down.moved)
+    }
+
+    #[test]
+    fn a_character_stands_at_the_edge_of_a_ledge() {
+        // Its center 0.2 past the edge, for a minute, it moves only down, onto the edge.
+        let start = Vec2::new(0.2, 0.9);
+        let landed = stand(start).unwrap();
+        assert_eq!(landed.x, start.x);
+        let mut pos = landed;
+        for step in 0..3600 {
+            pos = stand(pos).unwrap_or_else(|| panic!("step {step}: {pos}"));
+            assert_eq!(pos.x, 0.2, "step {step}");
+            assert!((pos.y - landed.y).abs() < 1e-6, "step {step}: {pos}");
+        }
+    }
+
+    #[test]
+    fn a_character_stood_on_a_ledge_by_a_cast_creeps_off_its_edge() {
+        // A cast down leaves it touching the edge, within the skin, and the next move moves it
+        // out the shortest way, outwards along the edge's slanted normal: a little on every
+        // step, until it is off, in less than 2 s.
+        let mut pos = Vec2::new(0.2, 0.9);
+        let mut steps = 0;
+        loop {
+            let ledge = LEDGE.at(&LEDGE_AT);
+            pos += CAPSULE
+                .at(&pos)
+                .move_and_slide([ledge], Vec2::ZERO, DT)
+                .moved;
+            match CAPSULE.at(&pos).cast(&ledge, Vec2::NEG_Y) {
+                Some(hit) if hit.normal.y > 0.05 && hit.time <= 0.35 => pos.y -= hit.time,
+                _ => break,
+            }
+            steps += 1;
+            assert!(steps < 120, "{pos}");
+        }
+        assert!(pos.x > 0.3, "after {steps} steps: {pos}");
     }
 }
 

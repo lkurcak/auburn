@@ -1,5 +1,6 @@
 //! Moving a character up to what is in its way, and on along it:
-//! [`Collider::move_and_slide`](crate::collider::Collider::move_and_slide).
+//! [`Collider::move_and_slide`](crate::collider::Collider::move_and_slide), or stopping there:
+//! [`Collider::move_and_collide`](crate::collider::Collider::move_and_collide).
 //!
 //! `a.move_and_slide(obstacles, vel, time)` moves `a` at `vel` for `time`, as a kinematic
 //! character moves: up to the first obstacle in its way, then on along it with what of `vel`
@@ -9,8 +10,9 @@
 //! # The skin
 //!
 //! It keeps a thin skin between `a` and the obstacles, 1/256 as thick as `a` is big: a ball's
-//! radius, a box's shorter half side, or for any other shape, the shorter half side of the box
-//! around it. `a` slides as if it were that much bigger, with rounded corners, so that:
+//! radius, a box's shorter half side, a capsule's radius, or for any other shape but a point and a
+//! segment, the shorter half side of the box around it. `a` slides as if it were that much bigger,
+//! with rounded corners, so that:
 //!
 //! - it runs over the seams between boxes laid side by side, as a floor or a wall of tiles is,
 //!   where rounding would otherwise catch it on the next box's corner;
@@ -25,8 +27,8 @@
 //! `a` moves no nearer, and slides on along it. That is measured along the normal of the contact
 //! that the cast finds where `vel` would take `a` into the skin, which on such a step can be well
 //! ahead: a character running off the end of a floor can stop touching it a little before the
-//! end. A point has no size, so no skin: it slides as the casts move it, and can catch on a
-//! seam.
+//! end. A point or a segment has no width, so no skin: it slides as the casts move it, and can
+//! catch on a seam.
 //!
 //! # Out of what it starts in
 //!
@@ -51,8 +53,10 @@
 //! curb half its radius high: the step's corner meets the rounding at a slant that faces up, by
 //! less the taller the step. Standing still with its center beyond the edge, off the step,
 //! gravity slides it down off the edge, as a ball rolls off. A game that would rather it stood
-//! there, or that steps up what is too tall to slide up onto, moves it by its own casts, or by
-//! more than one move: [`Slide::hits`] gives each hit's normal, which tells a step from a slope.
+//! there, or that steps up what is too tall to slide up onto, moves it by more than one move:
+//! along the ground with nothing pulling it down, and down onto the ground by
+//! [stopping at the first hit](#stopping-at-the-first-hit), which doesn't slide it off an edge.
+//! [`Slide::hits`] gives each hit's normal, which tells a step from a slope.
 //!
 //! Up the edge, [`Slide::vel`] is what of `vel` goes along it: slower along the ground, and going
 //! up. Up a curb half its radius high, the corner faces 30° up where it meets the rounding, and
@@ -98,11 +102,31 @@
 //! assert!(feet(highest) < 0.17);
 //! assert!((pos.x - 4.3).abs() < 0.02);
 //! ```
+//!
+//! # Stopping at the first hit
+//!
+//! [`move_and_collide`](crate::collider::Collider::move_and_collide) moves `a` as
+//! `move_and_slide` does, with the same skin, out of what it starts in and up to the first
+//! obstacle in its way, but stops there: it gives a [`Slide`] of one hit at most, whose `vel` is
+//! what of `vel` goes along it. It is for a game's own moves, where sliding on along a hit isn't
+//! what it wants: down onto the ground, so that a character stands at the edge of a ledge, and up
+//! a step and down onto it. A game keeps the move only if the hit suits it, as ground that faces
+//! up does.
+//!
+//! It stops `a` back along `vel` from the hit, as far beyond the skin as a hit of
+//! `move_and_slide` leaves it, along the hit's normal, but no further back than where it set out:
+//! so a move straight down moves `a` only down, and one that starts nearer than that leaves it
+//! where it is. A [`cast`](crate::collider::Collider::cast) leaves `a` touching what it hits,
+//! within the skin, and the next move first moves it out the shortest way: at the edge of a
+//! ledge, outwards along the edge's slanted normal. So a character of radius 0.3, with its center
+//! 0.2 past the edge, stood on it by a cast down on every step, at 60 steps a second, creeps off
+//! it in 98 steps, where by `move_and_collide` it moves by nothing for a minute.
 
 use crate::Vec2;
 use std::fmt;
 
-/// How a move went: see [`Collider::move_and_slide`](crate::collider::Collider::move_and_slide).
+/// How a move went: see [`Collider::move_and_slide`](crate::collider::Collider::move_and_slide)
+/// and [`Collider::move_and_collide`](crate::collider::Collider::move_and_collide).
 #[derive(Clone, Copy, PartialEq)]
 pub struct Slide {
     /// How far the shape moved: where it ends up, less where it started.
@@ -118,7 +142,7 @@ pub struct Slide {
     len: usize,
 }
 
-/// An obstacle that stopped a move, and slid it on along: see [`Slide::hits`].
+/// An obstacle that stopped a move: see [`Slide::hits`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SlideHit {
     /// Which obstacle it was: its place among the obstacles, from 0.
@@ -132,7 +156,7 @@ pub struct SlideHit {
 }
 
 impl Slide {
-    /// The most times a move slides.
+    /// The most times `move_and_slide` slides. `move_and_collide` stops at its first hit.
     pub const MAX_HITS: usize = 4;
 
     /// A move that hasn't started, at `vel`.
@@ -151,8 +175,8 @@ impl Slide {
         }
     }
 
-    /// What stopped the move and slid it on along, in the order it hit them: at most
-    /// [`MAX_HITS`](Self::MAX_HITS).
+    /// What stopped the move, in the order it hit them: at most [`MAX_HITS`](Self::MAX_HITS),
+    /// and one for `move_and_collide`, which stops there.
     ///
     /// # Examples
     ///

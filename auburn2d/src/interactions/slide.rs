@@ -1,4 +1,5 @@
-//! [`Collider::move_and_slide`]: casts of the moving collider grown by its skin, in a loop.
+//! [`Collider::move_and_slide`] and [`Collider::move_and_collide`]: casts of the moving collider
+//! grown by its skin, in a loop.
 //!
 //! Growing a shape by the skin rounds it by that radius. For the basic pairs, the grown pair is
 //! a pair the casts have exact formulas for: the one that is a point or a ball takes the skin,
@@ -58,6 +59,9 @@ where
     let x = Form::of(a);
     let skin = skin(a, &x);
     let step_back = skin * STEP_BACK;
+    // The start, and the search for the first hit, are `out_of`'s and `first_hit`'s, which
+    // `move_and_collide` calls, written out: called here too, they left LLVM to lay out this
+    // function otherwise, and 3D's random scenes took 7% longer.
     let touching = skin * TOUCHING;
     let mut slide = Slide::new(vel);
     for b in obstacles.clone() {
@@ -116,16 +120,133 @@ where
     slide
 }
 
+/// See [`Collider::move_and_collide`] and [the module](crate::slide#stopping-at-the-first-hit).
+pub(crate) fn move_and_collide<'b, S1, T1, S2, T2, I>(
+    a: &Collider<'_, S1, T1>,
+    obstacles: I,
+    vel: Vec2,
+    time: f32,
+) -> Slide
+where
+    S1: Shape,
+    T1: Transformation2d,
+    S2: Shape + 'b,
+    T2: Transformation2d + 'b,
+    I: IntoIterator<Item = Collider<'b, S2, T2>>,
+    I::IntoIter: Clone,
+{
+    debug_assert!(time >= 0.0, "a move takes no less than no time, not {time}");
+    let obstacles = obstacles.into_iter();
+    let x = Form::of(a);
+    let skin = skin(a, &x);
+    let mut slide = Slide::new(vel);
+    slide.moved = out_of(a, &x, obstacles.clone(), skin);
+    if is_at_rest(vel) {
+        return slide;
+    }
+    let Some((mut hit, b)) = first_hit(a, &x, slide.moved, obstacles, skin, vel, time) else {
+        slide.moved += vel * time;
+        return slide;
+    };
+    if hit.time <= time {
+        // Back along `vel` from the hit, to where a hit of `move_and_slide` leaves it along the
+        // normal, so that a move straight down moves it only down, but not back past where it
+        // set out.
+        let back = skin * STEP_BACK / -vel.dot(hit.normal);
+        slide.moved += vel * (hit.time - back).max(0.0);
+    } else {
+        // It touches already, so it goes no nearer. Moving it out along the normal to where a
+        // hit leaves it, as `move_and_slide` does, rounding would move it out a little on some
+        // moves and never in: at the edge of a ledge, off it.
+        hit.point = touching_point(&x, slide.moved, &b, skin, &hit, vel);
+        hit.time = 0.0;
+    }
+    slide.vel = vel - hit.normal * vel.dot(hit.normal);
+    slide.push(hit);
+    slide
+}
+
+/// How far `a`, at its form `x`, moves out of the `obstacles` that it is within the skin of, to
+/// as far beyond the skin as a hit leaves it, by the shortest way out of each in turn.
+fn out_of<'b, S1, T1, S2, T2, I>(
+    a: &Collider<'_, S1, T1>,
+    x: &Form<'_>,
+    obstacles: I,
+    skin: f32,
+) -> Vec2
+where
+    S1: Shape,
+    T1: Transformation2d,
+    S2: Shape + 'b,
+    T2: Transformation2d + 'b,
+    I: Iterator<Item = Collider<'b, S2, T2>>,
+{
+    let mut moved = Vec2::ZERO;
+    for b in obstacles {
+        if let Some((normal, depth)) = grown_way_out(a, x, moved, &b, skin) {
+            moved += normal * (depth + skin * STEP_BACK);
+        }
+    }
+    moved
+}
+
+/// What `a`, at its form `x` moved by `shift`, first hits of `obstacles`, moving at `vel` into
+/// it, within `left` or touching it already: the hit, by the obstacle's place among them, and the
+/// obstacle.
+fn first_hit<'b, S1, T1, S2, T2, I>(
+    a: &Collider<'_, S1, T1>,
+    x: &Form<'_>,
+    shift: Vec2,
+    obstacles: I,
+    skin: f32,
+    vel: Vec2,
+    left: f32,
+) -> Option<(SlideHit, Collider<'b, S2, T2>)>
+where
+    S1: Shape,
+    T1: Transformation2d,
+    S2: Shape + 'b,
+    T2: Transformation2d + 'b,
+    I: Iterator<Item = Collider<'b, S2, T2>>,
+{
+    let touching = skin * TOUCHING;
+    let mut first: Option<(SlideHit, Collider<'b, S2, T2>)> = None;
+    for (obstacle, b) in obstacles.enumerate() {
+        let Some(hit) = grown_hit(a, x, shift, &b, skin, vel) else {
+            continue;
+        };
+        // A step too short to reach the skin still hits what it touches already.
+        let reaches = hit.time <= left || gap(hit.time, hit.normal, vel) <= touching;
+        let sooner = first.is_none_or(|(first, _)| hit.time < first.time);
+        if reaches && sooner && goes_into(vel, hit.normal) {
+            let CastHit {
+                time,
+                normal,
+                point,
+            } = hit;
+            let hit = SlideHit {
+                obstacle,
+                time,
+                normal,
+                point,
+            };
+            first = Some((hit, b));
+        }
+    }
+    first
+}
+
 /// The skin of collider `a`, whose form is `x`.
 fn skin<S: Shape, T: Transformation2d>(a: &Collider<'_, S, T>, x: &Form<'_>) -> f32 {
     let size = match x {
-        Form::Point(_) => 0.0,
+        // No width, so no skin.
+        Form::Point(_) | Form::Segment(_) => 0.0,
         Form::Ball(_, radius) => *radius,
         Form::Rect(rect) => rect.half.min_element(),
         // How far it reaches across its segment.
         Form::Rounded(rect, radius) => rect.half.min_element() + radius,
         // The shortest half side of the box around it.
-        Form::Polygon(_) | Form::Segment(_) | Form::Other => {
+        Form::Polygon(_) | Form::Other => {
             let (min, max) = a.bounding_box();
             0.5 * (max - min).min_element()
         }
