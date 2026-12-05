@@ -9,7 +9,7 @@
 //! which keeps "too close to call" conservative. A capsule that rounds its segment needs the
 //! distance itself: the segment's from the box, by where along it that is least.
 
-use glam::{DVec2, DVec3};
+use bevy_math::{DVec2, DVec3};
 
 /// A shape in world space.
 #[derive(Clone, Debug)]

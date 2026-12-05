@@ -5,7 +5,7 @@
 
 use crate::truth::Geometry;
 use auburn3d::prelude::*;
-use glam::{DQuat, DVec3};
+use bevy_math::{DQuat, DVec3};
 use std::fmt::Debug;
 
 /// xorshift64*.

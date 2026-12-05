@@ -4,7 +4,7 @@
 use crate::sample::{Config, Place, Rng, Sample, velocity, wide};
 use crate::truth::{Geometry, Truth, contact, depth_of};
 use auburn2d::prelude::*;
-use glam::DVec2;
+use bevy_math::DVec2;
 use std::fmt::Write;
 
 /// How many cases each check runs: `base`, times `AUBURN_RANDOMIZED_SCALE` when it is set.

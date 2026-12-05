@@ -5,7 +5,7 @@
 //! sum of the radii. That makes the signed depth exact: the penetration depth when positive,
 //! minus the distance when negative.
 
-use glam::DVec2;
+use bevy_math::DVec2;
 
 /// A shape in world space: the convex hull of `points`, inflated by `radius`.
 #[derive(Clone, Debug)]
