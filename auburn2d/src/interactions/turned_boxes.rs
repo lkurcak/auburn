@@ -4,8 +4,8 @@
 //!
 //! Two convex shapes overlap while their spans overlap along every axis that could separate
 //! them: for two boxes, the normals of the sides of each, two each. Along each of them, `a`
-//! overlaps `b` while its centre is no further from `b`'s than the two boxes reach together. So
-//! `a` overlaps `b` while its centre is in two boxes that don't turn: in `b`'s frame, one of
+//! overlaps `b` while its center is no further from `b`'s than the two boxes reach together. So
+//! `a` overlaps `b` while its center is in two boxes that don't turn: in `b`'s frame, one of
 //! half size their reach along `b`'s axes, and in `a`'s frame, one of half size their reach
 //! along `a`'s. Each is then the test of a point and a box that doesn't turn, as for two boxes
 //! turned the same way: the point in the box, the way out through its nearest side, and the
@@ -14,7 +14,7 @@
 //! It works from `b`'s frame, where `b`'s axes are X and Y and `a`'s are `a`'s rotation after
 //! the inverse of `b`'s, and takes `a`'s frame from there by that rotation, as 3D's works in
 //! `b`'s. 2D has no cross products of edges to round, so this is as exact as the polygons'
-//! test, in the world from `b`'s centre, which polygons keep: in `b`'s frame, a polygon's
+//! test, in the world from `b`'s center, which polygons keep: in `b`'s frame, a polygon's
 //! vertices would turn on every call.
 //!
 //! Each query takes them first, by [`of`], after an `if` on [`can_be`], which rustc settles for
@@ -73,7 +73,7 @@ pub(super) fn overlap(a: &Rect, b: &Rect) -> bool {
 /// How to part box `a` from box `b`, turned a different way, by the shortest move, if it
 /// overlaps it (touching counts): the unit normal out of `b`, and how far.
 ///
-/// `a` overlaps `b` if its centre is no less than 0 deep in both boxes of [`Pair`], through
+/// `a` overlaps `b` if its center is no less than 0 deep in both boxes of [`Pair`], through
 /// the side of either it is the least deep through, which is the way out: so this tests the
 /// least depth, once, as the boxes turned the same way do.
 #[cfg_attr(not(debug_assertions), inline(always))]
@@ -165,18 +165,18 @@ pub(super) fn entry_and_exit(a: &Rect, b: &Rect, vel: Vec2) -> Option<(f32, f32)
 #[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn contact_point(a: &Rect, b: &Rect, shift: Vec2, normal: Vec2) -> Vec2 {
     let to_b = b.rot.inverse();
-    let (m, offset) = (to_b * normal, to_b * (a.centre + shift - b.centre));
+    let (m, offset) = (to_b * normal, to_b * (a.center + shift - b.center));
     let across = m.perp();
     let turn = to_b * a.rot;
     let (b_lo, b_hi, level) = facing(Rotation2d::IDENTITY, b.half, m, across);
     let (a_lo, a_hi, _) = facing(turn, a.half, -m, across);
     let offset = offset.dot(across);
     let (lo, hi) = (greater(b_lo, a_lo + offset), lesser(b_hi, a_hi + offset));
-    b.centre + b.in_world(m * level + across * (0.5 * (lo + hi)))
+    b.center + b.in_world(m * level + across * (0.5 * (lo + hi)))
 }
 
 /// The side or corner of a box turned by `turn`, with half size `half`, that faces the unit
-/// vector `m`, measured from its centre: where it spans along `across`, and how far along `m`
+/// vector `m`, measured from its center: where it spans along `across`, and how far along `m`
 /// it is.
 ///
 /// It runs along one of the box's axes if the corners at either end of it are as far along `m`,
@@ -212,15 +212,15 @@ fn facing(turn: Rotation2d, half: Vec2, m: Vec2, across: Vec2) -> (f32, f32, f32
 }
 
 /// Two boxes, `a` and `b`, as two boxes that don't turn, each in a frame of its own: the boxes
-/// that `a`'s centre is in while `a` overlaps `b`, along `b`'s axes and along `a`'s.
+/// that `a`'s center is in while `a` overlaps `b`, along `b`'s axes and along `a`'s.
 struct Pair {
     /// `a`'s rotation after the inverse of `b`'s: where it turns X and Y, along `a`'s axes, in
     /// `b`'s frame.
     turn: Rotation2d,
-    /// From `b`'s centre to `a`'s, in `b`'s frame and in `a`'s.
+    /// From `b`'s center to `a`'s, in `b`'s frame and in `a`'s.
     offset_b: Vec2,
     offset_a: Vec2,
-    /// How far the two boxes reach together, from their centres, along `b`'s axes and along
+    /// How far the two boxes reach together, from their centers, along `b`'s axes and along
     /// `a`'s.
     reach_b: Vec2,
     reach_a: Vec2,
@@ -231,7 +231,7 @@ impl Pair {
     fn new(a: &Rect, b: &Rect) -> Self {
         let to_b = b.rot.inverse();
         let turn = to_b * a.rot;
-        let offset_b = to_b * (a.centre - b.centre);
+        let offset_b = to_b * (a.center - b.center);
         // Along `b`'s X, `a`'s X runs at the cosine of the angle between them, and its Y at the
         // sine, so a box of half size `half` turned by `turn` reaches as far along X as this
         // gives, and along Y as far with the two swapped. So too for `b` along `a`'s axes.
@@ -275,7 +275,7 @@ impl Pair {
     }
 }
 
-/// When `a`'s centre, moving at `vel`, is between the two sides of each slab of the boxes of
+/// When `a`'s center, moving at `vel`, is between the two sides of each slab of the boxes of
 /// [`Pair`], from now on: from when to when, along each axis, `f32::MAX` where no side bounds it,
 /// as for a point and a box that doesn't turn.
 struct Slabs {
@@ -299,7 +299,7 @@ impl Slabs {
         }
     }
 
-    /// The latest time `a`'s centre enters a slab, from now on, and the soonest it leaves one:
+    /// The latest time `a`'s center enters a slab, from now on, and the soonest it leaves one:
     /// it is in both boxes in between, if the entry is no later than the exit.
     #[cfg_attr(not(debug_assertions), inline(always))]
     fn entry_and_exit(&self) -> (f32, f32) {

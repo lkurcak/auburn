@@ -46,8 +46,8 @@ mod balls_and_boxes {
 
     #[test]
     fn ball_meets_a_corner() {
-        // The ball meets the square's corner (2, 0.5) after travelling 2 - √0.75, and is
-        // centred at (2 - √0.75, 0) then.
+        // The ball meets the square's corner (2, 0.5) after traveling 2 - √0.75, and is
+        // centered at (2 - √0.75, 0) then.
         let (ball, square) = (Ball::new(1.0), Box2d::square(1.0));
         let hit = ball
             .at(&Vec2::ZERO)
@@ -63,7 +63,7 @@ mod balls_and_boxes {
 
     #[test]
     fn box_meets_a_ball() {
-        // The square's corner (1, 1) meets the ball after travelling 3 - √0.75. The normal is
+        // The square's corner (1, 1) meets the ball after traveling 3 - √0.75. The normal is
         // out of the ball, the shape that doesn't move.
         let (square, ball) = (Box2d::square(1.0), Ball::new(1.0));
         let hit = square
@@ -84,7 +84,7 @@ mod balls_and_boxes {
 
     #[test]
     fn ball_that_overlaps_a_corner() {
-        // Its centre is 0.5 from the corner (1, 1), along the diagonal.
+        // Its center is 0.5 from the corner (1, 1), along the diagonal.
         let (ball, square) = (Ball::new(1.0), Box2d::square(1.0));
         let d = 0.5 * std::f32::consts::FRAC_1_SQRT_2;
         let hit = ball
@@ -237,7 +237,7 @@ mod through_support_functions {
 
     #[test]
     fn ball_over_a_corner_at_rest() {
-        // The ball's centre is 0.5 from the square's corner (1, 1), along the diagonal.
+        // The ball's center is 0.5 from the square's corner (1, 1), along the diagonal.
         let d = 0.5 * std::f32::consts::FRAC_1_SQRT_2;
         let hit = Ball::new(1.0)
             .at(&Vec2::splat(1.0 + d))
@@ -256,7 +256,7 @@ mod through_support_functions {
     }
 }
 
-/// Points, and balls about the same centre, touch in every direction.
+/// Points, and balls about the same center, touch in every direction.
 mod every_direction {
     use super::*;
 
@@ -275,7 +275,7 @@ mod every_direction {
     }
 
     #[test]
-    fn ball_about_the_same_centre_backs_out() {
+    fn ball_about_the_same_center_backs_out() {
         let hit = Ball::new(1.0)
             .at(&Vec2::ZERO)
             .cast(&Ball::new(2.0).at(&Vec2::ZERO), Vec2::new(0.0, 3.0));

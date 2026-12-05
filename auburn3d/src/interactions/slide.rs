@@ -332,7 +332,7 @@ fn grown(a: &Form, b: &Form, skin: f32) -> Option<(Form, Form)> {
         (Cuboid(r), Point(q)) => (Cuboid(*r), Ball(*q, skin)),
         (Cuboid(r), Ball(q, s)) => (Cuboid(*r), Ball(*q, s + skin)),
         (Cuboid(r), Cuboid(s)) if r.turned_as(s) => {
-            (Ball(r.centre, skin), Cuboid(s.widened(r.half)))
+            (Ball(r.center, skin), Cuboid(s.widened(r.half)))
         }
         _ => return None,
     })

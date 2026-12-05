@@ -39,7 +39,7 @@ fn ball_poly_cast_past_t_one() {
 
 #[test]
 fn ball_poly_cast_hits_corner() {
-    // The ball meets the square's corner (2, 0.5) after travelling 2 - √0.75.
+    // The ball meets the square's corner (2, 0.5) after traveling 2 - √0.75.
     let (a, b, vel) = (Vec2::ZERO, Vec2::new(3.0, 1.5), Vec2::new(2.0, 0.0));
     let (ball, square) = (Ball::new(1.0), square_poly(1.0));
     let want = (2.0 - 0.75f32.sqrt()) / 2.0;
@@ -104,7 +104,7 @@ mod bevy_transform {
     #[test]
     fn uneven_scale_ball() {
         // Ball(1) under scale (1, 4, 1): an ellipse. Its support along (1, 1) is the point
-        // maximising x + y.
+        // maximizing x + y.
         let t = Transform::from_scale(Vec3::new(1.0, 4.0, 1.0));
         let ball = Ball::new(1.0);
         let s = ball.at(&t).support(Vec2::ONE);
@@ -185,10 +185,10 @@ mod bevy_transform {
 }
 
 /// `Poly2d::regular` went clockwise, and the Point–Poly2d casts at rest checked for a
-/// counter-clockwise polygon, so a point at the centre of a hexagon wasn't in it. No `Poly2d`
+/// counter-clockwise polygon, so a point at the center of a hexagon wasn't in it. No `Poly2d`
 /// query depends on the winding now, and `regular` goes counter-clockwise.
 #[test]
-fn point_at_regular_polygon_centre() {
+fn point_at_regular_polygon_center() {
     let hexagon = Poly2d::regular(6, 1.0);
     let z = Vec2::ZERO;
     assert!(Point.at(&z).collides(&hexagon.at(&z)));
@@ -611,7 +611,7 @@ impl Transformation2d for Stretch {
 #[test]
 fn uneven_scale_support() {
     // Ball(1) stretched to an ellipse with semi-axes 1 and 4. Its support along (1, 1) is
-    // the point maximising x + y.
+    // the point maximizing x + y.
     let e = Stretch {
         t: Vec2::ZERO,
         s: Vec2::new(1.0, 4.0),
@@ -657,20 +657,20 @@ fn curved_penetration_is_exact() {
         // Out of the corner at (1, 1): a radius from it, half of it deep.
         let dir = Vec2::from_angle(0.1 + k as f32 * (std::f32::consts::FRAC_PI_2 - 0.2) / 31.0);
         let out = dir * 0.5;
-        let centre = Vec2::ONE + out;
-        check(ball.at(&centre).penetrates(&square.at(&z)), out, "ball-box");
+        let center = Vec2::ONE + out;
+        check(ball.at(&center).penetrates(&square.at(&z)), out, "ball-box");
         check(
-            square.at(&z).penetrates(&ball.at(&centre)),
+            square.at(&z).penetrates(&ball.at(&center)),
             -out,
             "box-ball",
         );
         check(
-            ball.at(&centre).penetrates(&poly.at(&z)),
+            ball.at(&center).penetrates(&poly.at(&z)),
             out,
             "ball-polygon",
         );
         check(
-            poly.at(&z).penetrates(&ball.at(&centre)),
+            poly.at(&z).penetrates(&ball.at(&center)),
             -out,
             "polygon-ball",
         );

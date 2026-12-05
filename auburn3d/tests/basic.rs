@@ -69,9 +69,9 @@ fn ball_box_collides() {
     assert!(a.collides(&b));
 }
 
-/// A point in a box leaves through its nearest face, the one on the point's side of the centre:
+/// A point in a box leaves through its nearest face, the one on the point's side of the center:
 /// the first of +x, -x, +y, -y, +z and -z where several are as near. A box or a ball whose
-/// centre is in the box leaves the same way, through the box grown by its size.
+/// center is in the box leaves the same way, through the box grown by its size.
 #[test]
 fn points_in_a_box_leave_through_the_nearest_face() {
     let at = Vec3::new(10.0, 20.0, 30.0);

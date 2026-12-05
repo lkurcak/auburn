@@ -181,14 +181,14 @@ pub fn depth_of(p: DVec2, shape: &Geometry) -> f64 {
 /// Where touching shapes touch, if that is a single point, as it is when either is a point or a
 /// ball: a single point with a radius.
 pub fn contact(a: &Geometry, b: &Geometry) -> Option<DVec2> {
-    // From the point of `core`'s hull nearest to `centre`, out towards it by `radius`.
-    let towards = |core: &Geometry, centre: DVec2, radius: f64| {
-        let q = nearest_on_hull(&core.points, centre);
-        q + (centre - q).normalize_or_zero() * radius
+    // From the point of `core`'s hull nearest to `center`, out towards it by `radius`.
+    let towards = |core: &Geometry, center: DVec2, radius: f64| {
+        let q = nearest_on_hull(&core.points, center);
+        q + (center - q).normalize_or_zero() * radius
     };
     match (a.points.as_slice(), b.points.as_slice()) {
-        (_, &[centre]) => Some(towards(b, nearest_on_hull(&a.points, centre), b.radius)),
-        (&[centre], _) => Some(towards(b, centre, b.radius)),
+        (_, &[center]) => Some(towards(b, nearest_on_hull(&a.points, center), b.radius)),
+        (&[center], _) => Some(towards(b, center, b.radius)),
         _ => None,
     }
 }

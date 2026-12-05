@@ -1,7 +1,7 @@
 //! The 3D queries as a game would write them by hand, for the pairs with a short formula.
 //!
 //! As in 2D, each pair comes down to a point against a shape at the origin: the moving shape's
-//! centre against the other shape grown by it. Two balls are a point against a sphere of both
+//! center against the other shape grown by it. Two balls are a point against a sphere of both
 //! radii, two boxes a point against a box of both half sizes, and a ball against a box a point
 //! against a rounded box. A turned box does the same in its own frame.
 //!
@@ -184,7 +184,7 @@ pub mod rounded {
     pub fn push(p: Vec3, half: Vec3, radius: f32) -> Option<Vec3> {
         let out = p.abs() - half;
         if out.max_element() <= 0.0 {
-            // The centre is in the box: out across the nearest side.
+            // The center is in the box: out across the nearest side.
             return Some(if out.x > out.y && out.x > out.z {
                 Vec3::new((radius - out.x).copysign(p.x), 0.0, 0.0)
             } else if out.y > out.z {

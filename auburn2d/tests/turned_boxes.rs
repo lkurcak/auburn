@@ -46,7 +46,7 @@ mod corner_onto_a_side {
 
     const FALL: Vec2 = Vec2::new(0.0, -2.0);
 
-    /// The diamond's lowest corner is `FRAC_1_SQRT_2` below its centre.
+    /// The diamond's lowest corner is `FRAC_1_SQRT_2` below its center.
     fn diamond(height: f32) -> (Box2d, Transform2d) {
         turned(Vec2::splat(0.5), Vec2::new(0.2, height), FRAC_PI_4)
     }

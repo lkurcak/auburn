@@ -58,7 +58,7 @@ impl Face {
 
     /// Whether `point` is in front of the face, or within `coplanar` of its plane: faces that
     /// have the new point on their plane go too, so that no new face is a sliver. A
-    /// degenerate face always goes when its neighbour does.
+    /// degenerate face always goes when its neighbor does.
     fn sees(&self, points: &[Vec3], point: Vec3, coplanar: f32) -> bool {
         self.normal == Vec3::ZERO || self.normal.dot(point - points[self.vertices[0]]) > -coplanar
     }
@@ -196,7 +196,7 @@ where
     best
 }
 
-/// Whether every kept face's neighbours are kept too and share its edges, the other way
+/// Whether every kept face's neighbors are kept too and share its edges, the other way
 /// round. Checked in debug builds.
 fn is_closed(faces: &[Face]) -> bool {
     let kept = faces.iter().enumerate().filter(|(_, face)| !face.removed);
@@ -253,12 +253,12 @@ fn is_loop(horizon: &[HorizonEdge]) -> bool {
             .all(|(edge, next)| edge.to == next.from)
 }
 
-/// The index of `face`'s edge from vertex `from` to vertex `to`. Neighbouring faces always
+/// The index of `face`'s edge from vertex `from` to vertex `to`. Neighboring faces always
 /// share their edge in opposite directions.
 fn find_edge(face: &Face, from: usize, to: usize) -> usize {
     (0..3)
         .find(|&k| face.edge(k) == (from, to))
-        .expect("neighbouring faces share an edge")
+        .expect("neighboring faces share an edge")
 }
 
 /// The face whose plane is closest to the origin, if any face is not degenerate.

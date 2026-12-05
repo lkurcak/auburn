@@ -74,7 +74,7 @@ fn box_point_definitions() {
 fn ball_ball_definitions() {
     let (ball1, ball2) = (Ball::new(1.0), Ball::new(2.0));
     let (a, b) = (ball1.at(&A), ball2.at(&B));
-    // The centres are 2√2 apart, so the balls overlap by 3 - 2√2.
+    // The centers are 2√2 apart, so the balls overlap by 3 - 2√2.
     let depth = 3.0 - 2.0 * 2f32.sqrt();
     assert!(a.collides(&b) && b.collides(&a));
     let p = a.penetrates(&b).unwrap();
@@ -98,13 +98,13 @@ fn ball_ball_definitions() {
 fn ball_box_definitions() {
     let (ball, square) = (Ball::new(1.0), Box2d::square(2.0));
     let (a, b) = (ball.at(&A), square.at(&B));
-    // The ball's centre is on the box's corner (1, 2), so it is a radius deep, and any push
+    // The ball's center is on the box's corner (1, 2), so it is a radius deep, and any push
     // out of the corner's quadrant works.
     assert!(a.collides(&b) && b.collides(&a));
     assert_push(a.penetrates(&b), 1.0, Vec2::NEG_ONE);
     assert_push(b.penetrates(&a), 1.0, Vec2::ONE);
     assert_time(a.toi(&b, Vec2::X), Some(0.0));
-    // The centre runs along the box's bottom edge, x in [1, 5], plus the radius.
+    // The center runs along the box's bottom edge, x in [1, 5], plus the radius.
     assert_span(a.toi_and_exit(&b, Vec2::X), Some((0.0, 5.0)));
     assert_time(b.toi(&a, Vec2::X), Some(0.0));
     assert_span(b.toi_and_exit(&a, Vec2::X), Some((0.0, 1.0)));

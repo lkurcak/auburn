@@ -286,13 +286,13 @@ fn a_ball_against_a_pole() {
         .penetrates(&ball.at(&Vec3::new(1.75, 0.0, 0.0)))
         .unwrap();
     assert_near(out, Vec3::new(0.25, 0.0, 0.0));
-    // Its centre on the pole, it goes out across it.
+    // Its center on the pole, it goes out across it.
     let out = ball
         .at(&Vec3::new(2.0, 0.0, 0.0))
         .penetrates(&pole)
         .unwrap();
     assert!((out.length() - 0.5).abs() < 1e-6 && out.y == 0.0, "{out:?}");
-    // From the origin, moving along +x, it touches the pole once its centre is at x = 1.5,
+    // From the origin, moving along +x, it touches the pole once its center is at x = 1.5,
     // through support functions.
     let hit = ball.at(&Vec3::ZERO).cast(&pole, Vec3::X).unwrap();
     assert!((hit.time - 1.5).abs() < 1e-4, "{hit:?}");

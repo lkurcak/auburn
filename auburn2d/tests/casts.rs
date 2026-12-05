@@ -373,7 +373,7 @@ mod every_pair {
 
     #[test]
     fn shape2d_overlapping() {
-        // They overlap already: the ball is out of the square once its centre is 2 from the
+        // They overlap already: the ball is out of the square once its center is 2 from the
         // square's, 1.5 to the right or 2.5 to the left.
         let ball = Shape2d::ball(1.0);
         let square = Shape2d::square(1.0);

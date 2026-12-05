@@ -22,7 +22,7 @@ const GRAB: f32 = 8.0;
 const SNAP: f32 = 0.25;
 const SNAP_ANGLE: f32 = std::f32::consts::PI / 12.0;
 
-/// What the canvas shows: the world point at its centre, and how many points a world unit is.
+/// What the canvas shows: the world point at its center, and how many points a world unit is.
 #[derive(Clone, Copy)]
 struct View {
     center: Vec2,
@@ -634,7 +634,7 @@ fn turn_and_scale(body: &mut Body, w: Vec2, snap: bool) {
 /// A body as the canvas draws it, in screen points.
 enum Outline {
     Dot(Pos2),
-    /// A ball's centre and radius, and where its radius at angle 0 ends, which shows its turn.
+    /// A ball's center and radius, and where its radius at angle 0 ends, which shows its turn.
     Circle(Pos2, f32, Pos2),
     /// A box's or a polygon's vertices.
     Polygon(Vec<Pos2>),

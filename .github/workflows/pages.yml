@@ -29,7 +29,7 @@ on:
 permissions:
   contents: read
 
-# One publish at a time, and none cancelled halfway.
+# One publish at a time, and none canceled halfway.
 concurrency:
   group: pages-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

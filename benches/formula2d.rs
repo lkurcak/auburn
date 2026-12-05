@@ -1,6 +1,6 @@
 //! The 2D queries as a game would write them by hand, for the pairs with a short formula.
 //!
-//! Each pair comes down to a point against a shape at the origin: the moving shape's centre
+//! Each pair comes down to a point against a shape at the origin: the moving shape's center
 //! against the other shape grown by it. Two balls are a point against a circle of both radii,
 //! two boxes a point against a box of both half sizes, and a ball against a box a point
 //! against a rounded box. A turned box does the same in its own frame. Two boxes turned
@@ -194,7 +194,7 @@ pub mod rounded {
     pub fn push(p: Vec2, half: Vec2, radius: f32) -> Option<Vec2> {
         let out = p.abs() - half;
         if out.x <= 0.0 && out.y <= 0.0 {
-            // The centre is in the box: out across the nearest side.
+            // The center is in the box: out across the nearest side.
             return Some(if out.x > out.y {
                 Vec2::new((radius - out.x).copysign(p.x), 0.0)
             } else {
@@ -255,7 +255,7 @@ pub mod rounded {
     }
 }
 
-/// `a`'s centre where it first touches `b`, from an entry relative to `b`'s centre: moved out
+/// `a`'s center where it first touches `b`, from an entry relative to `b`'s center: moved out
 /// along the normal if it starts inside.
 #[inline(always)]
 pub fn hit((time, normal, depth): Entry, a: &Body, vel: Vec2) -> (f32, Vec2, Vec2) {
@@ -310,11 +310,11 @@ pub fn ball_ball_toi(a: &Body, b: &Body, vel: Vec2) -> Option<f32> {
 #[inline(always)]
 pub fn ball_ball_cast(a: &Body, b: &Body, vel: Vec2) -> Option<CastHit> {
     let entry = circle::entry(a.pos - b.pos, a.radius + b.radius, vel)?;
-    let (time, normal, centre) = hit(entry, a, vel);
+    let (time, normal, center) = hit(entry, a, vel);
     Some(CastHit {
         time,
         normal,
-        point: centre - normal * a.radius,
+        point: center - normal * a.radius,
     })
 }
 
@@ -371,11 +371,11 @@ pub fn ball_box_toi(a: &Body, b: &Body, vel: Vec2) -> Option<f32> {
 #[inline(always)]
 pub fn ball_box_cast(a: &Body, b: &Body, vel: Vec2) -> Option<CastHit> {
     let entry = rounded::entry(a.pos - b.pos, b.half_size, a.radius, vel)?;
-    let (time, normal, centre) = hit(entry, a, vel);
+    let (time, normal, center) = hit(entry, a, vel);
     Some(CastHit {
         time,
         normal,
-        point: centre - normal * a.radius,
+        point: center - normal * a.radius,
     })
 }
 
@@ -402,10 +402,10 @@ pub fn box_box_toi(a: &Body, b: &Body, vel: Vec2) -> Option<f32> {
 #[inline(always)]
 pub fn box_box_cast(a: &Body, b: &Body, vel: Vec2) -> Option<CastHit> {
     let entry = aabb::entry(a.pos - b.pos, a.half_size + b.half_size, vel)?;
-    let (time, normal, centre) = hit(entry, a, vel);
+    let (time, normal, center) = hit(entry, a, vel);
     // The middle of where the boxes meet.
-    let lo = (centre - a.half_size).max(b.pos - b.half_size);
-    let hi = (centre + a.half_size).min(b.pos + b.half_size);
+    let lo = (center - a.half_size).max(b.pos - b.half_size);
+    let hi = (center + a.half_size).min(b.pos + b.half_size);
     Some(CastHit {
         time,
         normal,

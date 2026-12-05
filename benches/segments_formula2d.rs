@@ -59,12 +59,12 @@ pub mod segment {
     }
 }
 
-/// Where `a`, its centre at `centre`, touches `b`, both rounded boxes that don't turn, with the
+/// Where `a`, its center at `center`, touches `b`, both rounded boxes that don't turn, with the
 /// unit normal out of `b`: the middle of where `a`'s core, moved against the normal by both
 /// radii, meets `b`'s, out of `b`'s by its radius, as two boxes meet.
 #[inline(always)]
-fn touching(centre: Vec2, normal: Vec2, a_half: Vec2, radii: f32, b: &Body, b_radius: f32) -> Vec2 {
-    let core = centre - normal * radii;
+fn touching(center: Vec2, normal: Vec2, a_half: Vec2, radii: f32, b: &Body, b_radius: f32) -> Vec2 {
+    let core = center - normal * radii;
     let lo = (core - a_half).max(b.pos - b.half_size);
     let hi = (core + a_half).min(b.pos + b.half_size);
     0.5 * (lo + hi) + normal * b_radius
@@ -152,11 +152,11 @@ pub fn ball_capsule_toi(a: &Body, b: &Body, vel: Vec2) -> Option<f32> {
 #[inline(always)]
 pub fn ball_capsule_cast(a: &Body, b: &Body, vel: Vec2) -> Option<CastHit> {
     let entry = rounded::entry(a.pos - b.pos, b.half_size, a.radius + b.radius, vel)?;
-    let (time, normal, centre) = hit(entry, a, vel);
+    let (time, normal, center) = hit(entry, a, vel);
     Some(CastHit {
         time,
         normal,
-        point: centre - normal * a.radius,
+        point: center - normal * a.radius,
     })
 }
 
@@ -215,11 +215,11 @@ pub fn capsule_box_toi(a: &Body, b: &Body, vel: Vec2) -> Option<f32> {
 #[inline(always)]
 pub fn capsule_box_cast(a: &Body, b: &Body, vel: Vec2) -> Option<CastHit> {
     let entry = rounded::entry(a.pos - b.pos, a.half_size + b.half_size, a.radius, vel)?;
-    let (time, normal, centre) = hit(entry, a, vel);
+    let (time, normal, center) = hit(entry, a, vel);
     Some(CastHit {
         time,
         normal,
-        point: touching(centre, normal, a.half_size, a.radius, b, 0.0),
+        point: touching(center, normal, a.half_size, a.radius, b, 0.0),
     })
 }
 
@@ -260,11 +260,11 @@ pub fn capsule_capsule_toi(a: &Body, b: &Body, vel: Vec2) -> Option<f32> {
 pub fn capsule_capsule_cast(a: &Body, b: &Body, vel: Vec2) -> Option<CastHit> {
     let radii = a.radius + b.radius;
     let entry = rounded::entry(a.pos - b.pos, a.half_size + b.half_size, radii, vel)?;
-    let (time, normal, centre) = hit(entry, a, vel);
+    let (time, normal, center) = hit(entry, a, vel);
     Some(CastHit {
         time,
         normal,
-        point: touching(centre, normal, a.half_size, radii, b, b.radius),
+        point: touching(center, normal, a.half_size, radii, b, b.radius),
     })
 }
 

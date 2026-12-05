@@ -87,7 +87,7 @@ fn a_shape_with_only_a_support_function() {
     assert!(near(got, (3.0, 7.0)), "{got:?}");
 }
 
-/// A ball against a box, through a face, an edge or a corner. Its centre touches the box
+/// A ball against a box, through a face, an edge or a corner. Its center touches the box
 /// rounded by its radius, whose edges are cylinders and whose corners are balls. Each case is
 /// checked both ways round, and turned, for `toi` and for `toi_and_exit`, whose exit is when a
 /// ball cast back from past the box first touches it.
@@ -151,7 +151,7 @@ mod ball_box {
 
     #[test]
     fn through_an_edge() {
-        // The centre touches the cylinder around the edge at x = y = -1 when it is 1 from it,
+        // The center touches the cylinder around the edge at x = y = -1 when it is 1 from it,
         // and leaves the one around the edge at x = y = 1 the same way.
         let (p, vel) = (Vec3::new(-5.0, -5.0, 0.5), Vec3::new(1.0, 1.0, 0.0));
         let s = std::f32::consts::FRAC_1_SQRT_2;
@@ -169,7 +169,7 @@ mod ball_box {
 
     #[test]
     fn from_inside_out_over_an_edge() {
-        // Half a radius above the top face, the centre leaves the cylinder around the edge at
+        // Half a radius above the top face, the center leaves the cylinder around the edge at
         // x = y = 1 where (x - 1)² + 0.5² = 1.
         let (p, vel) = (Vec3::new(0.5, 1.5, 0.0), Vec3::X);
         let (_, exit) = check(1.0, p, Vec3::ONE, vel, 0.0);
@@ -178,7 +178,7 @@ mod ball_box {
 
     #[test]
     fn from_a_corner_past_a_face_to_another_corner() {
-        // In the ball at the corner (1, 1, 1) at first, the centre goes on in front of the face
+        // In the ball at the corner (1, 1, 1) at first, the center goes on in front of the face
         // at x = 1, and leaves through the ball at the corner (1, -1, -1).
         let (p, vel) = (Vec3::splat(1.5), Vec3::new(0.1, -1.0, -1.0));
         let (_, exit) = check(1.0, p, Vec3::ONE, vel, 0.0);
@@ -190,7 +190,7 @@ mod ball_box {
     #[test]
     fn along_an_edge_to_its_far_end() {
         // Beside the edge at x = y = 1 of a box 0.2 thick along z, and moving down it, the
-        // centre reaches the cylinder around the edge only below the box, so it first touches
+        // center reaches the cylinder around the edge only below the box, so it first touches
         // the ball at the edge's lower end, (1, 1, -0.1): where (1 - t)² + 0.5² + (0.15 - 2t)²
         // = 1, at t = (2.6 - √1.31) / 10.
         let (p, vel) = (Vec3::new(2.0, 1.5, 0.05), Vec3::new(-1.0, 0.0, -2.0));
@@ -200,7 +200,7 @@ mod ball_box {
 
     #[test]
     fn by_a_corner_to_the_far_end_of_an_edge() {
-        // Past the corner (0.1, 1, 1) of a box 0.2 thick along x, the centre crosses it without
+        // Past the corner (0.1, 1, 1) of a box 0.2 thick along x, the center crosses it without
         // touching, and first touches the ball at the far end of the edge along x, (-0.1, 1, 1):
         // where (1.2 - t)² + 2 (u - 0.2 t)² = 1, with u the start's distance from the edge
         // along y and z.
@@ -219,7 +219,7 @@ mod ball_box {
 
     #[test]
     fn by_a_corner_to_the_middle_of_an_edge() {
-        // Past the corner (1, 1, 1), the centre touches the cylinder around the edge along x
+        // Past the corner (1, 1, 1), the center touches the cylinder around the edge along x
         // where it is 1/√2 from the edge along both y and z, at x = 0.14.
         let (p, vel) = (Vec3::new(2.0, 1.8, 1.8), Vec3::new(-1.0, -0.05, -0.05));
         let want = (0.8 - std::f32::consts::FRAC_1_SQRT_2) / 0.05;

@@ -302,7 +302,7 @@ fn grown(a: &Form<'_>, b: &Form<'_>, skin: f32) -> Option<(Form<'static>, Form<'
         (Ball(p, r), Rect(s)) => (Ball(*p, r + skin), Rect(*s)),
         (Rect(r), Point(q)) => (Rect(*r), Ball(*q, skin)),
         (Rect(r), Ball(q, s)) => (Rect(*r), Ball(*q, s + skin)),
-        (Rect(r), Rect(s)) if r.rot == s.rot => (Ball(r.centre, skin), Rect(s.widened(r.half))),
+        (Rect(r), Rect(s)) if r.rot == s.rot => (Ball(r.center, skin), Rect(s.widened(r.half))),
         _ => return None,
     })
 }

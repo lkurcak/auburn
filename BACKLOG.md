@@ -2,10 +2,6 @@
 
 ## Now
 
-1. American spelling throughout: `centre` is on 216 lines in 31 files, in identifiers, all
-   private, such as the `centre` fields of the casts' `Rect` and `Cuboid`, in test names and in
-   comments, `CLAUDE.md`'s included, and so are `centred`, `travelling`, `maximising` and
-   `neighbour`.
 1. Cleanup: remove the commented-out code and the duplicated iteration constants. In 2D's casts,
    `pair_with_capsule`'s docs and the module's still say that its name moves the basic pairs'
    loops, which #82 ended.
@@ -77,12 +73,12 @@
   the cases before they had the separating axis test (#67).
 - `penetrates` through EPA, for a ball under an uneven scale or a curved shape of the game's
   own, is off on the curve by about the square root of EPA's tolerance: up to 3e-3 rad in 2D.
-  A ball could go as its centre and radius, as the casts do.
+  A ball could go as its center and radius, as the casts do.
 - A point or a ball against a turned box takes up to 1.3 times the formula's time (#70).
   `toi` of a point takes 1.2 times in 2D, 4.9 ns against 4.1, and 1.3 in 3D, 11.3 against 8.8,
   where it also checks whether the box turns and whether the velocity is at rest, and
   `toi_and_exit` 1.25 times in 3D, 14.2 against 11.4 (#78). `penetrates` of a ball takes 1.24
-  times in 3D, 14.9 against 12.0: the centre goes into the box's frame twice, for the overlap
+  times in 3D, 14.9 against 12.0: the center goes into the box's frame twice, for the overlap
   test and for the way out, as LLVM doesn't share a value computed behind `local`'s branch on
   whether the box turns. `collides` of two balls takes 1.23 times under `Transform2d`, 1.22 ns
   against 0.99, and under `Transform3d`, 1.52 against 1.24 (#78). Taking the sign of the
@@ -121,7 +117,7 @@
 - A ray against a 2D segment is still slower than the formula in `toi`, 3.8 ns to 2.5 at `Vec2`
   and 5.8 to 3.2 under `Transform2d`, and turned in `collides` and `penetrates`, 2.5 to 1.4: a
   segment's form is two ends about an origin, where the formula's is a half vector about a
-  centre, and under a turn, both ends turn, after a test of whether the turn is none. The test
+  center, and under a turn, both ends turn, after a test of whether the turn is none. The test
   of whether a cast is at rest costs 0.5 ns of `toi` (#86). Inlined, the cold path along the
   segment's line, which takes its arguments in registers, took `toi` at `Vec2` to 3.64 ns, from
   3.87, `toi_and_exit` to 3.64, from 4.07, and `cast` to 9.35, from 9.93 (fourth review).
@@ -181,6 +177,7 @@
 
 ## Done
 
+- American spelling throughout: `centre` is `center`, in private identifiers, test names, comments and the notes, and so are `centered`, `traveling`, `maximizing`, `neighbor`, `canceled` and `disk`. The benchmarks' loops are `main`'s (#103)
 - The randomized suites' scaled runs take a profile of their own, `randomized`, release's with debug assertions on, which turns off auburn's forced inlining: 2D's suite builds in 86 s at 2.0 GB, where release takes about 11 minutes and 17 GB, and 3D's in 42 s at 1.3 GB, and both pass at 20 times the cases (#102)
 - Released 0.7.3 on crates.io: `move_and_collide`, a move that stops at its first hit, in 2D and 3D, for a game's own moves, as the city's walker standing on the ground at the edge of a ledge (#100) (#101)
 - A game's own moves: `move_and_collide`, in 2D and 3D, is `move_and_slide` stopped at its first hit, with the same skin, back along `vel` to where a hit leaves a shape, so that a character stood at the edge of a ledge by it moves only down, where by a cast down, touching, it crept off in 98 steps. A segment has no skin, as a point has none, and 2D's docs give a capsule's (#100)
@@ -190,4 +187,3 @@
 - A collider's bounding box, `Collider::bounding_box`, in 2D and 3D: exact for each built-in shape under each transformation, a ball that a bevy `Transform` stretches as an ellipse, and through the support function for a game's own shape or transformation, for a game's own grid of cells. A ball's or a box's at a position is a subtraction and an addition, and no shape's but a polygon's has a branch or a call. The randomized suites check it against the shapes in `f64` (#96)
 - Released 0.7.1 on crates.io: 3D `move_and_slide`, as 2D's (#93), and the basic pairs held in `Shape2d` or a game's own enum by their own types' formulas, up to 14 times faster (#94) (#95)
 - The basic pairs held in `Shape2d` or a game's own enum take their own types' formulas: each query hands two points, balls or boxes that `primitive` gives to itself, with colliders of their own types, behind an `if` on constants that leaves it out of every other pair's code. 2D box–box `collides` at `Vec2` takes 2.3 ns, from 13.8, to their own types' 1.0, and `toi` 3.2, from 21.7, and 3D box–box `toi` at `Vec3` 4.4, from 21.1, to 3.7; most queries take 0.9 to 1.4 times their own types' time. `enums2d` and `enums3d` time them, and the basic pairs' loops are `main`'s (#94)
-- 3D `move_and_slide`, as 2D's, with the same skin and `Slide`, but on along the crease where two obstacles meet, and stopping where a slide would turn the move back, as in a corner of three. An upright capsule walks up a curb half its radius high by its rounded bottom in one move a step, and a game steps up what is taller from the hits' normals, as a test shows. A capsule walking 20,000 steps through a city of its own never ends up inside anything, and takes about 10 ms in a release build. The `cast` docs say that a shape that touches another hits it at 0, moving away or along (#93)

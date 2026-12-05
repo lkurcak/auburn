@@ -223,7 +223,7 @@ fn slab(lo: f32, hi: f32, speed: f32) -> Option<(f32, f32)> {
 /// found within rounding, as for 2D's polygons, so the point is within that of both boxes.
 fn contact_point(a: &Cuboid, b: &Cuboid, shift: Vec3, normal: Vec3) -> Vec3 {
     let moved = Cuboid {
-        centre: a.centre + shift,
+        center: a.center + shift,
         ..*a
     };
     let pair = Pair::new(&moved, b);
@@ -231,7 +231,7 @@ fn contact_point(a: &Cuboid, b: &Cuboid, shift: Vec3, normal: Vec3) -> Vec3 {
     let on_b = Facing::of(pair.half_b, normal);
     let on_a = Facing::of(pair.half_a, -pair.vector_in_a(normal));
     let p = pair.touching(&on_b, &on_a);
-    b.centre + b.in_world(p.clamp(-pair.half_b, pair.half_b))
+    b.center + b.in_world(p.clamp(-pair.half_b, pair.half_b))
 }
 
 /// Two shapes, `a` and box `b`, in `b`'s frame, with the axes that could separate them.
@@ -261,7 +261,7 @@ trait Axes {
 
 /// Two boxes, `a` and `b`, in `b`'s frame.
 struct Pair {
-    /// From `b`'s centre to `a`'s.
+    /// From `b`'s center to `a`'s.
     offset: Vec3,
     /// Where `a` turns X, Y and Z: along its edges.
     axes: [Vec3; 3],
@@ -276,7 +276,7 @@ impl Axes for Pair {
     fn new(a: &Cuboid, b: &Cuboid) -> Self {
         let turn = Mat3::from_quat(b.rot.inverse() * a.rot);
         Self {
-            offset: b.local(a.centre),
+            offset: b.local(a.center),
             axes: [turn.x_axis, turn.y_axis, turn.z_axis],
             half_a: a.half,
             half_b: b.half,
@@ -303,7 +303,7 @@ impl Axes for Pair {
         let rows = Mat3::from_cols(axes[0], axes[1], axes[2]).transpose();
         let rows = [rows.x_axis, rows.y_axis, rows.z_axis];
         // `reach` is how far the two boxes reach along `axis` together, and `d` how far `a`'s
-        // centre is along it from `b`'s, both times its length.
+        // center is along it from `b`'s, both times its length.
         let mut test =
             |axis: Vec3, reach: f32, d: f32, speed: f32| along(axis, -reach - d, reach - d, speed);
         // Along each of `b`'s axes, `a` reaches as far as its own axes take it.
@@ -359,7 +359,7 @@ impl Pair {
     /// Where `b`'s face, edge or corner `on_b` overlaps `a`'s `on_a`, which touch, as
     /// [`contact_point`] has it: in `b`'s frame.
     fn touching(&self, on_b: &Facing, on_a: &Facing) -> Vec3 {
-        let (at_b, at_a) = (on_b.centre, self.point_of_a(on_a.centre));
+        let (at_b, at_a) = (on_b.center, self.point_of_a(on_a.center));
         match (on_b.spans, on_a.spans) {
             (Spans::Corner, _) => at_b,
             (_, Spans::Corner) => at_a,
@@ -406,7 +406,7 @@ impl Pair {
 
 /// A segment, `a`, and a box, `b`, in `b`'s frame.
 struct SegmentInBox {
-    /// From `b`'s centre to the segment's middle.
+    /// From `b`'s center to the segment's middle.
     middle: Vec3,
     /// From the segment's middle to its second end.
     half: Vec3,
@@ -420,9 +420,9 @@ impl Axes for SegmentInBox {
     fn new(a: &Segment, b: &Cuboid) -> Self {
         let [p, q] = a.ends;
         Self {
-            // From `b`'s centre to the segment's origin first, so that it is as precise far from
+            // From `b`'s center to the segment's origin first, so that it is as precise far from
             // the world's origin as near it.
-            middle: b.turned_in(a.origin - b.centre + 0.5 * (p + q)),
+            middle: b.turned_in(a.origin - b.center + 0.5 * (p + q)),
             half: b.turned_in(0.5 * (q - p)),
             half_b: b.half,
         }
@@ -444,7 +444,7 @@ impl Axes for SegmentInBox {
             half_b,
         } = *self;
         // `reach` is how far the two reach along `axis` together, and `d` how far the segment's
-        // middle is along it from `b`'s centre, both times its length.
+        // middle is along it from `b`'s center, both times its length.
         let mut test =
             |axis: Vec3, reach: f32, d: f32, speed: f32| along(axis, -reach - d, reach - d, speed);
         for i in 0..3 {
@@ -481,7 +481,7 @@ pub(super) fn segment_contact_point(a: &Segment, b: &Cuboid, shift: Vec3, normal
     let p = if reach > 0.0 && 2.0 * along.abs() <= TOLERANCE * reach {
         let dir = half / reach;
         let on_b = Facing::of(half_b, normal);
-        let at_b = on_b.centre;
+        let at_b = on_b.center;
         match on_b.spans {
             Spans::Corner => at_b,
             Spans::Face(u, w) => {
@@ -500,7 +500,7 @@ pub(super) fn segment_contact_point(a: &Segment, b: &Cuboid, shift: Vec3, normal
         // The end nearer `b` along the normal, or the middle of a segment of one point.
         middle - half * along.signum()
     };
-    b.centre + b.in_world(p.clamp(-half_b, half_b))
+    b.center + b.in_world(p.clamp(-half_b, half_b))
 }
 
 /// As found within rounding, as a fraction of a box's size: as for 2D's polygons.
@@ -509,7 +509,7 @@ const TOLERANCE: f32 = 1e-5;
 /// The face, edge or corner of a box that faces a direction, in the box's frame.
 struct Facing {
     spans: Spans,
-    centre: Vec3,
+    center: Vec3,
 }
 
 /// Which of a box's axes its face, edge or corner runs along.
@@ -540,9 +540,9 @@ impl Facing {
             [true, false, true] => Spans::Face(0, 2),
             [false, true, true] => Spans::Face(1, 2),
         };
-        let centre =
+        let center =
             Vec3::from_array([0, 1, 2].map(|k| if runs(k) { 0.0 } else { half[k].copysign(m[k]) }));
-        Self { spans, centre }
+        Self { spans, center }
     }
 
     /// For a face, the half sides along its two axes, in the box's frame.
