@@ -2,14 +2,14 @@
 
 ## Now
 
-1. Release 0.7.5, so that a game on 2D's `move_and_slide` comes to rest at the bottom of a valley
-   (#113): nothing since 0.7.4 breaks the API.
+1. A `Shape3d` enum, as 2D's `Shape2d`, for a game with 3D shapes of more than one kind: the
+   enum benchmarks in 3D hold their pairs in one of their own, as auburn3d has none.
 
 ## Later
 
 ### Base layer and upkeep
 
-- More shapes: a 3D convex hull/polyhedron shape, and a `Shape3d` enum.
+- More shapes: a 3D convex hull/polyhedron shape.
 - [Performance](backlog/performance.md): GJK, EPA and the casts that have no formula.
 - Playground: the platformer's character clings to a wall, sliding down it no faster than
   `WALL_SLIDE`, only while the wall is beside its lower half, as a jump off it needs since #55.
@@ -163,6 +163,7 @@
 
 ## Done
 
+- Released 0.7.5 on crates.io, which breaks nothing: 2D's `move_and_slide` stops a slide that turns the move back, as 3D's does, so a ball comes to rest at the bottom of a valley (#113) (#114)
 - 2D's `move_and_slide` stops where a slide would turn the move back against the way it set out, as 3D's does (#93): a ball under gravity, dropped into a valley of slopes at 20° and 40°, comes to rest at the bottom within 2 s, at `vel` zero, where it went side to side for ever, by up to 1.6 mm a step. In 2D two obstacles meet at a point, so 2D's is 3D's on a scene drawn out along z (#113)
 - Released 0.7.4 on crates.io, which breaks nothing: every public item has docs, in the queries' voice (#110), and with neither glam nor bevy, each crate fails by one `compile_error!` that says what to take (#111) (#112)
 - With neither glam nor bevy, each crate fails by one error, a `compile_error!` that says to take its default features or `bevy`, where it failed by 16, the first an unresolved `glam`. `features.yml` checks it, and the docs say a game on bevy turns the default features off (#111)
@@ -172,4 +173,3 @@
 - `cargo test --no-default-features --features bevy` compiles: the randomized suites take their f64 vectors from `bevy_math`, a dev-dependency in every feature set, where they imported `glam`, which bevy alone leaves out. Their ground truth is in glam 0.33's vectors now, not 0.32's, and they pass at 20 times the cases (#107)
 - `diff-loops.py` numbers a function's blocks in the order they come, so code that differs only by LLVM's numbers of its blocks is the same: across #87, 3D box–box `collides` under `Transform3d`, out of line, no longer counts as changed for a block 65 where it had a 66 (#106)
 - `Cargo.lock` takes `pin-project-lite` 0.2.19, where 0.2.18, which the playground's eframe and bevy take, is yanked: `cargo publish` no longer warns of it (#105)
-- Cleanup: GJK's cap of 30 support points is one constant in each crate, in `gjk.rs`, which `gjk` takes itself, where five modules had a copy each, and 2D's turned boxes take the polygons' tolerance for the side that faces a direction rather than a copy. No commented-out code was left. `pair_with_capsule`'s docs no longer say its name moves the basic pairs' loops, which #82 ended. All 912 benchmark loops are `main`'s (#104)
