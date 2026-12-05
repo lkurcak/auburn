@@ -5,7 +5,7 @@
 
 use crate::truth::Geometry;
 use auburn2d::prelude::*;
-use glam::DVec2;
+use bevy_math::DVec2;
 use std::cmp::Ordering;
 use std::fmt::Debug;
 

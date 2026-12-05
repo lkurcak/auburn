@@ -12,7 +12,8 @@ repository = "https://github.com/lkurcak/auburn/"
 glam = { version = "0.32.0", features = ["approx"] }
 # Only ECS and math: users pick Bevy's rendering, audio etc. themselves.
 bevy = { version = "0.20.0", default-features = false }
-# Tests compare bevy's vectors with `approx`.
+# Tests compare bevy's vectors with `approx`, and the randomized suites' ground truth takes its
+# f64 vectors from here, so that they build with bevy's vectors or glam's.
 bevy_math = { version = "0.20.0", default-features = false, features = ["approx", "std"] }
 approx = "0.5"
 test-log = "0.2"
