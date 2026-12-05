@@ -19,10 +19,11 @@ mod hull;
 /// origin. Its vertices are shared through an `Arc`, so that a clone of it is cheap.
 ///
 /// Against a point, a box, a segment or another polyhedron, its queries take the separating axis
-/// test, along its faces' normals and its edges' directions, which it keeps beside its vertices,
-/// as long as it is no larger than a rock of a game's level: with more than 64 vertices, or
-/// against another of more than 20, they go through the shapes' support functions, as a shape of
-/// the game's own does, and so do its pairs with a ball and a capsule. See [`Shape`].
+/// test, along its faces' normals and its edges' directions, which it keeps beside its vertices.
+/// Its work grows with the pairs of an edge of each shape, so it takes a box against a polyhedron
+/// of up to about 30 vertices, as a level's rocks, and two of up to about 7 each, as its ramps and
+/// crates. Larger pairs, and its pairs with a ball and a capsule, go through the shapes' support
+/// functions, as a shape of the game's own does: see [`Shape`].
 ///
 /// # Examples
 ///
@@ -228,10 +229,8 @@ impl Features {
 pub(crate) fn span(xs: &[f32], ys: &[f32], zs: &[f32], axis: Vec3) -> (f32, f32) {
     let mut lo = [f32::INFINITY; LANES];
     let mut hi = [f32::NEG_INFINITY; LANES];
-    for ((x, y), z) in (xs.chunks_exact(LANES))
-        .zip(ys.chunks_exact(LANES))
-        .zip(zs.chunks_exact(LANES))
-    {
+    let chunks = <[f32]>::as_chunks::<LANES>;
+    for ((x, y), z) in (chunks(xs).0.iter()).zip(chunks(ys).0).zip(chunks(zs).0) {
         for k in 0..LANES {
             let d = x[k] * axis.x + y[k] * axis.y + z[k] * axis.z;
             lo[k] = if d < lo[k] { d } else { lo[k] };

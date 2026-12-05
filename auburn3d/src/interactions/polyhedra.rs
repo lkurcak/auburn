@@ -9,7 +9,7 @@
 //! directions are faces of the set of the moves that put one shape onto the other (Gregorius, "The
 //! Separating Axis Test between Convex Polyhedra", GDC 2013), and the others are left out: a box's
 //! edges against a rock's, whose arcs cross about one box edge's circle in five, make about 30
-//! axes, of 141.
+//! axes, of about 140.
 //!
 //! A shape is taken where a uniform scale and a turn put it, and a polyhedron's span along an axis
 //! is worked out over all its vertices, [`LANES`] at a time. So the test pays only for a polyhedron
@@ -330,11 +330,29 @@ fn with(form: Form, poly: Polyhedron<'_>) -> Option<Pair<'_>> {
 /// frame at once.
 const MAX_VERTICES: usize = 64;
 
-/// Whether the separating axis test is faster than the support functions for `pair`.
+/// The most pairs of an edge's direction of each shape that the test takes, a box having 3, a
+/// segment 1 and a point none: their cross products are the axes it may test, each across every
+/// vertex. Random hulls under a `Transform3d`, against support functions: two of 6 vertices each,
+/// about 144 pairs, take 0.4 to 0.8 times their time, two of 8, about 310, 1.1 times in `collides`
+/// and 0.6 in the casts, and two of 10, about 550, 2.5 times in `collides`. A box against one of
+/// 20 points, about 145 pairs, takes as long in `collides` and 0.3 to 0.5 times in the others, and
+/// against one of 32, about 220, 1.3 times in `collides` and 0.4 to 0.6 in the others.
+///
+/// One limit for every query, so that a cast at rest takes the same test as `collides`, and the
+/// two agree.
+const MAX_EDGE_PAIRS: usize = 256;
+
+/// Whether the separating axis test is faster than the support functions for `pair`, by
+/// [`MAX_EDGE_PAIRS`].
 fn pays(pair: &Pair<'_>) -> bool {
+    let edges = |p: &Polyhedron<'_>| p.features.edges.len();
     match pair {
-        Pair::Point(..) | Pair::Box(..) | Pair::Segment(..) => true,
-        Pair::Polyhedra(a, _) => a.features.xs.len() <= MAX_VERTICES,
+        Pair::Point(..) => true,
+        Pair::Segment(_, b) => edges(b) <= MAX_EDGE_PAIRS,
+        Pair::Box(_, b) => 3 * edges(b) <= MAX_EDGE_PAIRS,
+        Pair::Polyhedra(a, b) => {
+            a.features.xs.len() <= MAX_VERTICES && edges(a) * edges(b) <= MAX_EDGE_PAIRS
+        }
     }
 }
 

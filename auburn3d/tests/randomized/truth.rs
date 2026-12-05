@@ -130,16 +130,16 @@ impl Polyhedron {
             .fold(f64::NEG_INFINITY, f64::max)
     }
 
-    /// Its point nearest to `x`: `x` itself if it is inside. Outside, it is on a face whose plane
-    /// `x` is beyond, as the way from it to `x` is a sum of the normals of the faces it is on,
-    /// each by a weight of at least 0.
+    /// Its point nearest to `x`: `x` itself if it is inside, and outside, the nearest of its
+    /// faces'. Each face of more than three corners is several triangles, whose planes differ by
+    /// a rounding: taken only among the faces whose plane `x` is beyond, as the nearest is on one,
+    /// a point on such a face was nearest to the edge of a triangle of it, 0.08 away.
     fn nearest(&self, x: DVec3) -> DVec3 {
         if self.beyond(x) <= 0.0 {
             return x;
         }
-        (self.triangles.iter().zip(&self.planes))
-            .filter(|(_, (n, d))| n.dot(x) > *d)
-            .map(|(t, _)| nearest_on_triangle(x, t.map(|i| self.points[i])))
+        (self.triangles.iter())
+            .map(|t| nearest_on_triangle(x, t.map(|i| self.points[i])))
             .min_by(|p, q| (*p - x).length().total_cmp(&(*q - x).length()))
             .expect("a polyhedron has faces")
     }
