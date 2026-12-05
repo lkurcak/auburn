@@ -4,13 +4,30 @@ use std::ops::Mul;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "bevy", derive(bevy::prelude::Component))]
-/// Apply translation, rotation, and scale in this order:
-/// 1. Scale
-/// 2. Rotate
-/// 3. Translate
+/// Places a shape by a scale, then a turn about its origin, then a move: `apply(p)` is
+/// `rotation * (scale * p) + translation`. The scale is the same along every axis, so a ball stays
+/// a ball and a box a box.
+///
+/// # Examples
+///
+/// ```
+/// use auburn3d::prelude::*;
+/// use std::f32::consts::FRAC_PI_2;
+///
+/// // Twice as large, turned by a quarter turn about z, and moved to (5, 0, 0): the point
+/// // (1, 0.5, 1) goes to (2, 1, 2), then to (-1, 2, 2), then to (4, 2, 2).
+/// let transform = Transform3d::from_translation(Vec3::new(5.0, 0.0, 0.0))
+///     .with_rotation(Quat::from_rotation_z(FRAC_PI_2))
+///     .with_scale(2.0);
+/// let p = transform.apply(Vec3::new(1.0, 0.5, 1.0));
+/// assert!((p - Vec3::new(4.0, 2.0, 2.0)).length() < 1e-6);
+/// ```
 pub struct Transform3d {
+    /// Where it moves the shape's origin to.
     pub translation: Vec3,
+    /// How it turns the shape, about its origin: a quaternion of unit length.
     pub rotation: Quat,
+    /// How many times larger it makes the shape.
     pub scale: f32,
 }
 
@@ -43,12 +60,14 @@ impl Transformation3d for Transform3d {
 }
 
 impl Transform3d {
+    /// The transformation that leaves a shape as it is: a scale of 1, no turn and no move.
     pub const IDENTITY: Self = Self {
         translation: Vec3::ZERO,
         rotation: Quat::IDENTITY,
         scale: 1.0,
     };
 
+    /// A move by `translation` alone.
     pub const fn from_translation(translation: Vec3) -> Self {
         Self {
             translation,
@@ -57,6 +76,7 @@ impl Transform3d {
         }
     }
 
+    /// A turn by `rotation` alone.
     pub const fn from_rotation(rotation: Quat) -> Self {
         Self {
             translation: Vec3::ZERO,
@@ -65,6 +85,7 @@ impl Transform3d {
         }
     }
 
+    /// A scale by `scale` alone.
     pub const fn from_scale(scale: f32) -> Self {
         Self {
             translation: Vec3::ZERO,
@@ -73,16 +94,19 @@ impl Transform3d {
         }
     }
 
+    /// This transformation with `translation` in place of its own.
     pub const fn with_translation(mut self, translation: Vec3) -> Self {
         self.translation = translation;
         self
     }
 
+    /// This transformation with `rotation` in place of its own.
     pub const fn with_rotation(mut self, rotation: Quat) -> Self {
         self.rotation = rotation;
         self
     }
 
+    /// This transformation with `scale` in place of its own.
     pub const fn with_scale(mut self, scale: f32) -> Self {
         self.scale = scale;
         self
@@ -112,8 +136,8 @@ impl Transform3d {
 impl Mul<Transform3d> for Transform3d {
     type Output = Transform3d;
 
-    /// Compose two transformations.
-    /// `a * b` applies `b` first, then `a`.
+    /// This transformation after `rhs`, as [`compose`](Self::compose) gives: `a * b` applies `b`
+    /// first, then `a`.
     fn mul(self, rhs: Transform3d) -> Self::Output {
         self.compose(&rhs)
     }
@@ -122,7 +146,7 @@ impl Mul<Transform3d> for Transform3d {
 impl Mul<Vec3> for Transform3d {
     type Output = Vec3;
 
-    /// Apply the transformation to a point.
+    /// Where the point `rhs` ends up, as [`apply`](Transformation3d::apply) gives.
     fn mul(self, rhs: Vec3) -> Self::Output {
         self.apply(rhs)
     }

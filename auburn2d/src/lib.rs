@@ -133,6 +133,7 @@
 //!   as a 2D camera shows it: its scale can stretch and mirror a shape.
 
 #![deny(clippy::mod_module_files)]
+#![warn(missing_docs)]
 
 mod algorithm;
 pub mod cast;
@@ -150,6 +151,9 @@ pub use bevy::prelude::Vec2;
 pub use glam::Vec2;
 pub use rotation2d::Rotation2d;
 
+/// What a game names, in one `use auburn2d::prelude::*;`: the shapes, the transformations,
+/// [`Collider`](crate::prelude::Collider), what the queries give, the traits that a game's own
+/// shapes and transformations implement, and `Vec2` and [`Rotation2d`].
 pub mod prelude {
     pub use crate::cast::CastHit;
     pub use crate::collider::Collider;

@@ -5,13 +5,15 @@ use super::Shape;
 
 #[derive(Debug, Clone, Copy, Default)]
 #[cfg_attr(feature = "bevy", derive(bevy::prelude::Component))]
-/// A ball (sphere) shape defined by a radius.
+/// A ball: the points within `radius` of its frame's origin. A bullet, a boulder, or a
+/// character that rolls.
 pub struct Ball {
+    /// How far it reaches from its center.
     pub radius: f32,
 }
 
 impl Ball {
-    /// Creates a new `Ball` with the given radius.
+    /// A ball of `radius`.
     pub const fn new(radius: f32) -> Self {
         Self { radius }
     }
@@ -21,7 +23,8 @@ impl Ball {
         (4.0 / 3.0) * std::f32::consts::PI * self.radius * self.radius * self.radius
     }
 
-    /// Creates a `Collider` with this shape placed by `transformation`.
+    /// This ball where `transformation` puts it: a [`Collider`](crate::prelude::Collider), which
+    /// borrows both, and which every query takes.
     pub fn at<'a, T: crate::transformation::Transformation3d>(
         &'a self,
         transformation: &'a T,

@@ -5,11 +5,12 @@ use std::ops::Mul;
 use super::Transformation3d;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-/// A transformation representing a uniform scale followed by a translation.
-///
-/// This transformation is defined by `x' = scale * x + translation`.
+/// Places a shape by a scale, then a move: `apply(p)` is `scale * p + translation`. It never
+/// turns a shape, as a [`Transform3d`](crate::prelude::Transform3d) can.
 pub struct ScaleTranslate3d {
+    /// Where it moves the shape's origin to.
     pub translation: Vec3,
+    /// How many times larger it makes the shape.
     pub scale: f32,
 }
 
@@ -40,13 +41,13 @@ impl Default for ScaleTranslate3d {
 }
 
 impl ScaleTranslate3d {
-    /// The identity transformation (scale 1.0, translation zero).
+    /// The transformation that leaves a shape as it is: a scale of 1 and no move.
     pub const IDENTITY: Self = Self {
         translation: Vec3::ZERO,
         scale: 1.0,
     };
 
-    /// Creates a transformation with the given uniform scale and zero translation.
+    /// A scale by `scale` alone.
     pub const fn from_scale(scale: f32) -> Self {
         Self {
             translation: Vec3::ZERO,
@@ -54,7 +55,7 @@ impl ScaleTranslate3d {
         }
     }
 
-    /// Creates a transformation with the given translation and scale 1.0.
+    /// A move by `translation` alone.
     pub const fn from_translation(translation: Vec3) -> Self {
         Self {
             translation,
@@ -62,19 +63,19 @@ impl ScaleTranslate3d {
         }
     }
 
-    /// Returns a new transformation with the same translation but a new scale.
+    /// This transformation with `scale` in place of its own.
     pub const fn with_scale(mut self, scale: f32) -> Self {
         self.scale = scale;
         self
     }
 
-    /// Returns a new transformation with the same scale but a new translation.
+    /// This transformation with `translation` in place of its own.
     pub const fn with_translation(mut self, translation: Vec3) -> Self {
         self.translation = translation;
         self
     }
 
-    /// Creates a new transformation with the given translation and scale.
+    /// A scale by `scale`, then a move by `translation`.
     pub const fn new(translation: Vec3, scale: f32) -> Self {
         Self { translation, scale }
     }
@@ -100,8 +101,8 @@ impl ScaleTranslate3d {
 impl Mul<ScaleTranslate3d> for ScaleTranslate3d {
     type Output = ScaleTranslate3d;
 
-    /// Compose two transformations.
-    /// `a * b` applies `b` first, then `a`.
+    /// This transformation after `rhs`, as [`compose`](Self::compose) gives: `a * b` applies `b`
+    /// first, then `a`.
     fn mul(self, rhs: ScaleTranslate3d) -> Self::Output {
         self.compose(&rhs)
     }
@@ -110,7 +111,7 @@ impl Mul<ScaleTranslate3d> for ScaleTranslate3d {
 impl Mul<Vec3> for ScaleTranslate3d {
     type Output = Vec3;
 
-    /// Apply the transformation to a point.
+    /// Where the point `rhs` ends up, as [`apply`](Transformation3d::apply) gives.
     fn mul(self, rhs: Vec3) -> Self::Output {
         self.apply(rhs)
     }

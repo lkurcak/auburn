@@ -4,13 +4,30 @@ use std::ops::Mul;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "bevy", derive(bevy::prelude::Component))]
-/// Apply translation, rotation, and scale in this order:
-/// 1. Scale
-/// 1. Rotate
-/// 1. Translate
+/// Places a shape by a scale, then a turn about its origin, then a move: `apply(p)` is
+/// `rotation * (scale * p) + translation`. The scale is the same along both axes, so a ball stays
+/// a ball and a box a box.
+///
+/// # Examples
+///
+/// ```
+/// use auburn2d::prelude::*;
+/// use std::f32::consts::FRAC_PI_2;
+///
+/// // Twice as large, turned by a quarter turn, and moved to (5, 0): the point (1, 0.5) goes to
+/// // (2, 1), then to (-1, 2), then to (4, 2).
+/// let transform = Transform2d::from_translation(Vec2::new(5.0, 0.0))
+///     .with_angle(FRAC_PI_2)
+///     .with_scale(2.0);
+/// let p = transform.apply(Vec2::new(1.0, 0.5));
+/// assert!((p - Vec2::new(4.0, 2.0)).length() < 1e-6);
+/// ```
 pub struct Transform2d {
+    /// Where it moves the shape's origin to.
     pub translation: Vec2,
+    /// How far it turns the shape, about its origin.
     pub rotation: Rotation2d,
+    /// How many times larger it makes the shape.
     pub scale: f32,
 }
 
@@ -43,12 +60,14 @@ impl Transformation2d for Transform2d {
 }
 
 impl Transform2d {
+    /// The transformation that leaves a shape as it is: a scale of 1, no turn and no move.
     pub const IDENTITY: Self = Self {
         translation: Vec2::ZERO,
         rotation: Rotation2d::IDENTITY,
         scale: 1.0,
     };
 
+    /// A move by `translation` alone.
     pub const fn from_translation(translation: Vec2) -> Self {
         Self {
             translation,
@@ -56,6 +75,7 @@ impl Transform2d {
         }
     }
 
+    /// A turn by `angle` alone, in radians from +x toward +y.
     pub fn from_angle(angle: f32) -> Self {
         Self {
             rotation: Rotation2d::from_angle(angle),
@@ -63,6 +83,7 @@ impl Transform2d {
         }
     }
 
+    /// A turn by `rotation` alone.
     pub const fn from_rotation(rotation: Rotation2d) -> Self {
         Self {
             rotation,
@@ -70,6 +91,7 @@ impl Transform2d {
         }
     }
 
+    /// A scale by `scale` alone.
     pub const fn from_scale(scale: f32) -> Self {
         Self {
             scale,
@@ -77,21 +99,26 @@ impl Transform2d {
         }
     }
 
+    /// This transformation with `translation` in place of its own.
     pub const fn with_translation(mut self, translation: Vec2) -> Self {
         self.translation = translation;
         self
     }
 
+    /// This transformation turning by `angle` in place of its own rotation, in radians from +x
+    /// toward +y.
     pub fn with_angle(mut self, angle: f32) -> Self {
         self.rotation = Rotation2d::from_angle(angle);
         self
     }
 
+    /// This transformation with `rotation` in place of its own.
     pub const fn with_rotation(mut self, rotation: Rotation2d) -> Self {
         self.rotation = rotation;
         self
     }
 
+    /// This transformation with `scale` in place of its own.
     pub const fn with_scale(mut self, scale: f32) -> Self {
         self.scale = scale;
         self
@@ -123,8 +150,8 @@ impl Transform2d {
 impl Mul<Transform2d> for Transform2d {
     type Output = Transform2d;
 
-    /// Compose two transformations.
-    /// `a * b` applies `b` first, then `a`.
+    /// This transformation after `rhs`, as [`compose`](Self::compose) gives: `a * b` applies `b`
+    /// first, then `a`.
     fn mul(self, rhs: Transform2d) -> Self::Output {
         self.compose(&rhs)
     }
@@ -133,7 +160,7 @@ impl Mul<Transform2d> for Transform2d {
 impl Mul<Vec2> for Transform2d {
     type Output = Vec2;
 
-    /// Apply the transformation to a point.
+    /// Where the point `rhs` ends up, as [`apply`](Transformation2d::apply) gives.
     fn mul(self, rhs: Vec2) -> Self::Output {
         self.apply(rhs)
     }

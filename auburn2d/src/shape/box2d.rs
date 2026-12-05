@@ -5,31 +5,29 @@ use super::Shape;
 
 #[derive(Debug, Clone, Copy, Default)]
 #[cfg_attr(feature = "bevy", derive(bevy::prelude::Component))]
-/// A 2D box (rectangle) defined by its half-size (extents).
-///
-/// The box is centered at the origin of its local frame.
-/// `half_size` represents the distance from the center to the edges along the X and Y axes.
+/// A box, from `-half_size` to `half_size` along its frame's axes, around its origin: a crate, a
+/// tile, a platform or a wall.
 ///
 /// # Examples
 ///
 /// ```
 /// use auburn2d::prelude::*;
-/// use auburn2d::Vec2;
 ///
 /// let box2d = Box2d::new(Vec2::new(1.0, 2.0));
 /// assert_eq!(box2d.half_size, Vec2::new(1.0, 2.0));
 /// ```
 pub struct Box2d {
+    /// How far it reaches from its center along x and along y: half its width and its height.
     pub half_size: Vec2,
 }
 
 impl Box2d {
-    /// Creates a new `Box2d` from half-extents.
+    /// A box from `-half_size` to `half_size`.
     pub const fn new(half_size: Vec2) -> Self {
         Self { half_size }
     }
 
-    /// Creates a square `Box2d` with side length `2.0 * half_size`.
+    /// A square box that reaches `half_size` from its center each way: `2 * half_size` wide.
     ///
     /// # Examples
     ///
@@ -49,7 +47,8 @@ impl Box2d {
         self.half_size.x * self.half_size.y * 4.0
     }
 
-    /// Creates a `Collider` with this shape placed by `transformation`.
+    /// This box where `transformation` puts it: a [`Collider`](crate::prelude::Collider), which
+    /// borrows both, and which every query takes.
     pub fn at<'a, T: crate::transformation::Transformation2d>(
         &'a self,
         transformation: &'a T,

@@ -4,26 +4,33 @@ use crate::cast::CastHit;
 use crate::{shape::Shape, transformation::Transformation2d};
 
 #[derive(Debug)]
-/// A collision primitive consisting of a shape and the transformation that places it.
+/// A shape where a transformation puts it: what every query takes, of itself and another. A
+/// shape's `at` makes one, as `ball.at(&pos)` does.
 ///
-/// The `Collider` struct combines a geometric shape (like a `Ball` or `Box2d`) with a
-/// transformation (its translation, rotation and scale) to define a physical object in space.
+/// It borrows the shape and the transformation, so a game keeps both where it likes, as a
+/// level's walls in one list and their places in another, and makes a collider for each query.
 ///
 /// # Examples
 ///
 /// ```
 /// use auburn2d::prelude::*;
-/// use auburn2d::Vec2;
 ///
+/// // A ball of radius 1 at x = 10, and the same ball made twice as large.
 /// let ball = Ball::new(1.0);
-/// let position = ScaleTranslate2d::from_translation(Vec2::new(10.0, 0.0));
-/// // You can create a collider directly:
-/// let collider = Collider::new(&ball, &position);
-/// // Or use the more ergonomic `.at()` method on the shape:
-/// let collider_at = ball.at(&position);
+/// let at = Vec2::new(10.0, 0.0);
+/// assert_eq!(ball.at(&at).support(Vec2::X), Vec2::new(11.0, 0.0));
+/// let larger = ScaleTranslate2d::new(at, 2.0);
+/// assert_eq!(ball.at(&larger).support(Vec2::X), Vec2::new(12.0, 0.0));
+///
+/// // A point at x = 11.5 is outside the ball, but inside the larger one.
+/// let point_at = Vec2::new(11.5, 0.0);
+/// assert!(!Point.at(&point_at).collides(&ball.at(&at)));
+/// assert!(Point.at(&point_at).collides(&ball.at(&larger)));
 /// ```
 pub struct Collider<'a, S: Shape, T: Transformation2d> {
+    /// The shape, in its own frame.
     pub shape: &'a S,
+    /// What puts the shape in the world.
     pub transformation: &'a T,
 }
 
@@ -36,7 +43,20 @@ impl<S: Shape, T: Transformation2d> Clone for Collider<'_, S, T> {
 impl<S: Shape, T: Transformation2d> Copy for Collider<'_, S, T> {}
 
 impl<'a, S: Shape, T: Transformation2d> Collider<'a, S, T> {
-    /// Creates a new `Collider` from a shape and a transformation.
+    /// `shape` where `transformation` puts it, as `shape.at(transformation)` does. It is a
+    /// `const fn`, for a collider in a `const` or a `static`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use auburn2d::prelude::*;
+    ///
+    /// // A level's floor, 20 wide, whose top is at y = 0.
+    /// static FLOOR: Collider<Box2d, Vec2> =
+    ///     Collider::new(&Box2d::new(Vec2::new(10.0, 1.0)), &Vec2::new(0.0, -1.0));
+    ///
+    /// assert!(Point.at(&Vec2::new(3.0, -0.5)).collides(&FLOOR));
+    /// ```
     pub const fn new(shape: &'a S, transformation: &'a T) -> Self {
         Self {
             shape,
@@ -108,7 +128,6 @@ impl<'a, S: Shape, T: Transformation2d> Collider<'a, S, T> {
     ///
     /// ```
     /// use auburn2d::prelude::*;
-    /// use auburn2d::Vec2;
     ///
     /// let ball = Ball::new(1.0);
     /// let t1 = ScaleTranslate2d::from_translation(Vec2::new(0.0, 0.0));
@@ -137,7 +156,6 @@ impl<'a, S: Shape, T: Transformation2d> Collider<'a, S, T> {
     ///
     /// ```
     /// use auburn2d::prelude::*;
-    /// use auburn2d::Vec2;
     ///
     /// // Two balls of radius 1, 1.5 apart, overlap by 0.5.
     /// let ball = Ball::new(1.0);
@@ -167,7 +185,6 @@ impl<'a, S: Shape, T: Transformation2d> Collider<'a, S, T> {
     ///
     /// ```
     /// use auburn2d::prelude::*;
-    /// use auburn2d::Vec2;
     ///
     /// let ball = Ball::new(1.0);
     /// let t1 = Vec2::new(0.0, 0.0);
@@ -195,7 +212,6 @@ impl<'a, S: Shape, T: Transformation2d> Collider<'a, S, T> {
     ///
     /// ```
     /// use auburn2d::prelude::*;
-    /// use auburn2d::Vec2;
     ///
     /// // A ball moving right at 2 meets a wall whose left side is at x = 3.
     /// let ball = Ball::new(1.0);
@@ -232,7 +248,6 @@ impl<'a, S: Shape, T: Transformation2d> Collider<'a, S, T> {
     ///
     /// ```
     /// use auburn2d::prelude::*;
-    /// use auburn2d::Vec2;
     ///
     /// // A bullet flies right at 500 a second, at a wall 2 thick whose left side is at x = 4.
     /// let wall = Box2d::new(Vec2::new(1.0, 5.0));

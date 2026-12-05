@@ -5,20 +5,20 @@ use super::Shape;
 
 #[derive(Debug, Clone, Copy, Default)]
 #[cfg_attr(feature = "bevy", derive(bevy::prelude::Component))]
-/// A 3D box (cuboid) defined by its half-size (extents).
-///
-/// The box is centered at the origin of its local frame.
+/// A box, from `-half_size` to `half_size` along its frame's axes, around its origin: a crate, a
+/// wall, a step or a floor.
 pub struct Box3d {
+    /// How far it reaches from its center along x, y and z: half its width, height and depth.
     pub half_size: Vec3,
 }
 
 impl Box3d {
-    /// Creates a new `Box3d` from half-extents.
+    /// A box from `-half_size` to `half_size`.
     pub const fn new(half_size: Vec3) -> Self {
         Self { half_size }
     }
 
-    /// Creates a cube `Box3d` with side length `2.0 * half_size`.
+    /// A cube that reaches `half_size` from its center each way: `2 * half_size` wide.
     pub const fn cube(half_size: f32) -> Self {
         Self::new(Vec3::new(half_size, half_size, half_size))
     }
@@ -28,7 +28,8 @@ impl Box3d {
         self.half_size.x * self.half_size.y * self.half_size.z * 8.0
     }
 
-    /// Creates a `Collider` with this shape placed by `transformation`.
+    /// This box where `transformation` puts it: a [`Collider`](crate::prelude::Collider), which
+    /// borrows both, and which every query takes.
     pub fn at<'a, T: crate::transformation::Transformation3d>(
         &'a self,
         transformation: &'a T,

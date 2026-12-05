@@ -6,15 +6,13 @@ use std::ops::Mul;
 use super::Transformation2d;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-/// A transformation representing a uniform scale followed by a translation.
-///
-/// This transformation is defined by `x' = scale * x + translation`.
+/// Places a shape by a scale, then a move: `apply(p)` is `scale * p + translation`. It never
+/// turns a shape, as a [`Transform2d`](crate::prelude::Transform2d) can.
 ///
 /// # Examples
 ///
 /// ```
 /// use auburn2d::prelude::*;
-/// use auburn2d::Vec2;
 ///
 /// let transform = ScaleTranslate2d::new(Vec2::new(10.0, 5.0), 2.0);
 /// let point = Vec2::new(1.0, 1.0);
@@ -23,7 +21,9 @@ use super::Transformation2d;
 /// assert_eq!(transformed, Vec2::new(12.0, 7.0));
 /// ```
 pub struct ScaleTranslate2d {
+    /// Where it moves the shape's origin to.
     pub translation: Vec2,
+    /// How many times larger it makes the shape.
     pub scale: f32,
 }
 
@@ -50,8 +50,8 @@ impl Transformation2d for ScaleTranslate2d {
 impl Mul<ScaleTranslate2d> for ScaleTranslate2d {
     type Output = ScaleTranslate2d;
 
-    /// Compose two transformations.
-    /// `a * b` applies `b` first, then `a`.
+    /// This transformation after `rhs`, as [`compose`](Self::compose) gives: `a * b` applies `b`
+    /// first, then `a`.
     fn mul(self, rhs: ScaleTranslate2d) -> Self::Output {
         self.compose(&rhs)
     }
@@ -60,33 +60,32 @@ impl Mul<ScaleTranslate2d> for ScaleTranslate2d {
 impl Mul<Vec2> for ScaleTranslate2d {
     type Output = Vec2;
 
-    /// Apply the transformation to a point.
+    /// Where the point `rhs` ends up, as [`apply`](Transformation2d::apply) gives.
     fn mul(self, rhs: Vec2) -> Self::Output {
         self.apply(rhs)
     }
 }
 
 impl Default for ScaleTranslate2d {
-    /// Returns the identity transformation.
+    /// [`IDENTITY`](Self::IDENTITY).
     fn default() -> Self {
         Self::IDENTITY
     }
 }
 
 impl ScaleTranslate2d {
-    /// The identity transformation (scale 1.0, translation (0, 0)).
+    /// The transformation that leaves a shape as it is: a scale of 1 and no move.
     pub const IDENTITY: Self = Self {
         translation: Vec2::ZERO,
         scale: 1.0,
     };
 
-    /// Creates a transformation with the given uniform scale and zero translation.
+    /// A scale by `scale` alone.
     ///
     /// # Examples
     ///
     /// ```
     /// use auburn2d::prelude::*;
-    /// use auburn2d::Vec2;
     ///
     /// let tr = ScaleTranslate2d::from_scale(2.0);
     /// assert_eq!(tr.scale, 2.0);
@@ -99,13 +98,12 @@ impl ScaleTranslate2d {
         }
     }
 
-    /// Creates a transformation with the given translation and scale 1.0.
+    /// A move by `translation` alone.
     ///
     /// # Examples
     ///
     /// ```
     /// use auburn2d::prelude::*;
-    /// use auburn2d::Vec2;
     ///
     /// let tr = ScaleTranslate2d::from_translation(Vec2::new(1.0, 2.0));
     /// assert_eq!(tr.translation, Vec2::new(1.0, 2.0));
@@ -118,19 +116,19 @@ impl ScaleTranslate2d {
         }
     }
 
-    /// Returns a new transformation with the same translation but a new scale.
+    /// This transformation with `scale` in place of its own.
     pub const fn with_scale(mut self, scale: f32) -> Self {
         self.scale = scale;
         self
     }
 
-    /// Returns a new transformation with the same scale but a new translation.
+    /// This transformation with `translation` in place of its own.
     pub const fn with_translation(mut self, translation: Vec2) -> Self {
         self.translation = translation;
         self
     }
 
-    /// Creates a new transformation with the given translation and scale.
+    /// A scale by `scale`, then a move by `translation`.
     pub const fn new(translation: Vec2, scale: f32) -> Self {
         Self { translation, scale }
     }

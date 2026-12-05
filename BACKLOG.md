@@ -2,7 +2,11 @@
 
 ## Now
 
-1. [Docs: missing docs, and older ones in another voice](backlog/docs.md)
+1. With neither glam nor bevy, as `default-features = false` without `bevy`, each crate fails to
+   build by 16 errors, the first an unresolved `glam`, whose help says to add it as a crate. A
+   `compile_error!` could say to take the default features or `bevy` (sixth review).
+1. Release 0.7.4, so that docs.rs shows the docs of #110 and the `compile_error!`: nothing since
+   0.7.3 breaks the API.
 
 ## Later
 
@@ -33,9 +37,6 @@
 - no_std. Tried and reverted in 2024; the CI no-std job exists but is skipped. Low priority.
 - With `--all-features`, cargo warns that the optional `glam` dependency is unused in both crates,
   because bevy's `Vec3` wins (cargo's `unused_dependencies` lint).
-- With neither glam nor bevy, as `default-features = false` without `bevy`, each crate fails to
-  build by 16 errors, the first an unresolved `glam`, whose help says to add it as a crate. A
-  `compile_error!` could say to take the default features or `bevy` (sixth review).
 - On steps shorter than about 1/1000 s, `move_and_slide` finds what a character touches where
   `vel` would take it into the skin, well ahead along a floor: at 10,000 steps a second, a
   character of size 0.5 running at 5 under gravity 30 stops hitting a floor 0.2 before its end,
@@ -172,6 +173,7 @@
 
 ## Done
 
+- Every public item has docs, and `#![warn(missing_docs)]` keeps it so: `Point`, `Shape2d`, `Shape::at`, `Primitive`'s variants, the shapes' fields, the transformations' constructors and fields, and the modules, 43 in 2D and 32 in 3D. `Collider`'s, the shapes', the transformations' and `Rotation2d`'s older docs are in the queries' voice, and no example imports `Vec2` or `Vec3` beside the prelude (#110)
 - The sixth review: the API is still the same in 2D and 3D, and `move_and_collide` isn't a second `move_and_slide`. #100's written-out `move_and_slide`, #102's build times, #104's cleanup and #106's script hold, and every benchmark loop is #99's. glam 0.33 waits for the next release that breaks the API. The docs item moves to Now (#109)
 - CI checks both crates in the feature sets a game takes them with, as well as with `--all-features`: their default features and bevy alone, by `features.yml`, a workflow of auburn's own that forge-config lists, with clippy, the tests and the docs, on Linux (#108)
 - `cargo test --no-default-features --features bevy` compiles: the randomized suites take their f64 vectors from `bevy_math`, a dev-dependency in every feature set, where they imported `glam`, which bevy alone leaves out. Their ground truth is in glam 0.33's vectors now, not 0.32's, and they pass at 20 times the cases (#107)
@@ -181,4 +183,3 @@
 - American spelling throughout: `centre` is `center`, in private identifiers, test names, comments and the notes, and so are `centered`, `traveling`, `maximizing`, `neighbor`, `canceled` and `disk`. The benchmarks' loops are `main`'s (#103)
 - The randomized suites' scaled runs take a profile of their own, `randomized`, release's with debug assertions on, which turns off auburn's forced inlining: 2D's suite builds in 86 s at 2.0 GB, where release takes about 11 minutes and 17 GB, and 3D's in 42 s at 1.3 GB, and both pass at 20 times the cases (#102)
 - Released 0.7.3 on crates.io: `move_and_collide`, a move that stops at its first hit, in 2D and 3D, for a game's own moves, as the city's walker standing on the ground at the edge of a ledge (#100) (#101)
-- A game's own moves: `move_and_collide`, in 2D and 3D, is `move_and_slide` stopped at its first hit, with the same skin, back along `vel` to where a hit leaves a shape, so that a character stood at the edge of a ledge by it moves only down, where by a cast down, touching, it crept off in 98 steps. A segment has no skin, as a point has none, and 2D's docs give a capsule's (#100)

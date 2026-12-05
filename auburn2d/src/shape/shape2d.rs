@@ -4,11 +4,43 @@ use crate::shape::Primitive;
 
 #[derive(Debug, Clone, Copy)]
 #[cfg_attr(feature = "bevy", derive(bevy::prelude::Component))]
+/// Any of the built-in shapes but a polygon, as one type: a game whose things come in several
+/// shapes keeps them in one list, or as one component, and each query takes two of them by the
+/// formulas of the shapes they are.
+///
+/// It is `Copy`, and its constructors are `const fn`, so it has no [`Poly2d`], whose vertices are
+/// an `Arc`. A game with polygons and other shapes in one enum makes its own, which implements
+/// [`Shape`] and hands out each one's [`primitive`](Shape::primitive), as this one does.
+///
+/// # Examples
+///
+/// ```
+/// use auburn2d::prelude::*;
+///
+/// // A level's floor, a coin above it and a slope, each where it is.
+/// let level = [
+///     (Shape2d::box2d(Vec2::new(5.0, 0.5)), Vec2::new(0.0, -1.0)),
+///     (Shape2d::ball(0.25), Vec2::new(2.0, 0.5)),
+///     (Shape2d::segment(Vec2::new(-1.0, 0.0), Vec2::new(1.0, 1.0)), Vec2::new(-3.0, 0.0)),
+/// ];
+///
+/// // A player 1 wide at (2, 0) stands on the floor, as touching counts, and has the coin, but
+/// // isn't on the slope.
+/// let player = Box2d::square(0.5);
+/// let at = Vec2::new(2.0, 0.0);
+/// let touches = level.map(|(shape, place)| player.at(&at).collides(&shape.at(&place)));
+/// assert_eq!(touches, [true, true, false]);
+/// ```
 pub enum Shape2d {
+    /// A [`Point`].
     Point(Point),
+    /// A [`Ball`].
     Ball(Ball),
+    /// A [`Box2d`].
     Box2d(Box2d),
+    /// A [`Segment`].
     Segment(Segment),
+    /// A [`Capsule`].
     Capsule(Capsule),
 }
 
@@ -60,6 +92,8 @@ impl Shape2d {
         }
     }
 
+    /// This shape where `transformation` puts it: a [`Collider`], which borrows both, and which
+    /// every query takes.
     pub fn at<'a, T: crate::transformation::Transformation2d>(
         &'a self,
         transformation: &'a T,

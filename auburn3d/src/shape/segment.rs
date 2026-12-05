@@ -40,12 +40,14 @@ use crate::sealed::Flag;
 /// assert_eq!(toi, Some(3.0));
 /// ```
 pub struct Segment {
+    /// One end, in the segment's frame.
     pub a: Vec3,
+    /// The other end, in the segment's frame.
     pub b: Vec3,
 }
 
 impl Segment {
-    /// Creates a `Segment` from `a` to `b`.
+    /// The segment from `a` to `b`.
     pub const fn new(a: Vec3, b: Vec3) -> Self {
         Self { a, b }
     }
@@ -55,7 +57,8 @@ impl Segment {
         0.0
     }
 
-    /// Creates a `Collider` with this shape placed by `transformation`.
+    /// This segment where `transformation` puts it: a [`Collider`](crate::prelude::Collider), which
+    /// borrows both, and which every query takes.
     pub fn at<'a, T: crate::transformation::Transformation3d>(
         &'a self,
         transformation: &'a T,

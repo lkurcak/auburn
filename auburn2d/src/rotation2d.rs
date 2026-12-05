@@ -2,25 +2,24 @@ use crate::Vec2;
 use std::ops::Mul;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-/// Represents a 2D rotation.
+/// A turn in the plane, about the origin: what a [`Transform2d`](crate::prelude::Transform2d)
+/// turns a shape by.
 ///
-/// `Rotation2d` represents rotations in 2D space. It is more stable and efficient
-/// than using a single angle, avoiding issues like gimbal lock (though less relevant in 2D)
-/// and providing easy composition.
+/// It keeps the cosine and the sine of its angle, so it turns a vector by `*` with no
+/// trigonometry, and two turns make one, also by `*`. It is made from an angle by
+/// [`from_angle`](Self::from_angle), or from where it turns +x to by
+/// [`from_cos_sin`](Self::from_cos_sin).
 ///
 /// # Examples
 ///
 /// ```
 /// use auburn2d::prelude::*;
-/// use auburn2d::Vec2;
-/// use std::f32::consts::PI;
+/// use std::f32::consts::FRAC_PI_2;
 ///
-/// let rotation = Rotation2d::from_angle(PI / 2.0);
-/// let v = Vec2::new(1.0, 0.0);
-/// let rotated = rotation * v;
-///
-/// assert!((rotated.x - 0.0).abs() < 1e-6);
-/// assert!((rotated.y - 1.0).abs() < 1e-6);
+/// // A quarter turn takes +x to +y, and two take it to -x.
+/// let quarter = Rotation2d::from_angle(FRAC_PI_2);
+/// assert!((quarter * Vec2::X - Vec2::Y).length() < 1e-6);
+/// assert!((quarter * quarter * Vec2::X - Vec2::NEG_X).length() < 1e-6);
 /// ```
 pub struct Rotation2d {
     a: Vec2,
@@ -35,7 +34,7 @@ impl Default for Rotation2d {
 }
 
 impl Rotation2d {
-    /// The identity: no rotation.
+    /// No turn at all.
     pub const IDENTITY: Self = Self {
         a: Vec2::new(1.0, 0.0),
     };
@@ -92,24 +91,17 @@ impl Rotation2d {
         self.a.y.atan2(self.a.x)
     }
 
-    /// Get the inverse of the rotation.
-    ///
-    /// The inverse rotates in the opposite direction.
+    /// The turn that undoes this one: by the same angle, the other way.
     ///
     /// # Examples
     ///
     /// ```
     /// use auburn2d::prelude::*;
-    /// use auburn2d::Vec2;
-    /// use std::f32::consts::PI;
+    /// use std::f32::consts::FRAC_PI_2;
     ///
-    /// let rotation = Rotation2d::from_angle(PI / 2.0);
-    /// let inverse = rotation.inverse();
-    /// let v = Vec2::new(0.0, 1.0);
-    /// let rotated = inverse * v;
-    ///
-    /// assert!((rotated.x - 1.0).abs() < 1e-6);
-    /// assert!((rotated.y - 0.0).abs() < 1e-6);
+    /// // A quarter turn takes +x to +y, and its inverse takes +y back to +x.
+    /// let quarter = Rotation2d::from_angle(FRAC_PI_2);
+    /// assert!((quarter.inverse() * Vec2::Y - Vec2::X).length() < 1e-6);
     /// ```
     pub fn inverse(&self) -> Self {
         Self {
@@ -127,9 +119,8 @@ impl Rotation2d {
 impl Mul<Rotation2d> for Rotation2d {
     type Output = Rotation2d;
 
-    /// Compose two rotations.
-    ///
-    /// `r1 * r2` applies `r2` first, then `r1`.
+    /// This turn after `rhs`: `a * b` turns by `b` first, then by `a`, as by the sum of their
+    /// angles.
     fn mul(self, rhs: Rotation2d) -> Self::Output {
         Self::Output {
             a: Vec2::new(
@@ -143,7 +134,7 @@ impl Mul<Rotation2d> for Rotation2d {
 impl Mul<Vec2> for Rotation2d {
     type Output = Vec2;
 
-    /// Rotate a vector by the rotation.
+    /// The vector `rhs`, turned by this rotation.
     fn mul(self, rhs: Vec2) -> Self::Output {
         Self::Output {
             x: self.a.x * rhs.x - self.a.y * rhs.y,

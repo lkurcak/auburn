@@ -29,13 +29,16 @@ use crate::sealed::Flag;
 /// assert_eq!((hit.time, hit.normal, hit.point), (0.2, Vec3::Y, Vec3::ZERO));
 /// ```
 pub struct Capsule {
+    /// One end of its segment, in the capsule's frame.
     pub a: Vec3,
+    /// The other end of its segment, in the capsule's frame.
     pub b: Vec3,
+    /// How far it reaches from its segment.
     pub radius: f32,
 }
 
 impl Capsule {
-    /// Creates a `Capsule` of `radius` around the segment from `a` to `b`.
+    /// The capsule of `radius` around the segment from `a` to `b`.
     pub const fn new(a: Vec3, b: Vec3, radius: f32) -> Self {
         Self { a, b, radius }
     }
@@ -47,7 +50,8 @@ impl Capsule {
         disk * self.a.distance(self.b) + (4.0 / 3.0) * disk * r
     }
 
-    /// Creates a `Collider` with this shape placed by `transformation`.
+    /// This capsule where `transformation` puts it: a [`Collider`](crate::prelude::Collider), which
+    /// borrows both, and which every query takes.
     pub fn at<'a, T: crate::transformation::Transformation3d>(
         &'a self,
         transformation: &'a T,

@@ -1,3 +1,7 @@
+//! What places a shape in the world: a `Vec3`, a [`ScaleTranslate3d`], a [`Transform3d`], with
+//! the `bevy` feature bevy's `Transform`, or a transformation of the game's own, which
+//! implements [`Transformation3d`].
+
 use crate::sealed::Flag;
 use crate::{Quat, Vec3};
 

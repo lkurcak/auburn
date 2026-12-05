@@ -1,3 +1,7 @@
+//! The shapes, each in its own frame: [`Point`], [`Ball`], [`Box2d`], [`Segment`], [`Capsule`]
+//! and [`Poly2d`], and [`Shape2d`], any of them but a polygon. A shape of the game's own
+//! implements [`Shape`].
+
 use crate::sealed::Flag;
 use crate::{Vec2, prelude::Collider, transformation::Transformation2d};
 
@@ -81,6 +85,8 @@ pub trait Shape {
     #[doc(hidden)]
     const SEGMENT: Flag = Flag(true);
 
+    /// This shape where `transformation` puts it: a [`Collider`], which borrows both, and which
+    /// every query takes. Each built-in shape has it as a method of its own too.
     fn at<'a, T: Transformation2d>(&'a self, transformation: &'a T) -> Collider<'a, Self, T>
     where
         Self: Sized,
@@ -93,11 +99,17 @@ pub trait Shape {
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 pub enum Primitive<'a> {
+    /// A [`Point`].
     Point,
+    /// A [`Ball`].
     Ball(&'a Ball),
+    /// A [`Box2d`].
     Box2d(&'a Box2d),
+    /// A [`Poly2d`].
     Poly2d(&'a Poly2d),
+    /// A [`Segment`].
     Segment(&'a Segment),
+    /// A [`Capsule`].
     Capsule(&'a Capsule),
     /// Any other shape.
     Other,

@@ -4,7 +4,8 @@ use crate::sealed::Flag;
 
 #[derive(Debug, Clone, Copy, Default)]
 #[cfg_attr(feature = "bevy", derive(bevy::prelude::Component))]
-/// A ball (circle) shape defined by a radius.
+/// A ball: the points within `radius` of its frame's origin, a disk. A bullet, a coin, or a
+/// character seen from above.
 ///
 /// # Examples
 ///
@@ -15,11 +16,12 @@ use crate::sealed::Flag;
 /// assert_eq!(ball.radius, 1.5);
 /// ```
 pub struct Ball {
+    /// How far it reaches from its center.
     pub radius: f32,
 }
 
 impl Ball {
-    /// Creates a new `Ball` with the given radius.
+    /// A ball of `radius`.
     pub const fn new(radius: f32) -> Self {
         Self { radius }
     }
@@ -29,13 +31,13 @@ impl Ball {
         std::f32::consts::PI * self.radius * self.radius
     }
 
-    /// Creates a `Collider` with this shape placed by `transformation`.
+    /// This ball where `transformation` puts it: a [`Collider`](crate::prelude::Collider), which
+    /// borrows both, and which every query takes.
     ///
     /// # Examples
     ///
     /// ```
     /// use auburn2d::prelude::*;
-    /// use auburn2d::Vec2;
     ///
     /// let ball = Ball::new(1.0);
     /// let pos = Vec2::new(5.0, 5.0);

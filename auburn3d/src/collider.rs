@@ -4,26 +4,33 @@ use crate::cast::CastHit;
 use crate::{shape::Shape, transformation::Transformation3d};
 
 #[derive(Debug)]
-/// A collision primitive consisting of a shape and the transformation that places it.
+/// A shape where a transformation puts it: what every query takes, of itself and another. A
+/// shape's `at` makes one, as `ball.at(&pos)` does.
 ///
-/// The `Collider` struct combines a geometric shape (like a `Ball` or `Box3d`) with a
-/// transformation (its translation, rotation and scale) to define a physical object in space.
+/// It borrows the shape and the transformation, so a game keeps both where it likes, as a
+/// level's walls in one list and their places in another, and makes a collider for each query.
 ///
 /// # Examples
 ///
 /// ```
 /// use auburn3d::prelude::*;
-/// use auburn3d::Vec3;
 ///
+/// // A ball of radius 1 at x = 10, and the same ball made twice as large.
 /// let ball = Ball::new(1.0);
-/// let position = ScaleTranslate3d::from_translation(Vec3::new(10.0, 0.0, 0.0));
-/// // You can create a collider directly:
-/// let collider = Collider::new(&ball, &position);
-/// // Or use the more ergonomic `.at()` method on the shape:
-/// let collider_at = ball.at(&position);
+/// let at = Vec3::new(10.0, 0.0, 0.0);
+/// assert_eq!(ball.at(&at).support(Vec3::X), Vec3::new(11.0, 0.0, 0.0));
+/// let larger = ScaleTranslate3d::new(at, 2.0);
+/// assert_eq!(ball.at(&larger).support(Vec3::X), Vec3::new(12.0, 0.0, 0.0));
+///
+/// // A point at x = 11.5 is outside the ball, but inside the larger one.
+/// let point_at = Vec3::new(11.5, 0.0, 0.0);
+/// assert!(!Point.at(&point_at).collides(&ball.at(&at)));
+/// assert!(Point.at(&point_at).collides(&ball.at(&larger)));
 /// ```
 pub struct Collider<'a, S: Shape, T: Transformation3d> {
+    /// The shape, in its own frame.
     pub shape: &'a S,
+    /// What puts the shape in the world.
     pub transformation: &'a T,
 }
 
@@ -36,7 +43,20 @@ impl<S: Shape, T: Transformation3d> Clone for Collider<'_, S, T> {
 impl<S: Shape, T: Transformation3d> Copy for Collider<'_, S, T> {}
 
 impl<'a, S: Shape, T: Transformation3d> Collider<'a, S, T> {
-    /// Creates a new `Collider` from a shape and a transformation.
+    /// `shape` where `transformation` puts it, as `shape.at(transformation)` does. It is a
+    /// `const fn`, for a collider in a `const` or a `static`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use auburn3d::prelude::*;
+    ///
+    /// // A level's floor, 20 by 20, whose top is at y = 0.
+    /// static FLOOR: Collider<Box3d, Vec3> =
+    ///     Collider::new(&Box3d::new(Vec3::new(10.0, 1.0, 10.0)), &Vec3::new(0.0, -1.0, 0.0));
+    ///
+    /// assert!(Point.at(&Vec3::new(3.0, -0.5, 2.0)).collides(&FLOOR));
+    /// ```
     pub const fn new(shape: &'a S, transformation: &'a T) -> Self {
         Self {
             shape,
@@ -111,7 +131,6 @@ impl<'a, S: Shape, T: Transformation3d> Collider<'a, S, T> {
     ///
     /// ```
     /// use auburn3d::prelude::*;
-    /// use auburn3d::Vec3;
     ///
     /// let ball = Ball::new(1.0);
     /// let t1 = ScaleTranslate3d::from_translation(Vec3::new(0.0, 0.0, 0.0));
@@ -140,7 +159,6 @@ impl<'a, S: Shape, T: Transformation3d> Collider<'a, S, T> {
     ///
     /// ```
     /// use auburn3d::prelude::*;
-    /// use auburn3d::Vec3;
     ///
     /// // Two balls of radius 1, 1.5 apart, overlap by 0.5.
     /// let ball = Ball::new(1.0);
@@ -170,7 +188,6 @@ impl<'a, S: Shape, T: Transformation3d> Collider<'a, S, T> {
     ///
     /// ```
     /// use auburn3d::prelude::*;
-    /// use auburn3d::Vec3;
     ///
     /// let ball = Ball::new(1.0);
     /// let t1 = Vec3::new(0.0, 0.0, 0.0);
@@ -198,7 +215,6 @@ impl<'a, S: Shape, T: Transformation3d> Collider<'a, S, T> {
     ///
     /// ```
     /// use auburn3d::prelude::*;
-    /// use auburn3d::Vec3;
     ///
     /// // A ball moving right at 2 meets a wall whose left face is at x = 3.
     /// let ball = Ball::new(1.0);
@@ -235,7 +251,6 @@ impl<'a, S: Shape, T: Transformation3d> Collider<'a, S, T> {
     ///
     /// ```
     /// use auburn3d::prelude::*;
-    /// use auburn3d::Vec3;
     ///
     /// // A bullet flies right at 500 a second, at a wall 2 thick whose left side is at x = 4.
     /// let wall = Box3d::new(Vec3::new(1.0, 5.0, 5.0));
