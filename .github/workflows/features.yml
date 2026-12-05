@@ -1,0 +1,81 @@
+name: Features
+
+# Checks auburn2d and auburn3d in the feature sets a game takes them with:
+# their default features, glam's vectors, and bevy alone, as a game with
+# `default-features = false, features = ["bevy"]` takes them. forge's shared
+# CI builds the workspace with --all-features only, where both are on, and
+# bevy's vectors win: with bevy alone, the tests broke unnoticed (#107). So
+# this one is auburn's own (forge-config lists it in own_workflows).
+#
+# Linux alone: the features change which vectors the crates take, not what
+# they do on each system, which CI tests. The docs too, with warnings as
+# errors, as docs.rs builds them with the default features.
+
+on:
+  pull_request:
+    paths:
+      - "auburn2d/**"
+      - "auburn3d/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/features.yml"
+  push:
+    branches: [main]
+    paths:
+      - "auburn2d/**"
+      - "auburn3d/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/features.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: features-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: default features
+            key: default
+            features: ""
+          - name: bevy alone
+            key: bevy
+            features: --no-default-features --features bevy
+    env:
+      FEATURES: ${{ matrix.features }}
+      RUSTDOCFLAGS: -D warnings
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.key }}
+          cache-bin: false
+      - name: Clippy
+        run: |
+          # shellcheck disable=SC2086 # one argument per word
+          cargo clippy -p auburn2d -p auburn3d --all-targets --locked $FEATURES -- -D warnings
+      - name: Tests
+        run: |
+          # shellcheck disable=SC2086 # one argument per word
+          cargo test -p auburn2d -p auburn3d --locked $FEATURES
+      - name: Docs
+        run: |
+          # shellcheck disable=SC2086 # one argument per word
+          cargo doc -p auburn2d -p auburn3d --no-deps --locked $FEATURES

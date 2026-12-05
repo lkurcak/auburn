@@ -2,10 +2,7 @@
 
 ## Now
 
-1. CI tests both crates only with `--all-features`: with bevy alone, as a game with
-   `default-features = false` takes them, they are never built, and their tests broke unnoticed
-   (#107); with the default features, only `cargo publish --dry-run` builds them. A workflow of
-   auburn's own, listed in forge-config's `own_workflows` as `pages.yml` is, could test both.
+1. [The sixth review: the API, and what the pull requests since #99 chose](backlog/sixth-review.md)
 
 ## Later
 
@@ -170,6 +167,7 @@
 
 ## Done
 
+- CI checks both crates in the feature sets a game takes them with, as well as with `--all-features`: their default features and bevy alone, by `features.yml`, a workflow of auburn's own that forge-config lists, with clippy, the tests and the docs, on Linux (#108)
 - `cargo test --no-default-features --features bevy` compiles: the randomized suites take their f64 vectors from `bevy_math`, a dev-dependency in every feature set, where they imported `glam`, which bevy alone leaves out. Their ground truth is in glam 0.33's vectors now, not 0.32's, and they pass at 20 times the cases (#107)
 - `diff-loops.py` numbers a function's blocks in the order they come, so code that differs only by LLVM's numbers of its blocks is the same: across #87, 3D box–box `collides` under `Transform3d`, out of line, no longer counts as changed for a block 65 where it had a 66 (#106)
 - `Cargo.lock` takes `pin-project-lite` 0.2.19, where 0.2.18, which the playground's eframe and bevy take, is yanked: `cargo publish` no longer warns of it (#105)
@@ -179,4 +177,3 @@
 - Released 0.7.3 on crates.io: `move_and_collide`, a move that stops at its first hit, in 2D and 3D, for a game's own moves, as the city's walker standing on the ground at the edge of a ledge (#100) (#101)
 - A game's own moves: `move_and_collide`, in 2D and 3D, is `move_and_slide` stopped at its first hit, with the same skin, back along `vel` to where a hit leaves a shape, so that a character stood at the edge of a ledge by it moves only down, where by a cast down, touching, it crept off in 98 steps. A segment has no skin, as a point has none, and 2D's docs give a capsule's (#100)
 - The fifth review: the API is still the same in 2D and 3D, and #91's seal, #94's two calls and #96's boxes hold, as does every timing the notes and Later give, within 5%, on a nightly that moved none of the benchmarks' loops. The city's walker stands on the ground by its own casts, and has to keep clear of the skin, which is next. The randomized suites pass at 100 times the cases, and their release build takes 17 GB (#99)
-- Docs: a rounded bottom up the edge of a step, in 2D and 3D. Keeping all of `Slide::vel`, a capsule walking at a curb half its radius high keeps a quarter of its speed and slides back down, and setting its own speed along the ground but keeping what goes up, it rises 1.0 above the curb at a run: so such a character keeps only what goes up or down, and drops what goes up while it stands, as the module's example does and a test checks (#98)
