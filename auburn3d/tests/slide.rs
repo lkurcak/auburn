@@ -196,8 +196,8 @@ fn gutter(angle: f32) -> [(Box3d, Transform3d); 2] {
 fn falls_into_a_gutter_and_runs_along_it() {
     // A ball falls onto one slope, slides down it into the other, and on along the gutter where
     // they meet. Between slopes at 60°, sliding along the second would take it into the first,
-    // and between slopes at 30°, up the second, back against its fall: in 2D, it would stop
-    // between the steep ones, and go up the shallow one.
+    // and between slopes at 30°, up the second, back against its fall: in 2D, it stops between
+    // both.
     for angle in [60.0, 30.0] {
         let obstacles = gutter(angle);
         let ball = Ball::new(0.5);

@@ -43,8 +43,11 @@
 //! An obstacle stops `a` only if `vel` goes into it, so a character moving along a floor or away
 //! from it is not stopped by it. `a` then slides on along it, at `vel` less what went into it:
 //! `vel - normal * vel.dot(normal)`. Where sliding along one obstacle would take it into another
-//! that it hit before, as into a corner, it stops. It slides at most [`Slide::MAX_HITS`] times,
-//! and stops at the last hit if the time isn't up by then.
+//! that it hit before, as into a corner or between two steep slopes, or back against the way the
+//! move set out, as up the second of two shallow ones, it stops: in 2D, two obstacles meet at a
+//! point, where auburn3d's slides on along the crease where they meet. So a ball dropped into a
+//! valley comes to rest at the bottom. It slides at most [`Slide::MAX_HITS`] times, and stops at
+//! the last hit if the time isn't up by then.
 //!
 //! # Rounded bottoms on edges
 //!

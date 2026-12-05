@@ -2,13 +2,8 @@
 
 ## Now
 
-1. 2D's `move_and_slide` has no guard against a slide that turns the move back, as 3D's has
-   (#93): a ball that falls between two slopes more than a right angle apart slides on up the
-   second, where 3D's stops it in the gutter between them, keeping only what goes along it. Whether
-   2D should stop there too. Dropped off center into a valley of two slopes 20° to 40° from flat,
-   under gravity 20 at 60 steps a second, a ball of radius 0.5 rolls up and back the same in both,
-   to a micrometer: only at the bottom do they differ, where 2D's goes side to side by 0.5 mm a
-   step, with a `Slide::vel` of 0.03 to 0.06, and 3D's by 0.06 mm, at rest (fifth review).
+1. Release 0.7.5, so that a game on 2D's `move_and_slide` comes to rest at the bottom of a valley
+   (#113): nothing since 0.7.4 breaks the API.
 
 ## Later
 
@@ -168,6 +163,7 @@
 
 ## Done
 
+- 2D's `move_and_slide` stops where a slide would turn the move back against the way it set out, as 3D's does (#93): a ball under gravity, dropped into a valley of slopes at 20° and 40°, comes to rest at the bottom within 2 s, at `vel` zero, where it went side to side for ever, by up to 1.6 mm a step. In 2D two obstacles meet at a point, so 2D's is 3D's on a scene drawn out along z (#113)
 - Released 0.7.4 on crates.io, which breaks nothing: every public item has docs, in the queries' voice (#110), and with neither glam nor bevy, each crate fails by one `compile_error!` that says what to take (#111) (#112)
 - With neither glam nor bevy, each crate fails by one error, a `compile_error!` that says to take its default features or `bevy`, where it failed by 16, the first an unresolved `glam`. `features.yml` checks it, and the docs say a game on bevy turns the default features off (#111)
 - Every public item has docs, and `#![warn(missing_docs)]` keeps it so: `Point`, `Shape2d`, `Shape::at`, `Primitive`'s variants, the shapes' fields, the transformations' constructors and fields, and the modules, 43 in 2D and 32 in 3D. `Collider`'s, the shapes', the transformations' and `Rotation2d`'s older docs are in the queries' voice, and no example imports `Vec2` or `Vec3` beside the prelude (#110)
@@ -177,4 +173,3 @@
 - `diff-loops.py` numbers a function's blocks in the order they come, so code that differs only by LLVM's numbers of its blocks is the same: across #87, 3D box–box `collides` under `Transform3d`, out of line, no longer counts as changed for a block 65 where it had a 66 (#106)
 - `Cargo.lock` takes `pin-project-lite` 0.2.19, where 0.2.18, which the playground's eframe and bevy take, is yanked: `cargo publish` no longer warns of it (#105)
 - Cleanup: GJK's cap of 30 support points is one constant in each crate, in `gjk.rs`, which `gjk` takes itself, where five modules had a copy each, and 2D's turned boxes take the polygons' tolerance for the side that faces a direction rather than a copy. No commented-out code was left. `pair_with_capsule`'s docs no longer say its name moves the basic pairs' loops, which #82 ended. All 912 benchmark loops are `main`'s (#104)
-- American spelling throughout: `centre` is `center`, in private identifiers, test names, comments and the notes, and so are `centered`, `traveling`, `maximizing`, `neighbor`, `canceled` and `disk`. The benchmarks' loops are `main`'s (#103)

@@ -50,8 +50,7 @@
 //! hit, or back, as into a corner, it stops. It slides at most [`Slide::MAX_HITS`] times, and
 //! stops at the last hit if the time isn't up by then.
 //!
-//! auburn2d's stops where 3D's would take a crease, as in 2D two obstacles meet at a point, and
-//! slides on up the second of two shallow slopes.
+//! auburn2d's stops where 3D's would take a crease, as in 2D two obstacles meet at a point.
 //!
 //! # Rounded bottoms on edges
 //!
