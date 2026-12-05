@@ -2,8 +2,11 @@
 
 ## Now
 
-1. [A polyhedron's separating axis test](backlog/poly3d-sat.md): `Poly3d`'s pairs, through
-   support functions since #117, as 2D's polygons' and 3D's turned boxes' (#67).
+1. [A polyhedron's separating axis test](backlog/poly3d-sat.md): `Poly3d` against a point, a box,
+   a segment and another polyhedron, whose casts take 2.0 to 5.7 times parry's (#120).
+1. A polyhedron's `collides` and `penetrates` against a ball and a capsule, by the separating axis
+   test where the core is inside it and GJK's distance where not, as a capsule's against a turned
+   box (#77): a ball's `penetrates` takes up to 4.7 times parry's (#120).
 1. [The seventh review](backlog/seventh-review.md), of the API and the choices since #109.
 
 ## Later
@@ -166,6 +169,7 @@
 
 ## Done
 
+- `polyhedra3d`, a benchmark of `Poly3d`'s pairs next to parry's `ConvexPolyhedron`, the numbers before its separating axis test: a ramp and a rock against a point, a ball, a box, an upright capsule and another of their kind. auburn's casts match the randomized suite's truth on every pair, where parry's are off by up to 1.2e-3 (#120)
 - Released 0.7.7 on crates.io, which breaks nothing: `Poly3d`, a convex polyhedron, the hull of the points it is made of (#117) (#118)
 - `Poly3d`, a convex polyhedron, the hull of the points it is made of, in any order, as 2D's `Poly2d`: every query takes it through support functions, as a game's own shape, with its volume and bounding box, and the randomized suite checks its pairs at 20 times the cases (#117)
 - Released 0.7.6 on crates.io, which breaks nothing: `Shape3d`, any of auburn3d's built-in shapes, as 2D's `Shape2d` (#115) (#116)
@@ -175,4 +179,3 @@
 - Released 0.7.4 on crates.io, which breaks nothing: every public item has docs, in the queries' voice (#110), and with neither glam nor bevy, each crate fails by one `compile_error!` that says what to take (#111) (#112)
 - With neither glam nor bevy, each crate fails by one error, a `compile_error!` that says to take its default features or `bevy`, where it failed by 16, the first an unresolved `glam`. `features.yml` checks it, and the docs say a game on bevy turns the default features off (#111)
 - Every public item has docs, and `#![warn(missing_docs)]` keeps it so: `Point`, `Shape2d`, `Shape::at`, `Primitive`'s variants, the shapes' fields, the transformations' constructors and fields, and the modules, 43 in 2D and 32 in 3D. `Collider`'s, the shapes', the transformations' and `Rotation2d`'s older docs are in the queries' voice, and no example imports `Vec2` or `Vec3` beside the prelude (#110)
-- The sixth review: the API is still the same in 2D and 3D, and `move_and_collide` isn't a second `move_and_slide`. #100's written-out `move_and_slide`, #102's build times, #104's cleanup and #106's script hold, and every benchmark loop is #99's. glam 0.33 waits for the next release that breaks the API. The docs item moves to Now (#109)

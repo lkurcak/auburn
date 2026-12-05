@@ -130,12 +130,22 @@ pub mod auburn {
     }
 
     pub fn of<A: Make, B: Make, T: Place>(pairs: &[Pair]) -> Vec<Of<A, B, T>> {
+        of_shapes(pairs, A::make, B::make)
+    }
+
+    /// The pairs, with the shapes that `make_a` and `make_b` make of their bodies: for a type of
+    /// shape that comes in several kinds, as a polyhedron does.
+    pub fn of_shapes<A, B, T: Place>(
+        pairs: &[Pair],
+        make_a: impl Fn(&Body) -> A,
+        make_b: impl Fn(&Body) -> B,
+    ) -> Vec<Of<A, B, T>> {
         pairs
             .iter()
             .map(|pair| Of {
-                a: A::make(&pair.a),
+                a: make_a(&pair.a),
                 at_a: T::place(&pair.a),
-                b: B::make(&pair.b),
+                b: make_b(&pair.b),
                 at_b: T::place(&pair.b),
                 vel: pair.vel,
             })
@@ -254,10 +264,20 @@ pub mod parry {
     }
 
     pub fn of<A: Make + Shape, B: Make + Shape>(pairs: &[Pair]) -> Vec<Of<A, B>> {
+        of_shapes(pairs, A::make, B::make)
+    }
+
+    /// The pairs, with the shapes that `make_a` and `make_b` make of their bodies, as auburn's
+    /// [`of_shapes`](super::auburn::of_shapes) has them.
+    pub fn of_shapes<A: Shape, B: Shape>(
+        pairs: &[Pair],
+        make_a: impl Fn(&Body) -> A,
+        make_b: impl Fn(&Body) -> B,
+    ) -> Vec<Of<A, B>> {
         pairs
             .iter()
             .map(|pair| {
-                let (a, b) = (A::make(&pair.a), B::make(&pair.b));
+                let (a, b) = (make_a(&pair.a), make_b(&pair.b));
                 Of {
                     reach: reach(&a, &b),
                     a,
@@ -347,10 +367,20 @@ pub mod parry {
 
     #[allow(dead_code)]
     pub fn point_and<B: Make + Shape>(pairs: &[Pair]) -> Vec<PointAnd<B>> {
+        point_and_shape(pairs, B::make)
+    }
+
+    /// The pairs of a point and the shape that `make_b` makes of each body, as
+    /// [`of_shapes`] has them.
+    #[allow(dead_code)]
+    pub fn point_and_shape<B: Shape>(
+        pairs: &[Pair],
+        make_b: impl Fn(&Body) -> B,
+    ) -> Vec<PointAnd<B>> {
         pairs
             .iter()
             .map(|pair| {
-                let b = B::make(&pair.b);
+                let b = make_b(&pair.b);
                 PointAnd {
                     p: to_parry(pair.a.pos),
                     reach: 2.0 * b.compute_local_bounding_sphere().radius(),

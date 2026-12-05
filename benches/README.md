@@ -14,6 +14,9 @@ positions and turned by a `Transform2d`/`Transform3d`.
   `/Shape2d` and `/Shape3d` before the implementation's. A pair held so takes its own types'
   formulas, after a match on what each shape is, so it should take little longer than in
   `queries2d` and `queries3d`.
+- `polyhedra3d` times a polyhedron, `Poly3d`, against what moves against a level's ramps and
+  rocks: a point, a ball, a box and an upright capsule, and another of its kind. It has no
+  formula, as a polyhedron's would be the separating axis test.
 
 ```sh
 cargo bench -p auburn-benches                     # all of them, about half an hour
@@ -37,6 +40,13 @@ with `auburn`, `parry` or `formula` last. The time criterion gives is for one qu
   costs about 0.2 ns of each time. In 2D, a point is in the other shape in about one pair in
   eight, and two balls or boxes overlap in about two in five; in 3D, in one in thirty to sixty,
   and one in six to one in four. From a quarter to two thirds of the casts hit.
+- **Polyhedra** are the same bodies too, of two kinds, each of its body's half size: a ramp, a
+  wedge that rises along +x of its frame, with 6 vertices and 5 faces, three of them
+  rectangles, and a rock, the hull of 20 points drawn for each body, in directions drawn for
+  it and from 3/4 to all of its half size along them, with 13 to 20 vertices, 18 on average,
+  and 31 faces. A polyhedron against another is two of a kind. The ramp's and the rock's pairs
+  are the same code, of the same types: [`diff-loops.py`](diff-loops.py) names their loops
+  `poly`.
 - **Segments and capsules** are the same bodies, each with its core, the box of no width along
   it, as its half size along one axis of its frame, so that it is its box's size. At positions,
   a segment lies along x or y, or z, drawn for each, as a level's floors and walls, and a
@@ -46,7 +56,8 @@ with `auburn`, `parry` or `formula` last. The time criterion gives is for one qu
 - **auburn** through its public API, as a game calls it: `a.at(&pos).collides(&b.at(&pos))`.
 - **parry** 0.31 through its public query functions: `intersection_test`, `contact`, and
   `cast_shapes` for `toi` and `cast`, or a point query and a ray cast for a point, as parry
-  has no point shape, and its `Segment` and `Capsule`. It has no exit, so its `toi_and_exit` is
+  has no point shape, and its `Segment`, `Capsule` and `ConvexPolyhedron`, the hull of the
+  same points. It has no exit, so its `toi_and_exit` is
   two casts: the second one back
   from where the moving shape is past the other one. They choose the algorithm at run time
   from the shapes, as they would in a game. Every answer is turned into auburn's terms, which
@@ -86,6 +97,9 @@ kind shows, checked in `f64`:
   off by up to 0.02, on 9 pairs, of a capsule against a segment at `Vec3` 4e-4 late on 2, and
   against a turned box or segment up to 1.7e-4 early on 4. It has two upright capsules that miss
   by 5.6e-4 touch, in pair 677.
+- Its casts of a ball or a capsule against a polyhedron hit up to 5e-4 late or 1.7e-4 early,
+  with the normal off by up to 0.05, on 13 pairs, and two ramps at `Vec3`, whose faces are
+  parallel, touch 1.2e-3 early, in pair 765.
 
 Times depend on the machine and on what else runs on it, so there are none here: run them.
 
@@ -94,13 +108,13 @@ Times depend on the machine and on what else runs on it, so there are none here:
 A change to one basic pair's code can move the loops of the others, which never run it, as LLVM
 inlines and lays out a query before it folds away the arms that a pair never takes. The other
 pairs' code can't: a query takes the basic pairs by a path of their own, which leaves it out
-(`Shape::BASIC`). [`diff-loops.py`](diff-loops.py) builds the six benchmarks' assembly for two
+(`Shape::BASIC`). [`diff-loops.py`](diff-loops.py) builds the seven benchmarks' assembly for two
 versions of the code, and diffs the loop that times each benchmark with the other version's:
 
 ```sh
 python3 benches/diff-loops.py                     # the working tree against main
 python3 benches/diff-loops.py HEAD~1 HEAD         # two commits
-python3 benches/diff-loops.py --bench 2d --diff   # 2D's two only, and print the diffs
+python3 benches/diff-loops.py --bench 2d --diff   # 2D's only, and print the diffs
 python3 benches/diff-loops.py --toolchain stable  # built by rustup's stable
 ```
 
@@ -114,11 +128,13 @@ it calls, for `diff -r`, or for `llvm-mca -mcpu=znver4` on its body. Building a 
 minute or two, once: its assembly is kept. It reads the x86-64 assembly of Linux, and needs `rustfilt`
 (`cargo install rustfilt`).
 
-The basic pairs, those of segments and capsules, and the basic pairs held in an enum are
-separate benchmarks, which share [`pairs2d.rs`](pairs2d.rs) and [`pairs3d.rs`](pairs3d.rs), so
-that the basic pairs' has none of the others' code. rustc splits a crate into units of code
-generation by their sizes, and what LLVM makes of a loop depends on which of the functions it
-calls are in its unit: in one benchmark, a change to a capsule's code could move the basic pairs' loops. A change
-to the code the benchmarks share still can: `compare`'s, which checks the formula against auburn
-too since #85, moved 22 of the basic pairs' loops once, by registers and layout, and 3D box–box
-`cast` under `Transform3d` took 227 ns instead of 219.
+The basic pairs, those of segments and capsules, the basic pairs held in an enum, and a
+polyhedron's pairs are separate benchmarks, which share [`pairs2d.rs`](pairs2d.rs) and
+[`pairs3d.rs`](pairs3d.rs), so that the basic pairs' has none of the others' code. rustc splits a
+crate into units of code generation by their sizes, and what LLVM makes of a loop depends on
+which of the functions it calls are in its unit: in one benchmark, a change to a capsule's code
+could move the basic pairs' loops. A change to the code the benchmarks share still can:
+`compare`'s, which checks the formula against auburn too since #85, moved 22 of the basic pairs'
+loops once, by registers and layout, and 3D box–box `cast` under `Transform3d` took 227 ns
+instead of 219. `pairs3d.rs`'s `of_shapes`, which makes a pair's shapes by functions of its
+bodies, as a polyhedron comes in two kinds, moved none (#120).

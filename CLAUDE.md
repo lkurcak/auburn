@@ -52,10 +52,11 @@ default branch, so it has to be true there.
 
 - `cargo bench -p auburn-benches` times the queries next to parry and the hand-written formula:
   the basic pairs in `queries2d` and `queries3d`, the pairs a game has most of segments and
-  capsules in `segments2d` and `segments3d`, and the basic pairs held in an enum of shapes in
-  `enums2d` and `enums3d` ([`benches/README.md`](benches/README.md)). For a change to a query's
-  speed, run the benchmarks it touches before and after it (`-- --save-baseline before`, then
-  `-- --baseline before`) and put the numbers in the pull request.
+  capsules in `segments2d` and `segments3d`, the basic pairs held in an enum of shapes in
+  `enums2d` and `enums3d`, and a polyhedron's pairs, with no formula, in `polyhedra3d`
+  ([`benches/README.md`](benches/README.md)). For a change to a query's speed, run the
+  benchmarks it touches before and after it (`-- --save-baseline before`, then `-- --baseline
+  before`) and put the numbers in the pull request.
 - Run them on a quiet machine: another busy process inflates every time. `cat /proc/loadavg`
   first.
 - Times of a few nanoseconds move by up to one when unrelated code changes, the formula's too,
