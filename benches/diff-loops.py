@@ -2,9 +2,9 @@
 """Which of the benchmarks' loops a change moved, and how.
 
 Builds the assembly of the benchmarks, the basic pairs' `queries2d` and `queries3d`, the
-segments' and capsules' `segments2d` and `segments3d`, and the basic pairs held in an enum's
-`enums2d` and `enums3d`, for two versions of the code, finds the loop that times each
-benchmark, and diffs each with the other version's:
+segments' and capsules' `segments2d` and `segments3d`, the basic pairs held in an enum's
+`enums2d` and `enums3d`, and a polyhedron's `polyhedra3d`, for two versions of the code, finds
+the loop that times each benchmark, and diffs each with the other version's:
 
     python3 benches/diff-loops.py                    # the working tree against main
     python3 benches/diff-loops.py HEAD~1 HEAD        # two commits
@@ -17,7 +17,9 @@ as LLVM merges loops whose code is the same and keeps one of them. Each one is c
 its blocks numbered in the order they come, the numbers of its other labels taken out, and its
 constants, and so is each function it calls that is in the benchmark's assembly: auburn's
 generic functions are, as the benchmark instantiates them, but functions that aren't generic
-are in auburn's own object code, and so are std's and criterion's.
+are in auburn's own object code, and so are std's and criterion's. A loop is named by the
+types of its pair, so `polyhedra3d`'s ramp and rock, two kinds of `Poly3d`, share theirs, as
+`poly`.
 
 The loops go into `target/loops/<base|head>/<id>.s`, by benchmark id, each followed by the
 functions it calls, for `diff -r` or `llvm-mca`. A commit's assembly is kept in
@@ -39,7 +41,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WORK = ROOT / "target" / "loops"
-BENCHES = ("queries2d", "queries3d", "segments2d", "segments3d", "enums2d", "enums3d")
+BENCHES = ("queries2d", "queries3d", "segments2d", "segments3d", "enums2d", "enums3d",
+           "polyhedra3d")
 TOOLCHAIN = None  # rustup's default, or the one `--toolchain` names
 
 LABEL = re.compile(r"^([^\s:#][^\s:]*):")

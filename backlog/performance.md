@@ -2,10 +2,10 @@
 
 # Performance
 
-The benchmarks (`cargo bench -p auburn-benches`) cover the basic pairs, and since #85 the pairs a
+The benchmarks (`cargo bench -p auburn-benches`) cover the basic pairs, since #85 the pairs a
 game has most of segments and capsules, whose casts against a shape turned another way go through
-support functions. Time a change here to any other pair, as a polygon's or a shape of the game's
-own, with a benchmark of the pair it speeds up.
+support functions, and since #120 a polyhedron's, which all do. Time a change here to any other
+pair, as a polygon's or a shape of the game's own, with a benchmark of the pair it speeds up.
 
 - Poly2d casts under a rotation or a scale collect the polygon's turned vertices into a `Vec`
   on every call. Under a translation alone they don't.
@@ -15,7 +15,9 @@ own, with a benchmark of the pair it speeds up.
   exit, or an overlap test, is needed only when the entry is in the past, to tell shapes that
   overlap now from shapes left behind. That is a 2D ball against a polygon, and any shape
   without a formula, as a ball under an uneven scale or a shape of the game's own (API review,
-  #57).
+  #57). In `polyhedra3d` (#120), a box's `toi` against a ramp takes as long as its
+  `toi_and_exit`, 1.36 µs at `Vec3`, twice parry's 0.69, and two rocks' 1.92, 3.8 times parry's
+  0.50.
 - In #32, Box2d–Poly2d casts took 1.2 times as long as the hand-written ones they replaced,
   which are gone. Two 2D boxes turned different ways have a test of their own since #72.
 - Two 2D boxes turned different ways (#72): `cast` takes 2.2 times `toi`'s time, 34.7 ns
