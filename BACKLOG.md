@@ -168,7 +168,7 @@
 
 ## Done
 
-- `diff-loops.py` numbers a function's blocks in the order they come, so code that differs only by LLVM's numbers of its blocks is the same: across #87, 3D box–box `collides` under `Transform3d`, out of line, no longer counts as changed for a block 65 where it had a 66 (#PR)
+- `diff-loops.py` numbers a function's blocks in the order they come, so code that differs only by LLVM's numbers of its blocks is the same: across #87, 3D box–box `collides` under `Transform3d`, out of line, no longer counts as changed for a block 65 where it had a 66 (#106)
 - `Cargo.lock` takes `pin-project-lite` 0.2.19, where 0.2.18, which the playground's eframe and bevy take, is yanked: `cargo publish` no longer warns of it (#105)
 - Cleanup: GJK's cap of 30 support points is one constant in each crate, in `gjk.rs`, which `gjk` takes itself, where five modules had a copy each, and 2D's turned boxes take the polygons' tolerance for the side that faces a direction rather than a copy. No commented-out code was left. `pair_with_capsule`'s docs no longer say its name moves the basic pairs' loops, which #82 ended. All 912 benchmark loops are `main`'s (#104)
 - American spelling throughout: `centre` is `center`, in private identifiers, test names, comments and the notes, and so are `centered`, `traveling`, `maximizing`, `neighbor`, `canceled` and `disk`. The benchmarks' loops are `main`'s (#103)
