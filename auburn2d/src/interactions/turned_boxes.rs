@@ -30,7 +30,9 @@
 use crate::Rotation2d;
 use crate::Vec2;
 use crate::cast::{CastHit, is_at_rest};
-use crate::interactions::cast::{Form, Rect, Touch, later, slab_times, unbounded};
+use crate::interactions::cast::{
+    FACING_TOLERANCE, Form, Rect, Touch, later, slab_times, unbounded,
+};
 use crate::interactions::generic::nearest_side;
 use crate::shape::Shape;
 use crate::transformation::Transformation2d;
@@ -188,8 +190,6 @@ pub(super) fn contact_point(a: &Rect, b: &Rect, shift: Vec2, normal: Vec2) -> Ve
 /// `cast` took 45 ns instead of 39.
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn facing(turn: Rotation2d, half: Vec2, m: Vec2, across: Vec2) -> (f32, f32, f32) {
-    /// As a fraction of the box's size: as for the polygons.
-    const TOLERANCE: f32 = 1e-5;
     let axes = [turn * Vec2::X, turn * Vec2::Y];
     // How far each axis takes the corner furthest along `m`, along `m` and across it.
     let along = Vec2::new(axes[0].dot(m), axes[1].dot(m));
@@ -198,7 +198,7 @@ fn facing(turn: Rotation2d, half: Vec2, m: Vec2, across: Vec2) -> (f32, f32, f32
     let to_corner = half * Vec2::ONE.copysign(along);
     let corner = to_corner.x * axes[0].dot(across) + to_corner.y * axes[1].dot(across);
     // The corner at the other end of the side along each axis, where it runs along that axis.
-    let flat = TOLERANCE * half.max_element();
+    let flat = FACING_TOLERANCE * half.max_element();
     let runs = Vec2::select(
         (2.0 * reach).cmple(Vec2::splat(flat)),
         Vec2::ONE,

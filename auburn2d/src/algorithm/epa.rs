@@ -163,7 +163,7 @@ mod tests {
         let support_a = |dir: Vec2| center_a + dir.normalize_or_zero() * radius_a;
         let support_b = |dir: Vec2| center_b + dir.normalize_or_zero() * radius_b;
 
-        let simplex = gjk(support_a, support_b, 30).expect("Should collide");
+        let simplex = gjk(support_a, support_b).expect("Should collide");
         let penetration = epa(simplex, support_a, support_b);
 
         // Check that penetration is approximately 1.0 in the x direction

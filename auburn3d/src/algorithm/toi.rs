@@ -16,11 +16,10 @@
 //!
 //! Its tolerances are relative to the shapes, so it works the same for tiny and huge ones.
 
-use super::gjk::gjk;
+use super::gjk::{GJK_MAX_ITERATIONS, gjk};
 use crate::Vec3;
 use crate::cast::{direction_and_speed, is_at_rest, unit};
 
-const GJK_MAX_ITERATIONS: usize = 30;
 const RAY_CAST_MAX_ITERATIONS: usize = 64;
 /// A ray cast hits once it is no further from the entry than this fraction of the set's size,
 /// as far as it can tell from the distance to the set and the angle the ray meets it at.
@@ -66,7 +65,7 @@ where
     if is_at_rest(vel) {
         let radius = radii.sum();
         let rounded_b = |dir: Vec3| support_b(dir) + radius * dir.normalize_or_zero();
-        let overlap = gjk(&support_a, rounded_b, GJK_MAX_ITERATIONS);
+        let overlap = gjk(&support_a, rounded_b);
         return overlap.map(|_| (f32::NEG_INFINITY, f32::INFINITY));
     }
     let (dir, speed) = direction_and_speed(vel);

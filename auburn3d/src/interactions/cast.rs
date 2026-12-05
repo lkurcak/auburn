@@ -690,8 +690,7 @@ where
     }
     // Otherwise EPA has the way out of the cores, unless they only touch and GJK and EPA find
     // no direction.
-    const GJK_MAX_ITERATIONS: usize = 30;
-    gjk(core_a, core_b, GJK_MAX_ITERATIONS)
+    gjk(core_a, core_b)
         .and_then(|simplex| epa::penetration(simplex, core_a, core_b))
         // EPA's normal pushes `b` away from `a`.
         .map(|(normal, _)| -normal)

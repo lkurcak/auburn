@@ -56,8 +56,6 @@ use crate::shape::Shape;
 use crate::transformation::Transformation2d;
 use std::hint::select_unpredictable;
 
-const GJK_MAX_ITERATIONS: usize = 30;
-
 /// [`Collider::collides`].
 ///
 /// Two points, balls or boxes that a [`Shape2d`](crate::shape::Shape2d) or a game's enum of
@@ -159,12 +157,7 @@ where
     T1: Transformation2d,
     T2: Transformation2d,
 {
-    gjk(
-        |dir| a.support(dir),
-        |dir| b.support(dir),
-        GJK_MAX_ITERATIONS,
-    )
-    .is_some()
+    gjk(|dir| a.support(dir), |dir| b.support(dir)).is_some()
 }
 
 /// [`Collider::penetrates`].
@@ -286,7 +279,7 @@ where
     T2: Transformation2d,
 {
     let (support_a, support_b) = (|dir| a.support(dir), |dir| b.support(dir));
-    let simplex = gjk(support_a, support_b, GJK_MAX_ITERATIONS)?;
+    let simplex = gjk(support_a, support_b)?;
     // EPA's vector pushes `b` away from `a`.
     Some(-epa(simplex, support_a, support_b))
 }

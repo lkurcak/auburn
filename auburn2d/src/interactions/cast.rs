@@ -37,13 +37,12 @@
 //! took 10.1 ns instead of 7.8. What only polygons need is kept out of line. Two boxes turned
 //! different ways have a test of their own, in [`turned_boxes`], inlined, which each cast takes
 //! first, only for shapes and transformations that [can be](turned_boxes::can_be) such boxes.
-//! A capsule's casts are inlined as a ball's against a box are, and how they are written moves
-//! the basic pairs' code around: see [`pair_with_capsule`]. A box and a segment are taken first
-//! too, if [they can be](can_be_box_and_segment), as two boxes by [`Form::upright_boxes`], and
-//! any other box and segment out of line: see [`are_box_and_segment`]. Two points, balls or
-//! boxes that a [`Shape2d`](crate::shape::Shape2d) or a game's enum of shapes hands out, by
-//! [`Shape::primitive`], each cast hands to itself first, with colliders of their own types, by
-//! [`by_types!`].
+//! A capsule's casts are inlined as a ball's against a box are, by [`pair_with_capsule`]. A box
+//! and a segment are taken first too, if [they can be](can_be_box_and_segment), as two boxes by
+//! [`Form::upright_boxes`], and any other box and segment out of line: see
+//! [`are_box_and_segment`]. Two points, balls or boxes that a [`Shape2d`](crate::shape::Shape2d)
+//! or a game's enum of shapes hands out, by [`Shape::primitive`], each cast hands to itself
+//! first, with colliders of their own types, by [`by_types!`].
 //!
 //! Inlining is forced only where `debug_assertions` is off, as in release builds and the
 //! benchmarks'. In an unoptimized build nothing folds away the arms a pair never takes, so each
@@ -664,8 +663,7 @@ where
     }
     // Otherwise EPA has the way out of the cores, unless they only touch and GJK and EPA find
     // no direction.
-    const GJK_MAX_ITERATIONS: usize = 30;
-    gjk(core_a, core_b, GJK_MAX_ITERATIONS)
+    gjk(core_a, core_b)
         .and_then(|simplex| epa::penetration(simplex, core_a, core_b))
         // EPA's normal pushes `b` away from `a`.
         .map(|(normal, _)| -normal)
@@ -2013,6 +2011,10 @@ fn edge_normals(vertices: &[Vec2]) -> impl Iterator<Item = Vec2> + '_ {
     edges.map(|(&p, &q)| (q - p).perp())
 }
 
+/// How far short of the furthest along a direction a polygon's vertex, or a turned box's corner,
+/// is still part of the side or corner that faces it, as a fraction of the shape's size.
+pub(super) const FACING_TOLERANCE: f32 = 1e-5;
+
 /// The side or corner of the polygon through `vertices` that faces the unit vector `m`: where
 /// it spans along `across`, and how far along `m` it is.
 ///
@@ -2020,8 +2022,6 @@ fn edge_normals(vertices: &[Vec2]) -> impl Iterator<Item = Vec2> + '_ {
 /// to `m` counts whole. Any point of the side or corner, as found, is within that of the
 /// polygon.
 fn facing(vertices: &[Vec2], m: Vec2, across: Vec2) -> (f32, f32, f32) {
-    /// As a fraction of the polygon's size.
-    const TOLERANCE: f32 = 1e-5;
     let level = vertices
         .iter()
         .map(|p| p.dot(m))
@@ -2032,7 +2032,7 @@ fn facing(vertices: &[Vec2], m: Vec2, across: Vec2) -> (f32, f32, f32) {
         .fold(0.0, f32::max);
     let (lo, hi) = vertices
         .iter()
-        .filter(|p| p.dot(m) >= level - TOLERANCE * size)
+        .filter(|p| p.dot(m) >= level - FACING_TOLERANCE * size)
         .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), p| {
             let d = p.dot(across);
             (lo.min(d), hi.max(d))
@@ -2061,11 +2061,12 @@ fn project(vertices: &[Vec2], axis: Vec2) -> (f32, f32) {
 /// [`RoundedPair::of`], for a pair with a capsule: `None` for any other pair.
 ///
 /// [`touch`] and [`entry_and_exit`] take a ball against a segment in arms of their own, and a
-/// capsule's pair by this: with both in one match, LLVM laid out the loop of 2D ball–box `cast`
-/// under `Transform2d` otherwise, though it takes neither, and it took 23.5 ns instead of 23.1.
-/// So it did with this a method of `RoundedPair`, or a function named `capsule_pair` or
-/// `with_capsule`: the name alone moved it. After a change here, diff the basic pairs' loops
-/// with `main`'s.
+/// capsule's pair by this. Until #82, the basic pairs took the same matches, and how this was
+/// written moved their loops: with both in one match, LLVM laid out the loop of 2D ball–box
+/// `cast` under `Transform2d` otherwise, though it takes neither, and it took 23.5 ns instead
+/// of 23.1, as with this a method of `RoundedPair`, or a function named `capsule_pair` or
+/// `with_capsule`. They have a path of their own since, with none of this: renaming it left
+/// their loops as they were.
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn pair_with_capsule(a: &Form<'_>, b: &Form<'_>) -> Option<RoundedPair> {
     use Form::{Ball, Point, Rounded};
