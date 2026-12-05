@@ -3,7 +3,8 @@
 //! and against another of its kind, timed as the basic pairs are in `queries3d`.
 //!
 //! A benchmark of its own, as `segments3d` is, so that the basic pairs' has none of these pairs'
-//! code. There is no formula: a game that wants one takes the separating axis test.
+//! code. There is no formula: a game that wants one takes the separating axis test, as auburn
+//! does but for two rocks, and for a ball and a capsule.
 //!
 //! The pairs are the basic pairs' bodies, with `b`, and `a` in a pair of two of them, a
 //! polyhedron of its body's half size, of two kinds: a ramp, with 6 vertices and 5 faces, and a

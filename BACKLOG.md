@@ -2,8 +2,6 @@
 
 ## Now
 
-1. [A polyhedron's separating axis test](backlog/poly3d-sat.md): `Poly3d` against a point, a box,
-   a segment and another polyhedron, whose casts take 2.0 to 5.7 times parry's (#120).
 1. A polyhedron's `collides` and `penetrates` against a ball and a capsule, by the separating axis
    test where the core is inside it and GJK's distance where not, as a capsule's against a turned
    box (#77): a ball's `penetrates` takes up to 4.7 times parry's (#120).
@@ -169,6 +167,7 @@
 
 ## Done
 
+- A polyhedron's separating axis test: `Poly3d` against a point, a box, a segment and another polyhedron, up to 256 pairs of edge directions, as two ramps or a box and a rock. A point's queries take 32 to 91 ns, from 51 to 682, and a box's casts against a ramp 0.12 to 0.22 times their time, 0.23 to 0.62 times parry's. The randomized suite has polyhedra with faces of more than three corners (#121)
 - `polyhedra3d`, a benchmark of `Poly3d`'s pairs next to parry's `ConvexPolyhedron`, the numbers before its separating axis test: a ramp and a rock against a point, a ball, a box, an upright capsule and another of their kind. auburn's casts match the randomized suite's truth on every pair, where parry's are off by up to 1.2e-3 (#120)
 - Released 0.7.7 on crates.io, which breaks nothing: `Poly3d`, a convex polyhedron, the hull of the points it is made of (#117) (#118)
 - `Poly3d`, a convex polyhedron, the hull of the points it is made of, in any order, as 2D's `Poly2d`: every query takes it through support functions, as a game's own shape, with its volume and bounding box, and the randomized suite checks its pairs at 20 times the cases (#117)
@@ -178,4 +177,3 @@
 - 2D's `move_and_slide` stops where a slide would turn the move back against the way it set out, as 3D's does (#93): a ball under gravity, dropped into a valley of slopes at 20° and 40°, comes to rest at the bottom within 2 s, at `vel` zero, where it went side to side for ever, by up to 1.6 mm a step. In 2D two obstacles meet at a point, so 2D's is 3D's on a scene drawn out along z (#113)
 - Released 0.7.4 on crates.io, which breaks nothing: every public item has docs, in the queries' voice (#110), and with neither glam nor bevy, each crate fails by one `compile_error!` that says what to take (#111) (#112)
 - With neither glam nor bevy, each crate fails by one error, a `compile_error!` that says to take its default features or `bevy`, where it failed by 16, the first an unresolved `glam`. `features.yml` checks it, and the docs say a game on bevy turns the default features off (#111)
-- Every public item has docs, and `#![warn(missing_docs)]` keeps it so: `Point`, `Shape2d`, `Shape::at`, `Primitive`'s variants, the shapes' fields, the transformations' constructors and fields, and the modules, 43 in 2D and 32 in 3D. `Collider`'s, the shapes', the transformations' and `Rotation2d`'s older docs are in the queries' voice, and no example imports `Vec2` or `Vec3` beside the prelude (#110)

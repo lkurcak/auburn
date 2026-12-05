@@ -4,7 +4,8 @@
 
 The benchmarks (`cargo bench -p auburn-benches`) cover the basic pairs, since #85 the pairs a
 game has most of segments and capsules, whose casts against a shape turned another way go through
-support functions, and since #120 a polyhedron's, which all do. Time a change here to any other
+support functions, and since #120 a polyhedron's, which all did until its separating axis test
+(#121), and with a ball, a capsule and two rocks still do. Time a change here to any other
 pair, as a polygon's or a shape of the game's own, with a benchmark of the pair it speeds up.
 
 - Poly2d casts under a rotation or a scale collect the polygon's turned vertices into a `Vec`
@@ -15,9 +16,15 @@ pair, as a polygon's or a shape of the game's own, with a benchmark of the pair 
   exit, or an overlap test, is needed only when the entry is in the past, to tell shapes that
   overlap now from shapes left behind. That is a 2D ball against a polygon, and any shape
   without a formula, as a ball under an uneven scale or a shape of the game's own (API review,
-  #57). In `polyhedra3d` (#120), a box's `toi` against a ramp takes as long as its
-  `toi_and_exit`, 1.36 µs at `Vec3`, twice parry's 0.69, and two rocks' 1.92, 3.8 times parry's
-  0.50.
+  #57). In `polyhedra3d` (#120), two rocks' `toi` takes as long as their `toi_and_exit`, 1.92 µs
+  at `Vec3`, 3.8 times parry's 0.50: since #121, the other flat shapes' pairs with a polyhedron
+  take the separating axis test, but for two of more than about 7 vertices each.
+- Two polyhedra of more than about 7 vertices each, as two rocks, go through the support
+  functions: the separating axis test takes every pair of an edge direction of each, about 2200
+  for two rocks, tests whether their arcs cross on the sphere of directions, as about 80 do, and
+  takes each of those across every vertex, and two rocks took 1.2 to 6.6 µs in it, to the support
+  functions' 0.17 to 2.4 (#121). The pairs whose arcs cross could be found without testing every
+  one, as by walking the arcs of one shape's edges across the other's faces' regions.
 - In #32, Box2d–Poly2d casts took 1.2 times as long as the hand-written ones they replaced,
   which are gone. Two 2D boxes turned different ways have a test of their own since #72.
 - Two 2D boxes turned different ways (#72): `cast` takes 2.2 times `toi`'s time, 34.7 ns

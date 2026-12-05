@@ -16,7 +16,8 @@ positions and turned by a `Transform2d`/`Transform3d`.
   `queries2d` and `queries3d`.
 - `polyhedra3d` times a polyhedron, `Poly3d`, against what moves against a level's ramps and
   rocks: a point, a ball, a box and an upright capsule, and another of its kind. It has no
-  formula, as a polyhedron's would be the separating axis test.
+  formula: a game's would be the separating axis test, which auburn takes for a point and a box
+  against either, and two ramps, but not for two rocks, which have too many pairs of edges (#121).
 
 ```sh
 cargo bench -p auburn-benches                     # all of them, about half an hour
