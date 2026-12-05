@@ -2,7 +2,7 @@
 
 ## Now
 
-1. [The sixth review: the API, and what the pull requests since #99 chose](backlog/sixth-review.md)
+1. [Docs: missing docs, and older ones in another voice](backlog/docs.md)
 
 ## Later
 
@@ -10,7 +10,6 @@
 
 - More shapes: a 3D convex hull/polyhedron shape, and a `Shape3d` enum.
 - [Performance](backlog/performance.md): GJK, EPA and the casts that have no formula.
-- [Docs: missing docs, and older ones in another voice](backlog/docs.md)
 - Playground: the platformer's character clings to a wall, sliding down it no faster than
   `WALL_SLIDE`, only while the wall is beside its lower half, as a jump off it needs since #55.
   Now any wall that stops it slows its fall, though only its upper half is beside it, as below
@@ -28,11 +27,15 @@
   failing randomized case.
 - glam 0.33, as bevy 0.20 takes, and 0.34 only once bevy depends on it: auburn's own glam is
   0.32, so a game on glam alone converts its vectors into auburn's. It breaks the API, as a
-  `Vec2` and a `Vec3` are glam's: with the next release that does. `forge deps` reports "Cargo.toml
-  would have to change" (fifth review).
+  `Vec2` and a `Vec3` are glam's: with the next release that does, and none for it alone.
+  `forge deps` reports "Cargo.toml would have to change" (fifth review). glam 0.34.3 is out, and
+  bevy 0.20.1 still takes 0.33 (sixth review).
 - no_std. Tried and reverted in 2024; the CI no-std job exists but is skipped. Low priority.
 - With `--all-features`, cargo warns that the optional `glam` dependency is unused in both crates,
   because bevy's `Vec3` wins (cargo's `unused_dependencies` lint).
+- With neither glam nor bevy, as `default-features = false` without `bevy`, each crate fails to
+  build by 16 errors, the first an unresolved `glam`, whose help says to add it as a crate. A
+  `compile_error!` could say to take the default features or `bevy` (sixth review).
 - On steps shorter than about 1/1000 s, `move_and_slide` finds what a character touches where
   `vel` would take it into the skin, well ahead along a floor: at 10,000 steps a second, a
   character of size 0.5 running at 5 under gravity 30 stops hitting a floor 0.2 before its end,
@@ -163,10 +166,13 @@
 - A character controller, in 2D or 3D. The city's walker (`crates/walker/src/body.rs` in its
   repo) is one, on `move_and_slide`, where it grows first: it stands on the ground by a cast
   down, steps up stairs by three moves and a cast, and stands at the edge of a ledge (fifth
-  review).
+  review). It rides movers and is pushed by them, by a `move_and_slide` in each one's frame. It
+  still pins #93's auburn, and keeps twice the skin clear by its own reckoning, where
+  `move_and_collide` (#100) would keep it (sixth review).
 
 ## Done
 
+- The sixth review: the API is still the same in 2D and 3D, and `move_and_collide` isn't a second `move_and_slide`. #100's written-out `move_and_slide`, #102's build times, #104's cleanup and #106's script hold, and every benchmark loop is #99's. glam 0.33 waits for the next release that breaks the API. The docs item moves to Now (#109)
 - CI checks both crates in the feature sets a game takes them with, as well as with `--all-features`: their default features and bevy alone, by `features.yml`, a workflow of auburn's own that forge-config lists, with clippy, the tests and the docs, on Linux (#108)
 - `cargo test --no-default-features --features bevy` compiles: the randomized suites take their f64 vectors from `bevy_math`, a dev-dependency in every feature set, where they imported `glam`, which bevy alone leaves out. Their ground truth is in glam 0.33's vectors now, not 0.32's, and they pass at 20 times the cases (#107)
 - `diff-loops.py` numbers a function's blocks in the order they come, so code that differs only by LLVM's numbers of its blocks is the same: across #87, 3D box–box `collides` under `Transform3d`, out of line, no longer counts as changed for a block 65 where it had a 66 (#106)
@@ -176,4 +182,3 @@
 - The randomized suites' scaled runs take a profile of their own, `randomized`, release's with debug assertions on, which turns off auburn's forced inlining: 2D's suite builds in 86 s at 2.0 GB, where release takes about 11 minutes and 17 GB, and 3D's in 42 s at 1.3 GB, and both pass at 20 times the cases (#102)
 - Released 0.7.3 on crates.io: `move_and_collide`, a move that stops at its first hit, in 2D and 3D, for a game's own moves, as the city's walker standing on the ground at the edge of a ledge (#100) (#101)
 - A game's own moves: `move_and_collide`, in 2D and 3D, is `move_and_slide` stopped at its first hit, with the same skin, back along `vel` to where a hit leaves a shape, so that a character stood at the edge of a ledge by it moves only down, where by a cast down, touching, it crept off in 98 steps. A segment has no skin, as a point has none, and 2D's docs give a capsule's (#100)
-- The fifth review: the API is still the same in 2D and 3D, and #91's seal, #94's two calls and #96's boxes hold, as does every timing the notes and Later give, within 5%, on a nightly that moved none of the benchmarks' loops. The city's walker stands on the ground by its own casts, and has to keep clear of the skin, which is next. The randomized suites pass at 100 times the cases, and their release build takes 17 GB (#99)

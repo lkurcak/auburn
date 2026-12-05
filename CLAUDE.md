@@ -589,6 +589,38 @@ The fifth review (agent, 5 Dec 2026, #99):
   none of the benchmarks' loops, only the ray cast's simplex functions, out of line, which the
   casts through support functions call. #96 and #98 moved no loop.
 
+The sixth review (agent, 5 Dec 2026, #109):
+
+- 2D and 3D have the same API still, but for what only one of them has: `move_and_collide` is in
+  both, with the same parameters, and gives the same `Slide`. It isn't a second way to do what
+  `move_and_slide` does: one stops at the first hit, as a game's own moves need, and the other
+  slides on along it.
+- The city's walker pins #93's auburn, so it still stands on the ground by a cast and keeps twice
+  the skin clear by its own `CLEAR`, in `ground` and `headroom`. Each is one `move_and_collide`,
+  down or up by its reach, kept if the hit faces the right way, as `walk` in 3D's `tests/slide.rs`
+  stands a capsule at the edge of a ledge. Moving its `rev` is the city's.
+- A velocity for each obstacle, which the city's log leaves open, waits for a game that needs what
+  moving in a mover's frame can't do: the walker rides movers and is pushed by them, by a
+  `move_and_slide` in each one's frame, in about 50 lines, and every mover there goes along at
+  one velocity through a step.
+- auburn keeps glam 0.32 until the next release that breaks the API, and takes bevy's then, 0.33
+  as of bevy 0.20.1, though glam 0.34 is out: every game of the owner's takes the `bevy` feature,
+  whose vectors are bevy's own, and one that takes auburn's glam beside bevy shares its vectors
+  with bevy only if they are the same version. No release breaks the API for glam alone.
+- `move_and_slide` keeps `out_of` and `first_hit` written out (#100): calling them, its copies in
+  3D's `tests/slide.rs` came out from a third smaller to 8% larger, and the random scenes took
+  12.3 ms, to 11.7, in two runs of 30 interleaved, though the wanderer took the same.
+- The Tests note's build times hold, though #107 moved the suites' ground truth onto bevy_math's
+  glam: by the `randomized` profile (#102), 2D's suite builds in 88 s at 2.0 GB and 3D's in 44 s
+  at 1.3 GB, and as CI builds them, in 15.1 s at 2.8 GB and 7.3 s at 1.7 GB.
+- With neither glam nor bevy, the crates have no vectors and don't build, a set no game can
+  take: Later has a `compile_error!` that would say so. Both build on Rust 1.88 with their default
+  features, and declare no `rust-version`: forge's MSRV job would test the whole workspace with
+  `--all-features`, which bevy holds at 1.94.
+- Every timing these notes and the backlog's Later give holds: on the nightly of the fifth
+  review's run, every benchmark loop is the same as then. 28 of 3D's call EPA's `carve`, whose
+  panic message #103's spelling made a byte shorter.
+
 ## Reviews
 
 - Every ten or so merged pull requests, and before a release that breaks the API, review: the

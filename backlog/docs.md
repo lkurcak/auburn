@@ -8,7 +8,8 @@
   variants came undocumented, 47 and 31 at the second review, and 95 and 79 before the first.
   Among them `Shape::at`, `Point`, `Shape2d` itself,
   `Primitive`'s variants, the shapes' fields, and `Transform2d`'s and `Transform3d`'s
-  constructors. Counted by `cargo rustc -p auburn2d --lib -- -W missing_docs`.
+  constructors. Counted by `cargo rustc -p auburn2d --lib -- -W missing_docs`, and the same at
+  the sixth review: everything added since has docs.
 - Older doc comments are in another voice from the queries': `Collider`'s own ("A collision
   primitive consisting of…", "the more ergonomic `.at()`"), `Collider::new`, each shape's `at`,
   and `Rotation2d`'s ("avoiding issues like gimbal lock (though less relevant in 2D)"). Rewrite
