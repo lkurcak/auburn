@@ -12,8 +12,9 @@
 //! A shape is in its own frame: a [`Point`](prelude::Point) at its origin, a
 //! [`Ball`](prelude::Ball) by its radius and a [`Box3d`](prelude::Box3d) by its half size, around
 //! it, a [`Segment`](prelude::Segment) by its two ends, a [`Capsule`](prelude::Capsule) by the
-//! ends of its segment and its radius, or a shape of the game's own, which implements
-//! [`Shape`](prelude::Shape). [`Shape3d`](prelude::Shape3d) is any of the built-in ones.
+//! ends of its segment and its radius, a convex [`Poly3d`](prelude::Poly3d) by the points it is
+//! the hull of, or a shape of the game's own, which implements [`Shape`](prelude::Shape).
+//! [`Shape3d`](prelude::Shape3d) is any of the built-in ones but a polyhedron.
 //!
 //! A shape's `at` puts it somewhere, as a [`Collider`](prelude::Collider): at a `Vec3`, or under a
 //! [`ScaleTranslate3d`](prelude::ScaleTranslate3d), which scales it too, or a
@@ -174,13 +175,19 @@ with_vectors! {
     #[cfg(not(feature = "bevy"))]
     use glam::{Mat3, Vec2, Vec3Swizzles};
 
+    // A polyhedron's hull is found in f64.
+    #[cfg(feature = "bevy")]
+    use bevy::math::DVec3;
+    #[cfg(not(feature = "bevy"))]
+    use glam::DVec3;
+
     /// What a game names, in one `use auburn3d::prelude::*;`: the shapes, the transformations,
     /// [`Collider`](crate::prelude::Collider), what the queries give, the traits that a game's own
     /// shapes and transformations implement, and `Vec3` and `Quat`.
     pub mod prelude {
         pub use crate::cast::CastHit;
         pub use crate::collider::Collider;
-        pub use crate::shape::{Ball, Box3d, Capsule, Point, Segment, Shape, Shape3d};
+        pub use crate::shape::{Ball, Box3d, Capsule, Point, Poly3d, Segment, Shape, Shape3d};
         pub use crate::slide::{Slide, SlideHit};
         pub use crate::transformation::{ScaleTranslate3d, Transform3d, Transformation3d};
         pub use crate::{Quat, Vec3};

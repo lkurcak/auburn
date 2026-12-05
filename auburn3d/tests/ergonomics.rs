@@ -2,6 +2,7 @@ use auburn3d::Vec3;
 use auburn3d::shape::Ball;
 use auburn3d::shape::Box3d;
 use auburn3d::shape::Point;
+use auburn3d::shape::Poly3d;
 
 #[test]
 fn inherent_at_method() {
@@ -49,6 +50,7 @@ fn inherent_volume() {
     assert_eq!(Box3d::new(Vec3::new(1.0, 2.0, 3.0)).volume(), 48.0);
     let pi = std::f32::consts::PI;
     assert!((Ball::new(1.0).volume() - 4.0 / 3.0 * pi).abs() < 1e-6);
+    assert_eq!(Poly3d::from(Box3d::cube(1.0)).volume(), 8.0);
 }
 
 /// 3D's shapes had no `Default`, which 2D's have.
@@ -58,6 +60,20 @@ fn shapes_default() {
     has_default::<Point>();
     assert_eq!(Ball::default().radius, 0.0);
     assert_eq!(Box3d::default().half_size, Vec3::ZERO);
+    assert_eq!(Poly3d::default().vertices(), [Vec3::ZERO]);
+}
+
+/// `Poly3d::new` takes any list of points, as `Poly2d::new` does.
+#[test]
+fn poly3d_takes_any_list_of_points() {
+    let corners = [Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::Z];
+    let from_array = Poly3d::new(corners);
+    let from_vec = Poly3d::new(corners.to_vec());
+    let from_slice = Poly3d::new(&corners[..]);
+    for poly in [from_array, from_vec, from_slice] {
+        assert_eq!(poly.vertices(), corners);
+        assert!((poly.volume() - 1.0 / 6.0).abs() < 1e-7);
+    }
 }
 
 /// Each type has one path: the shapes in `shape`, and the transformations in `transformation`.

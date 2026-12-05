@@ -445,6 +445,30 @@ fn slides_down_a_slope() {
     check("capsule", at, slide, CAPSULE.at(&end).collides(&slope[0]));
 }
 
+/// A polyhedron goes through the support functions, as a shape of the game's own does: a ball
+/// slides down a slope that is the corners of a box as it does down the box.
+#[test]
+fn slides_down_a_polyhedron() {
+    let turn = Quat::from_rotation_z(30f32.to_radians());
+    let normal = turn * Vec3::Y;
+    let down = turn * Vec3::NEG_X;
+    let slope = Poly3d::from(Box3d::new(Vec3::new(50.0, 1.0, 50.0)));
+    let slope_at = Transform3d::from_rotation(turn).with_translation(-normal);
+    let gravity = Vec3::new(0.0, -4.0, 0.0);
+    let along = gravity.dot(down) * down;
+    let ball = Ball::new(0.5);
+    let at = normal * (0.5 + rest(0.5));
+    let slope = [slope.at(&slope_at)];
+    let slide = ball.at(&at).move_and_slide(slope, gravity, 1.0);
+    assert!((slide.vel - along).length() < 1e-4, "{slide:?}");
+    assert!((slide.moved - along).length() < 1e-3, "{slide:?}");
+    assert!(
+        (slide.hits()[0].normal - normal).length() < 1e-4,
+        "{slide:?}"
+    );
+    assert!(!ball.at(&(at + slide.moved)).collides(&slope[0]));
+}
+
 #[test]
 fn moves_along_a_turned_corridor_barely_wider_than_it() {
     // A ball in a corridor 1.5 skins wider than it, turned to many angles, so that it is always

@@ -499,6 +499,36 @@ Neither glam nor bevy (agent, 5 Dec 2026, #111):
   tables, with a stack frame on every path. The basic pairs' loops, and the segments' and
   capsules', are `main`'s.
 
+`Poly3d` (agent, 5 Dec 2026, #117):
+
+- It is the hull of the points it is made of, in any order, as a mesh's are, where 2D's `Poly2d`
+  takes its corners in order: a polyhedron's faces are too many to list by hand. So its vertices
+  are private, behind `vertices()`, the points that are its corners, in the order they came in,
+  and it is always convex, as the queries take it. Points in a plane make a polygon, on a line a
+  segment, and none a point at its origin, as `Default` does.
+- The hull is found on the points snapped to a grid of integers, up to 2²⁵ from the middle of
+  their box, by exact orientations in `i128`, so that its faces always close into a convex
+  surface. By floats, which faces a new point saw wasn't always a disk: points on a sphere far
+  from the origin made a horizon that wasn't a loop, and it panicked. A point within 16 ulps of
+  the largest coordinate of the hull of the others isn't a vertex, the ray cast's tolerance: at 8,
+  a turned grid of points kept points of its edges as vertices, at 1000 cases. Each vertex that
+  may be that close is checked against the hull of the corners within three edges of it, one at
+  a time, so that two close vertices at a sharp tip don't both go. That hull is in the hull of
+  all the rest, so a vertex within 16 ulps of it, by distance, is within that of all of them.
+- A point outside is kept with the face it is furthest beyond, and tested against the new faces
+  alone when that face goes, as Quickhull does. In a release build, 10,000 points on a sphere,
+  every one of them a vertex, take 36 ms, and 100,000 0.55 s: tested against every face, as
+  they were at first, and checked against the hull of all the rest, they took 14.5 s and 592 s.
+- Its pairs go through the support functions, as a game's own shape does, until it has the
+  separating axis test. `Shape3d` has no polyhedron, as `Shape2d` has no polygon: its vertices are
+  an `Arc`. 3D has no `regular`, as there are only five regular polyhedra.
+- The randomized suite's polyhedra have 4 to 8 vertices in general position, so that each face
+  is a triangle, which its ground truth finds by brute force. Each kind of scene draws them from
+  a pool of 256, times the scale, as one takes 50 µs to make in a debug build: made for each
+  scene, they took `penetrates`, which draws many scenes for each that overlaps, to 10 s a test.
+  Their pairs take the suite from 42 s to 166 s on one thread, most of it the ground truth's
+  sweeps, which find a capsule's distance from each of a polyhedron's edges.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 

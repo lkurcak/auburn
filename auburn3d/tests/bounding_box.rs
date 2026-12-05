@@ -42,6 +42,32 @@ fn a_segment_and_a_capsule() {
 }
 
 #[test]
+fn a_polyhedron() {
+    let at = Vec3::ONE;
+    let tetrahedron = Poly3d::new([
+        Vec3::ZERO,
+        Vec3::new(2.0, 0.0, 0.0),
+        Vec3::new(0.0, 1.0, 0.0),
+        Vec3::new(0.0, 0.0, -3.0),
+    ]);
+    assert_eq!(
+        tetrahedron.at(&at).bounding_box(),
+        (Vec3::new(1.0, 1.0, -2.0), Vec3::new(3.0, 2.0, 1.0))
+    );
+    // A box's corners, turned and scaled, reach as far as the box.
+    let t = Transform3d::from_translation(Vec3::ONE)
+        .with_rotation(Quat::from_axis_angle(
+            Vec3::new(1.0, -2.0, 3.0).normalize(),
+            1.1,
+        ))
+        .with_scale(2.0);
+    let cuboid = Box3d::new(Vec3::new(2.0, 1.0, 3.0));
+    let got = Poly3d::from(cuboid).at(&t).bounding_box();
+    let want = cuboid.at(&t).bounding_box();
+    assert!(near(got, want), "{got:?}, want {want:?}");
+}
+
+#[test]
 fn turned_and_scaled() {
     // A box of half size (2, 1, 3), scaled by 2 and turned by 30° about z, at (1, 1, 1): each
     // half side reaches as far as its turned length along each axis.

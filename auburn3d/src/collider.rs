@@ -78,10 +78,10 @@ impl<'a, S: Shape, T: Transformation3d> Collider<'a, S, T> {
     ///
     /// Each built-in shape has a formula of its own, exact under any of the crate's
     /// transformations: a ball's center less and plus its radius, a turned box's corners, a
-    /// segment's ends, and a capsule's, widened by its radius. A ball that a bevy `Transform`
-    /// stretches is an ellipsoid, and its box reaches as far as its surface. A shape of the
-    /// game's own, or one under a transformation of the game's own, takes it from its support
-    /// function, as far as that reaches along each way of each axis.
+    /// segment's or a polyhedron's vertices, and a capsule's ends, widened by its radius. A ball
+    /// that a bevy `Transform` stretches is an ellipsoid, and its box reaches as far as its
+    /// surface. A shape of the game's own, or one under a transformation of the game's own, takes
+    /// it from its support function, as far as that reaches along each way of each axis.
     ///
     /// # Examples
     ///
