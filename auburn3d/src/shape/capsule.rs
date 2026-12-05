@@ -76,4 +76,5 @@ impl Shape for Capsule {
 
     const BOX: Flag = Flag(false);
     const SEGMENT: Flag = Flag(false);
+    const POLYHEDRON: Flag = Flag(false);
 }

@@ -1,5 +1,6 @@
 use crate::Vec3;
 use crate::prelude::*;
+use crate::sealed::Flag;
 use crate::shape::Primitive;
 
 #[derive(Debug, Clone, Copy)]
@@ -127,4 +128,7 @@ impl Shape for Shape3d {
             Shape3d::Capsule(capsule) => capsule.primitive(),
         }
     }
+
+    // It holds no polyhedron.
+    const POLYHEDRON: Flag = Flag(false);
 }

@@ -47,6 +47,7 @@ use crate::interactions::by_type::by_types;
 use crate::interactions::generic::{
     in_rounded_aabb, length_and_direction, outside_aabb, penetration,
 };
+use crate::interactions::polyhedra::{self, can_be_polyhedron};
 use crate::interactions::{capsules, segments, separating_axes};
 use crate::shape::{Primitive, Shape};
 use crate::transformation::Transformation3d;
@@ -101,6 +102,11 @@ where
     }
     if const { are_box_and_segment::<S1, S2>() } {
         return toi_and_exit_out_of_line(*a, *b, vel.x, vel.y, vel.z);
+    }
+    if const { can_be_polyhedron::<S1, S2>() }
+        && let Some(span) = polyhedra::toi_and_exit(*a, *b, vel.x, vel.y, vel.z)
+    {
+        return span;
     }
     toi_and_exit_by_forms(a, b, vel)
 }
@@ -197,6 +203,11 @@ where
     }
     if const { are_box_and_segment::<S1, S2>() } {
         return toi_out_of_line(*a, *b, vel.x, vel.y, vel.z);
+    }
+    if const { can_be_polyhedron::<S1, S2>() }
+        && let Some(toi) = polyhedra::toi(*a, *b, vel.x, vel.y, vel.z)
+    {
+        return toi;
     }
     toi_by_forms(a, b, vel)
 }
@@ -573,6 +584,11 @@ where
     }
     if const { are_box_and_segment::<S1, S2>() } {
         return hit_out_of_line(*a, *b, vel.x, vel.y, vel.z);
+    }
+    if const { can_be_polyhedron::<S1, S2>() }
+        && let Some(hit) = polyhedra::hit(*a, *b, vel.x, vel.y, vel.z)
+    {
+        return hit;
     }
     hit_by_forms(a, b, vel)
 }
@@ -990,6 +1006,10 @@ impl Form {
         debug_assert!(
             S::SEGMENT.0 || !matches!(shape, Primitive::Segment(_)),
             "a shape that can't be a segment is one"
+        );
+        debug_assert!(
+            S::POLYHEDRON.0 || !matches!(shape, Primitive::Poly3d(_)),
+            "a shape that can't be a polyhedron is one"
         );
         debug_assert!(
             T::TURNS.0
