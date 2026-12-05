@@ -1,3 +1,7 @@
+//! What places a shape in the world: a `Vec2`, a [`ScaleTranslate2d`], a [`Transform2d`], with
+//! the `bevy` feature bevy's `Transform`, or a transformation of the game's own, which
+//! implements [`Transformation2d`].
+
 use crate::Rotation2d;
 use crate::Vec2;
 use crate::sealed::Flag;

@@ -33,12 +33,14 @@ use crate::sealed::Flag;
 /// assert!(ball.at(&Vec2::new(1.75, 1.25)).collides(&wall.at(&Vec2::ZERO)));
 /// ```
 pub struct Segment {
+    /// One end, in the segment's frame.
     pub a: Vec2,
+    /// The other end, in the segment's frame.
     pub b: Vec2,
 }
 
 impl Segment {
-    /// Creates a `Segment` from `a` to `b`.
+    /// The segment from `a` to `b`.
     pub const fn new(a: Vec2, b: Vec2) -> Self {
         Self { a, b }
     }
@@ -48,7 +50,8 @@ impl Segment {
         0.0
     }
 
-    /// Creates a `Collider` with this shape placed by `transformation`.
+    /// This segment where `transformation` puts it: a [`Collider`](crate::prelude::Collider), which
+    /// borrows both, and which every query takes.
     pub fn at<'a, T: crate::transformation::Transformation2d>(
         &'a self,
         transformation: &'a T,

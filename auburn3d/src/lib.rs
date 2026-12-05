@@ -130,6 +130,7 @@
 //!   scale can stretch and mirror a shape.
 
 #![deny(clippy::mod_module_files)]
+#![warn(missing_docs)]
 
 mod algorithm;
 pub mod cast;
@@ -150,6 +151,9 @@ use bevy::prelude::{Mat3, Vec2, Vec3Swizzles};
 #[cfg(not(feature = "bevy"))]
 use glam::{Mat3, Vec2, Vec3Swizzles};
 
+/// What a game names, in one `use auburn3d::prelude::*;`: the shapes, the transformations,
+/// [`Collider`](crate::prelude::Collider), what the queries give, the traits that a game's own
+/// shapes and transformations implement, and `Vec3` and `Quat`.
 pub mod prelude {
     pub use crate::cast::CastHit;
     pub use crate::collider::Collider;

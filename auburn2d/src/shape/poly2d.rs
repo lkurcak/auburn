@@ -8,7 +8,7 @@ use super::Shape;
 
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "bevy", derive(bevy::prelude::Component))]
-/// A convex polygon, given by its vertices in its local frame.
+/// A convex polygon, by its vertices in its own frame: a ramp, a ship's hull or a rock.
 ///
 /// The vertices go around the polygon in order, either way round. They are shared through an
 /// `Arc`, so that a clone of the polygon is cheap.
@@ -19,7 +19,6 @@ use super::Shape;
 ///
 /// ```
 /// use auburn2d::prelude::*;
-/// use auburn2d::Vec2;
 ///
 /// let poly2d = Poly2d::new([
 ///     Vec2::new(-1.0, -1.0),
@@ -31,6 +30,7 @@ use super::Shape;
 /// assert_eq!(poly2d.area(), 4.0);
 /// ```
 pub struct Poly2d {
+    /// Its vertices, in its frame, in order around it, either way round.
     pub points: Arc<[Vec2]>,
 }
 
@@ -56,8 +56,8 @@ impl From<Box2d> for Poly2d {
 }
 
 impl Poly2d {
-    /// Creates a new `Poly2d` from its vertices, in order around it, either way round: a `Vec`,
-    /// an array or a slice of them.
+    /// The polygon of `points`, its vertices in order around it, either way round: a `Vec`, an
+    /// array or a slice of them.
     ///
     /// The polygon has to be convex. Debug builds check that it is, allowing for rounding.
     pub fn new(points: impl Into<Arc<[Vec2]>>) -> Self {
@@ -69,11 +69,8 @@ impl Poly2d {
         Self { points }
     }
 
-    /// Creates a regular `Poly2d` polygon with the given number of sides and circumradius and a
-    /// "pointy top".
-    ///
-    /// The polygon is centered at the origin with vertices lying on a circle of the specified
-    /// radius, counter-clockwise from the top.
+    /// A regular polygon of `sides` sides, its vertices `radius` from its frame's origin, the first
+    /// straight above it and the rest counterclockwise from there.
     ///
     /// # Examples
     ///
@@ -95,7 +92,8 @@ impl Poly2d {
         Self::new(points)
     }
 
-    /// Creates a `Collider` with this shape placed by `transformation`.
+    /// This polygon where `transformation` puts it: a [`Collider`](crate::prelude::Collider), which
+    /// borrows both, and which every query takes.
     pub fn at<'a, T: crate::transformation::Transformation2d>(
         &'a self,
         transformation: &'a T,

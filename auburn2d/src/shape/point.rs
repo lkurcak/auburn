@@ -4,6 +4,8 @@ use crate::sealed::Flag;
 
 #[derive(Debug, Clone, Copy, Default)]
 #[cfg_attr(feature = "bevy", derive(bevy::prelude::Component))]
+/// A point, at its frame's origin: a bullet too small to have a size, or where a line of sight
+/// starts, as a point's cast is a ray: see [rays](crate::cast#rays).
 pub struct Point;
 
 impl Point {
@@ -12,6 +14,8 @@ impl Point {
         0.0
     }
 
+    /// This point where `transformation` puts it: a [`Collider`](crate::prelude::Collider), which
+    /// borrows both, and which every query takes.
     pub fn at<'a, T: crate::transformation::Transformation2d>(
         &'a self,
         transformation: &'a T,
