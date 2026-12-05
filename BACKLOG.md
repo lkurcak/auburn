@@ -175,6 +175,7 @@
 
 ## Done
 
+- Released 0.7.2 on crates.io: a collider's bounding box, `Collider::bounding_box`, in 2D and 3D, for a game's own grid of cells (#96) (#97)
 - A collider's bounding box, `Collider::bounding_box`, in 2D and 3D: exact for each built-in shape under each transformation, a ball that a bevy `Transform` stretches as an ellipse, and through the support function for a game's own shape or transformation, for a game's own grid of cells. A ball's or a box's at a position is a subtraction and an addition, and no shape's but a polygon's has a branch or a call. The randomized suites check it against the shapes in `f64` (#96)
 - Released 0.7.1 on crates.io: 3D `move_and_slide`, as 2D's (#93), and the basic pairs held in `Shape2d` or a game's own enum by their own types' formulas, up to 14 times faster (#94) (#95)
 - The basic pairs held in `Shape2d` or a game's own enum take their own types' formulas: each query hands two points, balls or boxes that `primitive` gives to itself, with colliders of their own types, behind an `if` on constants that leaves it out of every other pair's code. 2D box–box `collides` at `Vec2` takes 2.3 ns, from 13.8, to their own types' 1.0, and `toi` 3.2, from 21.7, and 3D box–box `toi` at `Vec3` 4.4, from 21.1, to 3.7; most queries take 0.9 to 1.4 times their own types' time. `enums2d` and `enums3d` time them, and the basic pairs' loops are `main`'s (#94)
@@ -202,4 +203,3 @@
   `collides` takes 2.0 ns in 2D and 2.9 in 3D, from 25.0 and 18.1, `toi` 5.4 and 6.1, from 59.2
   and 56.3, and `cast` and `toi_and_exit` no longer than the formula. Any other box and segment
   goes out of line, as before, and the basic pairs' loops are `main`'s (#87)
-- A ray against a segment, in 2D: a point is on a segment by a cross product of zero and between its ends, as in 3D, for `collides`, `penetrates` and the casts at rest, and a moving point's crossing picks its answer by a select, with the path along the segment's line out of line and cold. At `Vec2`, `collides` and `penetrates` take 1.1 ns, from 15.9 and 16.9, as the formula, `toi` 3.8, from 17.1, to its 2.5, and `toi_and_exit` and `cast` 4.0 and 9.7, from 17.5 and 18.8, under its 5.0 and 12.8. On a slope, `penetrates` gives no move, where it gave 3e-8. The basic pairs' loops are `main`'s (#86)
