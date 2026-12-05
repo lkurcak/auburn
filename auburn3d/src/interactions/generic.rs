@@ -275,7 +275,7 @@ pub(super) fn way_out(a: &Form, b: &Form) -> Option<Option<(Vec3, f32)>> {
             aligned_way_out(*p, cuboid.half, cuboid).map(|(normal, depth)| (-normal, depth))
         }
         // Turned the same way, out of the box with both half sizes.
-        (Cuboid(a), Cuboid(b)) if a.turned_as(b) => aligned_way_out(a.centre, a.half + b.half, b),
+        (Cuboid(a), Cuboid(b)) if a.turned_as(b) => aligned_way_out(a.center, a.half + b.half, b),
         _ => basic_overlaps(a, b)?.then(|| penetration(a, b, Vec3::ZERO)),
     })
 }
@@ -305,15 +305,15 @@ fn basic_overlaps(a: &Form, b: &Form) -> Option<bool> {
         (Ball(p, r), Cuboid(cuboid)) | (Cuboid(cuboid), Ball(p, r)) => {
             ball_in_cuboid(*p, *r, cuboid)
         }
-        // Turned the same way, `a` overlaps `b` while its centre is in a box with both half
+        // Turned the same way, `a` overlaps `b` while its center is in a box with both half
         // sizes.
-        (Cuboid(a), Cuboid(b)) if a.turned_as(b) => in_aabb(b.local(a.centre), a.half + b.half),
+        (Cuboid(a), Cuboid(b)) if a.turned_as(b) => in_aabb(b.local(a.center), a.half + b.half),
         // Turned different ways, `collides` takes them first, by `turned_boxes`.
         _ => return None,
     })
 }
 
-/// Whether a point at `p`, relative to the centre of a ball of `radius`, is in it.
+/// Whether a point at `p`, relative to the center of a ball of `radius`, is in it.
 #[inline]
 pub(super) fn in_ball(p: Vec3, radius: f32) -> bool {
     p.length_squared() <= radius * radius
@@ -325,18 +325,18 @@ pub(super) fn in_cuboid(p: Vec3, cuboid: &Cuboid) -> bool {
     in_aabb(cuboid.local(p), cuboid.half)
 }
 
-/// Whether a point at `p`, relative to the centre of a box of half size `half` that doesn't
+/// Whether a point at `p`, relative to the center of a box of half size `half` that doesn't
 /// turn, is in it.
 #[inline]
 fn in_aabb(p: Vec3, half: Vec3) -> bool {
     p.abs().cmple(half).all()
 }
 
-/// Whether a ball at `centre` overlaps `cuboid`: whether its centre is within `radius` of the
+/// Whether a ball at `center` overlaps `cuboid`: whether its center is within `radius` of the
 /// box.
 #[inline]
-fn ball_in_cuboid(centre: Vec3, radius: f32, cuboid: &Cuboid) -> bool {
-    in_rounded_aabb(cuboid.local(centre), cuboid.half, radius)
+fn ball_in_cuboid(center: Vec3, radius: f32, cuboid: &Cuboid) -> bool {
+    in_rounded_aabb(cuboid.local(center), cuboid.half, radius)
 }
 
 /// Whether a point at `p`, relative to the center of a box of half size `half` that doesn't
@@ -356,7 +356,7 @@ pub(super) fn outside_aabb(p: Vec3, half: Vec3) -> Vec3 {
 
 /// How to part `a` from `b`, which it overlaps now, by the shortest move: the unit normal out
 /// of `b`, and how far. Where every direction parts them as soon, as for a point at a ball's
-/// centre or on another point, the normal is against `vel`, or +x at rest. Only for pairs with
+/// center or on another point, the normal is against `vel`, or +x at rest. Only for pairs with
 /// an exact formula, and boxes turned the same way.
 #[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn penetration(a: &Form, b: &Form, vel: Vec3) -> (Vec3, f32) {
@@ -376,13 +376,13 @@ pub(super) fn penetration(a: &Form, b: &Form, vel: Vec3) -> (Vec3, f32) {
             (-normal, depth)
         }
         // Turned the same way, out of the box with both half sizes.
-        (Cuboid(a), Cuboid(b)) => aligned_penetration(a.centre, a.half + b.half, b),
+        (Cuboid(a), Cuboid(b)) => aligned_penetration(a.center, a.half + b.half, b),
         _ => unreachable!("the pair has no formula"),
     }
 }
 
-/// How to part a point at `p`, relative to the centre of a ball of `radius` that holds it, by
-/// the shortest move: straight out from the centre, or against `vel` from the centre itself.
+/// How to part a point at `p`, relative to the center of a ball of `radius` that holds it, by
+/// the shortest move: straight out from the center, or against `vel` from the center itself.
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn out_of_ball(p: Vec3, radius: f32, vel: Vec3) -> (Vec3, f32) {
     match length_and_direction(p) {
@@ -391,7 +391,7 @@ fn out_of_ball(p: Vec3, radius: f32, vel: Vec3) -> (Vec3, f32) {
     }
 }
 
-/// How to part a point at `p` from a box turned as `cuboid` is, at its centre, with half size
+/// How to part a point at `p` from a box turned as `cuboid` is, at its center, with half size
 /// `half`, which holds it, by the shortest move: through its nearest face.
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn aligned_penetration(p: Vec3, half: Vec3, cuboid: &Cuboid) -> (Vec3, f32) {
@@ -411,11 +411,11 @@ fn aligned_way_out(p: Vec3, half: Vec3, cuboid: &Cuboid) -> Option<(Vec3, f32)> 
     Some((cuboid.in_world(nearest_face(p, depth)), least))
 }
 
-/// How to part a ball at `centre` from `cuboid`, which it overlaps, by the shortest move: out
-/// from the nearest point of the box, or if the centre is in the box, through its nearest face.
+/// How to part a ball at `center` from `cuboid`, which it overlaps, by the shortest move: out
+/// from the nearest point of the box, or if the center is in the box, through its nearest face.
 #[cfg_attr(not(debug_assertions), inline(always))]
-pub(super) fn ball_cuboid_penetration(centre: Vec3, radius: f32, cuboid: &Cuboid) -> (Vec3, f32) {
-    let p = cuboid.local(centre);
+pub(super) fn ball_cuboid_penetration(center: Vec3, radius: f32, cuboid: &Cuboid) -> (Vec3, f32) {
+    let p = cuboid.local(center);
     let half = cuboid.half;
     let (normal, depth) = match length_and_direction(outside_aabb(p, half)) {
         Some((length, normal)) => (normal, radius - length),
@@ -428,8 +428,8 @@ pub(super) fn ball_cuboid_penetration(centre: Vec3, radius: f32, cuboid: &Cuboid
 }
 
 /// The way out of a box of half size `half` that doesn't turn for a point at `p` in it,
-/// relative to its centre: through its nearest face, and how far. That is the face on `p`'s
-/// side of the centre along the axis where `p` is the least deep, the first of +x, -x, +y, -y,
+/// relative to its center: through its nearest face, and how far. That is the face on `p`'s
+/// side of the center along the axis where `p` is the least deep, the first of +x, -x, +y, -y,
 /// +z, -z where it is as deep along several.
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn out_of_aabb(p: Vec3, half: Vec3) -> (Vec3, f32) {

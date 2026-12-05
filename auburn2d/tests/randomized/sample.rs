@@ -354,7 +354,7 @@ impl Sample for Poly2d {
             let n = 3 + rng.below(6);
             let mut d: Vec<Vec2> = (0..n).map(|_| rng.direction()).collect();
             d.sort_by(by_angle);
-            // Every turn between neighbours is between about 9° and 171°.
+            // Every turn between neighbors is between about 9° and 171°.
             if (0..n).all(|i| d[i].perp_dot(d[(i + 1) % n]) > 0.15) {
                 break d;
             }

@@ -407,7 +407,7 @@ fn basic_touch(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<Touch>> {
         (Rect(rect), Point(p)) => aligned_touch(*p, rect.half, rect, -vel).map(Touch::swapped),
         // Turned the same way, `a` overlaps `b` while its center is in a box with both half
         // sizes. Turned different ways, the casts take them first, by `turned_boxes::of`.
-        (Rect(r), Rect(s)) if r.rot == s.rot => aligned_touch(r.centre, r.half + s.half, s, vel),
+        (Rect(r), Rect(s)) if r.rot == s.rot => aligned_touch(r.center, r.half + s.half, s, vel),
         _ => return None,
     })
 }
@@ -505,7 +505,7 @@ fn basic_entry_and_exit(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<
         (Rect(rect), Point(p)) => aligned_entry_and_exit(*p, rect.half, rect, -vel),
         // As in `basic_touch`.
         (Rect(r), Rect(s)) if r.rot == s.rot => {
-            aligned_entry_and_exit(r.centre, r.half + s.half, s, vel)
+            aligned_entry_and_exit(r.center, r.half + s.half, s, vel)
         }
         _ => return None,
     })
@@ -578,10 +578,10 @@ fn rect_contact_point(a: &Rect, b: &Rect, shift: Vec2, normal: Vec2) -> Vec2 {
 fn aligned_contact_point(a: &Rect, b: &Rect, shift: Vec2) -> Vec2 {
     debug_assert!(a.rot == b.rot, "boxes turned different ways");
     // In `b`'s frame, the middle of where they overlap: on its side, as they touch.
-    let center = b.local(a.centre + shift);
+    let center = b.local(a.center + shift);
     let lo = (center - a.half).max(-b.half);
     let hi = (center + a.half).min(b.half);
-    b.centre + b.in_world(0.5 * (lo + hi))
+    b.center + b.in_world(0.5 * (lo + hi))
 }
 
 /// [`contact_point`] for polygons and segments, against each other and against boxes: where the
@@ -822,7 +822,7 @@ pub(super) const fn are_box_and_segment<S1: Shape, S2: Shape>() -> bool {
 /// A collider in world space, in a form with exact casts if it has one.
 pub(super) enum Form<'a> {
     Point(Vec2),
-    /// A ball's centre and radius.
+    /// A ball's center and radius.
     Ball(Vec2, f32),
     Rect(Rect),
     Polygon(Polygon<'a>),
@@ -837,7 +837,7 @@ pub(super) enum Form<'a> {
 /// A box in world space.
 #[derive(Clone, Copy)]
 pub(super) struct Rect {
-    pub(super) centre: Vec2,
+    pub(super) center: Vec2,
     pub(super) rot: Rotation2d,
     /// Where `rot` turns X and Y, along the box's edges.
     axes: [Vec2; 2],
@@ -1177,11 +1177,11 @@ impl<'a> Form<'a> {
     pub(super) fn anchor(&self) -> Vec2 {
         match self {
             Form::Point(p) | Form::Ball(p, _) => *p,
-            Form::Rect(rect) => rect.centre,
+            Form::Rect(rect) => rect.center,
             Form::Polygon(Polygon { origin, .. }) | Form::Segment(Segment { origin, .. }) => {
                 *origin
             }
-            Form::Rounded(rect, _) => rect.centre,
+            Form::Rounded(rect, _) => rect.center,
             Form::Other => unreachable!("not a point, ball, box, polygon, segment or capsule"),
         }
     }
@@ -1238,18 +1238,18 @@ impl<'a> Form<'a> {
     }
 
     /// Where its core is measured from in a cast through support functions, as `b`: its anchor,
-    /// a ball's centre, or where `collider` puts its origin.
+    /// a ball's center, or where `collider` puts its origin.
     pub(super) fn origin<S: Shape, T: Transformation2d>(
         &self,
         collider: &Collider<'_, S, T>,
     ) -> Vec2 {
         match self {
             Form::Point(p) | Form::Ball(p, _) => *p,
-            Form::Rect(rect) => rect.centre,
+            Form::Rect(rect) => rect.center,
             Form::Polygon(Polygon { origin, .. }) | Form::Segment(Segment { origin, .. }) => {
                 *origin
             }
-            Form::Rounded(rect, _) => rect.centre,
+            Form::Rounded(rect, _) => rect.center,
             Form::Other => collider.transformation.apply_to_origin(),
         }
     }
@@ -1271,7 +1271,7 @@ impl<'a> Form<'a> {
                 let [x, y] = rect.axes;
                 let x = x * rect.half.x.copysign(dir.dot(x));
                 let y = y * rect.half.y.copysign(dir.dot(y));
-                rect.centre - origin + x + y
+                rect.center - origin + x + y
             }
             Form::Polygon(polygon) => polygon.origin - origin + furthest(&polygon.vertices, dir),
             Form::Segment(segment) => segment.origin - origin + furthest(&segment.ends, dir),
@@ -1299,7 +1299,7 @@ impl Rect {
     #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn new(center: Vec2, rot: Rotation2d, half: Vec2) -> Self {
         Self {
-            centre: center,
+            center,
             rot,
             axes: [rot * Vec2::X, rot * Vec2::Y],
             half,
@@ -1344,7 +1344,7 @@ impl Rect {
     #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn shifted(&self, shift: Vec2) -> Rect {
         Rect {
-            centre: self.centre + shift,
+            center: self.center + shift,
             ..*self
         }
     }
@@ -1359,10 +1359,10 @@ impl Rect {
         }
     }
 
-    /// The point `p` in the box's frame: from its centre, turned with it.
+    /// The point `p` in the box's frame: from its center, turned with it.
     #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn local(&self, p: Vec2) -> Vec2 {
-        let p = p - self.centre;
+        let p = p - self.center;
         if self.rot == Rotation2d::IDENTITY {
             p
         } else {
@@ -1380,11 +1380,11 @@ impl Rect {
         }
     }
 
-    /// The point `p` and the velocity `vel` in the box's frame: from its centre, turned with
+    /// The point `p` and the velocity `vel` in the box's frame: from its center, turned with
     /// it.
     #[cfg_attr(not(debug_assertions), inline(always))]
     fn in_frame(&self, p: Vec2, vel: Vec2) -> (Vec2, Vec2) {
-        let p = p - self.centre;
+        let p = p - self.center;
         if self.rot == Rotation2d::IDENTITY {
             return (p, vel);
         }
@@ -1804,10 +1804,10 @@ fn aligned_entry_and_exit(p: Vec2, half: Vec2, rect: &Rect, vel: Vec2) -> Option
 /// How a ball at `center`, moving at `vel`, first touches `rect` from now on.
 ///
 /// Its center is then within `radius` of the box. That rounded box is the box widened by
-/// `radius`, except in the four squares at its corners, where only a quarter disc around the
+/// `radius`, except in the four squares at its corners, where only a quarter disk around the
 /// box's corner is in it. The center enters the widened box first, and if that is in a corner
-/// square, it enters the rounded box through the corner's disc, or not at all: it leaves the
-/// square for a side only through the disc.
+/// square, it enters the rounded box through the corner's disk, or not at all: it leaves the
+/// square for a side only through the disk.
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn ball_rect_touch(center: Vec2, radius: f32, rect: &Rect, vel: Vec2) -> Option<Touch> {
     let half = rect.half;
@@ -1838,7 +1838,7 @@ fn ball_rect_touch(center: Vec2, radius: f32, rect: &Rect, vel: Vec2) -> Option<
 ///
 /// Its center leaves the rounded box as it enters it, the other way round: where it leaves the
 /// box widened by `radius`, unless that is in a corner square, where it leaves through the
-/// corner's disc.
+/// corner's disk.
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn ball_rect_entry_and_exit(
     center: Vec2,
@@ -1855,7 +1855,7 @@ fn ball_rect_entry_and_exit(
         let exit = if is_at_rest(vel) { f32::INFINITY } else { 0.0 };
         return inside.then_some((0.0, exit));
     };
-    // From `p`, the center of the disc at the corner of the square that `q` is in, if any.
+    // From `p`, the center of the disk at the corner of the square that `q` is in, if any.
     let corner = |q: Vec2| (q.x.abs() > half.x && q.y.abs() > half.y).then(|| p - half.copysign(q));
     let entry = if inside {
         0.0
@@ -1869,7 +1869,7 @@ fn ball_rect_entry_and_exit(
         entry
     };
     let exit = match corner(p + vel * exit) {
-        // Its path goes through the disc, as it enters the rounded box. Rounding can make it
+        // Its path goes through the disk, as it enters the rounded box. Rounding can make it
         // miss a graze, which enters and exits at once, and gives NaN.
         // Unless it never leaves, as at rest.
         Some(p) if exit < f32::MAX => point_ball_exit(p, radius, vel),
@@ -1916,7 +1916,7 @@ fn separating_axes(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Span> {
 /// For these, they are the normals of their edges. Against a polygon or a segment, X and Y are
 /// tested too, so that a segment, or a polygon with fewer than three vertices, is the segment or
 /// point it looks like, not a line or the whole plane. A ball has no edges, but a polygon or a
-/// segment it doesn't overlap is apart from it across an edge or along the line from its centre
+/// segment it doesn't overlap is apart from it across an edge or along the line from its center
 /// to the nearest vertex.
 ///
 /// That holds only where they are, not along a cast, as a ball moving past a polygon could
@@ -2080,7 +2080,7 @@ fn pair_with_capsule(a: &Form<'_>, b: &Form<'_>) -> Option<RoundedPair> {
     // `c`'s center against `d` widened by `c`, if they turn alike.
     let aligned = |c: &Rect, d: &Rect, radius| {
         (c.rot == d.rot).then(|| RoundedPair {
-            point: c.centre,
+            point: c.center,
             radius,
             rect: d.widened(c.half),
             swapped: false,

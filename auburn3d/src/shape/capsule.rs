@@ -43,8 +43,8 @@ impl Capsule {
     /// The capsule's volume.
     pub fn volume(&self) -> f32 {
         let r = self.radius;
-        let disc = std::f32::consts::PI * r * r;
-        disc * self.a.distance(self.b) + (4.0 / 3.0) * disc * r
+        let disk = std::f32::consts::PI * r * r;
+        disk * self.a.distance(self.b) + (4.0 / 3.0) * disk * r
     }
 
     /// Creates a `Collider` with this shape placed by `transformation`.

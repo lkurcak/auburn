@@ -7,7 +7,7 @@
 //! (G. van den Bergen, "Ray Casting against General Convex Objects with Application to
 //! Continuous Collision Detection", 2004), one from each side.
 //!
-//! The pairs with a ball cast it as its centre and its radius. The set is then the other
+//! The pairs with a ball cast it as its center and its radius. The set is then the other
 //! shape's, rounded by that radius: the cast resolves a polygon exactly and steps onto the
 //! rounding, and its distances are never shorter than the radius, so rounding errors in the
 //! support points don't swamp them. Where it meets the rounding, it settles on the polygon's
@@ -405,12 +405,12 @@ mod tests {
         rounded_shape_cast(a, b, Radii { a: 0.0, b: 0.0 }, vel)
     }
 
-    fn ball(centre: Vec2, radius: f32) -> impl Fn(Vec2) -> Vec2 {
-        move |dir: Vec2| centre + dir.normalize_or_zero() * radius
+    fn ball(center: Vec2, radius: f32) -> impl Fn(Vec2) -> Vec2 {
+        move |dir: Vec2| center + dir.normalize_or_zero() * radius
     }
 
-    fn square(centre: Vec2, half: f32) -> impl Fn(Vec2) -> Vec2 {
-        move |dir: Vec2| centre + Vec2::new(half.copysign(dir.x), half.copysign(dir.y))
+    fn square(center: Vec2, half: f32) -> impl Fn(Vec2) -> Vec2 {
+        move |dir: Vec2| center + Vec2::new(half.copysign(dir.x), half.copysign(dir.y))
     }
 
     fn near(got: Option<(f32, f32)>, want: (f32, f32)) -> bool {
@@ -450,8 +450,8 @@ mod tests {
 
     #[test]
     fn ball_meets_corner() {
-        // The ball meets the square's corner (2, 0.5) after travelling 2 - √0.75, and leaves
-        // its corner (4, 0.5) after travelling 4 + √0.75.
+        // The ball meets the square's corner (2, 0.5) after traveling 2 - √0.75, and leaves
+        // its corner (4, 0.5) after traveling 4 + √0.75.
         let a = ball(Vec2::ZERO, 1.0);
         let b = square(Vec2::new(3.0, 1.5), 1.0);
         let got = shape_cast(a, b, Vec2::new(2.0, 0.0));

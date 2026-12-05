@@ -63,7 +63,7 @@ mod balls_and_boxes {
     #[test]
     fn ball_meets_an_edge() {
         // The cube's edge at x = 2, y = 0.5 is half a unit off the ball's path, which meets it
-        // after 2 - √0.75, centred at (2 - √0.75, 0, 0).
+        // after 2 - √0.75, centered at (2 - √0.75, 0, 0).
         let (ball, cube) = (Ball::new(1.0), Box3d::cube(1.0));
         let hit = ball.at(&Vec3::ZERO).cast(
             &cube.at(&Vec3::new(3.0, 1.5, 0.0)),
@@ -98,7 +98,7 @@ mod balls_and_boxes {
 
     #[test]
     fn box_meets_a_ball() {
-        // The cube's edge at x = 1, y = 1 meets the ball after travelling 3 - √0.75. The
+        // The cube's edge at x = 1, y = 1 meets the ball after traveling 3 - √0.75. The
         // normal is out of the ball, the shape that doesn't move.
         let (cube, ball) = (Box3d::cube(1.0), Ball::new(1.0));
         let hit = cube
@@ -116,7 +116,7 @@ mod balls_and_boxes {
     #[test]
     fn ball_meets_a_turned_face() {
         // Turned an eighth about z, the cube's face with normal (1, 1, 0) / √2 is on the plane
-        // x + y = √2. The ball's centre reaches the plane one unit out, x + y = 2√2, after
+        // x + y = √2. The ball's center reaches the plane one unit out, x + y = 2√2, after
         // falling 3 - (2√2 - 1.5), and touches the face 0.12 below the cube's top edge.
         let (ball, cube) = (Ball::new(1.0), Box3d::cube(1.0));
         let at = turned(Vec3::ZERO, Vec3::Z, FRAC_PI_4);
@@ -124,8 +124,8 @@ mod balls_and_boxes {
             .at(&Vec3::new(1.5, 3.0, 0.0))
             .cast(&cube.at(&at), Vec3::new(0.0, -2.0, 0.0));
         let normal = Vec3::new(FRAC_1_SQRT_2, FRAC_1_SQRT_2, 0.0);
-        let centre = Vec3::new(1.5, 2.0 * SQRT_2 - 1.5, 0.0);
-        assert_hit(hit, (4.5 - 2.0 * SQRT_2) / 2.0, normal, centre - normal);
+        let center = Vec3::new(1.5, 2.0 * SQRT_2 - 1.5, 0.0);
+        assert_hit(hit, (4.5 - 2.0 * SQRT_2) / 2.0, normal, center - normal);
     }
 
     #[test]
@@ -139,7 +139,7 @@ mod balls_and_boxes {
 
     #[test]
     fn ball_that_overlaps_a_corner() {
-        // Its centre is 0.5 from the corner (1, 1, 1), along the diagonal.
+        // Its center is 0.5 from the corner (1, 1, 1), along the diagonal.
         let (ball, cube) = (Ball::new(1.0), Box3d::cube(1.0));
         let diagonal = Vec3::ONE.normalize();
         let hit = ball
@@ -217,7 +217,7 @@ mod boxes {
     #[test]
     fn turned_box_lands_on_an_edge() {
         // Turned an eighth about z, the cube's lowest edge runs along z at x = 0, √2 below its
-        // centre. Any point of it is where they touch.
+        // center. Any point of it is where they touch.
         let at = turned(Vec3::new(0.0, 3.0, 0.0), Vec3::Z, FRAC_PI_4);
         let hit = Box3d::cube(1.0)
             .at(&at)
@@ -330,7 +330,7 @@ mod through_support_functions {
 
     #[test]
     fn ball_over_a_corner_at_rest() {
-        // The ball's centre is 0.5 from the cube's corner (1, 1, 1), along the diagonal.
+        // The ball's center is 0.5 from the cube's corner (1, 1, 1), along the diagonal.
         let diagonal = Vec3::ONE.normalize();
         let hit = Ball::new(1.0)
             .at(&(Vec3::ONE + diagonal * 0.5))
@@ -362,7 +362,7 @@ mod through_support_functions {
     }
 }
 
-/// Points, and balls about the same centre, touch in every direction.
+/// Points, and balls about the same center, touch in every direction.
 mod every_direction {
     use super::*;
 
@@ -381,7 +381,7 @@ mod every_direction {
     }
 
     #[test]
-    fn ball_about_the_same_centre_backs_out() {
+    fn ball_about_the_same_center_backs_out() {
         let hit = Ball::new(1.0)
             .at(&Vec3::ZERO)
             .cast(&Ball::new(2.0).at(&Vec3::ZERO), Vec3::new(0.0, 3.0, 0.0));

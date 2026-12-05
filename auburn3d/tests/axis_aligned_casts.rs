@@ -112,7 +112,7 @@ fn check<S: Shape>(
     }
 }
 
-/// When a mover that reaches `reach` ahead of its centre first touches a face across y.
+/// When a mover that reaches `reach` ahead of its center first touches a face across y.
 fn entering(reach: f32) -> Option<f32> {
     Some(-START_Y - HALF.y - reach)
 }
@@ -142,9 +142,9 @@ fn points() {
 fn balls() {
     let ball = |_: &dyn Fn(Vec3) -> Vec3| Ball::new(0.25);
     check("ball", 0.0, 0.0, ball, entering(0.25), false);
-    // Its centre along a face: it reaches the face's front a radius ahead.
+    // Its center along a face: it reaches the face's front a radius ahead.
     check("ball", 1.0, 0.0, ball, entering(0.25), false);
-    // A radius from a face, its centre along another face or not: it touches all along, from
+    // A radius from a face, its center along another face or not: it touches all along, from
     // the front face's edge.
     for (x, z) in [(1.25, 0.0), (0.0, -0.5), (1.0, 0.5), (-1.0, -0.5)] {
         check("ball", x, z, ball, entering(0.0), false);
@@ -223,7 +223,7 @@ fn balls_cast_at_any_speed() {
     for speed in [1e-30_f32, 1e-20, 1.0, 1e20, 1e30] {
         for dir in [Vec3::X, Vec3::new(1.0, 0.01, -0.02).normalize()] {
             let vel = dir * speed;
-            // How far it goes before it is `radius` from the centre.
+            // How far it goes before it is `radius` from the center.
             let miss = Vec3::new(-3.0, 0.0, 0.0).cross(dir).length_squared();
             let reach = |radius: f32| 3.0 * dir.x - (radius * radius - miss).sqrt();
             for (toi, radius) in [

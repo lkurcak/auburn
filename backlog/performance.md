@@ -30,7 +30,7 @@ own, with a benchmark of the pair it speeds up.
   do. Balls take 20 to 60 iterations to converge, and 2.6% of the randomized cases stopped at
   the cap of 64. Built-in balls no longer go through it, only those under an uneven scale or
   against a shape of the game's own.
-- 2D EPA scans every edge too. Nearly concentric balls (centres less than about 1% of the
+- 2D EPA scans every edge too. Nearly concentric balls (centers less than about 1% of the
   radii apart) use most or all of its 64 iterations: a near-circle is refined evenly, so
   the closest edge never gets within the tolerance, though the answer is right to about
   1e-6. As in 3D, only balls under an uneven scale or against a shape of the game's own get

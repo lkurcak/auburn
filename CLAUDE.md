@@ -165,7 +165,7 @@ Two 3D boxes turned different ways (agent, 1 Dec 2026, #67):
 
 Two 2D boxes turned different ways (agent, 3 Dec 2026, #72):
 
-- They have a test of their own, from `b`'s frame: `a`'s centre is in a box along `b`'s axes
+- They have a test of their own, from `b`'s frame: `a`'s center is in a box along `b`'s axes
   and in one along `a`'s, each of half size how far the two reach together, so each query is
   the formula of a point and a box that doesn't turn, twice. Polygons keep the polygons' test.
 - It is inlined, all of it since #84: out of line, the boxes reached it through memory, read
@@ -311,7 +311,7 @@ A ray against a segment, in 2D (agent, 4 Dec 2026, #86):
   segment needs no normal there: with one, `penetrates` was too large for LLVM to inline under a
   `Transform2d`. A call in it, even a cold one, kept it out of line at `Vec2` too.
 - What is left of the gap is the segment's form, two ends about an origin, where the formula
-  has a half vector about a centre, and under a turn, turns them both. The test of whether it is
+  has a half vector about a center, and under a turn, turns them both. The test of whether it is
   at rest costs 0.5 ns of `toi`, and testing that with the cross product in one comparison
   saved 0.07.
 

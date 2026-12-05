@@ -379,7 +379,7 @@ where
 /// When `a`, moving at `vel`, overlaps `b`, over all of time (touching counts), for a pair that
 /// the matches on the forms leave out, but for two boxes turned different ways, which the casts
 /// take first: a capsule's and a segment's pairs by their formulas, and any other pair through
-/// the support functions of the colliders' cores, a ball's being its centre, rounded by its
+/// the support functions of the colliders' cores, a ball's being its center, rounded by its
 /// radius. From when to when, or `None` if never.
 ///
 /// It finds the forms again, rather than taking the caller's: out of line, it wouldn't know
@@ -602,10 +602,10 @@ pub(super) fn touch(a: &Form, b: &Form, vel: Vec3) -> Option<Option<Touch>> {
         }
         (Ball(p, r), Cuboid(cuboid)) => ball_cuboid_touch(*p, *r, cuboid, vel),
         (Cuboid(cuboid), Ball(p, r)) => ball_cuboid_touch(*p, *r, cuboid, -vel).map(Touch::swapped),
-        // Turned the same way, `a` overlaps `b` while its centre is in a box with both half
+        // Turned the same way, `a` overlaps `b` while its center is in a box with both half
         // sizes.
         (Cuboid(a), Cuboid(b)) if a.turned_as(b) => {
-            aligned_touch(a.centre, a.half + b.half, b, vel)
+            aligned_touch(a.center, a.half + b.half, b, vel)
         }
         _ => return None,
     })
@@ -787,10 +787,10 @@ fn entry_and_exit(a: &Form, b: &Form, vel: Vec3) -> Option<Option<(f32, f32)>> {
         (Cuboid(cuboid), Point(p)) => aligned_entry_and_exit(*p, cuboid.half, cuboid, -vel),
         (Ball(p, r), Cuboid(cuboid)) => ball_cuboid_entry_and_exit(*p, *r, cuboid, vel),
         (Cuboid(cuboid), Ball(p, r)) => ball_cuboid_entry_and_exit(*p, *r, cuboid, -vel),
-        // Turned the same way, `a` overlaps `b` while its centre is in a box with both half
+        // Turned the same way, `a` overlaps `b` while its center is in a box with both half
         // sizes.
         (Cuboid(a), Cuboid(b)) if a.turned_as(b) => {
-            aligned_entry_and_exit(a.centre, a.half + b.half, b, vel)
+            aligned_entry_and_exit(a.center, a.half + b.half, b, vel)
         }
         _ => return None,
     })
@@ -799,7 +799,7 @@ fn entry_and_exit(a: &Form, b: &Form, vel: Vec3) -> Option<Option<(f32, f32)>> {
 /// A collider in world space, in a form with exact casts if it has one.
 pub(super) enum Form {
     Point(Vec3),
-    /// A ball's centre and radius.
+    /// A ball's center and radius.
     Ball(Vec3, f32),
     Cuboid(Cuboid),
     Segment(Segment),
@@ -813,7 +813,7 @@ pub(super) enum Form {
 /// A box in world space.
 #[derive(Clone, Copy)]
 pub(super) struct Cuboid {
-    pub(super) centre: Vec3,
+    pub(super) center: Vec3,
     pub(super) rot: Quat,
     pub(super) half: Vec3,
 }
@@ -848,7 +848,7 @@ impl Segment {
         // One test of all three axes, as `Cuboid::along` has it.
         let along_an_axis = e.cmpeq(Vec3::ZERO).bitmask().count_ones() >= 2;
         along_an_axis.then(|| Cuboid {
-            centre: self.origin + 0.5 * (p + q),
+            center: self.origin + 0.5 * (p + q),
             rot: Quat::IDENTITY,
             half: 0.5 * e.abs(),
         })
@@ -946,7 +946,7 @@ impl Form {
             }
             // Mirroring a box leaves it as it was.
             Primitive::Box3d(b) => Form::Cuboid(Cuboid {
-                centre: at,
+                center: at,
                 rot,
                 half: b.half_size * s,
             }),
@@ -965,7 +965,7 @@ impl Form {
     ) -> Vec3 {
         match self {
             Form::Point(p) | Form::Ball(p, _) => *p,
-            Form::Cuboid(cuboid) | Form::Rounded(cuboid, _) => cuboid.centre,
+            Form::Cuboid(cuboid) | Form::Rounded(cuboid, _) => cuboid.center,
             Form::Segment(segment) => segment.origin,
             Form::Other => collider.transformation.apply_to_origin(),
         }
@@ -974,7 +974,7 @@ impl Form {
     /// The support function of its core, measured from `origin`: a ball is its center, and a
     /// capsule its segment, rounded by its radius, and any other shape is its own core.
     ///
-    /// Shapes with a form are measured from their own centre first, so that they are as precise
+    /// Shapes with a form are measured from their own center first, so that they are as precise
     /// far from the origin as near it. Any other shape goes through `collider`'s support
     /// function, in world space.
     pub(super) fn core<'s, S: Shape, T: Transformation3d>(
@@ -994,7 +994,7 @@ impl Form {
             Form::Cuboid(cuboid) | Form::Rounded(cuboid, _) => {
                 let [x, y, z] = axes;
                 let half = cuboid.half;
-                cuboid.centre - origin
+                cuboid.center - origin
                     + x * half.x.copysign(dir.dot(x))
                     + y * half.y.copysign(dir.dot(y))
                     + z * half.z.copysign(dir.dot(z))
@@ -1017,7 +1017,7 @@ impl Cuboid {
     pub(super) fn along(center: Vec3, e: Vec3, rot: Quat) -> Self {
         if e.cmpeq(Vec3::ZERO).bitmask().count_ones() >= 2 {
             return Self {
-                centre: center,
+                center,
                 rot,
                 half: 0.5 * e.abs(),
             };
@@ -1032,7 +1032,7 @@ impl Cuboid {
         let d = if d.x < 0.0 { -d } else { d };
         let rot = Quat::from_xyzw(0.0, -d.z, d.y, 1.0 + d.x).normalize();
         Self {
-            centre: center,
+            center,
             rot,
             half: Vec3::new(0.5 * length, 0.0, 0.0),
         }
@@ -1042,7 +1042,7 @@ impl Cuboid {
     #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn shifted(&self, shift: Vec3) -> Self {
         Self {
-            centre: self.centre + shift,
+            center: self.center + shift,
             ..*self
         }
     }
@@ -1061,10 +1061,10 @@ impl Cuboid {
     /// middle of where they overlap, on its face, as they touch.
     #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn touching(&self, a: &Cuboid, shift: Vec3) -> Vec3 {
-        let center = self.local(a.centre + shift);
+        let center = self.local(a.center + shift);
         let lo = (center - a.half).max(-self.half);
         let hi = (center + a.half).min(self.half);
-        self.centre + self.in_world(0.5 * (lo + hi))
+        self.center + self.in_world(0.5 * (lo + hi))
     }
 
     /// Whether it is turned the same way as `other`.
@@ -1079,10 +1079,10 @@ impl Cuboid {
         same_rotation(self.rot, Quat::IDENTITY)
     }
 
-    /// The point `p` in the box's frame: from its centre, turned with it.
+    /// The point `p` in the box's frame: from its center, turned with it.
     #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn local(&self, p: Vec3) -> Vec3 {
-        let p = p - self.centre;
+        let p = p - self.center;
         if self.upright() {
             p
         } else {
@@ -1115,11 +1115,11 @@ impl Cuboid {
         }
     }
 
-    /// The point `p` and the velocity `vel` in the box's frame: from its centre, turned with
+    /// The point `p` and the velocity `vel` in the box's frame: from its center, turned with
     /// it.
     #[cfg_attr(not(debug_assertions), inline(always))]
     fn in_frame(&self, p: Vec3, vel: Vec3) -> (Vec3, Vec3) {
-        let p = p - self.centre;
+        let p = p - self.center;
         if self.upright() {
             return (p, vel);
         }
@@ -1377,7 +1377,7 @@ fn sooner(then: f32, t: f32) -> f32 {
 }
 
 /// How a point at `p`, moving at `vel`, first touches a box turned as `cuboid` is, at its
-/// centre, with half size `half`, from now on.
+/// center, with half size `half`, from now on.
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn aligned_touch(p: Vec3, half: Vec3, cuboid: &Cuboid, vel: Vec3) -> Option<Touch> {
     let (p, vel) = cuboid.in_frame(p, vel);
@@ -1389,7 +1389,7 @@ fn aligned_touch(p: Vec3, half: Vec3, cuboid: &Cuboid, vel: Vec3) -> Option<Touc
 }
 
 /// When a point at `p`, moving at `vel`, first touches a box turned as `cuboid` is, at its
-/// centre, with half size `half`, from now on, as [`aligned_touch`] finds it, and when it last
+/// center, with half size `half`, from now on, as [`aligned_touch`] finds it, and when it last
 /// does.
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn aligned_entry_and_exit(p: Vec3, half: Vec3, cuboid: &Cuboid, vel: Vec3) -> Option<(f32, f32)> {
@@ -1398,25 +1398,25 @@ fn aligned_entry_and_exit(p: Vec3, half: Vec3, cuboid: &Cuboid, vel: Vec3) -> Op
     Some((entry, unbounded(exit)))
 }
 
-/// How a ball at `centre`, moving at `vel`, first touches `cuboid` from now on.
+/// How a ball at `center`, moving at `vel`, first touches `cuboid` from now on.
 ///
-/// Its centre then enters the box rounded by `radius`: the box widened by `radius` along every
+/// Its center then enters the box rounded by `radius`: the box widened by `radius` along every
 /// axis, but for the edges and corners, which are rounded. It enters the widened box first. If
 /// that is in front of a face, outside the box along one axis at most, it is in the rounded box
 /// there. Otherwise it is outside the box along two axes or all three, by an edge or a corner,
 /// and [`rounded_edges_touch`] has it.
 ///
-/// The normal is out from the box's nearest point to where the centre is then: on the face,
+/// The normal is out from the box's nearest point to where the center is then: on the face,
 /// edge or corner that it touches.
 #[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn ball_cuboid_touch(
-    centre: Vec3,
+    center: Vec3,
     radius: f32,
     cuboid: &Cuboid,
     vel: Vec3,
 ) -> Option<Touch> {
     let half = cuboid.half;
-    let (p, vel) = cuboid.in_frame(centre, vel);
+    let (p, vel) = cuboid.in_frame(center, vel);
     // As `collides` has it, so that casts at rest agree with it.
     if in_rounded_aabb(p, half, radius) {
         return Some(Touch::NOW);
@@ -1440,21 +1440,21 @@ pub(super) fn ball_cuboid_touch(
     Some(cuboid.touch_in_world(Touch { time, normal }))
 }
 
-/// When a ball at `centre`, moving at `vel`, first touches `cuboid` from now on, as
+/// When a ball at `center`, moving at `vel`, first touches `cuboid` from now on, as
 /// [`ball_cuboid_touch`] finds it, and when it last does.
 ///
-/// Its centre leaves the rounded box as it enters it, the other way round: where it leaves the
+/// Its center leaves the rounded box as it enters it, the other way round: where it leaves the
 /// box widened by `radius`, unless it is then beside an edge or a corner, where
 /// [`rounded_edges_exit`] has it.
 #[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn ball_cuboid_entry_and_exit(
-    centre: Vec3,
+    center: Vec3,
     radius: f32,
     cuboid: &Cuboid,
     vel: Vec3,
 ) -> Option<(f32, f32)> {
     let half = cuboid.half;
-    let (p, vel) = cuboid.in_frame(centre, vel);
+    let (p, vel) = cuboid.in_frame(center, vel);
     // As `collides` has it, so that casts at rest agree with it.
     let inside = in_rounded_aabb(p, half, radius);
     let Some((entry, exit)) = point_aabb_entry_and_exit(p, half + radius, vel) else {

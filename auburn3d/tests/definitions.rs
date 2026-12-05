@@ -83,7 +83,7 @@ fn box_point_definitions() {
 fn ball_ball_definitions() {
     let (ball1, ball2) = (Ball::new(1.0), Ball::new(2.0));
     let (a, b) = (ball1.at(&A), ball2.at(&B));
-    // The centres are 2√3 apart, more than the radii's sum of 3.
+    // The centers are 2√3 apart, more than the radii's sum of 3.
     assert!(!a.collides(&b) && !b.collides(&a));
     assert_eq!(a.penetrates(&b), None);
     // The balls touch while (t - 2)² + 8 <= 9 for a moving, and (t + 2)² + 8 <= 9 for b: in
@@ -106,7 +106,7 @@ fn ball_ball_toi_and_exit() {
 fn ball_box_definitions() {
     let (ball, cube) = (Ball::new(1.0), Box3d::cube(2.0));
     let (a, b) = (ball.at(&A), cube.at(&B));
-    // The ball's centre is on the box's corner (1, 2, 3).
+    // The ball's center is on the box's corner (1, 2, 3).
     assert!(a.collides(&b) && b.collides(&a));
     assert_time(a.toi(&b, Vec3::X), Some(0.0));
     assert_time(b.toi(&a, Vec3::X), Some(0.0));
@@ -125,7 +125,7 @@ fn ball_box_penetrates() {
 fn ball_box_toi_and_exit() {
     let (ball, cube) = (Ball::new(1.0), Box3d::cube(2.0));
     let (a, b) = (ball.at(&A), cube.at(&B));
-    // The centre runs along the box's edge, x in [1, 5], plus the radius.
+    // The center runs along the box's edge, x in [1, 5], plus the radius.
     assert_span(a.toi_and_exit(&b, Vec3::X), Some((0.0, 5.0)));
     assert_span(b.toi_and_exit(&a, Vec3::X), Some((0.0, 1.0)));
 }

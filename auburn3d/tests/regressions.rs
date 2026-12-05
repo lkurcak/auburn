@@ -455,7 +455,7 @@ mod bevy_transform {
     #[test]
     fn uneven_scale_ball() {
         // Ball(1) under scale (1, 4, 1): an ellipsoid. Its support along (1, 1, 0) is the
-        // point maximising x + y.
+        // point maximizing x + y.
         let t = Transform::from_scale(Vec3::new(1.0, 4.0, 1.0));
         let ball = Ball::new(1.0);
         let s = ball.at(&t).support(Vec3::new(1.0, 1.0, 0.0));

@@ -62,7 +62,7 @@ impl Geometry {
         }
     }
 
-    /// How far it reaches along the unit vector `n` from its centre.
+    /// How far it reaches along the unit vector `n` from its center.
     fn reach_along(&self, n: DVec3) -> f64 {
         match self {
             Geometry::Sphere { radius, .. } => *radius,
@@ -162,7 +162,7 @@ fn segment_distance((p, q): (DVec3, DVec3), (r, s): (DVec3, DVec3)) -> f64 {
 /// ball: a single point with a radius.
 pub fn contact(a: &Geometry, b: &Geometry) -> Option<DVec3> {
     match (a, b) {
-        // From `b`'s centre out towards `a`'s core by its radius.
+        // From `b`'s center out towards `a`'s core by its radius.
         (_, Geometry::Sphere { center, radius }) => {
             let towards = a.nearest_on_core(*center) - *center;
             Some(*center + towards.normalize_or_zero() * *radius)
@@ -548,7 +548,7 @@ mod tests {
         let raised = Truth::new(&rod.shifted(DVec3::Y), &pole);
         let sweep = raised.sweep(DVec3::new(-1.0, 0.0, 0.0));
         assert!(sweep.overlap.is_none() && (sweep.max_depth + 0.5).abs() < 1e-9);
-        // A box 2 wide centred at the origin, and the pole: 1 apart along x.
+        // A box 2 wide centered at the origin, and the pole: 1 apart along x.
         let t = Truth::new(&pole, &cube(DVec3::ZERO, 1.0));
         assert!((t.depth(DVec3::ZERO) + 1.0).abs() < 1e-12);
         let ball = Geometry::Sphere {

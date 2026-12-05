@@ -306,7 +306,7 @@ impl RoundedPair {
         // `c`'s center against `d` widened by `c`, if they turn alike.
         let aligned = |c: &Cuboid, d: &Cuboid, radius| {
             c.turned_as(d).then(|| Self {
-                point: c.centre,
+                point: c.center,
                 radius,
                 cuboid: d.widened(c.half),
                 swapped: false,
@@ -411,7 +411,7 @@ impl Core {
                 // Its segment, from its center to either end, as the box has it.
                 let end = cuboid.in_world(cuboid.half);
                 let segment = Segment {
-                    origin: cuboid.centre,
+                    origin: cuboid.center,
                     ends: [-end, end],
                 };
                 (CoreShape::Segment(segment), *r)
@@ -482,7 +482,7 @@ fn segment_cuboid_way_out(a: &Segment, b: &Cuboid, radius: f32) -> Option<(Vec3,
     }
     // From the box's center, so that it is as precise far from the world's origin as near it.
     let [p, q] = a.ends;
-    let from = a.origin - b.centre;
+    let from = a.origin - b.center;
     let segment = |dir: Vec3| from + if (q - p).dot(dir) > 0.0 { q } else { p };
     let axes = [Vec3::X, Vec3::Y, Vec3::Z].map(|axis| b.in_world(axis));
     let cuboid = |dir: Vec3| {

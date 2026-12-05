@@ -7,7 +7,7 @@
 //! (G. van den Bergen, "Ray Casting against General Convex Objects with Application to
 //! Continuous Collision Detection", 2004), one from each side.
 //!
-//! The pairs with a ball cast it as its centre and its radius. The set is then the other
+//! The pairs with a ball cast it as its center and its radius. The set is then the other
 //! shape's, rounded by that radius: the cast resolves a polytope exactly and steps onto the
 //! rounding by Newton's method, and its distances are never shorter than the radius, so
 //! rounding errors in the support points don't swamp them. Where it meets the rounding, it
@@ -480,13 +480,13 @@ mod tests {
         rounded_shape_cast(a, b, Radii { a: 0.0, b: 0.0 }, vel)
     }
 
-    fn ball(centre: Vec3, radius: f32) -> impl Fn(Vec3) -> Vec3 {
-        move |dir: Vec3| centre + dir.normalize_or_zero() * radius
+    fn ball(center: Vec3, radius: f32) -> impl Fn(Vec3) -> Vec3 {
+        move |dir: Vec3| center + dir.normalize_or_zero() * radius
     }
 
-    fn cube(centre: Vec3, half: f32) -> impl Fn(Vec3) -> Vec3 {
+    fn cube(center: Vec3, half: f32) -> impl Fn(Vec3) -> Vec3 {
         move |dir: Vec3| {
-            centre
+            center
                 + Vec3::new(
                     half.copysign(dir.x),
                     half.copysign(dir.y),
@@ -532,8 +532,8 @@ mod tests {
 
     #[test]
     fn ball_meets_corner() {
-        // The ball's centre runs along the x axis and meets the cube's corner (2, 0.5, 0.5)
-        // after travelling 2 - √0.5, and leaves its corner (4, 0.5, 0.5) after 4 + √0.5.
+        // The ball's center runs along the x axis and meets the cube's corner (2, 0.5, 0.5)
+        // after traveling 2 - √0.5, and leaves its corner (4, 0.5, 0.5) after 4 + √0.5.
         let a = ball(Vec3::ZERO, 1.0);
         let b = cube(Vec3::new(3.0, 1.5, 1.5), 1.0);
         let got = shape_cast(a, b, Vec3::new(2.0, 0.0, 0.0));
@@ -603,7 +603,7 @@ mod tests {
 
     /// A ball's support points, a box corner plus a radius, are far from where the ray meets a
     /// rounded edge, and rounding in them swamps the steps the ray cast has left to take: it
-    /// stalls short of the shapes and misses, unless the ball is its centre and a radius.
+    /// stalls short of the shapes and misses, unless the ball is its center and a radius.
     #[test]
     fn ball_box_cast_at_a_rounded_edge() {
         let ta = Transform3d {

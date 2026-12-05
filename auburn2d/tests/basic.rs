@@ -35,8 +35,8 @@ fn ball_ball_collides_2() {
     );
 }
 
-/// A point in a box leaves through its nearest side, the one on the point's side of the centre:
-/// the first of +x, -x, +y and -y where several are as near. A box or a ball whose centre is in
+/// A point in a box leaves through its nearest side, the one on the point's side of the center:
+/// the first of +x, -x, +y and -y where several are as near. A box or a ball whose center is in
 /// the box leaves the same way, through the box grown by its size.
 #[test]
 fn points_in_a_box_leave_through_the_nearest_side() {
