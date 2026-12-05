@@ -2,13 +2,13 @@
 
 ## Now
 
-1. Release 0.7.6, which breaks nothing: `Shape3d`, any of auburn3d's built-in shapes.
+1. `Poly3d`, a convex polyhedron, as 2D's `Poly2d`: the one built-in shape 2D has that 3D
+   doesn't, which the second review left until 3D has its own (#68).
 
 ## Later
 
 ### Base layer and upkeep
 
-- More shapes: a 3D convex hull/polyhedron shape.
 - [Performance](backlog/performance.md): GJK, EPA and the casts that have no formula.
 - Playground: the platformer's character clings to a wall, sliding down it no faster than
   `WALL_SLIDE`, only while the wall is beside its lower half, as a jump off it needs since #55.
@@ -165,6 +165,7 @@
 
 ## Done
 
+- Released 0.7.6 on crates.io, which breaks nothing: `Shape3d`, any of auburn3d's built-in shapes, as 2D's `Shape2d` (#115) (#116)
 - `Shape3d`, any of auburn3d's built-in shapes, as 2D's `Shape2d`, for a game with 3D shapes of more than one kind: `enums3d` holds its pairs in it, and `penetrates` and the casts hand the other pairs of such shapes out of line, as `collides` does, so the basic pairs in it take 0.96 to 1.5 times their own types' time, but for `collides`, a call, up to 2.0 (#115)
 - Released 0.7.5 on crates.io, which breaks nothing: 2D's `move_and_slide` stops a slide that turns the move back, as 3D's does, so a ball comes to rest at the bottom of a valley (#113) (#114)
 - 2D's `move_and_slide` stops where a slide would turn the move back against the way it set out, as 3D's does (#93): a ball under gravity, dropped into a valley of slopes at 20° and 40°, comes to rest at the bottom within 2 s, at `vel` zero, where it went side to side for ever, by up to 1.6 mm a step. In 2D two obstacles meet at a point, so 2D's is 3D's on a scene drawn out along z (#113)
@@ -174,4 +175,3 @@
 - The sixth review: the API is still the same in 2D and 3D, and `move_and_collide` isn't a second `move_and_slide`. #100's written-out `move_and_slide`, #102's build times, #104's cleanup and #106's script hold, and every benchmark loop is #99's. glam 0.33 waits for the next release that breaks the API. The docs item moves to Now (#109)
 - CI checks both crates in the feature sets a game takes them with, as well as with `--all-features`: their default features and bevy alone, by `features.yml`, a workflow of auburn's own that forge-config lists, with clippy, the tests and the docs, on Linux (#108)
 - `cargo test --no-default-features --features bevy` compiles: the randomized suites take their f64 vectors from `bevy_math`, a dev-dependency in every feature set, where they imported `glam`, which bevy alone leaves out. Their ground truth is in glam 0.33's vectors now, not 0.32's, and they pass at 20 times the cases (#107)
-- `diff-loops.py` numbers a function's blocks in the order they come, so code that differs only by LLVM's numbers of its blocks is the same: across #87, 3D box–box `collides` under `Transform3d`, out of line, no longer counts as changed for a block 65 where it had a 66 (#106)
