@@ -2,9 +2,6 @@
 
 ## Now
 
-1. With neither glam nor bevy, as `default-features = false` without `bevy`, each crate fails to
-   build by 16 errors, the first an unresolved `glam`, whose help says to add it as a crate. A
-   `compile_error!` could say to take the default features or `bevy` (sixth review).
 1. Release 0.7.4, so that docs.rs shows the docs of #110 and the `compile_error!`: nothing since
    0.7.3 breaks the API.
 
@@ -173,6 +170,7 @@
 
 ## Done
 
+- With neither glam nor bevy, each crate fails by one error, a `compile_error!` that says to take its default features or `bevy`, where it failed by 16, the first an unresolved `glam`. `features.yml` checks it, and the docs say a game on bevy turns the default features off (#111)
 - Every public item has docs, and `#![warn(missing_docs)]` keeps it so: `Point`, `Shape2d`, `Shape::at`, `Primitive`'s variants, the shapes' fields, the transformations' constructors and fields, and the modules, 43 in 2D and 32 in 3D. `Collider`'s, the shapes', the transformations' and `Rotation2d`'s older docs are in the queries' voice, and no example imports `Vec2` or `Vec3` beside the prelude (#110)
 - The sixth review: the API is still the same in 2D and 3D, and `move_and_collide` isn't a second `move_and_slide`. #100's written-out `move_and_slide`, #102's build times, #104's cleanup and #106's script hold, and every benchmark loop is #99's. glam 0.33 waits for the next release that breaks the API. The docs item moves to Now (#109)
 - CI checks both crates in the feature sets a game takes them with, as well as with `--all-features`: their default features and bevy alone, by `features.yml`, a workflow of auburn's own that forge-config lists, with clippy, the tests and the docs, on Linux (#108)
@@ -182,4 +180,3 @@
 - Cleanup: GJK's cap of 30 support points is one constant in each crate, in `gjk.rs`, which `gjk` takes itself, where five modules had a copy each, and 2D's turned boxes take the polygons' tolerance for the side that faces a direction rather than a copy. No commented-out code was left. `pair_with_capsule`'s docs no longer say its name moves the basic pairs' loops, which #82 ended. All 912 benchmark loops are `main`'s (#104)
 - American spelling throughout: `centre` is `center`, in private identifiers, test names, comments and the notes, and so are `centered`, `traveling`, `maximizing`, `neighbor`, `canceled` and `disk`. The benchmarks' loops are `main`'s (#103)
 - The randomized suites' scaled runs take a profile of their own, `randomized`, release's with debug assertions on, which turns off auburn's forced inlining: 2D's suite builds in 86 s at 2.0 GB, where release takes about 11 minutes and 17 GB, and 3D's in 42 s at 1.3 GB, and both pass at 20 times the cases (#102)
-- Released 0.7.3 on crates.io: `move_and_collide`, a move that stops at its first hit, in 2D and 3D, for a game's own moves, as the city's walker standing on the ground at the edge of a ledge (#100) (#101)

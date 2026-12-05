@@ -131,36 +131,60 @@
 //!
 //! - `bevy`: bevy's math types in place of glam's, and bevy's `Transform` as a transformation,
 //!   as a 2D camera shows it: its scale can stretch and mirror a shape.
+//!
+//! The default features take glam's vectors. A game on bevy turns them off, so as not to build
+//! glam for nothing. With neither, auburn2d has no vectors, and doesn't build.
+//!
+//! ```toml
+//! auburn2d = { version = "0.7", default-features = false, features = ["bevy"] }
+//! ```
 
 #![deny(clippy::mod_module_files)]
 #![warn(missing_docs)]
 
-mod algorithm;
-pub mod cast;
-mod collider;
-mod interactions;
-mod rotation2d;
-mod sealed;
-pub mod shape;
-pub mod slide;
-pub mod transformation;
+// The vectors are glam's or bevy's. glam is `dep:glam`, with no feature of its own, so the default
+// features, which alone take it, stand for it. With neither, this is the only error: the crate's
+// items are left out, as without vectors each would fail on its own.
+#[cfg(not(any(feature = "default", feature = "bevy")))]
+compile_error!(
+    "auburn2d takes its vectors from glam or bevy: take its default features, or the `bevy` feature"
+);
 
-#[cfg(feature = "bevy")]
-pub use bevy::prelude::Vec2;
-#[cfg(not(feature = "bevy"))]
-pub use glam::Vec2;
-pub use rotation2d::Rotation2d;
+/// Each item, if the crate has vectors.
+macro_rules! with_vectors {
+    ($($item:item)*) => {
+        $(#[cfg(any(feature = "default", feature = "bevy"))] $item)*
+    };
+}
 
-/// What a game names, in one `use auburn2d::prelude::*;`: the shapes, the transformations,
-/// [`Collider`](crate::prelude::Collider), what the queries give, the traits that a game's own
-/// shapes and transformations implement, and `Vec2` and [`Rotation2d`].
-pub mod prelude {
-    pub use crate::cast::CastHit;
-    pub use crate::collider::Collider;
-    pub use crate::shape::{Ball, Box2d, Capsule, Point, Poly2d, Segment, Shape, Shape2d};
-    pub use crate::slide::{Slide, SlideHit};
-    pub use crate::transformation::{ScaleTranslate2d, Transform2d, Transformation2d};
-    pub use crate::{Rotation2d, Vec2};
+with_vectors! {
+    mod algorithm;
+    pub mod cast;
+    mod collider;
+    mod interactions;
+    mod rotation2d;
+    mod sealed;
+    pub mod shape;
+    pub mod slide;
+    pub mod transformation;
+
+    #[cfg(feature = "bevy")]
+    pub use bevy::prelude::Vec2;
+    #[cfg(not(feature = "bevy"))]
+    pub use glam::Vec2;
+    pub use rotation2d::Rotation2d;
+
+    /// What a game names, in one `use auburn2d::prelude::*;`: the shapes, the transformations,
+    /// [`Collider`](crate::prelude::Collider), what the queries give, the traits that a game's own
+    /// shapes and transformations implement, and `Vec2` and [`Rotation2d`].
+    pub mod prelude {
+        pub use crate::cast::CastHit;
+        pub use crate::collider::Collider;
+        pub use crate::shape::{Ball, Box2d, Capsule, Point, Poly2d, Segment, Shape, Shape2d};
+        pub use crate::slide::{Slide, SlideHit};
+        pub use crate::transformation::{ScaleTranslate2d, Transform2d, Transformation2d};
+        pub use crate::{Rotation2d, Vec2};
+    }
 }
 
 /// The README's examples, which the doctests run.

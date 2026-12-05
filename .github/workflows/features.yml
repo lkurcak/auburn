@@ -10,6 +10,9 @@ name: Features
 # Linux alone: the features change which vectors the crates take, not what
 # they do on each system, which CI tests. The docs too, with warnings as
 # errors, as docs.rs builds them with the default features.
+#
+# With neither glam nor bevy, each crate fails by one error, its
+# `compile_error!`, which says what to take.
 
 on:
   pull_request:
@@ -79,3 +82,27 @@ jobs:
         run: |
           # shellcheck disable=SC2086 # one argument per word
           cargo doc -p auburn2d -p auburn3d --no-deps --locked $FEATURES
+
+  neither:
+    name: neither glam nor bevy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: neither
+          cache-bin: false
+      - name: One error, which says what to take
+        run: |
+          for crate in auburn2d auburn3d; do
+            if cargo check -p "$crate" --no-default-features --locked --color never 2> errors.txt; then
+              echo "$crate builds with neither glam nor bevy"
+              exit 1
+            fi
+            cat errors.txt
+            grep -q "^error: $crate takes its vectors from glam or bevy" errors.txt
+            grep -q "due to 1 previous error" errors.txt
+          done
