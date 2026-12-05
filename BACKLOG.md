@@ -2,7 +2,10 @@
 
 ## Now
 
-1. [The fifth review: the API, and what the pull requests since #89 chose](backlog/fifth-review.md)
+1. [A game's own moves beside `move_and_slide`, and the skin](backlog/own-moves.md): the city's
+   walker stops short of the skin by the docs' number, or it creeps off the edge of a ledge.
+1. The randomized suites' scaled runs by a profile with debug assertions on: 2D's then builds in
+   86 s at 2.0 GB, not about 11 minutes at 17 GB as in release, and runs as fast (fifth review).
 
 ## Later
 
@@ -35,7 +38,10 @@
   `Poly2d::new` panics on others in debug builds.
 - Save a playground scene as a PNG (egui_kittest snapshots), so an agent can look at a
   failing randomized case.
-- glam 0.34, only once bevy depends on it. `forge deps` reports "Cargo.toml would have to change".
+- glam 0.33, as bevy 0.20 takes, and 0.34 only once bevy depends on it: auburn's own glam is
+  0.32, so a game on glam alone converts its vectors into auburn's. It breaks the API, as a
+  `Vec2` and a `Vec3` are glam's: with the next release that does. `forge deps` reports "Cargo.toml
+  would have to change" (fifth review).
 - no_std. Tried and reverted in 2024; the CI no-std job exists but is skipped. Low priority.
 - `pin-project-lite` 0.2.18 in `Cargo.lock` is yanked, which `cargo publish` warns of: the
   playground's eframe and bevy take it. `cargo update -p pin-project-lite` takes 0.2.19.
@@ -54,8 +60,10 @@
 - 2D's `move_and_slide` has no guard against a slide that turns the move back, as 3D's has
   (#93): a ball that falls between two slopes more than a right angle apart slides on up the
   second, where 3D's stops it in the gutter between them, keeping only what goes along it. Whether
-  2D should stop there too: a ball would come to rest in a valley at once, where now it goes up
-  the far side and back, step by step.
+  2D should stop there too. Dropped off center into a valley of two slopes 20° to 40° from flat,
+  under gravity 20 at 60 steps a second, a ball of radius 0.5 rolls up and back the same in both,
+  to a micrometer: only at the bottom do they differ, where 2D's goes side to side by 0.5 mm a
+  step, with a `Slide::vel` of 0.03 to 0.06, and 3D's by 0.06 mm, at rest (fifth review).
 - `move_and_slide` in the benchmarks: a character running on a floor of tiles, with gravity.
   Measured by hand on a busy machine, a box or a ball standing on the floor and running takes
   about 70 ns a call on one tile and 330 ns on 16, about 7 ns a tile each time it goes through
@@ -168,10 +176,14 @@
 - Projectiles: a range they don't overshoot, and continuous collision for fast ones, at no
   cost in speed.
 - Tilemap collision.
-- A character controller, in 2D or 3D.
+- A character controller, in 2D or 3D. The city's walker (`crates/walker/src/body.rs` in its
+  repo) is one, on `move_and_slide`, where it grows first: it stands on the ground by a cast
+  down, steps up stairs by three moves and a cast, and stands at the edge of a ledge (fifth
+  review).
 
 ## Done
 
+- The fifth review: the API is still the same in 2D and 3D, and #91's seal, #94's two calls and #96's boxes hold, as does every timing the notes and Later give, within 5%, on a nightly that moved none of the benchmarks' loops. The city's walker stands on the ground by its own casts, and has to keep clear of the skin, which is next. The randomized suites pass at 100 times the cases, and their release build takes 17 GB (#99)
 - Docs: a rounded bottom up the edge of a step, in 2D and 3D. Keeping all of `Slide::vel`, a capsule walking at a curb half its radius high keeps a quarter of its speed and slides back down, and setting its own speed along the ground but keeping what goes up, it rises 1.0 above the curb at a run: so such a character keeps only what goes up or down, and drops what goes up while it stands, as the module's example does and a test checks (#98)
 - Released 0.7.2 on crates.io: a collider's bounding box, `Collider::bounding_box`, in 2D and 3D, for a game's own grid of cells (#96) (#97)
 - A collider's bounding box, `Collider::bounding_box`, in 2D and 3D: exact for each built-in shape under each transformation, a ball that a bevy `Transform` stretches as an ellipse, and through the support function for a game's own shape or transformation, for a game's own grid of cells. A ball's or a box's at a position is a subtraction and an addition, and no shape's but a polygon's has a branch or a call. The randomized suites check it against the shapes in `f64` (#96)
@@ -189,10 +201,3 @@
   pairs take up to 14 times their own types' time. The timings the notes and the backlog give
   still hold, within 5%, and a rare path kept as a call, as #86's, still costs 0.2 to 0.4 ns
   (#89)
-- A ball against a 2D segment along x or along y: whether it lies along either is one comparison,
-  where `Rect::along` branched on each axis, which a level's segments split evenly, and a capsule's
-  box takes it too. `collides` takes the box that doesn't turn by a copy of the formula of its
-  own. At `Vec2`, a ball's `collides` against a segment takes 2.2 ns, from 8.7, to the formula's
-  1.3, and its other queries less than the formula's: `toi` 15.0, from 20.4, to 19.2. A capsule's
-  `collides` against a segment takes 5.3, from 11.5, and against a box 4.3, from 7.0. The basic
-  pairs' loops are `main`'s (#88)
