@@ -132,6 +132,13 @@ assert!(on_floor);
 - `bevy`: bevy's math types in place of glam's, and bevy's `Transform` as a transformation, as
   a 2D camera shows it: its scale can stretch and mirror a shape.
 
+The default features take glam's vectors. A game on bevy turns them off, so as not to build
+glam for nothing. With neither, auburn2d has no vectors, and doesn't build.
+
+```toml
+auburn2d = { version = "0.7", default-features = false, features = ["bevy"] }
+```
+
 ## License
 
 This project is licensed under the MIT License.

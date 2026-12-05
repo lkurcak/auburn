@@ -128,39 +128,63 @@
 //!
 //! - `bevy`: bevy's math types in place of glam's, and bevy's `Transform` as a transformation: its
 //!   scale can stretch and mirror a shape.
+//!
+//! The default features take glam's vectors. A game on bevy turns them off, so as not to build
+//! glam for nothing. With neither, auburn3d has no vectors, and doesn't build.
+//!
+//! ```toml
+//! auburn3d = { version = "0.7", default-features = false, features = ["bevy"] }
+//! ```
 
 #![deny(clippy::mod_module_files)]
 #![warn(missing_docs)]
 
-mod algorithm;
-pub mod cast;
-mod collider;
-mod interactions;
-mod sealed;
-pub mod shape;
-pub mod slide;
-pub mod transformation;
+// The vectors are glam's or bevy's. glam is `dep:glam`, with no feature of its own, so the default
+// features, which alone take it, stand for it. With neither, this is the only error: the crate's
+// items are left out, as without vectors each would fail on its own.
+#[cfg(not(any(feature = "default", feature = "bevy")))]
+compile_error!(
+    "auburn3d takes its vectors from glam or bevy: take its default features, or the `bevy` feature"
+);
 
-#[cfg(feature = "bevy")]
-pub use bevy::prelude::{Quat, Vec3};
-#[cfg(not(feature = "bevy"))]
-pub use glam::{Quat, Vec3};
+/// Each item, if the crate has vectors.
+macro_rules! with_vectors {
+    ($($item:item)*) => {
+        $(#[cfg(any(feature = "default", feature = "bevy"))] $item)*
+    };
+}
 
-#[cfg(feature = "bevy")]
-use bevy::prelude::{Mat3, Vec2, Vec3Swizzles};
-#[cfg(not(feature = "bevy"))]
-use glam::{Mat3, Vec2, Vec3Swizzles};
+with_vectors! {
+    mod algorithm;
+    pub mod cast;
+    mod collider;
+    mod interactions;
+    mod sealed;
+    pub mod shape;
+    pub mod slide;
+    pub mod transformation;
 
-/// What a game names, in one `use auburn3d::prelude::*;`: the shapes, the transformations,
-/// [`Collider`](crate::prelude::Collider), what the queries give, the traits that a game's own
-/// shapes and transformations implement, and `Vec3` and `Quat`.
-pub mod prelude {
-    pub use crate::cast::CastHit;
-    pub use crate::collider::Collider;
-    pub use crate::shape::{Ball, Box3d, Capsule, Point, Segment, Shape};
-    pub use crate::slide::{Slide, SlideHit};
-    pub use crate::transformation::{ScaleTranslate3d, Transform3d, Transformation3d};
-    pub use crate::{Quat, Vec3};
+    #[cfg(feature = "bevy")]
+    pub use bevy::prelude::{Quat, Vec3};
+    #[cfg(not(feature = "bevy"))]
+    pub use glam::{Quat, Vec3};
+
+    #[cfg(feature = "bevy")]
+    use bevy::prelude::{Mat3, Vec2, Vec3Swizzles};
+    #[cfg(not(feature = "bevy"))]
+    use glam::{Mat3, Vec2, Vec3Swizzles};
+
+    /// What a game names, in one `use auburn3d::prelude::*;`: the shapes, the transformations,
+    /// [`Collider`](crate::prelude::Collider), what the queries give, the traits that a game's own
+    /// shapes and transformations implement, and `Vec3` and `Quat`.
+    pub mod prelude {
+        pub use crate::cast::CastHit;
+        pub use crate::collider::Collider;
+        pub use crate::shape::{Ball, Box3d, Capsule, Point, Segment, Shape};
+        pub use crate::slide::{Slide, SlideHit};
+        pub use crate::transformation::{ScaleTranslate3d, Transform3d, Transformation3d};
+        pub use crate::{Quat, Vec3};
+    }
 }
 
 /// The README's examples, which the doctests run.

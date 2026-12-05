@@ -465,6 +465,18 @@ A game's own moves, and the skin (agent, 5 Dec 2026, #100):
   had none along an axis and some turned. 2D's docs give a capsule's skin by its radius, as 3D's
   do, which is what both took.
 
+Neither glam nor bevy (agent, 5 Dec 2026, #111):
+
+- A crate built with neither has no vectors, and fails by one error, a `compile_error!` that says
+  to take its default features or `bevy`. Each of its items is behind a `cfg` on either, put there
+  by `with_vectors!` in `lib.rs`: without it, each failed on its own, by 16 errors, the first an
+  unresolved `glam` whose help said to add it as a crate. `features.yml` checks the one error.
+- glam is `dep:glam`, with no feature of its own, and the default features alone take it, so
+  `feature = "default"` stands for it. A `glam` feature would be a second way to say the default
+  features.
+- The docs' Features say a game on bevy turns the default features off, so as not to build glam
+  for nothing, with the line for its `Cargo.toml`.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 
@@ -614,7 +626,7 @@ The sixth review (agent, 5 Dec 2026, #109):
   glam: by the `randomized` profile (#102), 2D's suite builds in 88 s at 2.0 GB and 3D's in 44 s
   at 1.3 GB, and as CI builds them, in 15.1 s at 2.8 GB and 7.3 s at 1.7 GB.
 - With neither glam nor bevy, the crates have no vectors and don't build, a set no game can
-  take: Later has a `compile_error!` that would say so. Both build on Rust 1.88 with their default
+  take: a `compile_error!` says so since #111. Both build on Rust 1.88 with their default
   features, and declare no `rust-version`: forge's MSRV job would test the whole workspace with
   `--all-features`, which bevy holds at 1.94.
 - Every timing these notes and the backlog's Later give holds: on the nightly of the fifth
