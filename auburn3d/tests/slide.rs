@@ -634,7 +634,8 @@ mod walking {
     }
 
     /// A step of `shape` at `pos` and `vel`, walking at `wish` along the ground: where it ends,
-    /// its velocity, and whether it stands on something.
+    /// its velocity, and whether it stands on something. It keeps what of `Slide::vel` goes up or
+    /// down, but drops what goes up while it stands, as the docs say.
     fn step<S: Shape>(
         shape: &S,
         solids: &[(Box3d, Vec3)],
@@ -645,8 +646,61 @@ mod walking {
         let vel = wish.with_y(vel.y - GRAVITY * DT);
         let obstacles = solids.iter().map(|(b, at)| b.at(at));
         let slide = Collider::new(shape, &pos).move_and_slide(obstacles, vel, DT);
+        // It stands on anything that faces up, a curb's edge too.
         let grounded = slide.hits().iter().any(|hit| hit.normal.y > 0.05);
-        (pos + slide.moved, slide.vel, grounded)
+        let up = if grounded {
+            slide.vel.y.min(0.0)
+        } else {
+            slide.vel.y
+        };
+        (pos + slide.moved, slide.vel.with_y(up), grounded)
+    }
+
+    /// Walking along -z at `speed`, from 1 before the curb, for half a second, at the velocity
+    /// that `next` makes of the last move's and whether it stood: where it ends, and the highest
+    /// its feet went.
+    fn up_the_curb(speed: f32, next: impl Fn(Vec3, bool) -> Vec3) -> (Vec3, f32) {
+        let solids = street();
+        let mut pos = Vec3::new(0.0, HALF_HEIGHT + rest(0.3), -4.0);
+        let (mut vel, mut stands, mut highest) = (Vec3::NEG_Z * speed, true, 0.0_f32);
+        for _ in 0..30 {
+            let now = next(vel, stands) - Vec3::Y * GRAVITY * DT;
+            let obstacles = solids.iter().map(|(b, at)| b.at(at));
+            let slide = CAPSULE.at(&pos).move_and_slide(obstacles, now, DT);
+            pos += slide.moved;
+            vel = slide.vel;
+            stands = slide.hits().iter().any(|hit| hit.normal.y > 0.05);
+            highest = highest.max(pos.y - HALF_HEIGHT);
+        }
+        (pos, highest)
+    }
+
+    #[test]
+    fn up_a_curb_by_what_of_slide_vel_it_keeps() {
+        // Keeping all of it, it keeps a quarter of its speed along the ground at the curb's edge,
+        // which faces 30° up: walking, it gets 0.12 up the edge, and slides back down.
+        let (pos, highest) = up_the_curb(4.5, |vel, _| vel);
+        assert!(highest > 0.1 && highest < 0.12, "{highest}");
+        assert!(pos.z > -5.0 && pos.y - HALF_HEIGHT < 0.05, "at {pos}");
+        // Setting its own speed along the ground, and keeping what goes up, it goes up faster on
+        // each step of the climb: running, it rises 1.0 above the curb.
+        let (_, highest) = up_the_curb(9.0, |vel, _| Vec3::new(0.0, vel.y, -9.0));
+        assert!(highest > CURB + 1.0, "{highest}");
+        // Dropping what goes up while it stands, it goes no higher than 0.02 above the curb, and
+        // loses 0.2 along the ground to it, walking or running.
+        for speed in [4.5, 9.0] {
+            let (pos, highest) = up_the_curb(speed, |vel, stands| {
+                let up = if stands { vel.y.min(0.0) } else { vel.y };
+                Vec3::new(0.0, up, -speed)
+            });
+            assert!(highest < CURB + 0.02, "at {speed}: {highest}");
+            assert!(
+                (pos.y - HALF_HEIGHT - CURB).abs() < 0.01,
+                "at {speed}: at {pos}"
+            );
+            let lost = pos.z - (-4.0 - speed * 0.5);
+            assert!((lost - 0.2).abs() < 0.02, "at {speed}: lost {lost}");
+        }
     }
 
     #[test]

@@ -58,9 +58,55 @@
 //! rounded bottom, as a ball or an upright capsule has, slides up onto the edge of a low step as
 //! it walks into it, as onto a curb half its radius high: the edge meets the rounding at a slant
 //! that faces up, by less the taller the step. Standing still with its center beyond the edge,
-//! off the step, gravity slides it down off the edge, as a ball rolls off. A game that would rather it stood there, or that
-//! steps up what is too tall to slide up onto, moves it by its own casts, or by more than one
-//! move: [`Slide::hits`] gives each hit's normal, which tells a step from a slope.
+//! off the step, gravity slides it down off the edge, as a ball rolls off. A game that would
+//! rather it stood there, or that steps up what is too tall to slide up onto, moves it by its own
+//! casts, or by more than one move: [`Slide::hits`] gives each hit's normal, which tells a step
+//! from a slope.
+//!
+//! Up the edge, [`Slide::vel`] is what of `vel` goes along it: slower along the ground, and going
+//! up. Up a curb half its radius high, the edge faces 30° up where it meets the rounding, and the
+//! first hit leaves a quarter of the speed along the ground. So a character that keeps all of
+//! `Slide::vel` slows at every such step: a capsule of radius 0.3 walking at 4.5, under a gravity
+//! of 20 at 60 steps a second, rises 0.12 up a curb 0.15 high, and slides back down. One that sets
+//! its own speed along the ground on each step, and keeps what goes up, goes up faster on each
+//! step of the climb, as each puts that speed into the edge again: running at 9, it leaves the
+//! same curb's edge going up at 6.6, and rises 1.0 above the curb. So a character that sets its
+//! own speed along the ground keeps only what of `Slide::vel` goes up or down, and drops what goes
+//! up while it stands, after any hit whose normal faces up, as the edge's does, though too steeply
+//! to be a floor. Then it goes up that curb no higher than 0.02 above it, and loses 0.2 along the
+//! ground to it:
+//!
+//! ```
+//! use auburn3d::prelude::*;
+//!
+//! // A character 1.8 tall, of radius 0.3, walks along +x up a curb 0.15 high, whose edge is at
+//! // x = 3.
+//! let player = Capsule::new(Vec3::new(0.0, -0.6, 0.0), Vec3::new(0.0, 0.6, 0.0), 0.3);
+//! let road = (Box3d::new(Vec3::new(50.0, 1.0, 50.0)), Vec3::new(0.0, -1.0, 0.0));
+//! let sidewalk = (Box3d::new(Vec3::new(20.0, 0.575, 50.0)), Vec3::new(23.0, -0.425, 0.0));
+//! let street = [road, sidewalk];
+//! let (mut pos, mut vel, mut stands) = (Vec3::new(0.0, 0.91, 0.0), Vec3::ZERO, false);
+//! let (dt, mut highest) = (1.0 / 60.0, 0.0_f32);
+//! for _ in 0..60 {
+//!     // Its own speed along the ground, and what of the last move's velocity goes down, or up
+//!     // if it doesn't stand.
+//!     vel = Vec3::new(4.5, if stands { vel.y.min(0.0) } else { vel.y }, 0.0);
+//!     vel.y -= 20.0 * dt;
+//!     let obstacles = street.iter().map(|(shape, at)| shape.at(at));
+//!     let slide = player.at(&pos).move_and_slide(obstacles, vel, dt);
+//!     pos += slide.moved;
+//!     vel = slide.vel;
+//!     // It stands on anything that faces up, the curb's edge too.
+//!     stands = slide.hits().iter().any(|hit| hit.normal.y > 0.05);
+//!     highest = highest.max(pos.y);
+//! }
+//! // A second later, it stands on the curb, having gone no higher than 0.02 above it, and has
+//! // walked 0.2 less than 4.5.
+//! let feet = |y: f32| y - 0.9;
+//! assert!(stands && feet(pos.y) > 0.15 && feet(pos.y) < 0.16);
+//! assert!(feet(highest) < 0.17);
+//! assert!((pos.x - 4.3).abs() < 0.02);
+//! ```
 
 use crate::Vec3;
 use std::fmt;
@@ -72,7 +118,10 @@ pub struct Slide {
     pub moved: Vec3,
     /// The velocity it is left with: `vel`, less what went into what it hit. A character that
     /// keeps it doesn't keep pushing into the floor or a wall: it lands, and stops at a wall or
-    /// a ceiling, but moves on along them.
+    /// a ceiling, but moves on along them. Up the edge of a step, by a rounded bottom, it is
+    /// slower along the ground, and goes up: a character that sets its own speed along the ground
+    /// keeps only what of it goes up or down, and drops what goes up while it stands
+    /// ([rounded bottoms on edges](crate::slide#rounded-bottoms-on-edges)).
     pub vel: Vec3,
     hits: [SlideHit; Slide::MAX_HITS],
     len: usize,
