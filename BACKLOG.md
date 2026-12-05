@@ -2,10 +2,7 @@
 
 ## Now
 
-1. Docs: a rounded bottom climbing an edge, as an upright capsule up a curb, from the city's
-   `FRICTION.md`. Keeping `Slide::vel` slows the climb, as the edge meets the rounding at a slant,
-   and leaves it going up, by more each step: a character that sets its own speed along the
-   ground keeps only what of it goes up or down, and drops what goes up while it stands.
+1. [The fifth review: the API, and what the pull requests since #89 chose](backlog/fifth-review.md)
 
 ## Later
 
@@ -175,6 +172,7 @@
 
 ## Done
 
+- Docs: a rounded bottom up the edge of a step, in 2D and 3D. Keeping all of `Slide::vel`, a capsule walking at a curb half its radius high keeps a quarter of its speed and slides back down, and setting its own speed along the ground but keeping what goes up, it rises 1.0 above the curb at a run: so such a character keeps only what goes up or down, and drops what goes up while it stands, as the module's example does and a test checks (#98)
 - Released 0.7.2 on crates.io: a collider's bounding box, `Collider::bounding_box`, in 2D and 3D, for a game's own grid of cells (#96) (#97)
 - A collider's bounding box, `Collider::bounding_box`, in 2D and 3D: exact for each built-in shape under each transformation, a ball that a bevy `Transform` stretches as an ellipse, and through the support function for a game's own shape or transformation, for a game's own grid of cells. A ball's or a box's at a position is a subtraction and an addition, and no shape's but a polygon's has a branch or a call. The randomized suites check it against the shapes in `f64` (#96)
 - Released 0.7.1 on crates.io: 3D `move_and_slide`, as 2D's (#93), and the basic pairs held in `Shape2d` or a game's own enum by their own types' formulas, up to 14 times faster (#94) (#95)
@@ -198,8 +196,3 @@
   1.3, and its other queries less than the formula's: `toi` 15.0, from 20.4, to 19.2. A capsule's
   `collides` against a segment takes 5.3, from 11.5, and against a box 4.3, from 7.0. The basic
   pairs' loops are `main`'s (#88)
-- A box against a segment along an axis by two boxes' formula, in 2D and 3D, taken first by a
-  hidden constant, `Shape::SEGMENT`, so that no other pair's code has the test: at positions,
-  `collides` takes 2.0 ns in 2D and 2.9 in 3D, from 25.0 and 18.1, `toi` 5.4 and 6.1, from 59.2
-  and 56.3, and `cast` and `toi_and_exit` no longer than the formula. Any other box and segment
-  goes out of line, as before, and the basic pairs' loops are `main`'s (#87)
