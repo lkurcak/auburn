@@ -2,8 +2,13 @@
 
 ## Now
 
-1. Release 0.7.4, so that docs.rs shows the docs of #110 and the `compile_error!`: nothing since
-   0.7.3 breaks the API.
+1. 2D's `move_and_slide` has no guard against a slide that turns the move back, as 3D's has
+   (#93): a ball that falls between two slopes more than a right angle apart slides on up the
+   second, where 3D's stops it in the gutter between them, keeping only what goes along it. Whether
+   2D should stop there too. Dropped off center into a valley of two slopes 20° to 40° from flat,
+   under gravity 20 at 60 steps a second, a ball of radius 0.5 rolls up and back the same in both,
+   to a micrometer: only at the bottom do they differ, where 2D's goes side to side by 0.5 mm a
+   step, with a `Slide::vel` of 0.03 to 0.06, and 3D's by 0.06 mm, at rest (fifth review).
 
 ## Later
 
@@ -42,13 +47,6 @@
 - At a seam of a tiled floor, a ball's hit on a shallow path can come from the next tile's
   rounded corner instead, by rounding, with its normal turned by up to 3e-4 rad, and its point
   as far below the floor: on 1 step in 10,000 at 10,000 steps a second. Boxes don't show it.
-- 2D's `move_and_slide` has no guard against a slide that turns the move back, as 3D's has
-  (#93): a ball that falls between two slopes more than a right angle apart slides on up the
-  second, where 3D's stops it in the gutter between them, keeping only what goes along it. Whether
-  2D should stop there too. Dropped off center into a valley of two slopes 20° to 40° from flat,
-  under gravity 20 at 60 steps a second, a ball of radius 0.5 rolls up and back the same in both,
-  to a micrometer: only at the bottom do they differ, where 2D's goes side to side by 0.5 mm a
-  step, with a `Slide::vel` of 0.03 to 0.06, and 3D's by 0.06 mm, at rest (fifth review).
 - `move_and_slide` in the benchmarks: a character running on a floor of tiles, with gravity.
   Measured by hand on a busy machine, a box or a ball standing on the floor and running takes
   about 70 ns a call on one tile and 330 ns on 16, about 7 ns a tile each time it goes through
@@ -170,6 +168,7 @@
 
 ## Done
 
+- Released 0.7.4 on crates.io, which breaks nothing: every public item has docs, in the queries' voice (#110), and with neither glam nor bevy, each crate fails by one `compile_error!` that says what to take (#111) (#112)
 - With neither glam nor bevy, each crate fails by one error, a `compile_error!` that says to take its default features or `bevy`, where it failed by 16, the first an unresolved `glam`. `features.yml` checks it, and the docs say a game on bevy turns the default features off (#111)
 - Every public item has docs, and `#![warn(missing_docs)]` keeps it so: `Point`, `Shape2d`, `Shape::at`, `Primitive`'s variants, the shapes' fields, the transformations' constructors and fields, and the modules, 43 in 2D and 32 in 3D. `Collider`'s, the shapes', the transformations' and `Rotation2d`'s older docs are in the queries' voice, and no example imports `Vec2` or `Vec3` beside the prelude (#110)
 - The sixth review: the API is still the same in 2D and 3D, and `move_and_collide` isn't a second `move_and_slide`. #100's written-out `move_and_slide`, #102's build times, #104's cleanup and #106's script hold, and every benchmark loop is #99's. glam 0.33 waits for the next release that breaks the API. The docs item moves to Now (#109)
@@ -179,4 +178,3 @@
 - `Cargo.lock` takes `pin-project-lite` 0.2.19, where 0.2.18, which the playground's eframe and bevy take, is yanked: `cargo publish` no longer warns of it (#105)
 - Cleanup: GJK's cap of 30 support points is one constant in each crate, in `gjk.rs`, which `gjk` takes itself, where five modules had a copy each, and 2D's turned boxes take the polygons' tolerance for the side that faces a direction rather than a copy. No commented-out code was left. `pair_with_capsule`'s docs no longer say its name moves the basic pairs' loops, which #82 ended. All 912 benchmark loops are `main`'s (#104)
 - American spelling throughout: `centre` is `center`, in private identifiers, test names, comments and the notes, and so are `centered`, `traveling`, `maximizing`, `neighbor`, `canceled` and `disk`. The benchmarks' loops are `main`'s (#103)
-- The randomized suites' scaled runs take a profile of their own, `randomized`, release's with debug assertions on, which turns off auburn's forced inlining: 2D's suite builds in 86 s at 2.0 GB, where release takes about 11 minutes and 17 GB, and 3D's in 42 s at 1.3 GB, and both pass at 20 times the cases (#102)
