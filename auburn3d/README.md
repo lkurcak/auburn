@@ -95,6 +95,8 @@ and queries only the pairs whose boxes overlap.
 `move_and_slide` moves a collider at a velocity for a step: up to the first obstacle in its way,
 then on along it, as a character walks along a floor and slides along a wall, and along the
 crease where two meet. It gives how far it moved, the velocity it is left with, and what it hit.
+`move_and_collide` stops at the first obstacle instead, for a game's own moves, as down onto the
+ground at the edge of a ledge.
 
 ```rust
 use auburn3d::prelude::*;

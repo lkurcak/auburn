@@ -96,7 +96,9 @@
 //! [`move_and_slide`](prelude::Collider::move_and_slide) moves a collider at a velocity for a
 //! step: up to the first obstacle in its way, then on along it, as a character runs along a
 //! floor and slides down a wall. It gives how far it moved, the velocity it is left with, and
-//! what it hit. See [the `slide` module](slide).
+//! what it hit. [`move_and_collide`](prelude::Collider::move_and_collide) stops at the first
+//! obstacle instead, for a game's own moves, as down onto the ground at the edge of a ledge. See
+//! [the `slide` module](slide).
 //!
 //! ```
 //! use auburn2d::prelude::*;

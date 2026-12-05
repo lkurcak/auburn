@@ -1,6 +1,6 @@
 //! `move_and_slide`: moves worked out by hand, creases and corners, a character running over the
 //! seams of a tiled floor and walking up a curb, and random scenes and a city it must never end
-//! up in.
+//! up in. `move_and_collide`, and a character standing at the edge of a ledge by it.
 
 use auburn3d::prelude::*;
 use std::f32::consts::FRAC_PI_4;
@@ -607,6 +607,164 @@ mod tiles {
     }
 }
 
+/// `move_and_collide`: `move_and_slide` stopped at its first hit, back along `vel` from it, and a
+/// character stood at the edge of a ledge by it.
+mod stopping_at_the_first_hit {
+    use super::*;
+
+    #[test]
+    fn moves_all_the_way_with_nothing_in_the_way() {
+        let vel = Vec3::new(3.0, -1.5, 2.0);
+        let moved =
+            PLAYER
+                .at(&Vec3::new(0.0, 5.0, 0.0))
+                .move_and_collide([FLOOR.at(&FLOOR_AT)], vel, 2.0);
+        assert_eq!(moved.moved, vel * 2.0);
+        assert_eq!(moved.vel, vel);
+        assert!(moved.hits().is_empty());
+    }
+
+    #[test]
+    fn stops_above_a_floor_on_the_way_it_came() {
+        // Falling onto the floor at a slant, it stops as far above it as `move_and_slide` leaves
+        // it, but on the line it moved along, and keeps what of `vel` goes along the floor.
+        let vel = Vec3::new(1.0, -4.0, 0.5);
+        let moved =
+            PLAYER
+                .at(&Vec3::new(0.0, 3.0, 0.0))
+                .move_and_collide([FLOOR.at(&FLOOR_AT)], vel, 1.0);
+        assert_near(moved.moved, vel * (2.0 - rest(0.5)) / 4.0);
+        assert_eq!(moved.vel, Vec3::new(1.0, 0.0, 0.5));
+        let [hit] = moved.hits() else {
+            panic!("one hit: {moved:?}");
+        };
+        assert_eq!((hit.obstacle, hit.normal), (0, Vec3::Y));
+        // It hit when it reached the skin, a little further on, and touched the floor there but
+        // for the skin, as `move_and_slide`'s hit has it.
+        let fell = 2.0 - 0.5 / 256.0;
+        assert!((hit.time - fell / 4.0).abs() < 1e-6, "{hit:?}");
+        assert_near(hit.point, Vec3::new(fell / 4.0, 0.0, fell / 8.0));
+    }
+
+    #[test]
+    fn stops_at_the_first_of_the_obstacles_in_its_way() {
+        let walls = [
+            Vec3::new(-10.0, 0.0, 0.0),
+            Vec3::new(10.0, 0.0, 0.0),
+            Vec3::new(4.0, 0.0, 0.0),
+        ];
+        let moved = PLAYER.at(&Vec3::ZERO).move_and_collide(
+            walls.iter().map(|at| WALL.at(at)),
+            Vec3::new(5.0, 0.0, 0.0),
+            1.0,
+        );
+        assert_near(moved.moved, Vec3::new(2.5 - rest(0.5), 0.0, 0.0));
+        assert_eq!(moved.vel, Vec3::ZERO);
+        let [hit] = moved.hits() else {
+            panic!("one hit: {moved:?}");
+        };
+        assert_eq!((hit.obstacle, hit.normal), (2, Vec3::NEG_X));
+    }
+
+    #[test]
+    fn moves_out_of_what_it_starts_in() {
+        // Sunk 0.25 into the floor, it comes out by the shortest way, up, as `move_and_slide`
+        // does, at rest, and moving along the floor.
+        let at = Vec3::new(0.0, 0.75, 0.0);
+        for vel in [Vec3::ZERO, Vec3::X] {
+            let moved = PLAYER
+                .at(&at)
+                .move_and_collide([FLOOR.at(&FLOOR_AT)], vel, 1.0);
+            assert_near(moved.moved, Vec3::new(0.0, 0.25 + rest(0.5), 0.0) + vel);
+            assert!(moved.hits().is_empty(), "{moved:?}");
+        }
+    }
+
+    #[test]
+    fn goes_no_nearer_to_what_it_is_nearer_than_a_hit_leaves_it() {
+        // Beyond the skin by half as much as a hit leaves it, it stays where it is, though it
+        // moves down, whether the move would take it into the skin or not.
+        let skin = 0.5 / 256.0;
+        let at = Vec3::new(0.0, 1.0 + skin * (1.0 + 1.0 / 32.0), 0.0);
+        for vel in [Vec3::new(1.0, -1.0, 0.0), Vec3::new(1.0, -1.0, 0.0) * 1e-6] {
+            let moved = PLAYER
+                .at(&at)
+                .move_and_collide([FLOOR.at(&FLOOR_AT)], vel, 1.0);
+            assert_eq!(moved.moved, Vec3::ZERO, "at {vel}");
+            assert_eq!(moved.vel, vel.with_y(0.0), "at {vel}");
+            let [hit] = moved.hits() else {
+                panic!("one hit: {moved:?}");
+            };
+            assert_eq!(hit.normal, Vec3::Y, "at {vel}");
+            assert_near(hit.point.with_x(0.0), Vec3::ZERO);
+        }
+    }
+
+    const DT: f32 = 1.0 / 60.0;
+
+    /// A ledge whose top is at y = 0, and whose edge is along z, at x = 0.
+    const LEDGE: Box3d = Box3d::new(Vec3::new(50.0, 50.0, 100.0));
+    const LEDGE_AT: Vec3 = Vec3::new(-50.0, -50.0, 0.0);
+
+    /// A step of a character as the city's walker: along the ground at `along` by
+    /// `move_and_slide`, with nothing pulling it down, and then down onto the ground by
+    /// `move_and_collide`, if it lands on something that faces up.
+    fn walk(pos: Vec3, along: Vec3) -> Option<Vec3> {
+        let pos = pos
+            + CAPSULE
+                .at(&pos)
+                .move_and_slide([LEDGE.at(&LEDGE_AT)], along, DT)
+                .moved;
+        let down =
+            CAPSULE
+                .at(&pos)
+                .move_and_collide([LEDGE.at(&LEDGE_AT)], Vec3::NEG_Y * 0.35, 1.0);
+        let lands = down.hits().first().is_some_and(|hit| hit.normal.y > 0.05);
+        lands.then_some(pos + down.moved)
+    }
+
+    #[test]
+    fn a_character_stands_at_the_edge_of_a_ledge() {
+        // Its center 0.2 past the edge, for a minute at rest, it moves only down, onto the edge,
+        // and walking along the edge, never across it.
+        let start = Vec3::new(0.2, 0.9, 0.0);
+        let landed = walk(start, Vec3::ZERO).unwrap();
+        assert_eq!(landed.with_y(0.0), start.with_y(0.0));
+        for along in [0.0, 1.0] {
+            let mut pos = landed;
+            for step in 0..3600 {
+                pos = walk(pos, Vec3::Z * along).unwrap_or_else(|| panic!("step {step}: {pos}"));
+                assert_eq!(pos.x, 0.2, "step {step}");
+                assert!((pos.y - landed.y).abs() < 1e-6, "step {step}: {pos}");
+            }
+            assert!((pos.z - along * 60.0).abs() < 1e-3, "{pos}");
+        }
+    }
+
+    #[test]
+    fn a_character_stood_on_a_ledge_by_a_cast_creeps_off_its_edge() {
+        // A cast down leaves it touching the edge, within the skin, and the next move moves it
+        // out the shortest way, outwards along the edge's slanted normal: a little on every
+        // step, until it is off, in less than 2 s.
+        let mut pos = Vec3::new(0.2, 0.9, 0.0);
+        let mut steps = 0;
+        loop {
+            let ledge = LEDGE.at(&LEDGE_AT);
+            pos += CAPSULE
+                .at(&pos)
+                .move_and_slide([ledge], Vec3::ZERO, DT)
+                .moved;
+            match CAPSULE.at(&pos).cast(&ledge, Vec3::NEG_Y) {
+                Some(hit) if hit.normal.y > 0.05 && hit.time <= 0.35 => pos.y -= hit.time,
+                _ => break,
+            }
+            steps += 1;
+            assert!(steps < 120, "{pos}");
+        }
+        assert!(pos.x > 0.3, "after {steps} steps: {pos}");
+    }
+}
+
 /// A capsule character, as the city's, walking by one `move_and_slide` a step under gravity:
 /// up a curb by its rounded bottom, and up a step too tall for that, by a step a game builds on
 /// top from the hits' normals.
@@ -749,7 +907,7 @@ mod walking {
 
     /// [`step`], with a step up onto what is in its way if it is no taller than [`STEP`], and
     /// the character stood on something: where a hit was steep, it tries going up, across and
-    /// down again, and keeps that if it gets further.
+    /// down again, by `move_and_collide`, and keeps that if it gets further.
     fn step_up<S: Shape>(
         shape: &S,
         solids: &[(Box3d, Vec3)],
@@ -767,7 +925,9 @@ mod walking {
             let across = Collider::new(shape, &high).move_and_slide(obstacles(), wish, DT);
             let there = high + across.moved;
             let down = Vec3::NEG_Y * (up.moved.y + 0.1);
-            let landed = Collider::new(shape, &there).move_and_slide(obstacles(), down, 1.0);
+            // Down by a move that stops where it lands: sliding on, a rounded bottom would slide
+            // off the edge of what it lands on.
+            let landed = Collider::new(shape, &there).move_and_collide(obstacles(), down, 1.0);
             let gained = |moved: Vec3| moved.with_y(0.0).length();
             let stood = landed.hits().iter().any(|hit| hit.normal.y > 0.7);
             if stood && gained(there - pos) > gained(plain.moved) + 1e-4 {

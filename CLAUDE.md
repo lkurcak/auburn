@@ -433,6 +433,33 @@ A collider's bounding box (agent, 5 Dec 2026, #96):
   touch can have boxes a rounding apart, where `collides` has them touch: a game's cells are far
   larger than that.
 
+A game's own moves, and the skin (agent, 5 Dec 2026, #100):
+
+- A walker's moves beside `move_and_slide`, down onto the ground and up onto a step, go by
+  `move_and_collide`: `move_and_slide` stopped at its first hit, with the same skin, named after
+  Godot's, as `move_and_slide` is. A cast leaves a shape touching, within the skin, and the next
+  move moves it out the shortest way: at the edge of a ledge, outwards, so a capsule of radius
+  0.3, its center 0.2 past the edge, stood on it by a cast down on every step, creeps off in 98
+  steps. With a move of auburn's, the skin stays auburn's, free to change. A `Collider::skin`
+  would have left each game to work out how far short of a hit to stop along a slanted normal,
+  and why.
+- It stops back along `vel`, where the gap along the hit's normal is what `move_and_slide`'s hits
+  leave, and not back past where it set out. Stepped back along the normal, as `move_and_slide`
+  does before it slides on, a move straight down onto an edge moved the shape outwards too, by
+  1/16 of the skin times the sine of the edge's slant, on every step. Touching already, it goes
+  no nearer, and doesn't move out to that gap either: by `max(0.0)`, rounding would move it out on
+  some steps and never in.
+- It gives a `Slide`, of one hit at most, whose `vel` is `vel` less what went into the hit, as
+  after `move_and_slide`'s first, so that a game reads both moves alike.
+- It calls the start and the search for the first hit, `out_of` and `first_hit`, which
+  `move_and_slide` keeps written out, as on `main`. Called there too, even the start alone, they
+  were inlined, but LLVM made each copy of `move_and_slide` up to 3% larger or smaller, and 3D's
+  random scenes, `scenes::never_ends_in_an_obstacle` in `tests/slide.rs`, took 7% longer in a
+  release build: 14.0 ms, to 13.0. `move_and_slide` has no benchmark of its own.
+- A segment has no skin, as a point has none: by the box around it, as for any other shape, it
+  had none along an axis and some turned. 2D's docs give a capsule's skin by its radius, as 3D's
+  do, which is what both took.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 
@@ -545,7 +572,8 @@ The fifth review (agent, 5 Dec 2026, #99):
   base layer, as the city's walker is. What the base layer owes it is a way to make those moves
   that keeps the skin auburn's own. A cast leaves the walker touching, inside the skin, and the
   next `move_and_slide` moves it out the shortest way, which at the edge of a ledge creeps it off,
-  so the city keeps twice the skin clear, by the docs' number (`backlog/own-moves.md`).
+  so the city keeps twice the skin clear, by the docs' number. `move_and_collide` is that way
+  (#100).
 - The seal holds (#91): each `compile_fail` in `sealed.rs` fails with the one error it names, on
   stable and on nightly, whose rustdoc checks the code.
 - So do #94's two calls, on the nightly of 4 Dec 2026. With the other pairs of `Shape2d`s inline

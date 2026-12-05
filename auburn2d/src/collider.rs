@@ -306,4 +306,55 @@ impl<'a, S: Shape, T: Transformation2d> Collider<'a, S, T> {
     {
         crate::interactions::slide::move_and_slide(self, obstacles, vel, time)
     }
+
+    /// Moves this collider at `vel` for `time`, as [`move_and_slide`](Self::move_and_slide)
+    /// does, but stops at the first of `obstacles` in its way, where `move_and_slide` slides on
+    /// along it. It keeps the same skin, and first moves out of what it starts within the skin
+    /// of, as `move_and_slide` does. It stops back along `vel` from the hit, as far beyond the
+    /// skin as a hit of `move_and_slide` leaves it, so a move straight down moves the collider
+    /// only down. See [`Slide`](crate::slide::Slide) for what it gives, with one hit at most,
+    /// and [the module](crate::slide#stopping-at-the-first-hit) for what a game moves by it.
+    ///
+    /// `obstacles` is gone through twice, so it is a cheap iterator, as for `move_and_slide`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use auburn2d::prelude::*;
+    ///
+    /// // A character 1.8 tall, of radius 0.3, stands at the edge of a ledge whose top is at
+    /// // y = 0, with its center 0.2 past the edge, at x = 0.
+    /// let player = Capsule::new(Vec2::new(0.0, -0.6), Vec2::new(0.0, 0.6), 0.3);
+    /// let ledge = Box2d::new(Vec2::new(5.0, 5.0));
+    /// let ledge_at = Vec2::new(-5.0, -5.0);
+    /// let mut pos = Vec2::new(0.2, 0.9);
+    /// for _ in 0..600 {
+    ///     // On each step, it moves down onto the ground, as far as 0.1, and keeps the move if
+    ///     // it lands on something that faces up: the ledge's edge, under its rounded bottom.
+    ///     let obstacles = [ledge.at(&ledge_at)];
+    ///     let down = player.at(&pos).move_and_collide(obstacles, Vec2::NEG_Y * 0.1, 1.0);
+    ///     if down.hits().first().is_some_and(|hit| hit.normal.y > 0.05) {
+    ///         pos += down.moved;
+    ///     }
+    /// }
+    /// // After 600 steps, it stands on the edge, having moved only down: the center of its
+    /// // rounded bottom, 0.6 below its own, is its radius and a skin from the ledge's corner.
+    /// let bottom = pos - Vec2::new(0.0, 0.6);
+    /// assert_eq!(pos.x, 0.2);
+    /// assert!((bottom.length() - 0.3 * (1.0 + 1.0 / 256.0)).abs() < 1e-4);
+    /// ```
+    pub fn move_and_collide<'b, S2, T2, O>(
+        &self,
+        obstacles: O,
+        vel: Vec2,
+        time: f32,
+    ) -> crate::slide::Slide
+    where
+        S2: Shape + 'b,
+        T2: Transformation2d + 'b,
+        O: IntoIterator<Item = Collider<'b, S2, T2>>,
+        O::IntoIter: Clone,
+    {
+        crate::interactions::slide::move_and_collide(self, obstacles, vel, time)
+    }
 }

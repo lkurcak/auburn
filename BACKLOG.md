@@ -2,8 +2,7 @@
 
 ## Now
 
-1. [A game's own moves beside `move_and_slide`, and the skin](backlog/own-moves.md): the city's
-   walker stops short of the skin by the docs' number, or it creeps off the edge of a ledge.
+1. Release 0.7.3: `move_and_collide` (#100), for the city's walker to stand on the ground by.
 1. The randomized suites' scaled runs by a profile with debug assertions on: 2D's then builds in
    86 s at 2.0 GB, not about 11 minutes at 17 GB as in release, and runs as fast (fifth review).
 
@@ -183,6 +182,7 @@
 
 ## Done
 
+- A game's own moves: `move_and_collide`, in 2D and 3D, is `move_and_slide` stopped at its first hit, with the same skin, back along `vel` to where a hit leaves a shape, so that a character stood at the edge of a ledge by it moves only down, where by a cast down, touching, it crept off in 98 steps. A segment has no skin, as a point has none, and 2D's docs give a capsule's (#100)
 - The fifth review: the API is still the same in 2D and 3D, and #91's seal, #94's two calls and #96's boxes hold, as does every timing the notes and Later give, within 5%, on a nightly that moved none of the benchmarks' loops. The city's walker stands on the ground by its own casts, and has to keep clear of the skin, which is next. The randomized suites pass at 100 times the cases, and their release build takes 17 GB (#99)
 - Docs: a rounded bottom up the edge of a step, in 2D and 3D. Keeping all of `Slide::vel`, a capsule walking at a curb half its radius high keeps a quarter of its speed and slides back down, and setting its own speed along the ground but keeping what goes up, it rises 1.0 above the curb at a run: so such a character keeps only what goes up or down, and drops what goes up while it stands, as the module's example does and a test checks (#98)
 - Released 0.7.2 on crates.io: a collider's bounding box, `Collider::bounding_box`, in 2D and 3D, for a game's own grid of cells (#96) (#97)
@@ -195,9 +195,3 @@
   `SEGMENT`, and `TURNS`, are of a type a game can't name, so its own shapes and transformations
   keep the defaults, which are always right, and auburn is free to change them. `Rotation2d` is
   made from an angle by `from_angle`, not `radians`. The benchmarks' loops are `main`'s (#91)
-- The fourth review, before 0.7.0: of the API, the hidden constants, which a game's own shapes can
-  set, are sealed next, and `Rotation2d::radians` becomes `from_angle`. The pairs by type (#82 to
-  #84) kept the basic pairs' loops as they were through #86 to #88, but through `Shape2d` those
-  pairs take up to 14 times their own types' time. The timings the notes and the backlog give
-  still hold, within 5%, and a rare path kept as a call, as #86's, still costs 0.2 to 0.4 ns
-  (#89)
