@@ -78,3 +78,22 @@ next to parry's `ConvexPolyhedron`. auburn / parry, in ns, at a load of 2.5 to 2
   the fourth corner of a face a hair beyond, so it left out faces of `polyhedra3d`'s ramps, and
   had casts 1.07 off where auburn and parry agreed. With every other point behind or within
   1e-9 of the scene's size of it, it took them, and auburn matched it within 1.5e-5.
+
+## Where it stands (5 Dec 2026, branch `feat/poly3d-sat`)
+
+- The test is in `interactions/polyhedra.rs`, and the hull's faces and edges in `poly3d.rs`. The
+  randomized suite passes at scale 1 with a quarter of its polyhedra faceted (`faceted` in
+  `sample.rs`, prisms and wedges), and the truth's hull takes points within 1e-9 of a plane.
+- At scale 20, two Poly3d–Ball casts fail on faceted prisms, a pair that never takes the test.
+  auburn's depth and the truth's agree (0.5218). The check's `contact_error` shifts `a` by
+  `n * depth`, with `n = (-0.0, -0.0, 1.0)`. Shifted by `(0, 0, 0.5218)`, the point is on `a`;
+  by `(-0.0, -0.0, 0.5218)`, it is 0.077 outside it. So `Geometry::shifted` or
+  `Polyhedron::nearest` of the truth reads a signed zero differently: look there first.
+- Size study, random hulls of 5 to 20 points under `Transform3d` (ns, test / support functions):
+  box against one pays at every size for `penetrates` and the casts, and `collides` only up to
+  about 10 vertices. Two pay only up to about 6 vertices each, and lose from 8 up. So `pays`
+  should take two polyhedra only when the product of their edge directions is small (the
+  ramp's 4 × 4 = 16 pays), and maybe leave `collides` to GJK above that.
+- Left: thresholds in `pays` and the `Poly3d` docs; the scale-20 run; `diff-loops.py`; timings
+  against `main`'s baseline (worktree in the scratchpad, at `target-main`), for the PR; docs in
+  `sealed.rs`, `benches/README.md` and a Design entry in `CLAUDE.md`.

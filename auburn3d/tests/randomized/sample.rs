@@ -432,10 +432,11 @@ impl Sample for Poly3d {
     /// takes tens of microseconds in a debug build, which a check that draws many scenes for each
     /// it keeps, as `penetrates` keeps those that overlap, would spend most of its time on.
     ///
-    /// Each has 4 to 8 vertices on an ellipsoid whose half axes are twice from `min_size` to
-    /// `max_size`, so that it is about as large as a box of those half sizes, each vertex a
-    /// twentieth of the least of them from the plane of each face it isn't a corner of, so that
-    /// each face is a triangle, as the truth takes it.
+    /// Of each kind, three in four have 4 to 8 vertices on an ellipsoid whose half axes are twice
+    /// from `min_size` to `max_size`, so that it is about as large as a box of those half sizes,
+    /// each vertex a twentieth of the least of them from the plane of each face it isn't a corner
+    /// of, so that each face is a triangle. The others have faces of more corners, by
+    /// [`faceted`].
     fn sample(rng: &mut Rng, cfg: &Config) -> Self {
         let count = cases(POLYHEDRA);
         let i = rng.below(count);
@@ -455,6 +456,9 @@ impl Sample for Poly3d {
 
 /// A polyhedron for [`Poly3d::sample`].
 fn polyhedron(rng: &mut Rng, cfg: &Config) -> Poly3d {
+    if rng.chance(0.25) {
+        return faceted(rng, cfg);
+    }
     loop {
         let n = 4 + rng.below(5);
         let axes = 2.0 * rng.vec3(cfg.min_size, cfg.max_size);
@@ -468,6 +472,40 @@ fn polyhedron(rng: &mut Rng, cfg: &Config) -> Poly3d {
             return Poly3d::new(points);
         }
     }
+}
+
+/// A polyhedron with faces of more than three corners, as a level's crates, pillars and ramps
+/// have: a prism along z, whose ends are 3 to 6 points on an ellipse, or a ramp, which rises
+/// along x, of half sizes 1.5 times from `min_size` to `max_size`, so that it is about as large as
+/// the others, about a center drawn as for them.
+/// Some have a point inside, and one in a face, which aren't vertices.
+///
+/// Its faces are in planes exactly, in its own frame, as each side is two edges along z, or its
+/// corners have a coordinate the same, so that the hull merges their triangles into one face, and
+/// its parallel edges give one direction.
+fn faceted(rng: &mut Rng, cfg: &Config) -> Poly3d {
+    let half = 1.5 * rng.vec3(cfg.min_size, cfg.max_size);
+    let center = rng.vec3(-0.3 * cfg.max_size, 0.3 * cfg.max_size);
+    let ends: Vec<(f32, f32)> = if rng.chance(0.5) {
+        (0..3 + rng.below(4))
+            .map(|_| {
+                let (x, y) = (rng.range(-1.0, 1.0), rng.range(-1.0, 1.0));
+                let length = (x * x + y * y).sqrt().max(1e-3);
+                (x / length, y / length)
+            })
+            .collect()
+    } else {
+        vec![(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0)]
+    };
+    let mut points: Vec<Vec3> = (ends.iter())
+        .flat_map(|&(x, y)| [-1.0, 1.0].map(|z| Vec3::new(x, y, z) * half + center))
+        .collect();
+    if rng.chance(0.5) {
+        let [p, q] = [points[0], points[2]];
+        points.push(Vec3::new(0.5 * (p.x + q.x), 0.5 * (p.y + q.y), p.z));
+        points.push(center);
+    }
+    Poly3d::new(points)
 }
 
 /// A nonzero velocity for a shape at `from`, often roughly toward a shape at `to`, sometimes
