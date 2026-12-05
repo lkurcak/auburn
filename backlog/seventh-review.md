@@ -8,8 +8,9 @@ Design in `CLAUDE.md`.
 
 ## The public API, in both crates
 
-- What 0.7.4 to 0.7.7 added: every public item's docs (#110), `Shape3d` (#115) and `Poly3d`
-  (#117). Whether 2D and 3D still have the same API but for what only one of them has.
+- What 0.7.4 to 0.7.8 added: every public item's docs (#110), `Shape3d` (#115), `Poly3d`
+  (#117) and its separating axis test, with a hidden constant, `Shape::POLYHEDRON` (#121).
+  Whether 2D and 3D still have the same API but for what only one of them has.
 - `Poly2d` and `Poly3d`: 2D's takes its corners in order, convex, and a game reads them, or
   changes them, as the public field `points`, where 3D's takes any points, and gives its
   vertices by `vertices()`. Whether 2D should take any points too, and keep them behind a method,
@@ -28,5 +29,9 @@ Design in `CLAUDE.md`.
   ground truth's sweeps. CI's macOS test job took 88 to 213 s on the four runs before it, and
   256 to 301 s on the three after, where Linux's and Windows' moved by less than they vary, 105 to
   163 s and 173 to 272 s before: whether that holds, and whether the sweeps should be cheaper.
+- #121: one limit of pairs of edge directions for every query, so that a cast at rest agrees
+  with `collides`, and `collides` of a box against a rock at `Vec3` takes 248 ns, to GJK's 152:
+  whether that agreement is worth it. And 3D's randomized suite at 20 times the cases took 36 s,
+  from 26, as the truth finds a point's nearest over every triangle.
 - The Benchmarks and Design notes in `CLAUDE.md`, and the timings under Later: measurements that
   no longer hold.
