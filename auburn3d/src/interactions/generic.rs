@@ -53,8 +53,6 @@ use crate::shape::Shape;
 use crate::transformation::Transformation3d;
 use std::hint::select_unpredictable;
 
-const GJK_MAX_ITERATIONS: usize = 30;
-
 /// [`Collider::collides`].
 ///
 /// Two points, balls or boxes that a game's enum of shapes hands out it hands to itself, with
@@ -156,12 +154,7 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    gjk(
-        |dir| a.support(dir),
-        |dir| b.support(dir),
-        GJK_MAX_ITERATIONS,
-    )
-    .is_some()
+    gjk(|dir| a.support(dir), |dir| b.support(dir)).is_some()
 }
 
 /// [`Collider::penetrates`].
@@ -252,7 +245,7 @@ where
 {
     let Some(way_out) = way_out(x, y) else {
         let (support_a, support_b) = (|dir| a.support(dir), |dir| b.support(dir));
-        let simplex = gjk(support_a, support_b, GJK_MAX_ITERATIONS)?;
+        let simplex = gjk(support_a, support_b)?;
         // EPA's vector pushes `b` away from `a`.
         return Some(-epa(simplex, support_a, support_b));
     };

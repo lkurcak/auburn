@@ -41,8 +41,6 @@ use crate::interactions::separating_axes::{
 use crate::shape::Shape;
 use crate::transformation::Transformation3d;
 
-const GJK_MAX_ITERATIONS: usize = 30;
-
 /// Whether `a` and `b` are a capsule and any shape, or a ball and a segment: the pairs this
 /// takes.
 #[cfg_attr(not(debug_assertions), inline(always))]
@@ -182,12 +180,7 @@ where
 {
     match way_out(&Form::of(a), &Form::of(b), Vec3::ZERO) {
         Some(way_out) => way_out.is_some(),
-        None => gjk(
-            |dir| a.support(dir),
-            |dir| b.support(dir),
-            GJK_MAX_ITERATIONS,
-        )
-        .is_some(),
+        None => gjk(|dir| a.support(dir), |dir| b.support(dir)).is_some(),
     }
 }
 
@@ -208,7 +201,7 @@ where
         Some(way_out) => way_out.map(|(normal, depth)| normal * depth),
         None => {
             let (support_a, support_b) = (|dir| a.support(dir), |dir| b.support(dir));
-            let simplex = gjk(support_a, support_b, GJK_MAX_ITERATIONS)?;
+            let simplex = gjk(support_a, support_b)?;
             // EPA's vector pushes `b` away from `a`.
             Some(-epa(simplex, support_a, support_b))
         }

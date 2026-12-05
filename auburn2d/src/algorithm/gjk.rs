@@ -3,6 +3,10 @@
 /// that has a support function.
 use crate::Vec2;
 
+/// The most support points GJK takes, in [`gjk`] and where the ray cast settles on the nearest
+/// point of a set, before it gives up.
+pub(super) const GJK_MAX_ITERATIONS: usize = 30;
+
 /// A simplex is a set of up to 3 points that we use to determine if the origin is contained
 /// in the Minkowski difference of two shapes.
 #[derive(Debug, Clone)]
@@ -111,17 +115,10 @@ fn perp_towards(edge: Vec2, towards: Vec2) -> Vec2 {
     if perp.dot(towards) < 0.0 { -perp } else { perp }
 }
 
-/// Run the GJK algorithm to detect collision between two shapes.
-///
-/// # Arguments
-/// * `support_a` - Support function for shape A
-/// * `support_b` - Support function for shape B
-/// * `max_iterations` - Maximum number of iterations (typically 20-30)
-///
-/// # Returns
-/// * `Some(simplex)` if collision is detected, containing the final simplex
-/// * `None` if no collision
-pub fn gjk<F1, F2>(support_a: F1, support_b: F2, max_iterations: usize) -> Option<Simplex>
+/// Whether two shapes, given by their support functions, overlap, by GJK: the simplex that holds
+/// the origin if they do, for EPA. `None` if they don't, or if it hasn't found that simplex
+/// after [`GJK_MAX_ITERATIONS`] support points.
+pub fn gjk<F1, F2>(support_a: F1, support_b: F2) -> Option<Simplex>
 where
     F1: Fn(Vec2) -> Vec2,
     F2: Fn(Vec2) -> Vec2,
@@ -141,7 +138,7 @@ where
     }
     direction = -first_point;
 
-    for _ in 0..max_iterations {
+    for _ in 0..GJK_MAX_ITERATIONS {
         let a = support(direction);
 
         // If we didn't pass the origin, there's no collision
@@ -174,7 +171,7 @@ mod tests {
         let support_a = |dir: Vec2| center_a + dir.normalize_or_zero() * radius_a;
         let support_b = |dir: Vec2| center_b + dir.normalize_or_zero() * radius_b;
 
-        let result = gjk(support_a, support_b, 30);
+        let result = gjk(support_a, support_b);
         assert!(result.is_some());
     }
 
@@ -189,7 +186,7 @@ mod tests {
         let support_a = |dir: Vec2| center_a + dir.normalize_or_zero() * radius_a;
         let support_b = |dir: Vec2| center_b + dir.normalize_or_zero() * radius_b;
 
-        let result = gjk(support_a, support_b, 30);
+        let result = gjk(support_a, support_b);
         assert!(result.is_none());
     }
 }

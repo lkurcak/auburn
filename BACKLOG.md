@@ -2,19 +2,20 @@
 
 ## Now
 
-1. Cleanup: remove the commented-out code and the duplicated iteration constants. In 2D's casts,
-   `pair_with_capsule`'s docs and the module's still say that its name moves the basic pairs'
-   loops, which #82 ended.
+1. `pin-project-lite` 0.2.18 in `Cargo.lock` is yanked, which `cargo publish` warns of: the
+   playground's eframe and bevy take it. `cargo update -p pin-project-lite` takes 0.2.19.
+1. `diff-loops.py` lists a function as changed where only its blocks' numbers did: it takes a
+   label's function number out, `.LBB12_66` as `.LBB_66`, but not its block's. Across #87, 3D
+   box–box `collides` under `Transform3d`, out of line, differs from `main`'s only by `.LBB_66`
+   for `.LBB_65`. Numbering the blocks in the order they come would take that out.
+1. `cargo test --no-default-features --features bevy` doesn't compile: `tests/randomized` in both
+   crates imports `glam` directly. CI doesn't run that combination.
 
 ## Later
 
 ### Base layer and upkeep
 
 - More shapes: a 3D convex hull/polyhedron shape, and a `Shape3d` enum.
-- `diff-loops.py` lists a function as changed where only its blocks' numbers did: it takes a
-  label's function number out, `.LBB12_66` as `.LBB_66`, but not its block's. Across #87, 3D
-  box–box `collides` under `Transform3d`, out of line, differs from `main`'s only by `.LBB_66`
-  for `.LBB_65`. Numbering the blocks in the order they come would take that out.
 - [Performance](backlog/performance.md): GJK, EPA and the casts that have no formula.
 - [Docs: missing docs, and older ones in another voice](backlog/docs.md)
 - Playground: the platformer's character clings to a wall, sliding down it no faster than
@@ -37,10 +38,6 @@
   `Vec2` and a `Vec3` are glam's: with the next release that does. `forge deps` reports "Cargo.toml
   would have to change" (fifth review).
 - no_std. Tried and reverted in 2024; the CI no-std job exists but is skipped. Low priority.
-- `pin-project-lite` 0.2.18 in `Cargo.lock` is yanked, which `cargo publish` warns of: the
-  playground's eframe and bevy take it. `cargo update -p pin-project-lite` takes 0.2.19.
-- `cargo test --no-default-features --features bevy` doesn't compile: `tests/randomized` in both
-  crates imports `glam` directly. CI doesn't run that combination.
 - With `--all-features`, cargo warns that the optional `glam` dependency is unused in both crates,
   because bevy's `Vec3` wins (cargo's `unused_dependencies` lint).
 - On steps shorter than about 1/1000 s, `move_and_slide` finds what a character touches where
@@ -177,6 +174,7 @@
 
 ## Done
 
+- Cleanup: GJK's cap of 30 support points is one constant in each crate, in `gjk.rs`, which `gjk` takes itself, where five modules had a copy each, and 2D's turned boxes take the polygons' tolerance for the side that faces a direction rather than a copy. No commented-out code was left. `pair_with_capsule`'s docs no longer say its name moves the basic pairs' loops, which #82 ended. All 912 benchmark loops are `main`'s (#104)
 - American spelling throughout: `centre` is `center`, in private identifiers, test names, comments and the notes, and so are `centered`, `traveling`, `maximizing`, `neighbor`, `canceled` and `disk`. The benchmarks' loops are `main`'s (#103)
 - The randomized suites' scaled runs take a profile of their own, `randomized`, release's with debug assertions on, which turns off auburn's forced inlining: 2D's suite builds in 86 s at 2.0 GB, where release takes about 11 minutes and 17 GB, and 3D's in 42 s at 1.3 GB, and both pass at 20 times the cases (#102)
 - Released 0.7.3 on crates.io: `move_and_collide`, a move that stops at its first hit, in 2D and 3D, for a game's own moves, as the city's walker standing on the ground at the edge of a ledge (#100) (#101)
@@ -186,4 +184,3 @@
 - Released 0.7.2 on crates.io: a collider's bounding box, `Collider::bounding_box`, in 2D and 3D, for a game's own grid of cells (#96) (#97)
 - A collider's bounding box, `Collider::bounding_box`, in 2D and 3D: exact for each built-in shape under each transformation, a ball that a bevy `Transform` stretches as an ellipse, and through the support function for a game's own shape or transformation, for a game's own grid of cells. A ball's or a box's at a position is a subtraction and an addition, and no shape's but a polygon's has a branch or a call. The randomized suites check it against the shapes in `f64` (#96)
 - Released 0.7.1 on crates.io: 3D `move_and_slide`, as 2D's (#93), and the basic pairs held in `Shape2d` or a game's own enum by their own types' formulas, up to 14 times faster (#94) (#95)
-- The basic pairs held in `Shape2d` or a game's own enum take their own types' formulas: each query hands two points, balls or boxes that `primitive` gives to itself, with colliders of their own types, behind an `if` on constants that leaves it out of every other pair's code. 2D box–box `collides` at `Vec2` takes 2.3 ns, from 13.8, to their own types' 1.0, and `toi` 3.2, from 21.7, and 3D box–box `toi` at `Vec3` 4.4, from 21.1, to 3.7; most queries take 0.9 to 1.4 times their own types' time. `enums2d` and `enums3d` time them, and the basic pairs' loops are `main`'s (#94)
