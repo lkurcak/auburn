@@ -2,8 +2,8 @@
 //!
 //! Each built-in shape has its own formula, as in 2D: a box's reach along each axis is its half
 //! size, turned, and a ball's is its radius, scaled, or an ellipsoid's under an uneven scale. A
-//! segment's and a capsule's core are their ends, as the transformation puts them. Any other
-//! shape, or any but a point under a transformation without
+//! segment's, a polyhedron's and a capsule's core are their vertices, as the transformation puts
+//! them. Any other shape, or any but a point under a transformation without
 //! [`rotation_and_scale`](Transformation3d::rotation_and_scale), goes through the collider's
 //! support function, along each way of each axis.
 //!
@@ -33,6 +33,14 @@ pub(crate) fn of<S: Shape, T: Transformation3d>(c: &Collider<'_, S, T>) -> (Vec3
         Primitive::Ball(ball) => around(at, ball_reach::<T>(ball.radius, rot, scale)),
         Primitive::Box3d(b) => around(at, box_reach::<T>(b.half_size, rot, scale)),
         Primitive::Segment(segment) => between(place(segment.a), place(segment.b)),
+        Primitive::Poly3d(poly) => {
+            let vertices = poly.vertices();
+            let first = place(vertices[0]);
+            vertices[1..].iter().fold((first, first), |(min, max), &p| {
+                let p = place(p);
+                (min.min(p), max.max(p))
+            })
+        }
         // The box around its segment, widened by its rounding: a capsule is its segment, every
         // point of it widened to a ball.
         Primitive::Capsule(capsule) => {

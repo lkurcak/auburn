@@ -1,5 +1,6 @@
-//! The shapes, each in its own frame: [`Point`], [`Ball`], [`Box3d`], [`Segment`] and
-//! [`Capsule`], and [`Shape3d`], any of them. A shape of the game's own implements [`Shape`].
+//! The shapes, each in its own frame: [`Point`], [`Ball`], [`Box3d`], [`Segment`], [`Capsule`]
+//! and [`Poly3d`], and [`Shape3d`], any of them but a polyhedron. A shape of the game's own
+//! implements [`Shape`].
 
 use crate::sealed::Flag;
 use crate::{Vec3, prelude::Collider, transformation::Transformation3d};
@@ -8,6 +9,7 @@ mod ball;
 mod box3d;
 mod capsule;
 mod point;
+mod poly3d;
 mod segment;
 mod shape3d;
 
@@ -15,14 +17,15 @@ pub use ball::Ball;
 pub use box3d::Box3d;
 pub use capsule::Capsule;
 pub use point::Point;
+pub use poly3d::Poly3d;
 pub use segment::Segment;
 pub use shape3d::Shape3d;
 
 /// A convex shape, in its own frame, that a [`Collider`] puts somewhere.
 ///
 /// A shape of the game's own implements [`support`](Self::support), and every query works with
-/// it through that alone. The built-in shapes have exact formulas against each other as well:
-/// see [`primitive`](Self::primitive).
+/// it through that alone, by GJK, EPA and a ray cast, as with a [`Poly3d`]. The other built-in
+/// shapes have exact formulas against each other as well: see [`primitive`](Self::primitive).
 pub trait Shape {
     /// The point of the shape furthest along `dir`, in the shape's own frame: any of them where
     /// there are several, as along a box's face. `dir` need not be of unit length.
@@ -55,8 +58,8 @@ pub trait Shape {
     const BASIC: Flag = Flag(false);
 
     /// Whether the shape can be a box: `false` for those that never are, as a [`Point`], a
-    /// [`Ball`], a [`Segment`] and a [`Capsule`]. Any other shape keeps `true`, as its
-    /// [`primitive`](Self::primitive) can be a [`Box3d`].
+    /// [`Ball`], a [`Segment`], a [`Capsule`] and a [`Poly3d`]. Any other shape keeps `true`, as
+    /// its [`primitive`](Self::primitive) can be a [`Box3d`].
     ///
     /// A query tests two boxes turned different ways only if both shapes can be boxes, and one
     /// of their transformations can turn them, after an `if` on this constant and
@@ -69,7 +72,7 @@ pub trait Shape {
     const BOX: Flag = Flag(true);
 
     /// Whether the shape can be a segment: `false` for those that never are, as a [`Point`], a
-    /// [`Ball`], a [`Box3d`] and a [`Capsule`]. Any other shape keeps `true`, as its
+    /// [`Ball`], a [`Box3d`], a [`Capsule`] and a [`Poly3d`]. Any other shape keeps `true`, as its
     /// [`primitive`](Self::primitive) can be a [`Segment`].
     ///
     /// A query takes a box that doesn't turn and a segment along an axis by the formulas of two
@@ -102,6 +105,8 @@ pub enum Primitive<'a> {
     Ball(&'a Ball),
     /// A [`Box3d`].
     Box3d(&'a Box3d),
+    /// A [`Poly3d`].
+    Poly3d(&'a Poly3d),
     /// A [`Segment`].
     Segment(&'a Segment),
     /// A [`Capsule`].

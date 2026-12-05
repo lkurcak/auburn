@@ -3,9 +3,12 @@
 //! The generators use only `+`, `-`, `*`, `/` and `sqrt`, which IEEE 754 rounds the same way
 //! everywhere, so every platform sees the same cases.
 
-use crate::truth::Geometry;
+use crate::check::cases;
+use crate::truth::{Geometry, Polyhedron};
 use auburn3d::prelude::*;
 use bevy_math::{DQuat, DVec3};
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::fmt::Debug;
 
 /// xorshift64*.
@@ -411,6 +414,58 @@ impl Sample for Capsule {
             a: place.world(self.a),
             b: place.world(self.b),
             radius: f64::from(self.radius) * place.length_scale(),
+        }
+    }
+}
+
+/// How many polyhedra each kind of scene draws from, times `AUBURN_RANDOMIZED_SCALE`.
+const POLYHEDRA: usize = 256;
+
+thread_local! {
+    /// The polyhedra each kind of scene draws from, by its name.
+    static POLYHEDRA_OF: RefCell<HashMap<&'static str, Vec<Poly3d>>> = RefCell::default();
+}
+
+impl Sample for Poly3d {
+    const NAME: &'static str = "Poly3d";
+    /// One of the [`POLYHEDRA`] made for the kind of scene, the same on every run: making one
+    /// takes tens of microseconds in a debug build, which a check that draws many scenes for each
+    /// it keeps, as `penetrates` keeps those that overlap, would spend most of its time on.
+    ///
+    /// Each has 4 to 8 vertices on an ellipsoid whose half axes are twice from `min_size` to
+    /// `max_size`, so that it is about as large as a box of those half sizes, each vertex a
+    /// twentieth of the least of them from the plane of each face it isn't a corner of, so that
+    /// each face is a triangle, as the truth takes it.
+    fn sample(rng: &mut Rng, cfg: &Config) -> Self {
+        let count = cases(POLYHEDRA);
+        let i = rng.below(count);
+        POLYHEDRA_OF.with_borrow_mut(|of| {
+            let polyhedra = of.entry(cfg.name).or_insert_with(|| {
+                let mut rng = Rng::from_label(&format!("polyhedra ({})", cfg.name));
+                (0..count).map(|_| polyhedron(&mut rng, cfg)).collect()
+            });
+            polyhedra[i].clone()
+        })
+    }
+    fn geometry(&self, place: &impl Place) -> Geometry {
+        let points = self.vertices().iter().map(|&p| place.world(p)).collect();
+        Geometry::Polyhedron(Polyhedron::new(points))
+    }
+}
+
+/// A polyhedron for [`Poly3d::sample`].
+fn polyhedron(rng: &mut Rng, cfg: &Config) -> Poly3d {
+    loop {
+        let n = 4 + rng.below(5);
+        let axes = 2.0 * rng.vec3(cfg.min_size, cfg.max_size);
+        let tilt = rng.rotation();
+        let center = rng.vec3(-0.3 * cfg.max_size, 0.3 * cfg.max_size);
+        let points: Vec<Vec3> = (0..n)
+            .map(|_| tilt * (rng.direction() * axes) + center)
+            .collect();
+        let hull = Polyhedron::new(points.iter().map(|&p| wide(p)).collect());
+        if hull.is_in_general_position(n, 0.05 * f64::from(axes.min_element())) {
+            return Poly3d::new(points);
         }
     }
 }

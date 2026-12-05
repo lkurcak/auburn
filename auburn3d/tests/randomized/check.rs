@@ -423,6 +423,7 @@ pub fn bounding_box<A: Sample, T: Place>(cfg: &Config, n: usize) -> Outcome {
                 (center - reach, center + reach)
             }
             Geometry::Capsule { a, b, radius } => (a.min(b) - radius, a.max(b) + radius),
+            Geometry::Polyhedron(poly) => poly.bounds(),
         };
         let (lo, hi) = shape.at(&place).bounding_box();
         out.cases += 1;

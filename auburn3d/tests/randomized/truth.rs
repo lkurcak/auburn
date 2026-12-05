@@ -8,6 +8,11 @@
 //! depth and for whether they overlap; for separated shapes it gives no more than the distance,
 //! which keeps "too close to call" conservative. A capsule that rounds its segment needs the
 //! distance itself: the segment's from the box, by where along it that is least.
+//!
+//! A convex polyhedron is its vertices and the triangles of its faces, found by brute force: a
+//! sphere against one by the distance from its triangles, and a box, a segment or another
+//! polyhedron by the separating axis theorem, on their faces' normals and their edges' cross
+//! products, and a capsule apart from one by the distance from its ends and its edges.
 
 use bevy_math::{DVec2, DVec3};
 
@@ -30,12 +35,243 @@ pub enum Geometry {
         b: DVec3,
         radius: f64,
     },
+    /// A convex polyhedron: see [`Polyhedron`].
+    Polyhedron(Polyhedron),
+}
+
+/// A convex polyhedron whose faces are triangles, as points in general position make.
+#[derive(Clone, Debug)]
+pub struct Polyhedron {
+    points: Vec<DVec3>,
+    /// The vertices of each face, counterclockwise seen from outside.
+    triangles: Vec<[usize; 3]>,
+    /// Each face's unit normal, out of it, and how far along it the face is.
+    planes: Vec<(DVec3, f64)>,
+    /// Each edge's ends.
+    edges: Vec<(usize, usize)>,
+}
+
+impl Polyhedron {
+    /// The hull of `points`, by brute force: each triangle of them with all the others behind it
+    /// is a face. Points in general position, as no four in a plane, make no other faces.
+    pub fn new(points: Vec<DVec3>) -> Self {
+        let n = points.len();
+        let (mut triangles, mut planes, mut edges) = (Vec::new(), Vec::new(), Vec::new());
+        for i in 0..n {
+            for j in i + 1..n {
+                for k in j + 1..n {
+                    let normal = (points[j] - points[i])
+                        .cross(points[k] - points[i])
+                        .normalize();
+                    let beyond = (0..n)
+                        .filter(|&l| l != i && l != j && l != k)
+                        .map(|l| (points[l] - points[i]).dot(normal));
+                    let (lo, hi) =
+                        beyond.fold((0.0f64, 0.0f64), |(lo, hi), b| (lo.min(b), hi.max(b)));
+                    let (triangle, normal) = match (lo < 0.0, hi > 0.0) {
+                        (true, false) => ([i, j, k], normal),
+                        (false, true) => ([i, k, j], -normal),
+                        _ => continue,
+                    };
+                    triangles.push(triangle);
+                    planes.push((normal, normal.dot(points[i])));
+                    for (a, b) in [(i, j), (j, k), (i, k)] {
+                        if !edges.contains(&(a, b)) {
+                            edges.push((a, b));
+                        }
+                    }
+                }
+            }
+        }
+        Self {
+            points,
+            triangles,
+            planes,
+            edges,
+        }
+    }
+
+    /// The least and the greatest corners of the box along the axes that holds it.
+    pub fn bounds(&self) -> (DVec3, DVec3) {
+        (self.points.iter()).fold((self.points[0], self.points[0]), |(lo, hi), &p| {
+            (lo.min(p), hi.max(p))
+        })
+    }
+
+    /// Whether it has `n` vertices, each at least `margin` from the plane of each face it isn't
+    /// a corner of, as it isn't once four of them are close to a plane.
+    pub fn is_in_general_position(&self, n: usize, margin: f64) -> bool {
+        let corners: Vec<usize> = (0..self.points.len())
+            .filter(|i| self.triangles.iter().any(|t| t.contains(i)))
+            .collect();
+        corners.len() == n
+            && (self.triangles.iter().zip(&self.planes)).all(|(t, &(normal, d))| {
+                (0..self.points.len())
+                    .filter(|i| !t.contains(i))
+                    .all(|i| normal.dot(self.points[i]) - d <= -margin)
+            })
+    }
+
+    /// How far beyond the furthest of its faces' planes `x` is: minus how deep it is if it is
+    /// inside.
+    fn beyond(&self, x: DVec3) -> f64 {
+        (self.planes.iter())
+            .map(|&(n, d)| n.dot(x) - d)
+            .fold(f64::NEG_INFINITY, f64::max)
+    }
+
+    /// Its point nearest to `x`: `x` itself if it is inside. Outside, it is on a face whose plane
+    /// `x` is beyond, as the way from it to `x` is a sum of the normals of the faces it is on,
+    /// each by a weight of at least 0.
+    fn nearest(&self, x: DVec3) -> DVec3 {
+        if self.beyond(x) <= 0.0 {
+            return x;
+        }
+        (self.triangles.iter().zip(&self.planes))
+            .filter(|(_, (n, d))| n.dot(x) > *d)
+            .map(|(t, _)| nearest_on_triangle(x, t.map(|i| self.points[i])))
+            .min_by(|p, q| (*p - x).length().total_cmp(&(*q - x).length()))
+            .expect("a polyhedron has faces")
+    }
+
+    /// How far `x` is inside it: negative outside it.
+    fn depth_of(&self, x: DVec3) -> f64 {
+        let beyond = self.beyond(x);
+        if beyond <= 0.0 {
+            -beyond
+        } else {
+            -(self.nearest(x) - x).length()
+        }
+    }
+
+    /// The directions of its edges.
+    fn edge_directions(&self) -> Vec<DVec3> {
+        (self.edges.iter())
+            .map(|&(a, b)| (self.points[b] - self.points[a]).normalize())
+            .collect()
+    }
+
+    /// How far the segment from `p` to `q` is from it: 0 if they meet. Apart, the nearest point
+    /// of the segment is an end, or the segment is nearest to an edge.
+    fn segment_distance(&self, (p, q): (DVec3, DVec3)) -> f64 {
+        let ends = [p, q].map(|x| (self.nearest(x) - x).length());
+        (self.edges.iter())
+            .map(|&(a, b)| segment_distance((p, q), (self.points[a], self.points[b])))
+            .fold(ends[0].min(ends[1]), f64::min)
+    }
+}
+
+/// The point of the triangle through `t` nearest to `x`.
+fn nearest_on_triangle(x: DVec3, t: [DVec3; 3]) -> DVec3 {
+    let [a, b, c] = t;
+    let n = (b - a).cross(c - a);
+    let on_plane = x - n * ((x - a).dot(n) / n.length_squared());
+    // Inside each edge, seen from outside.
+    let inside = [(a, b), (b, c), (c, a)]
+        .iter()
+        .all(|&(p, q)| (q - p).cross(on_plane - p).dot(n) >= 0.0);
+    if inside {
+        return on_plane;
+    }
+    [(a, b), (b, c), (c, a)]
+        .map(|(p, q)| nearest_on_segment(x, p, q))
+        .into_iter()
+        .min_by(|p, q| (*p - x).length().total_cmp(&(*q - x).length()))
+        .expect("a triangle has edges")
+}
+
+/// A shape as the separating axis theorem takes it: its points, which its span along an axis is
+/// between, and the directions of its faces' normals and of its edges.
+struct Hull {
+    points: Vec<DVec3>,
+    faces: Vec<DVec3>,
+    edges: Vec<DVec3>,
+}
+
+impl Hull {
+    fn of(shape: &Geometry) -> Option<Self> {
+        match shape {
+            Geometry::Box { center, axes, half } => Some(Self {
+                points: (0..8)
+                    .map(|i| {
+                        (0..3).fold(*center, |p, k| {
+                            let sign = if i >> k & 1 == 0 { -1.0 } else { 1.0 };
+                            p + axes[k] * (sign * half[k])
+                        })
+                    })
+                    .collect(),
+                faces: axes.to_vec(),
+                edges: axes.to_vec(),
+            }),
+            Geometry::Polyhedron(poly) => Some(Self {
+                points: poly.points.clone(),
+                faces: poly.planes.iter().map(|&(n, _)| n).collect(),
+                edges: poly.edge_directions(),
+            }),
+            // A segment, which has no faces.
+            Geometry::Capsule { a, b, .. } => Some(Self {
+                points: vec![*a, *b],
+                faces: Vec::new(),
+                edges: vec![(*b - *a).normalize()],
+            }),
+            Geometry::Sphere { .. } => None,
+        }
+    }
+
+    fn span(&self, l: DVec3) -> (f64, f64) {
+        (self.points.iter()).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
+            (lo.min(p.dot(l)), hi.max(p.dot(l)))
+        })
+    }
+}
+
+/// The separating axes of two shapes, each with both shapes' spans along it: their faces'
+/// normals, and their edges' cross products, but for those of parallel edges.
+fn separating_axes(a: &Hull, b: &Hull) -> Vec<Axis> {
+    let mut axes: Vec<DVec3> = a.faces.iter().chain(&b.faces).copied().collect();
+    for u in &a.edges {
+        for v in &b.edges {
+            let c = u.cross(*v);
+            if c.length() > 1e-9 {
+                axes.push(c.normalize());
+            }
+        }
+    }
+    (axes.into_iter())
+        .map(|l| Axis {
+            l,
+            a: a.span(l),
+            b: b.span(l),
+        })
+        .collect()
+}
+
+/// A separating axis, `l`, and the spans along it of the first shape, at rest, and the second.
+#[derive(Clone, Copy)]
+struct Axis {
+    l: DVec3,
+    a: (f64, f64),
+    b: (f64, f64),
+}
+
+/// The smallest overlap along `axes` once the first shape is moved by `offset`; negative when
+/// one separates them.
+fn overlap(axes: &[Axis], offset: DVec3) -> f64 {
+    (axes.iter())
+        .map(|axis| {
+            let shift = offset.dot(axis.l);
+            (axis.a.1 + shift - axis.b.0).min(axis.b.1 - axis.a.0 - shift)
+        })
+        .fold(f64::INFINITY, f64::min)
 }
 
 /// Two shapes, ready to answer depth and sweep questions about moving the first one.
 pub struct Truth {
     a: Geometry,
     b: Geometry,
+    /// Their separating axes, if one is a polyhedron and the other has flat faces or is a
+    /// segment.
+    axes: Vec<Axis>,
 }
 
 /// What happens when the first shape moves along a line, over all of time.
@@ -51,6 +287,9 @@ impl Geometry {
         match self {
             Geometry::Sphere { center, .. } | Geometry::Box { center, .. } => *center,
             Geometry::Capsule { a, b, .. } => 0.5 * (*a + *b),
+            Geometry::Polyhedron(poly) => {
+                poly.points.iter().sum::<DVec3>() / poly.points.len() as f64
+            }
         }
     }
 
@@ -59,6 +298,9 @@ impl Geometry {
             Geometry::Sphere { radius, .. } => *radius,
             Geometry::Box { half, .. } => DVec3::from(*half).length(),
             Geometry::Capsule { a, b, radius } => 0.5 * (*b - *a).length() + radius,
+            Geometry::Polyhedron(poly) => (poly.points.iter())
+                .map(|p| (*p - self.center()).length())
+                .fold(0.0, f64::max),
         }
     }
 
@@ -70,6 +312,9 @@ impl Geometry {
                 (0..3).map(|i| half[i] * axes[i].dot(n).abs()).sum()
             }
             Geometry::Capsule { a, b, radius } => 0.5 * (*b - *a).dot(n).abs() + radius,
+            Geometry::Polyhedron(poly) => (poly.points.iter())
+                .map(|p| (*p - self.center()).dot(n))
+                .fold(f64::NEG_INFINITY, f64::max),
         }
     }
 
@@ -77,7 +322,7 @@ impl Geometry {
     fn radius(&self) -> f64 {
         match self {
             Geometry::Sphere { radius, .. } | Geometry::Capsule { radius, .. } => *radius,
-            Geometry::Box { .. } => 0.0,
+            Geometry::Box { .. } | Geometry::Polyhedron(_) => 0.0,
         }
     }
 
@@ -89,6 +334,14 @@ impl Geometry {
             Geometry::Capsule { a, b, .. } => {
                 *a += offset;
                 *b += offset;
+            }
+            Geometry::Polyhedron(poly) => {
+                for p in &mut poly.points {
+                    *p += offset;
+                }
+                for (n, d) in &mut poly.planes {
+                    *d += n.dot(offset);
+                }
             }
         }
         shape
@@ -106,6 +359,7 @@ impl Geometry {
                 })
             }
             Geometry::Capsule { a, b, .. } => nearest_on_segment(x, *a, *b),
+            Geometry::Polyhedron(poly) => poly.nearest(x),
         }
     }
 
@@ -122,6 +376,7 @@ pub fn depth_of(p: DVec3, shape: &Geometry) -> f64 {
         Geometry::Sphere { center, radius } => radius - (p - *center).length(),
         Geometry::Box { center, axes, half } => -box_distance(p, *center, axes, half),
         Geometry::Capsule { a, b, radius } => radius - (p - nearest_on_segment(p, *a, *b)).length(),
+        Geometry::Polyhedron(poly) => poly.depth_of(p),
     }
 }
 
@@ -285,16 +540,48 @@ fn capsule_box_depth(
 
 impl Truth {
     pub fn new(a: &Geometry, b: &Geometry) -> Self {
+        let polyhedron =
+            matches!(a, Geometry::Polyhedron(_)) || matches!(b, Geometry::Polyhedron(_));
+        let axes = match (Hull::of(a), Hull::of(b)) {
+            (Some(ha), Some(hb)) if polyhedron => separating_axes(&ha, &hb),
+            _ => Vec::new(),
+        };
         Self {
             a: a.clone(),
             b: b.clone(),
+            axes,
         }
     }
 
     /// Signed depth after translating the first shape by `offset`.
     pub fn depth(&self, offset: DVec3) -> f64 {
-        use Geometry::{Box, Capsule, Sphere};
+        use Geometry::{Box, Capsule, Polyhedron, Sphere};
         match (&self.a, &self.b) {
+            (Sphere { center, radius }, Polyhedron(poly)) => {
+                radius + poly.depth_of(*center + offset)
+            }
+            (Polyhedron(poly), Sphere { center, radius }) => {
+                radius + poly.depth_of(*center - offset)
+            }
+            // A segment's depth by the separating axes, and a capsule's radius more, or less its
+            // distance if the segment is apart.
+            (Capsule { a, b, radius }, Polyhedron(poly)) => {
+                let depth = overlap(&self.axes, offset);
+                if depth >= 0.0 || *radius == 0.0 {
+                    depth + radius
+                } else {
+                    radius - poly.segment_distance((*a + offset, *b + offset))
+                }
+            }
+            (Polyhedron(poly), Capsule { a, b, radius }) => {
+                let depth = overlap(&self.axes, offset);
+                if depth >= 0.0 || *radius == 0.0 {
+                    depth + radius
+                } else {
+                    radius - poly.segment_distance((*a - offset, *b - offset))
+                }
+            }
+            (Polyhedron(_), _) | (_, Polyhedron(_)) => overlap(&self.axes, offset),
             (
                 Sphere {
                     center: c1,
@@ -364,7 +651,7 @@ impl Truth {
     /// translated by `offset`: negative if it can't, by as much as the plane cuts into them.
     /// The first shape is on the side `n` points to.
     pub fn gap(&self, n: DVec3, offset: DVec3) -> f64 {
-        let least_a = (self.a.center() + offset).dot(n) - self.a.reach_along(n);
+        let least_a = (self.a.center() + offset).dot(n) - self.a.reach_along(-n);
         let most_b = self.b.center().dot(n) + self.b.reach_along(n);
         least_a - most_b
     }
@@ -494,6 +781,37 @@ mod tests {
             axes: [DVec3::X, DVec3::Y, DVec3::Z],
             half: [half; 3],
         }
+    }
+
+    #[test]
+    fn depth_of_a_polyhedron() {
+        // The corner of a cube, from the origin to the plane x + y + z = 1.
+        let corner = Geometry::Polyhedron(Polyhedron::new(vec![
+            DVec3::ZERO,
+            DVec3::X,
+            DVec3::Y,
+            DVec3::Z,
+        ]));
+        let Geometry::Polyhedron(poly) = &corner else {
+            unreachable!()
+        };
+        assert_eq!((poly.triangles.len(), poly.edges.len()), (4, 6));
+        // A sphere beyond the slanted face, and one inside it, nearest to the face at x = 0.
+        let sphere = |center, radius| Geometry::Sphere { center, radius };
+        let t = Truth::new(&sphere(DVec3::ONE, 1.0), &corner);
+        assert!((t.depth(DVec3::ZERO) - (1.0 - 2.0 / 3f64.sqrt())).abs() < 1e-12);
+        let t = Truth::new(&sphere(DVec3::new(0.1, 0.2, 0.3), 0.5), &corner);
+        assert!((t.depth(DVec3::ZERO) - 0.6).abs() < 1e-12);
+        // Beyond an edge, the one along x, it is as far as from the edge.
+        let t = Truth::new(&sphere(DVec3::new(0.5, -1.0, -1.0), 2.0), &corner);
+        assert!((t.depth(DVec3::ZERO) - (2.0 - 2f64.sqrt())).abs() < 1e-12);
+        // A unit cube from x = 2, by the separating axes, and moved back to x = 0.75, where its
+        // corner on the x axis is a quarter inside the slanted face along x, and less along its
+        // normal.
+        let t = Truth::new(&cube(DVec3::new(2.5, 0.5, 0.5), 0.5), &corner);
+        assert!((t.depth(DVec3::ZERO) + 1.0).abs() < 1e-12);
+        let depth = t.depth(DVec3::new(-1.25, 0.0, 0.0));
+        assert!((depth - 0.25 / 3f64.sqrt()).abs() < 1e-12, "{depth}");
     }
 
     #[test]
