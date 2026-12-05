@@ -2,8 +2,6 @@
 
 ## Now
 
-1. `pin-project-lite` 0.2.18 in `Cargo.lock` is yanked, which `cargo publish` warns of: the
-   playground's eframe and bevy take it. `cargo update -p pin-project-lite` takes 0.2.19.
 1. `diff-loops.py` lists a function as changed where only its blocks' numbers did: it takes a
    label's function number out, `.LBB12_66` as `.LBB_66`, but not its block's. Across #87, 3D
    box–box `collides` under `Transform3d`, out of line, differs from `main`'s only by `.LBB_66`
@@ -174,6 +172,7 @@
 
 ## Done
 
+- `Cargo.lock` takes `pin-project-lite` 0.2.19, where 0.2.18, which the playground's eframe and bevy take, is yanked: `cargo publish` no longer warns of it (#105)
 - Cleanup: GJK's cap of 30 support points is one constant in each crate, in `gjk.rs`, which `gjk` takes itself, where five modules had a copy each, and 2D's turned boxes take the polygons' tolerance for the side that faces a direction rather than a copy. No commented-out code was left. `pair_with_capsule`'s docs no longer say its name moves the basic pairs' loops, which #82 ended. All 912 benchmark loops are `main`'s (#104)
 - American spelling throughout: `centre` is `center`, in private identifiers, test names, comments and the notes, and so are `centered`, `traveling`, `maximizing`, `neighbor`, `canceled` and `disk`. The benchmarks' loops are `main`'s (#103)
 - The randomized suites' scaled runs take a profile of their own, `randomized`, release's with debug assertions on, which turns off auburn's forced inlining: 2D's suite builds in 86 s at 2.0 GB, where release takes about 11 minutes and 17 GB, and 3D's in 42 s at 1.3 GB, and both pass at 20 times the cases (#102)
@@ -183,4 +182,3 @@
 - Docs: a rounded bottom up the edge of a step, in 2D and 3D. Keeping all of `Slide::vel`, a capsule walking at a curb half its radius high keeps a quarter of its speed and slides back down, and setting its own speed along the ground but keeping what goes up, it rises 1.0 above the curb at a run: so such a character keeps only what goes up or down, and drops what goes up while it stands, as the module's example does and a test checks (#98)
 - Released 0.7.2 on crates.io: a collider's bounding box, `Collider::bounding_box`, in 2D and 3D, for a game's own grid of cells (#96) (#97)
 - A collider's bounding box, `Collider::bounding_box`, in 2D and 3D: exact for each built-in shape under each transformation, a ball that a bevy `Transform` stretches as an ellipse, and through the support function for a game's own shape or transformation, for a game's own grid of cells. A ball's or a box's at a position is a subtraction and an addition, and no shape's but a polygon's has a branch or a call. The randomized suites check it against the shapes in `f64` (#96)
-- Released 0.7.1 on crates.io: 3D `move_and_slide`, as 2D's (#93), and the basic pairs held in `Shape2d` or a game's own enum by their own types' formulas, up to 14 times faster (#94) (#95)
