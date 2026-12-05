@@ -8,8 +8,11 @@
 //! sit in `#[ignore]`d tests named after the main test plus what is wrong, and the reason
 //! names the `BACKLOG.md` details file of every item that has to land first. Some of them
 //! only fail at the larger scale, so check an item with
-//! `AUBURN_RANDOMIZED_SCALE=20 cargo test --release --all-features -- --ignored`, then move
-//! the pairs that pass into the main test.
+//! `AUBURN_RANDOMIZED_SCALE=20 cargo test --profile randomized --all-features -- --ignored`,
+//! then move the pairs that pass into the main test. The profile is optimized, as release is,
+//! with debug assertions on, so that auburn forces no inlining: in release, every query inlined
+//! for every pair under every transformation takes this suite about 3 minutes to build, and
+//! 2D's about 11 minutes and 17 GB.
 
 mod check;
 mod sample;

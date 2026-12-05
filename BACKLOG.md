@@ -2,23 +2,23 @@
 
 ## Now
 
-1. The randomized suites' scaled runs by a profile with debug assertions on: 2D's then builds in
-   86 s at 2.0 GB, not about 11 minutes at 17 GB as in release, and runs as fast (fifth review).
+1. American spelling throughout: `centre` is on 216 lines in 31 files, in identifiers, all
+   private, such as the `centre` fields of the casts' `Rect` and `Cuboid`, in test names and in
+   comments, `CLAUDE.md`'s included, and so are `centred`, `travelling`, `maximising` and
+   `neighbour`.
+1. Cleanup: remove the commented-out code and the duplicated iteration constants. In 2D's casts,
+   `pair_with_capsule`'s docs and the module's still say that its name moves the basic pairs'
+   loops, which #82 ended.
 
 ## Later
 
 ### Base layer and upkeep
 
 - More shapes: a 3D convex hull/polyhedron shape, and a `Shape3d` enum.
-- Cleanup: remove the commented-out code and the duplicated iteration constants. In 2D's casts,
-  `pair_with_capsule`'s docs and the module's still say that its name moves the basic pairs'
-  loops, which #82 ended.
 - `diff-loops.py` lists a function as changed where only its blocks' numbers did: it takes a
   label's function number out, `.LBB12_66` as `.LBB_66`, but not its block's. Across #87, 3D
   box–box `collides` under `Transform3d`, out of line, differs from `main`'s only by `.LBB_66`
   for `.LBB_65`. Numbering the blocks in the order they come would take that out.
-- American spelling throughout: `centre` is still in identifiers, such as the `centre` fields of
-  the casts' `Rect` and `Cuboid`, and in older comments.
 - [Performance](backlog/performance.md): GJK, EPA and the casts that have no formula.
 - [Docs: missing docs, and older ones in another voice](backlog/docs.md)
 - Playground: the platformer's character clings to a wall, sliding down it no faster than
@@ -181,6 +181,7 @@
 
 ## Done
 
+- The randomized suites' scaled runs take a profile of their own, `randomized`, release's with debug assertions on, which turns off auburn's forced inlining: 2D's suite builds in 86 s at 2.0 GB, where release takes about 11 minutes and 17 GB, and 3D's in 42 s at 1.3 GB, and both pass at 20 times the cases (#102)
 - Released 0.7.3 on crates.io: `move_and_collide`, a move that stops at its first hit, in 2D and 3D, for a game's own moves, as the city's walker standing on the ground at the edge of a ledge (#100) (#101)
 - A game's own moves: `move_and_collide`, in 2D and 3D, is `move_and_slide` stopped at its first hit, with the same skin, back along `vel` to where a hit leaves a shape, so that a character stood at the edge of a ledge by it moves only down, where by a cast down, touching, it crept off in 98 steps. A segment has no skin, as a point has none, and 2D's docs give a capsule's (#100)
 - The fifth review: the API is still the same in 2D and 3D, and #91's seal, #94's two calls and #96's boxes hold, as does every timing the notes and Later give, within 5%, on a nightly that moved none of the benchmarks' loops. The city's walker stands on the ground by its own casts, and has to keep clear of the skin, which is next. The randomized suites pass at 100 times the cases, and their release build takes 17 GB (#99)
@@ -190,4 +191,3 @@
 - Released 0.7.1 on crates.io: 3D `move_and_slide`, as 2D's (#93), and the basic pairs held in `Shape2d` or a game's own enum by their own types' formulas, up to 14 times faster (#94) (#95)
 - The basic pairs held in `Shape2d` or a game's own enum take their own types' formulas: each query hands two points, balls or boxes that `primitive` gives to itself, with colliders of their own types, behind an `if` on constants that leaves it out of every other pair's code. 2D box–box `collides` at `Vec2` takes 2.3 ns, from 13.8, to their own types' 1.0, and `toi` 3.2, from 21.7, and 3D box–box `toi` at `Vec3` 4.4, from 21.1, to 3.7; most queries take 0.9 to 1.4 times their own types' time. `enums2d` and `enums3d` time them, and the basic pairs' loops are `main`'s (#94)
 - 3D `move_and_slide`, as 2D's, with the same skin and `Slide`, but on along the crease where two obstacles meet, and stopping where a slide would turn the move back, as in a corner of three. An upright capsule walks up a curb half its radius high by its rounded bottom in one move a step, and a game steps up what is taller from the hits' normals, as a test shows. A capsule walking 20,000 steps through a city of its own never ends up inside anything, and takes about 10 ms in a release build. The `cast` docs say that a shape that touches another hits it at 0, moving away or along (#93)
-- Released 0.7.0 on crates.io: the basic pairs by their shapes' types, and transformations that never turn by type, so that no other pair's code reaches the basic pairs' loops, and `Shape`, `Transformation2d` and `Transformation3d` are no longer dyn compatible (#82 to #84). The hidden constants that pick a query's path are sealed, and `Rotation2d::radians` is `from_angle` (#91). Since 0.6.0, a ray against a 2D segment, and a box or a 2D ball against a segment along an axis, go by the formula (#86 to #88), and the benchmarks time segments and capsules, and `diff-loops.py` says which loops a change moved (#81, #85) (#92)
