@@ -14,10 +14,10 @@ benchmark, and diffs each with the other version's:
 A loop is criterion's `Bencher::iter`, with the query inlined into it as the benchmark has it.
 It is found from the pair's function `queries`, through the calls and vtables that lead to it,
 as LLVM merges loops whose code is the same and keeps one of them. Each one is compared with
-its labels' numbers taken out, and with its constants, and so is each function it calls that
-is in the benchmark's assembly: auburn's generic functions are, as the benchmark instantiates
-them, but functions that aren't generic are in auburn's own object code, and so are std's and
-criterion's.
+its blocks numbered in the order they come, the numbers of its other labels taken out, and its
+constants, and so is each function it calls that is in the benchmark's assembly: auburn's
+generic functions are, as the benchmark instantiates them, but functions that aren't generic
+are in auburn's own object code, and so are std's and criterion's.
 
 The loops go into `target/loops/<base|head>/<id>.s`, by benchmark id, each followed by the
 functions it calls, for `diff -r` or `llvm-mca`. A commit's assembly is kept in
@@ -52,8 +52,10 @@ DATA = {".byte", ".short", ".value", ".long", ".int", ".quad", ".octa", ".zero",
         ".asciz", ".string", ".uleb128", ".sleb128"}
 SKIP = re.compile(r"^\s*(\.cfi_|\.Ltmp\d+:|\.Lfunc_begin\d+:)")
 COMMENT = re.compile(r"(^|\s+)#.*$")
+BLOCK = re.compile(r"\.LBB\d+_\d+")
+BLOCK_LABEL = re.compile(r"^(\.LBB\d+_\d+):")
 NUMBERS = [
-    (re.compile(r"\.L(BB|CPI|JTI)\d+_(\d+)"), r".L\1_\2"),
+    (re.compile(r"\.L(CPI|JTI)\d+_(\d+)"), r".L\1_\2"),
     (re.compile(r"\.Ltmp\d+"), ".Ltmp"),
     (re.compile(r"\.L__unnamed_\d+"), ".L__unnamed"),
     (re.compile(r"(\.L)?anon\.[0-9a-f]+\.\d+"), "anon"),
@@ -242,17 +244,24 @@ class Asm:
         return seen
 
     def code(self, key):
-        """A function's code, with the numbers of its labels taken out, and its constants."""
+        """A function's code, and its constants, with its blocks numbered in the order they
+        come, and the numbers of its other labels taken out. LLVM's numbers of the blocks
+        aren't in the order they come, and the same code can have other ones: across #87, 3D
+        box–box `collides` under `Transform3d` had a block 65 where it had a 66."""
         file = key[0]
         start, end = self.objects[key]
         lines = list(self.text[file][start + 1:end])
         for c_start, c_end in self.constants.get((file, self.number[key]), []):
             lines += self.text[file][c_start:c_end]
+        lines = [COMMENT.sub("", line).rstrip() for line in lines if not SKIP.match(line)]
+        blocks = {}
+        for line in lines:
+            if m := BLOCK_LABEL.match(line):
+                blocks[m.group(1)] = f".LBB_{len(blocks)}"
         out = []
         for line in lines:
-            if SKIP.match(line):
-                continue
-            line = COMMENT.sub("", line).rstrip()
+            line = BLOCK.sub(lambda m: blocks.setdefault(m.group(0), f".LBB_{len(blocks)}"),
+                             line)
             for pattern, replacement in NUMBERS:
                 line = pattern.sub(replacement, line)
             if line:

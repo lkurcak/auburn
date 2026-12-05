@@ -107,10 +107,11 @@ python3 benches/diff-loops.py --toolchain stable  # built by rustup's stable
 It lists the loops that changed, by benchmark id, and how: how many instructions they have,
 their conditional jumps and calls where those changed, and which instructions came or went,
 or whether the same ones only moved. A loop that is the same but calls a function that
-changed, of auburn's or of the benchmark's own, is listed too. Each loop goes into
-`target/loops/base/<id>.s` and `target/loops/head/<id>.s`, followed by the functions it calls,
-for `diff -r`, or for `llvm-mca -mcpu=znver4` on its body. Building a commit takes a minute or
-two, once: its assembly is kept. It reads the x86-64 assembly of Linux, and needs `rustfilt`
+changed, of auburn's or of the benchmark's own, is listed too. Code that differs only by the
+numbers LLVM gave its blocks is the same, as it numbers them in the order they come. Each loop
+goes into `target/loops/base/<id>.s` and `target/loops/head/<id>.s`, followed by the functions
+it calls, for `diff -r`, or for `llvm-mca -mcpu=znver4` on its body. Building a commit takes a
+minute or two, once: its assembly is kept. It reads the x86-64 assembly of Linux, and needs `rustfilt`
 (`cargo install rustfilt`).
 
 The basic pairs, those of segments and capsules, and the basic pairs held in an enum are
