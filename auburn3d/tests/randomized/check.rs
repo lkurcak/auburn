@@ -404,3 +404,37 @@ pub fn cast_at_rest<A: Sample, B: Sample, TA: Place, TB: Place>(
     }
     out
 }
+
+/// `bounding_box` reaches as far as the shape does along each way of each axis: no less, so that
+/// it holds the shape, and no more, within a few roundings of where the shape is and of its size,
+/// far tighter than the queries' tolerance.
+pub fn bounding_box<A: Sample, T: Place>(cfg: &Config, n: usize) -> Outcome {
+    let label = format!("bounding_box {} @{} ({})", A::NAME, T::NAME, cfg.name);
+    let mut rng = Rng::from_label(&label);
+    let mut out = Outcome::new(label, n);
+    let far = cfg.offset.length() + 3.0 * cfg.spread + 10.0 * cfg.max_size;
+    let tol = 16.0 * f64::from(f32::EPSILON) * f64::from(far);
+    for _ in 0..n {
+        let (shape, place) = (A::sample(&mut rng, cfg), T::sample(&mut rng, cfg));
+        let (min, max) = match shape.geometry(&place) {
+            Geometry::Sphere { center, radius } => (center - radius, center + radius),
+            Geometry::Box { center, axes, half } => {
+                let reach = (0..3).fold(DVec3::ZERO, |sum, i| sum + axes[i].abs() * half[i]);
+                (center - reach, center + reach)
+            }
+            Geometry::Capsule { a, b, radius } => (a.min(b) - radius, a.max(b) + radius),
+        };
+        let (lo, hi) = shape.at(&place).bounding_box();
+        out.cases += 1;
+        let off = (wide(lo) - min)
+            .abs()
+            .max((wide(hi) - max).abs())
+            .max_element();
+        if off > tol {
+            out.fail(format!(
+                "{shape:?} at {place:?}: ({lo:?}, {hi:?}), not ({min:?}, {max:?}), off by {off:e}"
+            ));
+        }
+    }
+    out
+}

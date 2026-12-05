@@ -375,3 +375,48 @@ mod cast {
     use super::*;
     cast_tests!(Cast);
 }
+
+/// `bounding_box_test!(name @ T, config)` checks the bounding box of every shape the checks
+/// sample, placed by a `T`.
+macro_rules! bounding_box_test {
+    ($(#[$attr:meta])* $name:ident @ $T:ty, $cfg:expr) => {
+        $(#[$attr])*
+        #[test]
+        fn $name() {
+            let mut report = Report::default();
+            let n = cases(STATIC_CASES);
+            report.push(check::bounding_box::<Point, $T>(&$cfg, n));
+            report.push(check::bounding_box::<Ball, $T>(&$cfg, n));
+            report.push(check::bounding_box::<Box2d, $T>(&$cfg, n));
+            report.push(check::bounding_box::<Poly2d, $T>(&$cfg, n));
+            report.push(check::bounding_box::<Segment, $T>(&$cfg, n));
+            report.push(check::bounding_box::<Capsule, $T>(&$cfg, n));
+            report.push(check::bounding_box::<Shape2d, $T>(&$cfg, n));
+            report.finish();
+        }
+    };
+}
+
+mod bounding_box {
+    use super::*;
+    bounding_box_test!(vec2 @ Vec2, Config::BASE);
+    bounding_box_test!(vec2_tiny @ Vec2, Config::TINY);
+    bounding_box_test!(vec2_huge @ Vec2, Config::HUGE);
+    bounding_box_test!(vec2_far @ Vec2, Config::FAR);
+    bounding_box_test!(scale_translate2d @ ScaleTranslate2d, Config::BASE);
+    bounding_box_test!(scale_translate2d_mirrored @ ScaleTranslate2d, Config::MIRRORED);
+    bounding_box_test!(transform2d_axis_aligned @ Transform2d, Config::AXIS_ALIGNED);
+    bounding_box_test!(transform2d @ Transform2d, Config::BASE);
+    bounding_box_test!(transform2d_mirrored @ Transform2d, Config::MIRRORED);
+    bounding_box_test!(transform2d_tiny @ Transform2d, Config::TINY);
+    bounding_box_test!(transform2d_huge @ Transform2d, Config::HUGE);
+    bounding_box_test!(transform2d_far @ Transform2d, Config::FAR);
+    bounding_box_test!(
+        #[cfg(feature = "bevy")]
+        bevy_transform @ bevy::prelude::Transform, Config::BASE
+    );
+    bounding_box_test!(
+        #[cfg(feature = "bevy")]
+        bevy_transform_mirrored @ bevy::prelude::Transform, Config::MIRRORED
+    );
+}

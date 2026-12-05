@@ -86,6 +86,10 @@ let (entry, exit) = ball.at(&ball_at).toi_and_exit(&wall.at(&wall_at), vel).unwr
 assert_eq!((entry, exit), (0.01, 0.07));
 ```
 
+A collider's `bounding_box` is the box along the axes that holds it. auburn has no broad
+phase, so a game with many shapes keeps their boxes in a grid of cells, or whatever suits it,
+and queries only the pairs whose boxes overlap.
+
 ## Moving a character
 
 `move_and_slide` moves a collider at a velocity for a step: up to the first obstacle in its way,

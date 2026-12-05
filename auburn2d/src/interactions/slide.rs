@@ -124,10 +124,10 @@ fn skin<S: Shape, T: Transformation2d>(a: &Collider<'_, S, T>, x: &Form<'_>) -> 
         Form::Rect(rect) => rect.half.min_element(),
         // How far it reaches across its segment.
         Form::Rounded(rect, radius) => rect.half.min_element() + radius,
+        // The shortest half side of the box around it.
         Form::Polygon(_) | Form::Segment(_) | Form::Other => {
-            let width = a.support(Vec2::X).x - a.support(Vec2::NEG_X).x;
-            let height = a.support(Vec2::Y).y - a.support(Vec2::NEG_Y).y;
-            0.5 * width.min(height)
+            let (min, max) = a.bounding_box();
+            0.5 * (max - min).min_element()
         }
     };
     size * SKIN

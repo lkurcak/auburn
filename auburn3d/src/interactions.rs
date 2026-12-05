@@ -1,3 +1,4 @@
+pub(crate) mod bounding_box;
 mod by_type;
 mod capsules;
 pub(crate) mod cast;
