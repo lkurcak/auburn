@@ -24,8 +24,9 @@ Design in `CLAUDE.md`.
 - #113: 2D's `move_and_slide` stops a slide that turns the move back, as 3D's does.
 - #115: the basic pairs in a `Shape3d` take 0.96 to 1.5 times their own types' time, and the
   other pairs go out of line: whether that holds.
-- #117: the randomized suite took 3D's tests on one thread from 42 s to 166 s, and CI's macOS
-  tests from 1m28s to 5m01s, against 2m16s to 2m35s on Linux: whether macOS's holds on later
-  runs, and whether the ground truth's sweeps should be cheaper.
+- #117: the randomized suite took 3D's tests on one thread from 42 s to 166 s, most of it the
+  ground truth's sweeps. CI's macOS test job took 88 to 213 s on the four runs before it, and
+  256 to 301 s on the three after, where Linux's and Windows' moved by less than they vary, 105 to
+  163 s and 173 to 272 s before: whether that holds, and whether the sweeps should be cheaper.
 - The Benchmarks and Design notes in `CLAUDE.md`, and the timings under Later: measurements that
   no longer hold.
