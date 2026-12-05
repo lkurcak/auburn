@@ -9,7 +9,7 @@ mod ball;
 mod box3d;
 mod capsule;
 mod point;
-mod poly3d;
+pub(crate) mod poly3d;
 mod segment;
 mod shape3d;
 
@@ -84,6 +84,19 @@ pub trait Shape {
     /// the default, which is always right.
     #[doc(hidden)]
     const SEGMENT: Flag = Flag(true);
+
+    /// Whether the shape can be a polyhedron: `false` for those that never are, as a [`Point`], a
+    /// [`Ball`], a [`Box3d`], a [`Segment`], a [`Capsule`] and a [`Shape3d`]. Any other shape
+    /// keeps `true`, as its [`primitive`](Self::primitive) can be a [`Poly3d`].
+    ///
+    /// A query takes a polyhedron's pairs by the separating axis test only if one of the shapes
+    /// can be one, after an `if` on this constant. So rustc leaves the test out of the other
+    /// pairs' code.
+    ///
+    /// Sealed: its type, `sealed::Flag`, is one a game can't name, so a game's own shapes keep
+    /// the default, which is always right.
+    #[doc(hidden)]
+    const POLYHEDRON: Flag = Flag(true);
 
     /// This shape where `transformation` puts it: a [`Collider`], which borrows both, and which
     /// every query takes. Each built-in shape has it as a method of its own too.

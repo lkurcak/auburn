@@ -530,6 +530,48 @@ Neither glam nor bevy (agent, 5 Dec 2026, #111):
   Their pairs take the suite from 42 s to 166 s on one thread, most of it the ground truth's
   sweeps, which find a capsule's distance from each of a polyhedron's edges.
 
+A polyhedron's separating axis test (agent, 5 Dec 2026, #121):
+
+- `Poly3d` keeps what the test takes beside its vertices, as `Features`: its faces' normals and
+  its edges' directions, each plane and each line once, either way round, and its vertices' x, y
+  and z apart, padded to 8, so that a span along an axis takes 8 at a time. The hull merges two
+  triangles into one face where the corner of one across their edge is within its grid's rounding
+  of the other's plane: a box's 12 triangles make 6 faces, and 3 axes.
+- Against a point, a box, a segment or another polyhedron, each query takes the test in the
+  polyhedron's frame, by the sweeps two turned boxes take, behind `Axes`, whose `b` is any shape
+  with a `Frame`. Of the edges' cross products, it takes only those whose arcs cross on the sphere
+  of directions (Gregorius, GDC 2013): a box's against a rock's, about 30 of 140. An edge with a
+  parallel twin, as each of a box's has, takes the whole circle for its arc, so that no axis is
+  left out. A polyhedron under an uneven scale goes through support functions.
+- Its work grows with the pairs of an edge direction of each shape, each axis across every
+  vertex, so it takes a pair only up to 256 of them, `MAX_EDGE_PAIRS`: two polyhedra of up to
+  about 7 vertices each, and a box against one of up to about 30. Random hulls under a
+  `Transform3d`, against the support functions: two of 6 vertices took 0.4 to 0.8 times their
+  time, two of 10 2.5 times in `collides`, and two rocks 1.2 to 6.6 µs, to 0.17 to 2.4.
+- One limit for every query, so that a cast at rest takes the same test as `collides`, and the
+  two agree. So `collides` loses where the casts gain most: at `Vec3`, a box's against a rock
+  takes 248 ns, to GJK's 152, and two ramps' 174, to 148, where their casts take 0.30 to 0.38
+  times as long.
+- The contact point is where the two features that face each other along the normal, within the
+  tolerance, overlap, in the plane across it: the mean of each one's corners in the other and of
+  the crossings of their sides. Their corners go in order by a measure of the angle that costs a
+  division: by `atan2`, a box's `cast` against a ramp took 36 ns longer.
+- It is out of line, after an `if` on a new hidden constant, `Shape::POLYHEDRON`, which only
+  `Poly3d` and a game's own shapes leave true, so rustc leaves it out of every other pair's code.
+  The basic pairs', the segments' and the capsules' loops are `main`'s, but two turned boxes'
+  `toi` under `Transform3d`, which LLVM laid out otherwise, and which times as `main`'s: 140.2 ns,
+  to 140.6. A ball's and a capsule's pairs with a polyhedron take a call more, which returns at
+  once, and time as on `main`, within 5%.
+- So a point's queries against a ramp or a rock take 32 to 91 ns, from 51 to 682, and a box's and
+  a ramp's casts against a ramp 0.12 to 0.30 times their time, and a box's against a rock 0.32 to
+  0.38. Against parry's, the casts of a point, a box and a ramp take 0.23 to 1.64 times its time,
+  a box's `cast` against a rock the most.
+- The randomized suite's polyhedra are a quarter faceted, prisms of 3 to 6 sides and wedges,
+  some with a point inside and one in a face. Its truth takes a point within 1e-9 of the scene's
+  reach of a triangle's plane as in it, so that a face of four corners is four triangles, whose
+  planes differ by a rounding, and finds a point's nearest over all of them: only among those
+  whose plane the point is beyond, a point on such a face was 0.08 from where it was nearest.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 

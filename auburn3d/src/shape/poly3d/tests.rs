@@ -267,3 +267,115 @@ fn degenerate_clouds() {
         assert!(hull.volume >= 0.0, "{case}: {points:?}");
     }
 }
+
+/// Checks what the separating axis test takes of `poly`: each face's normal is of unit length,
+/// each once, either way round, with every vertex in its span, and the span's ends vertices'; each
+/// edge's direction too, square on to its arc's ends, or with an arc of zeros.
+fn check_features(poly: &Poly3d) -> &super::Features {
+    let f = poly.features().expect("a polyhedron with volume has features");
+    assert_eq!(f.count, poly.vertices().len());
+    assert_eq!(f.xs.len() % super::LANES, 0);
+    let dots = |axis: Vec3| poly.vertices().iter().map(move |v| v.dot(axis));
+    for (i, face) in f.faces.iter().enumerate() {
+        assert!((face.normal.length() - 1.0).abs() < 1e-6, "{face:?}");
+        let n = face.normal;
+        assert!(f.faces[..i].iter().all(|g| g.normal != n && g.normal != -n), "{face:?} twice");
+        assert_eq!(face.lo, dots(n).fold(f32::INFINITY, f32::min));
+        assert_eq!(face.hi, dots(n).fold(f32::NEG_INFINITY, f32::max));
+        assert_eq!(f.span(n), (face.lo, face.hi));
+    }
+    for (i, edge) in f.edges.iter().enumerate() {
+        assert!((edge.dir.length() - 1.0).abs() < 1e-6, "{edge:?}");
+        let d = edge.dir;
+        assert!(f.edges[..i].iter().all(|e| e.dir != d && e.dir != -d), "{edge:?} twice");
+        for n in edge.arc {
+            assert!(n == Vec3::ZERO || n.dot(d).abs() < 1e-5, "{edge:?}");
+        }
+    }
+    f
+}
+
+#[test]
+fn a_cube_has_three_axes_of_faces_and_of_edges() {
+    let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
+    let mut points = grid(5);
+    rng.shuffle(&mut points);
+    let poly = Poly3d::new(points);
+    let f = check_features(&poly);
+    let mut normals: Vec<Vec3> = f.faces.iter().map(|face| face.normal).collect();
+    normals.sort_by(|p, q| q.to_array().partial_cmp(&p.to_array()).unwrap());
+    assert_eq!(normals, [Vec3::X, Vec3::Y, Vec3::Z]);
+    assert!(f.faces.iter().all(|face| (face.lo, face.hi) == (-1.0, 1.0)));
+    let mut dirs: Vec<Vec3> = f.edges.iter().map(|edge| edge.dir).collect();
+    dirs.sort_by(|p, q| q.to_array().partial_cmp(&p.to_array()).unwrap());
+    assert_eq!(dirs, [Vec3::X, Vec3::Y, Vec3::Z]);
+    // Four edges along each, so the arc is the whole circle.
+    assert!(f.edges.iter().all(|edge| edge.arc == [Vec3::ZERO; 2]));
+    assert_eq!(f.size, 2.0);
+}
+
+#[test]
+fn a_wedge_merges_its_rectangles() {
+    // Rising along +x, as a ramp: three of its faces are rectangles, each two triangles of the
+    // hull, and two are triangles in parallel planes.
+    let ends = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0)];
+    let points: Vec<Vec3> = ends
+        .iter()
+        .flat_map(|&(x, y)| [-2.0, 2.0].map(|z| Vec3::new(x, y, z)))
+        .collect();
+    let poly = Poly3d::new(points);
+    let f = check_features(&poly);
+    let slope = Vec3::new(1.0, -1.0, 0.0).normalize();
+    assert_eq!(f.faces.len(), 4, "{:?}", f.faces);
+    for n in [Vec3::X, Vec3::Y, Vec3::Z, slope] {
+        assert!(f.faces.iter().any(|face| face.normal.abs_diff_eq(n, 1e-7)), "{n}");
+    }
+    // Along z, and the triangles' three sides, each twice.
+    assert_eq!(f.edges.len(), 4, "{:?}", f.edges);
+    assert!(f.edges.iter().all(|edge| edge.arc == [Vec3::ZERO; 2]));
+}
+
+#[test]
+fn a_tetrahedron_has_an_arc_for_each_edge() {
+    let corners = [Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::Z];
+    let poly = Poly3d::new(corners.to_vec());
+    let f = check_features(&poly);
+    assert_eq!((f.faces.len(), f.edges.len()), (4, 6));
+    for edge in &f.edges {
+        let [m, n] = edge.arc;
+        // The normals of the two faces it is between, which are different faces.
+        assert!(m != Vec3::ZERO && n != Vec3::ZERO && !m.abs_diff_eq(n, 1e-6), "{edge:?}");
+    }
+}
+
+#[test]
+fn features_of_random_clouds() {
+    let mut rng = Rng(0x0123_4567_89ab_cdef);
+    for _ in 0..200 {
+        let n = 4 + (rng.unit() * 30.0) as usize;
+        let turn = rng.rotation();
+        let points: Vec<Vec3> = (0..n).map(|_| turn * rng.in_ball() * 3.0).collect();
+        let poly = Poly3d::new(points);
+        if poly.volume() > 0.0 {
+            let f = check_features(&poly);
+            // A face of three corners or more for each plane, and each edge between two of them.
+            let v = poly.vertices().len();
+            assert!(f.faces.len() <= 2 * v - 4 && f.edges.len() <= 3 * v - 6);
+        }
+    }
+}
+
+#[test]
+fn a_turned_box_keeps_its_axes_within_a_rounding() {
+    // Turned, its faces' normals and its edges' directions are found in f64, from the corners as
+    // rounded to f32, so a face's and the one across's can differ by a rounding: at most 6 faces
+    // and 12 edges, and as few as 3 and 3.
+    let mut rng = Rng(0x2545_f491_4f6c_dd1d);
+    for _ in 0..200 {
+        let turn = rng.rotation();
+        let half = Vec3::new(rng.range(0.1, 3.0), rng.range(0.1, 3.0), rng.range(0.1, 3.0));
+        let poly = Poly3d::new(CUBE.map(|p| turn * (p * half)).to_vec());
+        let f = check_features(&poly);
+        assert!((3..=6).contains(&f.faces.len()) && (3..=12).contains(&f.edges.len()));
+    }
+}

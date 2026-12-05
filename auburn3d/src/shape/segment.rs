@@ -81,4 +81,5 @@ impl Shape for Segment {
     }
 
     const BOX: Flag = Flag(false);
+    const POLYHEDRON: Flag = Flag(false);
 }

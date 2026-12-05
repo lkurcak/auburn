@@ -1,5 +1,5 @@
-use crate::Vec3;
 use crate::prelude::Box3d;
+use crate::{DVec3, Vec3};
 use crate::sealed::Flag;
 use std::sync::Arc;
 
@@ -7,7 +7,7 @@ use super::Shape;
 
 mod hull;
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 #[cfg_attr(feature = "bevy", derive(bevy::prelude::Component))]
 /// A convex polyhedron, the hull of points in its own frame: a ramp, a rock, a crystal or a ship's
 /// hull.
@@ -18,8 +18,12 @@ mod hull;
 /// segment. With one point it is that point, and with none, as from [`Default`], a point at its
 /// origin. Its vertices are shared through an `Arc`, so that a clone of it is cheap.
 ///
-/// Its pairs go through the shapes' support functions, as a shape of the game's own does: see
-/// [`Shape`].
+/// Against a point, a box, a segment or another polyhedron, its queries take the separating axis
+/// test, along its faces' normals and its edges' directions, which it keeps beside its vertices.
+/// Its work grows with the pairs of an edge of each shape, so it takes a box against a polyhedron
+/// of up to about 30 vertices, as a level's rocks, and two of up to about 7 each, as its ramps and
+/// crates. Larger pairs, and its pairs with a ball and a capsule, go through the shapes' support
+/// functions, as a shape of the game's own does: see [`Shape`].
 ///
 /// # Examples
 ///
@@ -51,6 +55,17 @@ pub struct Poly3d {
     /// The hull's vertices, in the order its points came in.
     vertices: Arc<[Vec3]>,
     volume: f32,
+    /// What the separating axis test takes of it: none for a flat one.
+    features: Option<Arc<Features>>,
+}
+
+impl std::fmt::Debug for Poly3d {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Poly3d")
+            .field("vertices", &self.vertices)
+            .field("volume", &self.volume)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Default for Poly3d {
@@ -58,8 +73,173 @@ impl Default for Poly3d {
         Self {
             vertices: Arc::new([Vec3::ZERO]),
             volume: 0.0,
+            features: None,
         }
     }
+}
+
+/// How many of a polyhedron's vertices the separating axis test takes at a time: their
+/// coordinates are padded to a multiple of it.
+pub(crate) const LANES: usize = 8;
+
+/// What the separating axis test takes of a polyhedron with volume, in its own frame: its faces'
+/// normals and its edges' directions, the axes along which it can be apart from another shape, and
+/// its vertices, by their coordinates.
+#[derive(Debug)]
+pub(crate) struct Features {
+    /// Its vertices' x, y and z, each padded to a multiple of [`LANES`] with the first vertex's,
+    /// so that its span along an axis is found that many at a time.
+    pub(crate) xs: Box<[f32]>,
+    pub(crate) ys: Box<[f32]>,
+    pub(crate) zs: Box<[f32]>,
+    /// How many vertices it has, before the padding.
+    pub(crate) count: usize,
+    /// Its faces' normals, each plane once, either way round, as two parallel faces make one
+    /// axis.
+    pub(crate) faces: Box<[Face]>,
+    /// Its edges' directions, each line once, either way round.
+    pub(crate) edges: Box<[Edge]>,
+    /// How far it reaches along the axis it spreads most along: what a rounding is in proportion
+    /// to.
+    pub(crate) size: f32,
+}
+
+/// A face's unit normal, either way round, and how far along it the polyhedron reaches, its
+/// least and greatest: the second is the face's, if the normal points out of it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Face {
+    pub(crate) normal: Vec3,
+    pub(crate) lo: f32,
+    pub(crate) hi: f32,
+}
+
+/// An edge's unit direction, either way round, and the unit normals of the faces on either side of
+/// it: where they meet the edge, as an arc of the great circle square on to it. Zeros where several
+/// edges are parallel, as a box's are, as if the arc were the whole circle.
+///
+/// Two shapes' edges make a face of the set of the moves that put one onto the other only where
+/// their arcs cross, or one crosses the other's opposite (Gregorius, "The Separating Axis Test
+/// between Convex Polyhedra", GDC 2013), so only those edges' cross product is an axis: see
+/// [`crosses`](Edge::crosses).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Edge {
+    pub(crate) dir: Vec3,
+    pub(crate) arc: [Vec3; 2],
+}
+
+impl Edge {
+    /// Whether the edges along `self.dir` and `dir`, whose arcs are `self.arc` and `arc`, make a
+    /// face of the set of the moves that put one shape onto the other, either way round: whether
+    /// each arc meets the great circle of the other's, at the same point or at opposite ones. An
+    /// arc meets a great circle where its ends are on either side of it, or on it.
+    #[inline]
+    pub(crate) fn crosses(&self, dir: Vec3, arc: [Vec3; 2]) -> bool {
+        let [n1, n2] = arc;
+        self.meets(dir) && n1.dot(self.dir) * n2.dot(self.dir) <= 0.0
+    }
+
+    /// [`crosses`](Self::crosses) for an edge along `dir` whose arc is the whole circle: whether
+    /// this one's arc meets the great circle square on to `dir`.
+    #[inline]
+    pub(crate) fn meets(&self, dir: Vec3) -> bool {
+        let [m1, m2] = self.arc;
+        m1.dot(dir) * m2.dot(dir) <= 0.0
+    }
+}
+
+impl Features {
+    /// The features of the polyhedron of `vertices`, the points at `points`' indices in `hull`.
+    fn of(points: &[Vec3], vertices: &[Vec3], hull: &hull::Hull) -> Option<Self> {
+        if hull.normals.is_empty() {
+            return None;
+        }
+        let narrow = |v: DVec3| Vec3::new(v.x as f32, v.y as f32, v.z as f32);
+        // The way round of a direction with its first component that isn't 0 positive, so that
+        // a direction and its opposite are the same.
+        let canonical = |v: Vec3| {
+            let first = if v.x != 0.0 {
+                v.x
+            } else if v.y != 0.0 {
+                v.y
+            } else {
+                v.z
+            };
+            if first < 0.0 { -v } else { v }
+        };
+        let mut faces: Vec<Face> = Vec::new();
+        for &n in &hull.normals {
+            let normal = canonical(narrow(n).normalize());
+            if faces.iter().any(|face| face.normal == normal) {
+                continue;
+            }
+            let (lo, hi) = (vertices.iter()).fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), v| {
+                let d = v.dot(normal);
+                (lo.min(d), hi.max(d))
+            });
+            faces.push(Face { normal, lo, hi });
+        }
+        let mut edges: Vec<Edge> = Vec::new();
+        for &[p, q, left, right] in &hull.edges {
+            let wide = |v: Vec3| DVec3::new(v.x.into(), v.y.into(), v.z.into());
+            let dir = canonical(narrow((wide(points[q]) - wide(points[p])).normalize()));
+            if let Some(edge) = edges.iter_mut().find(|edge| edge.dir == dir) {
+                edge.arc = [Vec3::ZERO; 2];
+                continue;
+            }
+            let arc = [left, right].map(|f| narrow(hull.normals[f]).normalize());
+            edges.push(Edge { dir, arc });
+        }
+        let padded = vertices.len().next_multiple_of(LANES);
+        let coordinate = |k: usize| -> Box<[f32]> {
+            (0..padded)
+                .map(|i| vertices.get(i).unwrap_or(&vertices[0])[k])
+                .collect()
+        };
+        let (min, max) = (vertices.iter()).fold((vertices[0], vertices[0]), |(lo, hi), &v| {
+            (lo.min(v), hi.max(v))
+        });
+        Some(Self {
+            xs: coordinate(0),
+            ys: coordinate(1),
+            zs: coordinate(2),
+            count: vertices.len(),
+            faces: faces.into(),
+            edges: edges.into(),
+            size: (max - min).max_element(),
+        })
+    }
+
+    /// Its vertex `i`.
+    pub(crate) fn vertex(&self, i: usize) -> Vec3 {
+        Vec3::new(self.xs[i], self.ys[i], self.zs[i])
+    }
+
+    /// The least and the greatest of its vertices' dot products with `axis`: how far it reaches
+    /// along it, times its length, in its own frame.
+    #[inline]
+    pub(crate) fn span(&self, axis: Vec3) -> (f32, f32) {
+        span(&self.xs, &self.ys, &self.zs, axis)
+    }
+}
+
+/// The least and the greatest dot product with `axis` of the points whose coordinates are `xs`,
+/// `ys` and `zs`, of a length that is a multiple of [`LANES`]: worked out [`LANES`] points at a
+/// time, so that the compiler can keep each lane in a vector register.
+#[inline]
+pub(crate) fn span(xs: &[f32], ys: &[f32], zs: &[f32], axis: Vec3) -> (f32, f32) {
+    let mut lo = [f32::INFINITY; LANES];
+    let mut hi = [f32::NEG_INFINITY; LANES];
+    let chunks = <[f32]>::as_chunks::<LANES>;
+    for ((x, y), z) in (chunks(xs).0.iter()).zip(chunks(ys).0).zip(chunks(zs).0) {
+        for k in 0..LANES {
+            let d = x[k] * axis.x + y[k] * axis.y + z[k] * axis.z;
+            lo[k] = if d < lo[k] { d } else { lo[k] };
+            hi[k] = if d > hi[k] { d } else { hi[k] };
+        }
+    }
+    let lo = lo.into_iter().fold(f32::INFINITY, f32::min);
+    let hi = hi.into_iter().fold(f32::NEG_INFINITY, f32::max);
+    (lo, hi)
 }
 
 impl From<Box3d> for Poly3d {
@@ -88,17 +268,24 @@ impl Poly3d {
             "Poly3d::new: a point isn't finite: {points:?}"
         );
         let hull = hull::of(&points);
-        let vertices = if hull.vertices.is_empty() {
+        let vertices: Arc<[Vec3]> = if hull.vertices.is_empty() {
             return Self::default();
         } else if hull.vertices.len() == points.len() {
-            points
+            points.clone()
         } else {
             hull.vertices.iter().map(|&i| points[i]).collect()
         };
+        let features = Features::of(&points, &vertices, &hull).map(Arc::new);
         Self {
             vertices,
             volume: hull.volume as f32,
+            features,
         }
+    }
+
+    /// What the separating axis test takes of it: `None` if it is flat.
+    pub(crate) fn features(&self) -> Option<&Features> {
+        self.features.as_deref()
     }
 
     /// Its vertices, the points it was made of that are corners of it, in the order they came in.

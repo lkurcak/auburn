@@ -36,4 +36,5 @@ impl Shape for Point {
     const BASIC: Flag = Flag(true);
     const BOX: Flag = Flag(false);
     const SEGMENT: Flag = Flag(false);
+    const POLYHEDRON: Flag = Flag(false);
 }

@@ -39,7 +39,8 @@ pub enum Geometry {
     Polyhedron(Polyhedron),
 }
 
-/// A convex polyhedron whose faces are triangles, as points in general position make.
+/// A convex polyhedron, by triangles of its points: a face of more than three corners is each
+/// triangle of them.
 #[derive(Clone, Debug)]
 pub struct Polyhedron {
     points: Vec<DVec3>,
@@ -52,10 +53,18 @@ pub struct Polyhedron {
 }
 
 impl Polyhedron {
-    /// The hull of `points`, by brute force: each triangle of them with all the others behind it
-    /// is a face. Points in general position, as no four in a plane, make no other faces.
+    /// The hull of `points`, by brute force: each triangle of them with all the others behind it,
+    /// or in its plane, is a face. Points in general position, as no four in a plane, make no
+    /// other faces, and four corners of a face make four triangles, each of which is in it.
+    ///
+    /// A point is in a triangle's plane within 1e-9 of how far the points reach from the origin,
+    /// a rounding of the corners of a face in a plane exactly in a shape's own frame, once they
+    /// are put in the world. Strictly, rounding left out such faces of the benchmarks' ramps, and
+    /// had their casts 1.07 off (#120).
     pub fn new(points: Vec<DVec3>) -> Self {
         let n = points.len();
+        let reach = (points.iter()).fold(0.0f64, |reach, p| reach.max(p.abs().max_element()));
+        let eps = 1e-9 * reach;
         let (mut triangles, mut planes, mut edges) = (Vec::new(), Vec::new(), Vec::new());
         for i in 0..n {
             for j in i + 1..n {
@@ -65,7 +74,8 @@ impl Polyhedron {
                         .normalize();
                     let beyond = (0..n)
                         .filter(|&l| l != i && l != j && l != k)
-                        .map(|l| (points[l] - points[i]).dot(normal));
+                        .map(|l| (points[l] - points[i]).dot(normal))
+                        .map(|b| if b.abs() <= eps { 0.0 } else { b });
                     let (lo, hi) =
                         beyond.fold((0.0f64, 0.0f64), |(lo, hi), b| (lo.min(b), hi.max(b)));
                     let (triangle, normal) = match (lo < 0.0, hi > 0.0) {
@@ -120,16 +130,16 @@ impl Polyhedron {
             .fold(f64::NEG_INFINITY, f64::max)
     }
 
-    /// Its point nearest to `x`: `x` itself if it is inside. Outside, it is on a face whose plane
-    /// `x` is beyond, as the way from it to `x` is a sum of the normals of the faces it is on,
-    /// each by a weight of at least 0.
+    /// Its point nearest to `x`: `x` itself if it is inside, and outside, the nearest of its
+    /// faces'. Each face of more than three corners is several triangles, whose planes differ by
+    /// a rounding: taken only among the faces whose plane `x` is beyond, as the nearest is on one,
+    /// a point on such a face was nearest to the edge of a triangle of it, 0.08 away.
     fn nearest(&self, x: DVec3) -> DVec3 {
         if self.beyond(x) <= 0.0 {
             return x;
         }
-        (self.triangles.iter().zip(&self.planes))
-            .filter(|(_, (n, d))| n.dot(x) > *d)
-            .map(|(t, _)| nearest_on_triangle(x, t.map(|i| self.points[i])))
+        (self.triangles.iter())
+            .map(|t| nearest_on_triangle(x, t.map(|i| self.points[i])))
             .min_by(|p, q| (*p - x).length().total_cmp(&(*q - x).length()))
             .expect("a polyhedron has faces")
     }

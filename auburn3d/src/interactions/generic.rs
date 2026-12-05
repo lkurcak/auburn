@@ -50,6 +50,7 @@ use crate::interactions::cast::{
     Cuboid, Form, are_box_and_segment, can_be_box_and_segment, can_be_turned_boxes, turned_boxes,
     upright_boxes,
 };
+use crate::interactions::polyhedra::{self, can_be_polyhedron};
 use crate::interactions::{capsules, segments, separating_axes};
 use crate::shape::Shape;
 use crate::transformation::Transformation3d;
@@ -95,6 +96,11 @@ where
     }
     if const { are_box_and_segment::<S1, S2>() } {
         return collides_out_of_line(*a, *b);
+    }
+    if const { can_be_polyhedron::<S1, S2>() }
+        && let Some(overlaps) = polyhedra::collides(*a, *b)
+    {
+        return overlaps;
     }
     collides_by_forms(a, b)
 }
@@ -204,6 +210,11 @@ where
     }
     if const { are_box_and_segment::<S1, S2>() } {
         return penetrates_out_of_line(*a, *b);
+    }
+    if const { can_be_polyhedron::<S1, S2>() }
+        && let Some(way_out) = polyhedra::penetrates(*a, *b)
+    {
+        return way_out;
     }
     penetrates_by_forms(a, b)
 }

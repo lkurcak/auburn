@@ -102,7 +102,7 @@ pub(super) fn segment_hit(a: &Segment, b: &Cuboid, vel: Vec3) -> Option<(CastHit
 
 /// Whether `a` overlaps `b` (touching counts): whether their spans overlap along every axis.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn overlapping<P: Axes>(a: &P::A, b: &Cuboid) -> bool {
+pub(super) fn overlapping<P: Axes>(a: &P::A, b: &P::B) -> bool {
     P::new(a, b)
         .each_axis(Vec3::ZERO, |_, lo, hi, _| {
             (lo <= 0.0 && 0.0 <= hi).then_some(())
@@ -114,7 +114,7 @@ fn overlapping<P: Axes>(a: &P::A, b: &Cuboid) -> bool {
 /// their spans overlap the least, the first of those that overlap as little. The unit normal
 /// out of `b`, in `b`'s frame, and how far.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn least_overlap<P: Axes>(a: &P::A, b: &Cuboid) -> (Vec3, f32) {
+pub(super) fn least_overlap<P: Axes>(a: &P::A, b: &P::B) -> (Vec3, f32) {
     let mut best = (Vec3::X, f32::INFINITY);
     P::new(a, b).each_axis(Vec3::ZERO, |axis, lo, hi, _| {
         // An axis too short to have a direction is that of two parallel edges.
@@ -130,15 +130,35 @@ fn least_overlap<P: Axes>(a: &P::A, b: &Cuboid) -> (Vec3, f32) {
     best
 }
 
+/// [`least_overlap`], if `a` overlaps `b` (touching counts), in one pass over the axes, which ends
+/// at the first that parts them: `None` if one does.
+pub(super) fn way_out<P: Axes>(a: &P::A, b: &P::B) -> Option<(Vec3, f32)> {
+    let mut best = (Vec3::X, f32::INFINITY);
+    P::new(a, b).each_axis(Vec3::ZERO, |axis, lo, hi, _| {
+        if !(lo <= 0.0 && 0.0 <= hi) {
+            return None;
+        }
+        if let Some((length, axis)) = length_and_direction(axis) {
+            for way in [(axis, hi / length), (-axis, -lo / length)] {
+                if way.1 < best.1 {
+                    best = way;
+                }
+            }
+        }
+        Some(())
+    })?;
+    Some(best)
+}
+
 /// [`Collider::cast`](crate::collider::Collider::cast) for `a`, moving at `vel`, against box
 /// `b`: when they first touch from now on, as [`slabs`] has it, the normal of the slab that `a`
 /// enters last, and where they touch, by `contact_point`, from how far `a` has moved and the
 /// normal. If they overlap now, they part by the shortest move instead. With the hit, how far
 /// `a` has moved.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn hit_by_slabs<P: Axes>(
+pub(super) fn hit_by_slabs<P: Axes>(
     a: &P::A,
-    b: &Cuboid,
+    b: &P::B,
     vel: Vec3,
     contact_point: impl Fn(Vec3, Vec3) -> Vec3,
 ) -> Option<(CastHit, Vec3)> {
@@ -164,9 +184,9 @@ fn hit_by_slabs<P: Axes>(
 }
 
 /// When `a`, moving at `vel`, overlaps `b`, over all of time.
-struct Span {
-    entry: f32,
-    exit: f32,
+pub(super) struct Span {
+    pub(super) entry: f32,
+    pub(super) exit: f32,
     /// Along the contact's normal at `entry`, out of `b`, in `b`'s frame, of any length.
     normal: Vec3,
 }
@@ -174,7 +194,7 @@ struct Span {
 /// When `a`, moving at `vel`, overlaps box `b`, over all of time: from the latest time it enters
 /// the slab across an axis to the soonest it leaves one, or `None` if never.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn slabs<P: Axes>(a: &P::A, b: &Cuboid, vel: Vec3) -> Option<Span> {
+pub(super) fn slabs<P: Axes>(a: &P::A, b: &P::B, vel: Vec3) -> Option<Span> {
     // At rest is at rest along every axis, however long.
     let vel = if is_at_rest(vel) {
         Vec3::ZERO
@@ -239,11 +259,13 @@ fn contact_point(a: &Cuboid, b: &Cuboid, shift: Vec3, normal: Vec3) -> Vec3 {
 /// The helpers above take `a` and `b`, and put them in `b`'s frame by [`Axes::new`] where they
 /// need them, after `vel`: built first, two turned boxes' `toi` took 148 ns instead of 140, as
 /// LLVM ordered the rest of it otherwise.
-trait Axes {
+pub(super) trait Axes {
     /// The shape that is `a`.
     type A;
+    /// The shape that is `b`, in whose frame the axes are.
+    type B: Frame;
 
-    fn new(a: &Self::A, b: &Cuboid) -> Self;
+    fn new(a: &Self::A, b: &Self::B) -> Self;
 
     /// Each axis that could separate the shapes, with how far `a` can move along it from where
     /// it is, times its length, and still overlap `b`: from `lo` to `hi`, and how fast it moves
@@ -259,6 +281,27 @@ trait Axes {
     ) -> Option<()>;
 }
 
+/// A shape's frame, in which the separating axis test works: how it turns vectors.
+pub(super) trait Frame {
+    /// A vector `v` in the world, turned into the frame.
+    fn turned_in(&self, v: Vec3) -> Vec3;
+
+    /// A vector `v` in the frame, turned back into the world.
+    fn in_world(&self, v: Vec3) -> Vec3;
+}
+
+impl Frame for Cuboid {
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn turned_in(&self, v: Vec3) -> Vec3 {
+        Cuboid::turned_in(self, v)
+    }
+
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn in_world(&self, v: Vec3) -> Vec3 {
+        Cuboid::in_world(self, v)
+    }
+}
+
 /// Two boxes, `a` and `b`, in `b`'s frame.
 struct Pair {
     /// From `b`'s center to `a`'s.
@@ -271,6 +314,7 @@ struct Pair {
 
 impl Axes for Pair {
     type A = Cuboid;
+    type B = Cuboid;
 
     #[cfg_attr(not(debug_assertions), inline(always))]
     fn new(a: &Cuboid, b: &Cuboid) -> Self {
@@ -415,6 +459,7 @@ struct SegmentInBox {
 
 impl Axes for SegmentInBox {
     type A = Segment;
+    type B = Cuboid;
 
     #[cfg_attr(not(debug_assertions), inline(always))]
     fn new(a: &Segment, b: &Cuboid) -> Self {
@@ -504,10 +549,10 @@ pub(super) fn segment_contact_point(a: &Segment, b: &Cuboid, shift: Vec3, normal
 }
 
 /// As found within rounding, as a fraction of a box's size: as for 2D's polygons.
-const TOLERANCE: f32 = 1e-5;
+pub(super) const TOLERANCE: f32 = 1e-5;
 
 /// The face, edge or corner of a box that faces a direction, in the box's frame.
-struct Facing {
+pub(super) struct Facing {
     spans: Spans,
     center: Vec3,
 }
@@ -527,7 +572,7 @@ impl Facing {
     /// It runs along an axis if the box's two faces across that axis are as far along `m`, within
     /// rounding: but never along the axis along which the box reaches the farthest, so that a
     /// box as flat as rounding still has a face.
-    fn of(half: Vec3, m: Vec3) -> Self {
+    pub(super) fn of(half: Vec3, m: Vec3) -> Self {
         let reach = half * m.abs();
         let (flat, farthest) = (TOLERANCE * half.max_element(), reach.max_element());
         let runs = |k: usize| 2.0 * reach[k] <= flat && reach[k] < farthest;
@@ -543,6 +588,21 @@ impl Facing {
         let center =
             Vec3::from_array([0, 1, 2].map(|k| if runs(k) { 0.0 } else { half[k].copysign(m[k]) }));
         Self { spans, center }
+    }
+
+    /// Its corners, in the box's frame, of half size `half`: one for a corner, two for an edge,
+    /// four for a face, and how many.
+    pub(super) fn corners(&self, half: Vec3) -> ([Vec3; 4], usize) {
+        let along = |k: usize| Vec3::AXES[k] * half[k];
+        let c = self.center;
+        match self.spans {
+            Spans::Corner => ([c; 4], 1),
+            Spans::Edge(k) => ([c - along(k), c + along(k), c, c], 2),
+            Spans::Face(u, w) => {
+                let (x, y) = (along(u), along(w));
+                ([c - x - y, c + x - y, c + x + y, c - x + y], 4)
+            }
+        }
     }
 
     /// For a face, the half sides along its two axes, in the box's frame.

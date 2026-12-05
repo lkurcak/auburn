@@ -29,6 +29,13 @@ pub(super) struct Hull {
     pub(super) vertices: Vec<usize>,
     /// Its volume: 0 for a polygon, a segment or a point.
     pub(super) volume: f64,
+    /// Its faces' outward unit normals, of the points as they are, each face once: the triangles
+    /// of its surface that are in one plane, within `eps`, make one face. None for a hull with no
+    /// volume.
+    pub(super) normals: Vec<DVec3>,
+    /// Its edges, each between two faces in different planes: the indices of the points at its
+    /// ends, and of the faces on either side, in `normals`.
+    pub(super) edges: Vec<[usize; 4]>,
 }
 
 /// The convex hull of `points`, which are finite: none for no points.
@@ -73,9 +80,24 @@ pub(super) fn of(points: &[Vec3]) -> Hull {
             a.dot(b.cross(c))
         })
         .sum();
+    let vertices = grid.corners(&hull);
+    // The faces and the edges of the hull of the corners alone, the surface so far if it has no
+    // other vertices.
+    let on_surface: HashSet<usize> = hull.faces().flat_map(|face| face.v).collect();
+    let surface = if on_surface.len() == vertices.len() {
+        Some(hull)
+    } else {
+        (grid.tetrahedron(&vertices).ok()).map(|tetrahedron| grid.surface(&vertices, tetrahedron))
+    };
+    let from_middle: Vec<DVec3> = points.iter().map(|&p| wide(p) - middle).collect();
+    let (normals, edges) = surface.map_or_else(Default::default, |surface| {
+        grid.features(&surface, &from_middle)
+    });
     Hull {
-        vertices: grid.corners(&hull),
+        vertices,
         volume: six_times / 6.0,
+        normals,
+        edges,
     }
 }
 
@@ -84,6 +106,8 @@ fn flat(vertices: Vec<usize>) -> Hull {
     Hull {
         vertices,
         volume: 0.0,
+        normals: Vec::new(),
+        edges: Vec::new(),
     }
 }
 
@@ -256,6 +280,70 @@ impl Grid {
         }
         corners.retain(|v| is_corner.contains(v));
         corners
+    }
+
+    /// The faces and the edges of `surface`, as [`Hull`] has them, of the points at `p`, from the
+    /// middle of their box.
+    ///
+    /// Two triangles across an edge are in one plane if the corner of either across from it is
+    /// within `eps` of the other's plane, and one face is all the triangles that are so, one to
+    /// the next: a box's turned corners make 12 triangles, and 6 faces. A face's normal is the sum
+    /// of its triangles' cross products, each twice its area along its normal.
+    fn features(&self, surface: &Surface, p: &[DVec3]) -> (Vec<DVec3>, Vec<[usize; 4]>) {
+        fn root(parent: &mut [usize], mut i: usize) -> usize {
+            while parent[i] != i {
+                parent[i] = parent[parent[i]];
+                i = parent[i];
+            }
+            i
+        }
+        let mut parent: Vec<usize> = (0..surface.faces.len()).collect();
+        let third = |id: usize, (a, b): (usize, usize)| {
+            (surface.face(id).v.into_iter())
+                .find(|&c| c != a && c != b)
+                .expect("a triangle has three vertices")
+        };
+        for (id, face) in surface.faces.iter().enumerate() {
+            let Some(face) = face else {
+                continue;
+            };
+            for edge in face.edges() {
+                let other = surface.across(edge);
+                if face.beyond(self.x[third(other, edge)]).abs() <= self.eps {
+                    let (r, s) = (root(&mut parent, id), root(&mut parent, other));
+                    parent[r] = s;
+                }
+            }
+        }
+        let mut index: HashMap<usize, usize> = HashMap::new();
+        let mut sums: Vec<DVec3> = Vec::new();
+        let mut of_face = vec![usize::MAX; surface.faces.len()];
+        for (id, face) in surface.faces.iter().enumerate() {
+            let Some(face) = face else {
+                continue;
+            };
+            let k = *index.entry(root(&mut parent, id)).or_insert_with(|| {
+                sums.push(DVec3::ZERO);
+                sums.len() - 1
+            });
+            of_face[id] = k;
+            let [a, b, c] = face.v.map(|i| p[i]);
+            sums[k] += (b - a).cross(c - a);
+        }
+        let mut edges = Vec::new();
+        for (id, face) in surface.faces.iter().enumerate() {
+            let Some(face) = face else {
+                continue;
+            };
+            // Each edge once, from the face that has it from its lower end.
+            for (a, b) in face.edges().into_iter().filter(|(a, b)| a < b) {
+                let (left, right) = (of_face[id], of_face[surface.across((a, b))]);
+                if left != right {
+                    edges.push([a, b, left, right]);
+                }
+            }
+        }
+        (sums.into_iter().map(DVec3::normalize).collect(), edges)
     }
 
     /// Whether corner `v` is within `eps` of the hull of the other corners, of `corners` those
