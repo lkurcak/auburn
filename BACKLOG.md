@@ -2,9 +2,10 @@
 
 ## Now
 
-1. A collider's bounding box, in 2D and 3D, exact for each shape and from the support function
-   for a game's own, so that a game's own grid of cells takes any shape: the owner's city works
-   out its capsule's by hand (its `FRICTION.md`).
+1. Docs: a rounded bottom climbing an edge, as an upright capsule up a curb, from the city's
+   `FRICTION.md`. Keeping `Slide::vel` slows the climb, as the edge meets the rounding at a slant,
+   and leaves it going up, by more each step: a character that sets its own speed along the
+   ground keeps only what of it goes up or down, and drops what goes up while it stands.
 
 ## Later
 
@@ -174,6 +175,7 @@
 
 ## Done
 
+- A collider's bounding box, `Collider::bounding_box`, in 2D and 3D: exact for each built-in shape under each transformation, a ball that a bevy `Transform` stretches as an ellipse, and through the support function for a game's own shape or transformation, for a game's own grid of cells. A ball's or a box's at a position is a subtraction and an addition, and no shape's but a polygon's has a branch or a call. The randomized suites check it against the shapes in `f64` (#96)
 - Released 0.7.1 on crates.io: 3D `move_and_slide`, as 2D's (#93), and the basic pairs held in `Shape2d` or a game's own enum by their own types' formulas, up to 14 times faster (#94) (#95)
 - The basic pairs held in `Shape2d` or a game's own enum take their own types' formulas: each query hands two points, balls or boxes that `primitive` gives to itself, with colliders of their own types, behind an `if` on constants that leaves it out of every other pair's code. 2D box–box `collides` at `Vec2` takes 2.3 ns, from 13.8, to their own types' 1.0, and `toi` 3.2, from 21.7, and 3D box–box `toi` at `Vec3` 4.4, from 21.1, to 3.7; most queries take 0.9 to 1.4 times their own types' time. `enums2d` and `enums3d` time them, and the basic pairs' loops are `main`'s (#94)
 - 3D `move_and_slide`, as 2D's, with the same skin and `Slide`, but on along the crease where two obstacles meet, and stopping where a slide would turn the move back, as in a corner of three. An upright capsule walks up a curb half its radius high by its rounded bottom in one move a step, and a game steps up what is taller from the hits' normals, as a test shows. A capsule walking 20,000 steps through a city of its own never ends up inside anything, and takes about 10 ms in a release build. The `cast` docs say that a shape that touches another hits it at 0, moving away or along (#93)
@@ -201,4 +203,3 @@
   and 56.3, and `cast` and `toi_and_exit` no longer than the formula. Any other box and segment
   goes out of line, as before, and the basic pairs' loops are `main`'s (#87)
 - A ray against a segment, in 2D: a point is on a segment by a cross product of zero and between its ends, as in 3D, for `collides`, `penetrates` and the casts at rest, and a moving point's crossing picks its answer by a select, with the path along the segment's line out of line and cold. At `Vec2`, `collides` and `penetrates` take 1.1 ns, from 15.9 and 16.9, as the formula, `toi` 3.8, from 17.1, to its 2.5, and `toi_and_exit` and `cast` 4.0 and 9.7, from 17.5 and 18.8, under its 5.0 and 12.8. On a slope, `penetrates` gives no move, where it gave 3e-8. The basic pairs' loops are `main`'s (#86)
-- Segments and capsules in the benchmarks: `segments2d` and `segments3d` time a ray against a segment, in 2D, a ball and a box against a segment, a ball against a capsule, and a capsule against a box, a segment and a capsule, at positions and turned, next to parry and a formula wherever there is a short one. They are binaries of their own, so that the basic pairs' has none of their code, as rustc splits a crate into units of code generation by size, and `diff-loops.py` diffs all four. Where parry alone is off, on 29 of their answers, the first of each kind checked in `f64`, `compare` says so rather than stopping. That moved 22 of the basic pairs' loops once, by registers: 3D box–box `cast` under `Transform3d` takes 227 ns, from 219, and `toi_and_exit` 137, from 141 (#85)

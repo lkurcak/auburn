@@ -408,6 +408,30 @@ The basic pairs held in an enum (agent, 4 Dec 2026, #94):
   at `Vec3` took 19.5 ns, where it took 14.8 through the forms, and takes 12.4, to its own types'
   11.9.
 
+A collider's bounding box (agent, 5 Dec 2026, #96):
+
+- `Collider::bounding_box` gives the box along the world's axes that holds a collider, as its
+  least and greatest corners: a tuple, whose order its name gives, as `toi_and_exit`'s does.
+  `aabb` is the field's term, which a reader can't say: rustdoc finds the method by it. It is for
+  a game's own grid of cells, as auburn has no broad phase: what a game does with the boxes,
+  sweeping them along a move included, is the game's.
+- Each built-in shape has a formula under `rotation_and_scale`: a segment's, a polygon's and a
+  capsule's core by their vertices. A ball under an uneven scale is an ellipse, which reaches
+  along each axis as far as its radius times the length of the linear part's row for it.
+  A shape of the game's own, and any but a point under a transformation without one, goes
+  through the support function, along each way of each axis, as exact as that is.
+- For a shape and a transformation known by their types, it is the formula a game would write: a
+  ball's or a box's at a position is a subtraction and an addition, and no shape's but a
+  polygon's, which goes through its vertices, has a branch or a call. It places a segment's and a
+  capsule's ends by the rotation and scale, as the queries' forms do: by `apply`, `Transform3d`'s
+  was a call, twice. Under a transformation that never turns, by `TURNS`, a box takes its half
+  size, and the ends only scale: turned by the identity, they multiply by 0, which rustc can't
+  leave out.
+- It is the box as computed, with no padding for rounding, which the randomized suites check
+  against the shapes in `f64`, to 16 ulps of how far the scene reaches. So two shapes that only
+  touch can have boxes a rounding apart, where `collides` has them touch: a game's cells are far
+  larger than that.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 

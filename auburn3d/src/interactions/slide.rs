@@ -154,9 +154,10 @@ fn skin<S: Shape, T: Transformation3d>(a: &Collider<'_, S, T>, x: &Form) -> f32 
         Form::Cuboid(cuboid) => cuboid.half.min_element(),
         // How far it reaches across its segment.
         Form::Rounded(cuboid, radius) => cuboid.half.min_element() + radius,
+        // The shortest half side of the box around it.
         Form::Segment(_) | Form::Other => {
-            let extent = |axis: Vec3| (a.support(axis) - a.support(-axis)).dot(axis);
-            0.5 * extent(Vec3::X).min(extent(Vec3::Y)).min(extent(Vec3::Z))
+            let (min, max) = a.bounding_box();
+            0.5 * (max - min).min_element()
         }
     };
     size * SKIN

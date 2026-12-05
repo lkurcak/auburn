@@ -52,6 +52,48 @@ impl<'a, S: Shape, T: Transformation2d> Collider<'a, S, T> {
         self.transformation.apply(local_support)
     }
 
+    /// The smallest box along the world's axes that holds this collider: its least corner and
+    /// its greatest, as a game's own grid of cells takes them, to query only the shapes near
+    /// each other.
+    ///
+    /// Each built-in shape has a formula of its own, exact under any of the crate's
+    /// transformations: a ball's center less and plus its radius, a turned box's corners, a
+    /// segment's or a polygon's vertices, and a capsule's ends, widened by its radius. A ball
+    /// that a bevy `Transform` stretches is an ellipse, and its box reaches as far as its rim. A
+    /// shape of the game's own, or one under a transformation of the game's own, takes it from
+    /// its support function, as far as that reaches along each way of each axis.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use auburn2d::prelude::*;
+    /// use std::f32::consts::{FRAC_PI_4, SQRT_2};
+    ///
+    /// // An upright capsule 2 tall and 1 wide, at (3, 1).
+    /// let body = Capsule::new(Vec2::new(0.0, -0.5), Vec2::new(0.0, 0.5), 0.5);
+    /// let at = Vec2::new(3.0, 1.0);
+    /// let (min, max) = body.at(&at).bounding_box();
+    /// assert_eq!((min, max), (Vec2::new(2.5, 0.0), Vec2::new(3.5, 2.0)));
+    ///
+    /// // Moving at `vel` for a step, as a cast looks, it stays within the box around where it
+    /// // starts and where it ends.
+    /// let (vel, dt) = (Vec2::new(-6.0, 3.0), 0.5);
+    /// let swept = (min.min(min + vel * dt), max.max(max + vel * dt));
+    /// assert_eq!(swept, (Vec2::new(-0.5, 0.0), Vec2::new(3.5, 3.5)));
+    ///
+    /// // A square of half size 1, turned by 45°, reaches as far as its corners, √2 from its
+    /// // center.
+    /// let turned = Transform2d::from_angle(FRAC_PI_4);
+    /// let (min, max) = Box2d::square(1.0).at(&turned).bounding_box();
+    /// assert!((max - Vec2::splat(SQRT_2)).abs().max_element() < 1e-6);
+    /// assert!((min + Vec2::splat(SQRT_2)).abs().max_element() < 1e-6);
+    /// ```
+    #[doc(alias("aabb", "bounds", "broadphase"))]
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub fn bounding_box(&self) -> (Vec2, Vec2) {
+        crate::interactions::bounding_box::of(self)
+    }
+
     /// Whether this collider overlaps `other`. Touching counts, as in the casts: shapes that
     /// only touch collide.
     ///
