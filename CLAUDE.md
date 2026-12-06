@@ -878,6 +878,50 @@ The seventh review (agent, 6 Dec 2026, #124):
   growth of a vector LLVM now shares with `Poly3d`'s hull, and 5 of `enums3d`'s `toi_of_types` of
   two boxes, which holds that `toi`.
 
+The eighth review (agent, 6 Dec 2026, #133):
+
+- Neither crate's public API changed from 0.7.8 to 0.7.11, item for item and signature for
+  signature, by rustdoc's JSON with every feature. 0.8.0 isn't due: no game of the owner's needs
+  what waits for it, `Poly2d` as the hull of any points, behind `vertices()` (seventh review), and
+  glam 0.33 (fifth review), as only the playground makes a `Poly2d`, and every game takes the
+  `bevy` feature, whose vectors are bevy's. glam 0.34.3 and bevy 0.20.1, on glam 0.33, are still
+  the latest. Both go out with the first change a game needs that breaks the API.
+- The city walks on slopes since its Highlands (city #43), on 0.7.9 (#125): a `Poly3d` prism under
+  each triangle of its land's heights, beside its boxes, in an enum of its own, `Form`, by two arms
+  in `support` and `primitive`, which worked the first time. It draws its land's mesh, not the
+  prisms' faces, which still wait for the playground in 3D. A step of its walker on the land
+  takes some 18 µs, to 0.5 among Downtown's boxes, most of it a capsule's casts against the
+  prisms, which go through support functions: 1264 ns a cast, to 39 against a box, by its
+  `FRICTION.md`. In `polyhedra3d`, an upright capsule's `cast` against a ramp takes 1594 ns at
+  `Vec3`, where against a box it takes 37.5. They go under Now. A heightfield goes under Later,
+  beside tilemaps, as a `Poly3d` of three points is a triangle already, and a prism's depth is
+  what keeps the walker from catching on the edge between two from below.
+- #131 holds, in a game too. Built against 0.7.9 and against 0.7.11, and run in turn 5 or 6 times
+  each, Downtown's wanderer, the city's capsule among boxes in its enum, takes 7.3 ms for its 20,000
+  steps, from 10.2, and the Highlands' 532 ms for 30,000, as on 0.7.9's 534, as its time is the
+  casts against the prisms, which #131 leaves out of line. Each of the walker's two copies of
+  `move_and_slide` is 12.2 KB, from 3.0, but auburn's code in its binary is 203 KB, from 222, as
+  the calls they inlined are gone. `slide2d` and `slide3d` take #131's time, within 3%: 3D's ball
+  and capsule take 22 and 35 ns a tile, to a box's 13.
+- #127: no game of the owner's needs a switch of auburn's own for its forced inlining, apart from
+  debug assertions. In the city's debug build, at opt-level 1 and its dependencies at 3, built with
+  auburn's debug assertions and without them, and run in turn 4 times each, Downtown's walker took
+  16.6 ms for its 20,000 steps, to 13.1, and the Highlands' 743 ms for 30,000, to 734: at most
+  0.18 µs a step, of a frame of 16.7 ms. Its bake, 30 million rays, takes 0.8 s at start at
+  opt-level 1, with them, as at 3.
+- #130 holds: of 3D's 1024 scenes of a ball on 16 tiles, one still hits the next tile's rounded
+  edge first, with its normal turned by 2.1e-4, and keeps 1.06e-4 more speed, which the benchmark
+  allows, and no scene of a box's or a capsule's does.
+- #126 holds: since it, 3D's randomized suite takes 24 to 44 s of CI's test job on Linux, 19 to 61
+  on macOS and 29 to 49 on Windows, as 2D's takes 24 to 42, 18 to 51 and 28 to 41, in test jobs of
+  1.5 to 5.2 minutes. At 20 times the cases, in the `randomized` profile, it passes in 8.5 s. The
+  Tests note's build times hold with its truth: 2D's suite builds in 88 s at 2.0 GB and 3D's in
+  61 s at 1.7 GB in that profile, and in 15.2 s at 2.8 GB and 10.6 s at 2.4 GB as CI builds them.
+- Every timing these notes and the backlog's Later give holds: on the nightly of the sixth and
+  seventh reviews' runs, every benchmark loop is #123's, and so is every function they call, but
+  for which type's name LLVM gives the one growth of a vector of 24 bytes that 58 of 3D's call,
+  `HorizonEdge`'s where it was `DVec3`'s: the same code.
+
 ## Reviews
 
 - Every ten or so merged pull requests, and before a release that breaks the API, review: the
