@@ -620,6 +620,28 @@ A polyhedron against a ball and a capsule (agent, 6 Dec 2026, #123):
   ball's and a capsule's casts included, takes 0.95 to 1.04 times `main`'s time, and the other
   benchmarks' loops are `main`'s.
 
+The randomized suite's truth, cheaper (agent, 6 Dec 2026, #126):
+
+- 3D's suite took 339 s of CPU in a debug build, as CI builds it, and 82 s on four threads, where
+  CI's Linux job took 194: a polyhedron's pairs took 87% of its slowest test, most of it a ball's
+  and a capsule's sweeps. It takes 80 s, and 17.6 on four threads, and at 20 times the cases, in
+  the `randomized` profile, 8.6 s, where it took 32. It draws the same cases.
+- The truth's polyhedron is its faces, each the points in a plane with all the others behind it,
+  as a convex polygon, and their sides, where it was every triangle of a face's corners, 20 for
+  one of six, and their edges, diagonals and all. A point's nearest is on a face whose plane it is
+  beyond, and a segment's, apart, is an end's or on a side of a face whose plane an end is beyond:
+  only those count, within the hull's tolerance, which the truth's own tests check against every
+  face and edge.
+- It finds each polyhedron's faces once, in its own frame, and places them for each scene: found
+  in each, they took most of `penetrates`' time, which draws up to 50 scenes for each it keeps,
+  17 µs a scene in a debug build, and 79 for a prism of six sides.
+- A sweep takes 147 depths at most, where it took 328: a golden-section search for the deepest
+  point and bisections for where the depth crosses zero, each to within 1e-12 of how far it looks
+  either way, where the casts' slack is about 1e-4 of that.
+- Two boxes, a box and a segment, and a capsule and a box take the separating axes found once for
+  the pair, as a polyhedron's pairs did: worked out for each depth, two boxes' casts took 8 times
+  as long.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 

@@ -2,12 +2,12 @@
 
 ## Now
 
-1. The randomized suite's truth for a polyhedron, cheaper. Since #117, 3D's suite takes most of
-   CI's test job, 130 to 233 s of 4.5 to 7.5 minutes, where it took 23 s on Linux before, and a
-   polyhedron's pairs take 87% of its slowest test, `toi_and_exit` under `Transform3d`: most of
-   it a ball's and a capsule's sweeps, each of 328 depths, a point's nearest over every triangle,
-   a six-sided face's 20 among them, and a segment's distance from every edge, the faces'
-   diagonals among them (seventh review).
+1. The docs say that the queries, being generic, compile at the opt-level of the game's crate that
+   calls them, not at the one it sets for its dependencies: the city's bake of 30 million rays
+   took 6.6 s at 0, and 0.8 at 1 or 3 (its `FRICTION.md`).
+1. `Shape2d`'s and `Shape3d`'s docs show a game's enum of them and polygons, `Shape(Shape2d)` and
+   `Poly(Poly2d)`, which implements `support` and `primitive` by two arms each, in about 20 lines
+   (seventh review).
 
 ## Later
 
@@ -31,12 +31,6 @@
 - With the next release that breaks the API: `Poly2d` takes any points, as the hull of them, as
   `Poly3d` does, and gives its vertices by `vertices()`, in order around it, where a game reads
   and writes them as the public field `points`, in the order it listed them (seventh review).
-- The docs say that the queries, being generic, compile at the opt-level of the game's crate that
-  calls them, not at the one it sets for its dependencies: the city's bake of 30 million rays
-  took 6.6 s at 0, and 0.8 at 1 or 3 (its `FRICTION.md`).
-- `Shape2d`'s and `Shape3d`'s docs show a game's enum of them and polygons, `Shape(Shape2d)` and
-  `Poly(Poly2d)`, which implements `support` and `primitive` by two arms each, in about 20 lines
-  (seventh review).
 - Save a playground scene as a PNG (egui_kittest snapshots), so an agent can look at a
   failing randomized case.
 - glam 0.33, as bevy 0.20 takes, and 0.34 only once bevy depends on it: auburn's own glam is
@@ -184,6 +178,7 @@
 
 ## Done
 
+- The randomized suite's truth for a polyhedron, cheaper: its faces as polygons, found once in its own frame, only the faces and edges that can be nearest, and 147 depths a sweep, where it took 328. 3D's suite takes 80 s of CPU in a debug build, from 339, and 17.6 s on four threads, from 82, with the same cases (#126)
 - Released 0.7.9 on crates.io, which breaks nothing: a ball's and a capsule's `collides` and `penetrates` against a polyhedron, exact (#123) (#125)
 - The seventh review, of the API and the choices since #109: 2D and 3D match but for `Poly2d`'s public `points`, which goes behind `vertices()` with the next release that breaks the API, #121's and #123's agreement between `collides` and the other queries is worth what it costs at `Vec3`, and 3D's randomized suite, which takes most of CI's test job since #117, goes cheaper next (#124)
 - A ball's and a capsule's `collides` and `penetrates` against a polyhedron, exact: the separating axis test of the ball's center or the capsule's segment, and GJK's distance where that is outside it. `penetrates` takes 0.09 to 0.19 times its time, 0.08 to 0.48 times parry's, and agrees with the randomized suite's truth to 1.2e-6 of the shapes' size, where EPA was off by up to 2.4e-3 (#123)
@@ -193,4 +188,3 @@
 - Released 0.7.7 on crates.io, which breaks nothing: `Poly3d`, a convex polyhedron, the hull of the points it is made of (#117) (#118)
 - `Poly3d`, a convex polyhedron, the hull of the points it is made of, in any order, as 2D's `Poly2d`: every query takes it through support functions, as a game's own shape, with its volume and bounding box, and the randomized suite checks its pairs at 20 times the cases (#117)
 - Released 0.7.6 on crates.io, which breaks nothing: `Shape3d`, any of auburn3d's built-in shapes, as 2D's `Shape2d` (#115) (#116)
-- `Shape3d`, any of auburn3d's built-in shapes, as 2D's `Shape2d`, for a game with 3D shapes of more than one kind: `enums3d` holds its pairs in it, and `penetrates` and the casts hand the other pairs of such shapes out of line, as `collides` does, so the basic pairs in it take 0.96 to 1.5 times their own types' time, but for `collides`, a call, up to 2.0 (#115)

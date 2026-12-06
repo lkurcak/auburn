@@ -424,6 +424,8 @@ const POLYHEDRA: usize = 256;
 thread_local! {
     /// The polyhedra each kind of scene draws from, by its name.
     static POLYHEDRA_OF: RefCell<HashMap<&'static str, Vec<Poly3d>>> = RefCell::default();
+    /// The truth's hull of each polyhedron, in its own frame, by its vertices' bits.
+    static HULLS: RefCell<HashMap<Vec<[u32; 3]>, Polyhedron>> = RefCell::default();
 }
 
 impl Sample for Poly3d {
@@ -448,9 +450,19 @@ impl Sample for Poly3d {
             polyhedra[i].clone()
         })
     }
+    /// Its hull, found in its own frame the first time, and placed.
     fn geometry(&self, place: &impl Place) -> Geometry {
-        let points = self.vertices().iter().map(|&p| place.world(p)).collect();
-        Geometry::Polyhedron(Polyhedron::new(points))
+        let vertices = self.vertices();
+        let points = vertices.iter().map(|&p| place.world(p)).collect();
+        let key = vertices
+            .iter()
+            .map(|p| p.to_array().map(f32::to_bits))
+            .collect();
+        HULLS.with_borrow_mut(|hulls| {
+            let hull = (hulls.entry(key))
+                .or_insert_with(|| Polyhedron::new(vertices.iter().map(|&p| wide(p)).collect()));
+            Geometry::Polyhedron(hull.placed(points))
+        })
     }
 }
 

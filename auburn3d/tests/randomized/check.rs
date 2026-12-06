@@ -112,11 +112,6 @@ impl<A: Sample, B: Sample, TA: Place, TB: Place> Scene<A, B, TA, TB> {
         Truth::new(&self.a.geometry(&self.ta), &self.b.geometry(&self.tb))
     }
 
-    /// The truth about moving `b`.
-    fn reverse_truth(&self) -> Truth {
-        Truth::new(&self.b.geometry(&self.tb), &self.a.geometry(&self.ta))
-    }
-
     fn describe(&self) -> String {
         format!(
             "a = {:?} at {:?}, b = {:?} at {:?}",
@@ -180,9 +175,10 @@ pub fn penetrates<A: Sample, B: Sample, T: Place>(cfg: &Config, n: usize) -> Out
         out.cases += 1;
         let (ca, cb) = (s.a.at(&s.ta), s.b.at(&s.tb));
         let slack = 5.0 * tol + 0.01 * depth;
+        let reversed = truth.reversed();
         let directions = [
             ("a.penetrates(b)", ca.penetrates(&cb), truth),
-            ("b.penetrates(a)", cb.penetrates(&ca), s.reverse_truth()),
+            ("b.penetrates(a)", cb.penetrates(&ca), reversed),
         ];
         for (call, p, truth) in directions {
             let ok = p.is_some_and(|p| {
@@ -248,13 +244,8 @@ impl Hit {
 /// no plane across it keeps them apart. Where they first touch later, `a` moves into `b`, against
 /// the normal: where both are flat, as segments are, a plane across the normal keeps them apart
 /// either way round.
-fn contact_error(
-    hit: CastHit,
-    vel: Vec3,
-    truth: &Truth,
-    (a, b): (&Geometry, &Geometry),
-    slack: f64,
-) -> Option<String> {
+fn contact_error(hit: CastHit, vel: Vec3, truth: &Truth, slack: f64) -> Option<String> {
+    let (a, b) = truth.shapes();
     let n = wide(hit.normal);
     if !hit.point.is_finite() || (n.length() - 1.0).abs() > 1e-5 {
         return Some(format!("normal of length {}", n.length()));
@@ -312,7 +303,8 @@ pub fn cast<A: Sample, B: Sample, TA: Place, TB: Place>(
         if let Some(error) = got.entry_error() {
             out.fail(format!("{}, vel = {vel:?}: {error}", s.describe()));
         }
-        let sweep = s.truth().sweep(wide(vel));
+        let truth = s.truth();
+        let sweep = truth.sweep(wide(vel));
         let slack = 5.0 * tol / wide(vel).length();
         // A graze, or a cast that starts just as the shapes separate, could go either way.
         let leaving_now = sweep.overlap.is_some_and(|(_, exit)| exit.abs() < slack);
@@ -342,8 +334,7 @@ pub fn cast<A: Sample, B: Sample, TA: Place, TB: Place>(
                 _ => false,
             },
             Hit::Contact(hit, toi) => {
-                let shapes = (&s.a.geometry(&s.ta), &s.b.geometry(&s.tb));
-                error = hit.and_then(|hit| contact_error(hit, vel, &s.truth(), shapes, tol));
+                error = hit.and_then(|hit| contact_error(hit, vel, &truth, tol));
                 time(toi) && got.time() == Some(toi) && error.is_none()
             }
         };
@@ -377,7 +368,8 @@ pub fn cast_at_rest<A: Sample, B: Sample, TA: Place, TB: Place>(
         if let Some(error) = got.entry_error() {
             out.fail(format!("{}, vel = {vel:?}: {error}", s.describe()));
         }
-        let depth = s.truth().depth(DVec3::ZERO);
+        let truth = s.truth();
+        let depth = truth.depth(DVec3::ZERO);
         if depth.abs() < tol {
             out.skipped += 1;
             continue;
@@ -389,8 +381,7 @@ pub fn cast_at_rest<A: Sample, B: Sample, TA: Place, TB: Place>(
             Hit::Time(t) => t == want.map(|(entry, _)| entry),
             Hit::Span(span, _) => span == want,
             Hit::Contact(hit, toi) => {
-                let shapes = (&s.a.geometry(&s.ta), &s.b.geometry(&s.tb));
-                error = hit.and_then(|hit| contact_error(hit, vel, &s.truth(), shapes, tol));
+                error = hit.and_then(|hit| contact_error(hit, vel, &truth, tol));
                 toi == want.map(|(entry, _)| entry) && got.time() == Some(toi) && error.is_none()
             }
         };
