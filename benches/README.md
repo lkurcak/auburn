@@ -20,6 +20,10 @@ positions and turned by a `Transform2d`/`Transform3d`.
   against either, and two ramps, but not for two rocks, which have too many pairs of edges (#121).
   A ball's and a capsule's `collides` and `penetrates` take it for the ball's center and the
   capsule's segment, and GJK's distance where that isn't in the polyhedron (#123).
+- `slide2d` and `slide3d` time `move_and_slide`, as a game moves its player on every step: a
+  box, a ball or an upright capsule running on a floor of 1, 4 or 16 tiles, under gravity. parry
+  has no such move, and a game's own would be a loop of casts, as auburn's is, so they time
+  auburn alone, for what a change to it gains.
 
 ```sh
 cargo bench -p auburn-benches                     # all of them, about half an hour
@@ -30,7 +34,9 @@ cargo bench -p auburn-benches -- --baseline before        # each one's change si
 ```
 
 Each benchmark's id is `<2d|3d>/<query>/<moving shape>-<other shape>/<transformation>/<who>`,
-with `auburn`, `parry` or `formula` last. The time criterion gives is for one query.
+with `auburn`, `parry` or `formula` last. `move_and_slide`'s is
+`<2d|3d>/move_and_slide/<character>-tiles/<tiles>/auburn`. The time criterion gives is for one
+query, or one move.
 
 ## What they time
 
@@ -56,6 +62,14 @@ with `auburn`, `parry` or `formula` last. The time criterion gives is for one qu
   capsule along y, upright, as a character; under a transformation, they turn with their
   bodies, as the boxes do. There is no ray against a segment in 3D, where a point's path almost
   never meets one.
+- **Moves** are 1024 scenes, drawn and taken as the pairs are, each a character standing on a
+  floor of tiles of side 1, boxes that don't turn, side by side: a row along x in 2D, and a
+  square in 3D. A character is a box 1 wide and 2 tall, a ball of radius 1/2, or a capsule 1.8
+  tall, of radius 0.3, and stands where it lands, dropped onto the floor at a place drawn for it,
+  with its center over the floor. It runs at a speed drawn up to 8 along x, and along z in 3D,
+  with gravity's pull of one step of 1/60 s, so it hits the floor and runs on along it: the move
+  goes through the tiles three times, for what it starts in, for the hit, and for the move along
+  the floor after it. A game hands it the tiles near the character, from a grid of its own.
 - **auburn** through its public API, as a game calls it: `a.at(&pos).collides(&b.at(&pos))`.
 - **parry** 0.31 through its public query functions: `intersection_test`, `contact`, and
   `cast_shapes` for `toi` and `cast`, or a point query and a ray cast for a point, as parry
@@ -104,6 +118,9 @@ kind shows, checked in `f64`:
   with the normal off by up to 0.05, on 13 pairs, and two ramps at `Vec3`, whose faces are
   parallel, touch 1.2e-3 early, in pair 765.
 
+`move_and_slide`'s checks that each scene goes as a step of running does: it hits only the
+floor's top, and runs on along it for the whole step, at its speed.
+
 Times depend on the machine and on what else runs on it, so there are none here: run them.
 
 ## Which loops a change moved
@@ -111,8 +128,10 @@ Times depend on the machine and on what else runs on it, so there are none here:
 A change to one basic pair's code can move the loops of the others, which never run it, as LLVM
 inlines and lays out a query before it folds away the arms that a pair never takes. The other
 pairs' code can't: a query takes the basic pairs by a path of their own, which leaves it out
-(`Shape::BASIC`). [`diff-loops.py`](diff-loops.py) builds the seven benchmarks' assembly for two
-versions of the code, and diffs the loop that times each benchmark with the other version's:
+(`Shape::BASIC`). [`diff-loops.py`](diff-loops.py) builds the assembly of the seven benchmarks
+of the queries for two versions of the code, and diffs the loop that times each benchmark with
+the other version's. It leaves out `slide2d` and `slide3d`, whose loops call `move_and_slide` out
+of line: time those.
 
 ```sh
 python3 benches/diff-loops.py                     # the working tree against main
@@ -140,4 +159,5 @@ could move the basic pairs' loops. A change to the code the benchmarks share sti
 `compare`'s, which checks the formula against auburn too since #85, moved 22 of the basic pairs'
 loops once, by registers and layout, and 3D box–box `cast` under `Transform3d` took 227 ns
 instead of 219. `pairs3d.rs`'s `of_shapes`, which makes a pair's shapes by functions of its
-bodies, as a polyhedron comes in two kinds, moved none (#120).
+bodies, as a polyhedron comes in two kinds, moved none (#120). `slide2d` and `slide3d` share only
+`common.rs`, whose `run` times their moves: making it public for them moved none (#130).

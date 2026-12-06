@@ -53,9 +53,10 @@ default branch, so it has to be true there.
 - `cargo bench -p auburn-benches` times the queries next to parry and the hand-written formula:
   the basic pairs in `queries2d` and `queries3d`, the pairs a game has most of segments and
   capsules in `segments2d` and `segments3d`, the basic pairs held in an enum of shapes in
-  `enums2d` and `enums3d`, and a polyhedron's pairs, with no formula, in `polyhedra3d`
-  ([`benches/README.md`](benches/README.md)). For a change to a query's speed, run the
-  benchmarks it touches before and after it (`-- --save-baseline before`, then `-- --baseline
+  `enums2d` and `enums3d`, and a polyhedron's pairs, with no formula, in `polyhedra3d`, and
+  `move_and_slide` alone, a character running on a floor of tiles, in `slide2d` and `slide3d`
+  ([`benches/README.md`](benches/README.md)). For a change to a query's speed, or a move's, run
+  the benchmarks it touches before and after it (`-- --save-baseline before`, then `-- --baseline
   before`) and put the numbers in the pull request.
 - Run them on a quiet machine: another busy process inflates every time. `cat /proc/loadavg`
   first.
@@ -469,7 +470,8 @@ A game's own moves, and the skin (agent, 5 Dec 2026, #100):
   `move_and_slide` keeps written out, as on `main`. Called there too, even the start alone, they
   were inlined, but LLVM made each copy of `move_and_slide` up to 3% larger or smaller, and 3D's
   random scenes, `scenes::never_ends_in_an_obstacle` in `tests/slide.rs`, took 7% longer in a
-  release build: 14.0 ms, to 13.0. `move_and_slide` has no benchmark of its own.
+  release build: 14.0 ms, to 13.0. `move_and_slide` had no benchmark of its own then: `slide2d`
+  and `slide3d` time it since #130.
 - A segment has no skin, as a point has none: by the box around it, as for any other shape, it
   had none along an axis and some turned. 2D's docs give a capsule's skin by its radius, as 3D's
   do, which is what both took.

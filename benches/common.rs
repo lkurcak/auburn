@@ -188,7 +188,7 @@ impl Differ {
 /// of line, more often the larger ones, and copy their answers back through memory, as
 /// `black_box` takes them whole: a load that spans the separate stores of an `Option`'s tag and
 /// fields stalls, and that took 4.5 ns.
-fn run<R>(b: &mut Bencher<'_>, query: &impl Fn(usize) -> R) {
+pub fn run<R>(b: &mut Bencher<'_>, query: &impl Fn(usize) -> R) {
     let mut order = Order(0);
     b.iter(
         #[inline(always)]
