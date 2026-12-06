@@ -50,5 +50,15 @@ name = "polyhedra3d"
 path = "polyhedra3d.rs"
 harness = false
 
+[[bench]]
+name = "slide2d"
+path = "slide2d.rs"
+harness = false
+
+[[bench]]
+name = "slide3d"
+path = "slide3d.rs"
+harness = false
+
 [lints]
 workspace = true

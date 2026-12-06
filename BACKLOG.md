@@ -2,12 +2,9 @@
 
 ## Now
 
-1. `move_and_slide` in the benchmarks, in 2D and 3D: a character running on a floor of tiles,
-   with gravity. Measured by hand on a busy machine, a box or a ball standing on the floor and
-   running takes about 70 ns a call on one tile and 330 ns on 16, about 7 ns a tile each time it
-   goes through them: three times, once to move out of what it starts in, and once for each hit
-   and the move after it. Every candidate hit works out its contact point, though only the first
-   one's is kept.
+1. [`move_and_slide` by the pairs' types](backlog/slide-by-types.md): on a floor of tiles, it
+   takes 80 to 106 ns a tile (`slide2d`, `slide3d`), as it matches on each pair's forms at run
+   time, out of line, where the queries take the basic pairs by their types (#82).
 
 ## Later
 
@@ -54,7 +51,10 @@
   A query of what it touches now gives seams' rounded corners as contacts instead (#56).
 - At a seam of a tiled floor, a ball's hit on a shallow path can come from the next tile's
   rounded corner instead, by rounding, with its normal turned by up to 3e-4 rad, and its point
-  as far below the floor: on 1 step in 10,000 at 10,000 steps a second. Boxes don't show it.
+  as far below the floor: on 1 step in 10,000 at 10,000 steps a second. Boxes don't show it. At
+  60 steps a second, a 3D ball that crosses a seam as it reaches the floor hits the next tile's
+  rounded edge first, and then the tile under it, as on 1 of `slide3d`'s 1024 scenes on 16 tiles:
+  with the edge's normal turned by 2.1e-4, it keeps 1.1e-4 more speed along the floor (#130).
 - Cast hits through support functions alone, with no ball to round by, as for a ball under an
   uneven bevy scale or a custom curved shape, in 2D and 3D: the normal comes from the ray
   cast's last separating line or plane, so at a curved contact it can be off by about the
@@ -178,6 +178,7 @@
 
 ## Done
 
+- `slide2d` and `slide3d`, benchmarks of `move_and_slide`: a box, a ball or an upright capsule running on a floor of 1, 4 or 16 tiles under gravity, which takes 122 to 168 ns on one and 1.32 to 1.76 µs on 16, 80 to 106 ns a tile (#130)
 - Released 0.7.10 on crates.io, which breaks nothing: the docs' Debug builds (#127), and a game's enum of shapes and polygons (#128) (#129)
 - `Shape2d`'s and `Shape3d`'s docs show a game's enum of them and polygons, `Shape(Shape2d)` and `Poly(Poly2d)`, by two arms in `support` and `primitive` each: two boxes in it take their formula, and a box and a polygon the separating axis test (#128)
 - The docs' Debug builds: the queries compile at the opt-level of the game's crate that calls them, not at its dependencies', and auburn forces its inlining only without debug assertions, so a ray's `toi` against a box in a debug build takes 67 ns in 2D, 30 with the game's crate at 1, and 18 with auburn built without them too, to release's 2.1 (#127)
@@ -187,4 +188,3 @@
 - A ball's and a capsule's `collides` and `penetrates` against a polyhedron, exact: the separating axis test of the ball's center or the capsule's segment, and GJK's distance where that is outside it. `penetrates` takes 0.09 to 0.19 times its time, 0.08 to 0.48 times parry's, and agrees with the randomized suite's truth to 1.2e-6 of the shapes' size, where EPA was off by up to 2.4e-3 (#123)
 - Released 0.7.8 on crates.io, which breaks nothing: a polyhedron's separating axis test, against a point, a box, a segment and another of up to 256 pairs of edge directions (#121) (#122)
 - A polyhedron's separating axis test: `Poly3d` against a point, a box, a segment and another polyhedron, up to 256 pairs of edge directions, as two ramps or a box and a rock. A point's queries take 32 to 91 ns, from 51 to 682, and a box's casts against a ramp 0.12 to 0.22 times their time, 0.23 to 0.62 times parry's. The randomized suite has polyhedra with faces of more than three corners (#121)
-- `polyhedra3d`, a benchmark of `Poly3d`'s pairs next to parry's `ConvexPolyhedron`, the numbers before its separating axis test: a ramp and a rock against a point, a ball, a box, an upright capsule and another of their kind. auburn's casts match the randomized suite's truth on every pair, where parry's are off by up to 1.2e-3 (#120)
