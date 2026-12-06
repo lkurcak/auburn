@@ -2,7 +2,14 @@
 
 ## Now
 
-1. [The seventh review](backlog/seventh-review.md), of the API and the choices since #109.
+1. Release 0.7.9 on crates.io, which breaks nothing: a ball's and a capsule's `collides` and
+   `penetrates` against a polyhedron, exact (#123).
+1. The randomized suite's truth for a polyhedron, cheaper. Since #117, 3D's suite takes most of
+   CI's test job, 130 to 233 s of 4.5 to 7.5 minutes, where it took 23 s on Linux before, and a
+   polyhedron's pairs take 87% of its slowest test, `toi_and_exit` under `Transform3d`: most of
+   it a ball's and a capsule's sweeps, each of 328 depths, a point's nearest over every triangle,
+   a six-sided face's 20 among them, and a segment's distance from every edge, the faces'
+   diagonals among them (seventh review).
 
 ## Later
 
@@ -19,9 +26,19 @@
   (owner, 2 Dec 2026).
 - Playground: step through GJK and EPA, drawing the simplex and the polytope at each
   iteration. Needs hooks in the algorithms.
-- Playground in 3D.
+- Playground in 3D. Drawing a `Poly3d` takes its faces, which its hull finds and doesn't keep
+  (seventh review).
 - Playground: polygons other than regular ones, with vertices to drag. Only convex ones:
-  `Poly2d::new` panics on others in debug builds.
+  `Poly2d::new` panics on others in debug builds, until it takes any points, as below.
+- With the next release that breaks the API: `Poly2d` takes any points, as the hull of them, as
+  `Poly3d` does, and gives its vertices by `vertices()`, in order around it, where a game reads
+  and writes them as the public field `points`, in the order it listed them (seventh review).
+- The docs say that the queries, being generic, compile at the opt-level of the game's crate that
+  calls them, not at the one it sets for its dependencies: the city's bake of 30 million rays
+  took 6.6 s at 0, and 0.8 at 1 or 3 (its `FRICTION.md`).
+- `Shape2d`'s and `Shape3d`'s docs show a game's enum of them and polygons, `Shape(Shape2d)` and
+  `Poly(Poly2d)`, which implements `support` and `primitive` by two arms each, in about 20 lines
+  (seventh review).
 - Save a playground scene as a PNG (egui_kittest snapshots), so an agent can look at a
   failing randomized case.
 - glam 0.33, as bevy 0.20 takes, and 0.34 only once bevy depends on it: auburn's own glam is
@@ -169,6 +186,7 @@
 
 ## Done
 
+- The seventh review, of the API and the choices since #109: 2D and 3D match but for `Poly2d`'s public `points`, which goes behind `vertices()` with the next release that breaks the API, #121's and #123's agreement between `collides` and the other queries is worth what it costs at `Vec3`, and 3D's randomized suite, which takes most of CI's test job since #117, goes cheaper next (#124)
 - A ball's and a capsule's `collides` and `penetrates` against a polyhedron, exact: the separating axis test of the ball's center or the capsule's segment, and GJK's distance where that is outside it. `penetrates` takes 0.09 to 0.19 times its time, 0.08 to 0.48 times parry's, and agrees with the randomized suite's truth to 1.2e-6 of the shapes' size, where EPA was off by up to 2.4e-3 (#123)
 - Released 0.7.8 on crates.io, which breaks nothing: a polyhedron's separating axis test, against a point, a box, a segment and another of up to 256 pairs of edge directions (#121) (#122)
 - A polyhedron's separating axis test: `Poly3d` against a point, a box, a segment and another polyhedron, up to 256 pairs of edge directions, as two ramps or a box and a rock. A point's queries take 32 to 91 ns, from 51 to 682, and a box's casts against a ramp 0.12 to 0.22 times their time, 0.23 to 0.62 times parry's. The randomized suite has polyhedra with faces of more than three corners (#121)
@@ -178,4 +196,3 @@
 - Released 0.7.6 on crates.io, which breaks nothing: `Shape3d`, any of auburn3d's built-in shapes, as 2D's `Shape2d` (#115) (#116)
 - `Shape3d`, any of auburn3d's built-in shapes, as 2D's `Shape2d`, for a game with 3D shapes of more than one kind: `enums3d` holds its pairs in it, and `penetrates` and the casts hand the other pairs of such shapes out of line, as `collides` does, so the basic pairs in it take 0.96 to 1.5 times their own types' time, but for `collides`, a call, up to 2.0 (#115)
 - Released 0.7.5 on crates.io, which breaks nothing: 2D's `move_and_slide` stops a slide that turns the move back, as 3D's does, so a ball comes to rest at the bottom of a valley (#113) (#114)
-- 2D's `move_and_slide` stops where a slide would turn the move back against the way it set out, as 3D's does (#93): a ball under gravity, dropped into a valley of slopes at 20° and 40°, comes to rest at the bottom within 2 s, at `vel` zero, where it went side to side for ever, by up to 1.6 mm a step. In 2D two obstacles meet at a point, so 2D's is 3D's on a scene drawn out along z (#113)

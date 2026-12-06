@@ -37,16 +37,16 @@ default branch, so it has to be true there.
   `AUBURN_RANDOMIZED_SCALE=20 cargo test --profile randomized --all-features -- --ignored`.
   The profile is release's with debug assertions on, which turns off the forced inlining
   below and checks auburn's `debug_assert`s: 2D's suite builds in 86 s at 2.0 GB, where
-  release takes about 11 minutes and 17 GB, and 3D's in 42 s at 1.3 GB, where release takes
-  about 3 minutes. They run as fast as in release, and give the same answers, since Rust
-  doesn't let inlining change a float's result.
+  release takes about 11 minutes and 17 GB, and 3D's in 64 s at 1.7 GB with its polyhedra,
+  where release took about 3 minutes before them (seventh review). They run as fast as in
+  release, and give the same answers, since Rust doesn't let inlining change a float's result.
 - auburn forces inlining by `#[cfg_attr(not(debug_assertions), inline(always))]`, never
   `#[inline(always)]` alone. The randomized suites use each query for every pair under every
   transformation, and in an unoptimized build nothing folds away the arms a pair never takes,
   so each use carried them all. 2D's suite took 31 s and 10.8 GB to compile before capsules,
   and 107 s and 27 GB with them, more than CI's runners have: built as CI builds it, it takes
-  15 s and 2.8 GB now, and 3D's 7 s and 1.7 GB (fifth review). The benchmarks' profile has no
-  debug assertions, and their code is the same to the byte (#76).
+  14 s and 2.8 GB now, and 3D's 11 s and 2.3 GB, with its polyhedra (seventh review). The
+  benchmarks' profile has no debug assertions, and their code is the same to the byte (#76).
 
 ## Benchmarks
 
@@ -775,6 +775,55 @@ The sixth review (agent, 5 Dec 2026, #109):
 - Every timing these notes and the backlog's Later give holds: on the nightly of the fifth
   review's run, every benchmark loop is the same as then. 28 of 3D's call EPA's `carve`, whose
   panic message #103's spelling made a byte shorter.
+
+The seventh review (agent, 6 Dec 2026, #124):
+
+- 2D and 3D have the same API still, but for what only one of them has, and for how a polygon and
+  a polyhedron give their vertices: `Poly2d` as a public field, `points`, in the order a game
+  listed them, and `Poly3d` by `vertices()`, the hull's. With the next release that breaks the
+  API, `Poly2d` takes any points too, and gives its hull's vertices by `vertices()`, in order
+  around it, as its test takes them: one name in 2D and 3D, no concave polygon, which debug
+  builds panic on and a game's dragged or generated vertices make, and room to keep what its
+  test takes beside them, as `Poly3d` keeps `Features`. A game that lists a convex polygon's
+  corners in order gets the polygon it listed.
+- A game that draws a polyhedron it made from a mesh draws the mesh. Only one made from points,
+  as a rock drawn at random, needs the hull's faces, which `Poly3d` finds and doesn't keep: they
+  come with the first game, or the playground in 3D, that draws one. No game of the owner's has
+  a polyhedron yet.
+- A game with polygons beside the other shapes wraps `Shape2d` or `Shape3d` in an enum of its
+  own, `Shape(Shape2d)` and `Poly(Poly2d)`, and implements `support` and `primitive` by two arms
+  each: about 20 lines, which work in both crates, tried in a crate of their own. That is no more
+  than it should write, as `Shape2d` stays `Copy` (fourth review). The docs say to make one, and
+  can show it.
+- The city's walker, caught between a mover and a wall, ends up in one of them by as much as the
+  room is short, and asks `penetrates` how deep, in 8 lines, after a step in which something
+  stopped a push, at no cost that shows (its `FRICTION.md`). `Slide` says nothing of what it
+  started in or ended in: a field for that waits for a game that needs what `penetrates` can't
+  tell, as the walker dies first.
+- The queries are generic, so they compile at the opt-level of the game's crate that calls them,
+  not at the one it sets for its dependencies: the city's bake took 6.6 s at 0, and 0.8 at 1 or
+  3. auburn can't change that, and its docs can say so.
+- #121's one limit of edge pairs for every query, and #123's test of a ball's and a capsule's
+  core, keep `collides` in agreement with the casts at rest and with `penetrates`, and are worth
+  what they cost: at `Vec3`, a box's `collides` against a rock takes 249 ns, to GJK's 152 before
+  #121, and a capsule's 215, to 170 before #123, as those pull requests found, but where a game
+  turns its rocks, under `Transform3d`, they take 283 and 241, to GJK's 315 and 368. At `Vec3`,
+  parry's take 259 and 294.
+- 3D's randomized suite takes most of CI's test job since #117: on Linux 23 s of it before #117,
+  86 after, and 130 to 170 since #121, and on macOS up to 233, of a job that takes 4.5 to 7.5
+  minutes on each system, where it took 1.5 to 4.5. A polyhedron's pairs take 87% of its slowest
+  test, `toi_and_exit` under `Transform3d`, most of it the truth's sweeps of a ball and a
+  capsule, each of 328 depths, a point's nearest over every triangle and a segment's distance from
+  every edge. So the truth goes cheaper next. In the `randomized` profile, at 20 times the cases,
+  the suite passes in 32 s, as #121's did in 36.
+- #111, #113 and #115 hold: `features.yml` checks the one error, 2D's valley tests pass, and the
+  basic pairs in a `Shape3d` take #115's time, as `enums3d`'s loops are #115's.
+- Every timing these notes and the backlog's Later give holds: on the nightly of the sixth
+  review's run, every 2D benchmark loop, and every 3D one of the basic pairs, the segments and
+  the capsules, is the same as then, but for two turned boxes' `toi` under `Transform3d`, which
+  #121 timed as before. 18 of `segments3d`'s and 20 of `enums3d`'s call EPA's `carve`, whose rare
+  growth of a vector LLVM now shares with `Poly3d`'s hull, and 5 of `enums3d`'s `toi_of_types` of
+  two boxes, which holds that `toi`.
 
 ## Reviews
 
