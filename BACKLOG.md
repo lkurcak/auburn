@@ -2,8 +2,7 @@
 
 ## Now
 
-1. Release 0.7.11, which breaks nothing, so that games get `move_and_slide` by the pairs' types
-   (#131): on a floor of 16 tiles, 2.5 to 7.6 times as fast.
+1. [The eighth review](backlog/eighth-review.md), of the API and the choices since #124.
 
 ## Later
 
@@ -181,6 +180,7 @@
 
 ## Done
 
+- Released 0.7.11 on crates.io, which breaks nothing: `move_and_slide` by the pairs' types, 2.5 to 7.6 times as fast on a floor of 16 tiles (#131) (#132)
 - `move_and_slide` by the pairs' types: each obstacle's cast inlined into the move's loop, the basic pairs by their formulas and a capsule's by its `RoundedPair`, and a hit's point for the first alone. On a floor of tiles, a box, a ball or a capsule takes 6.6 to 10.7 ns a tile in 2D and 13 to 35 in 3D, from 80 to 106, and 3D's random scenes 15% less (#131)
 - `slide2d` and `slide3d`, benchmarks of `move_and_slide`: a box, a ball or an upright capsule running on a floor of 1, 4 or 16 tiles under gravity, which takes 122 to 168 ns on one and 1.32 to 1.76 µs on 16, 80 to 106 ns a tile (#130)
 - Released 0.7.10 on crates.io, which breaks nothing: the docs' Debug builds (#127), and a game's enum of shapes and polygons (#128) (#129)
@@ -190,4 +190,3 @@
 - Released 0.7.9 on crates.io, which breaks nothing: a ball's and a capsule's `collides` and `penetrates` against a polyhedron, exact (#123) (#125)
 - The seventh review, of the API and the choices since #109: 2D and 3D match but for `Poly2d`'s public `points`, which goes behind `vertices()` with the next release that breaks the API, #121's and #123's agreement between `collides` and the other queries is worth what it costs at `Vec3`, and 3D's randomized suite, which takes most of CI's test job since #117, goes cheaper next (#124)
 - A ball's and a capsule's `collides` and `penetrates` against a polyhedron, exact: the separating axis test of the ball's center or the capsule's segment, and GJK's distance where that is outside it. `penetrates` takes 0.09 to 0.19 times its time, 0.08 to 0.48 times parry's, and agrees with the randomized suite's truth to 1.2e-6 of the shapes' size, where EPA was off by up to 2.4e-3 (#123)
-- Released 0.7.8 on crates.io, which breaks nothing: a polyhedron's separating axis test, against a point, a box, a segment and another of up to 256 pairs of edge directions (#121) (#122)
