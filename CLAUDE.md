@@ -646,6 +646,33 @@ The randomized suite's truth, cheaper (agent, 6 Dec 2026, #126):
   the pair, as a polyhedron's pairs did: worked out for each depth, two boxes' casts took 8 times
   as long.
 
+`move_and_slide` by the pairs' types (agent, 6 Dec 2026, #131):
+
+- Each obstacle's cast in a move, and the start's test of whether the shape is in it, is inlined
+  into the move's loop, which finds the moving shape's form before it, so that LLVM knows which
+  pair it is: the basic pairs by their own formulas, by an `if` on `Shape::BASIC`, as the queries
+  take them, a capsule's pairs and a ball's against a segment by the `RoundedPair` of the grown
+  shapes, and an enum's points, balls and boxes by the basic pairs' formulas. Only the casts
+  through support functions are out of line. On a floor of tiles, a box takes 6.6 ns a tile in 2D
+  and 13 in 3D, a ball 9.3 and 21, and an upright capsule 10.7 and 35, from 80 to 106 (`slide2d`,
+  `slide3d`): 0.17 µs to 0.73 on 16 tiles, from 1.32 to 1.79.
+- Out of line, 2D's `grown_hit` took every pair's arms of the matches on the forms, as it took the
+  moving shape's form by reference, and 3D's called the matches on the grown forms, which took
+  them by reference. Inlined, a 2D capsule still took 68 ns a tile, as growing its forms copied
+  each tile's box into a form, and into the pair of grown forms, and read it back: the
+  `RoundedPair` is built from the forms as they are, with the skin on its radius, summed as the
+  grown forms' would be.
+- A hit finds its point only once it is the move's first, by `hit_point`, from the move after
+  which the shape would touch but for the skin: each tile a capsule stood on gave one, by
+  `rounded_contact_point`, a call that takes the forms by reference, and a 2D capsule took 24 ns a
+  tile. A cast through support functions finds its point as it goes, and keeps it.
+- What is left in 3D is the formula: a ball's path down onto the floor meets each tile ahead of it
+  beside an edge, as a cast looks ahead as far as it takes, and `rounded_edges_touch` takes 38% of
+  its time, `ball_cuboid_touch` 34% more.
+- 3D's random scenes, `scenes::never_ends_in_an_obstacle` in `tests/slide.rs`, a game's own enum
+  of shapes under `Transform3d`, take 10.8 ms in a release build, to 12.7, and 2D's 4.3, to 5.8,
+  process start included. The queries' loops are `main`'s.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 

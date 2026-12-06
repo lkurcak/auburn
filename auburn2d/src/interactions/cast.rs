@@ -393,7 +393,7 @@ pub(super) fn touch(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<Touc
 
 /// [`touch`] for points, balls and boxes: `None` for any other pair.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn basic_touch(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<Touch>> {
+pub(super) fn basic_touch(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<Touch>> {
     use Form::{Ball, Point, Rect};
     Some(match (a, b) {
         (Point(p), Point(q)) => Touch::from_span(point_point(*p, *q, vel), vel),
@@ -531,7 +531,7 @@ pub(super) fn contact_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec
 
 /// [`contact_point`] for points, balls and boxes.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn basic_contact_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec2) -> Vec2 {
+pub(super) fn basic_contact_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec2) -> Vec2 {
     use Form::{Ball, Point, Rect};
     match (a, b) {
         (_, Point(q)) => *q,
@@ -981,6 +981,51 @@ impl RoundedPair {
         }
     }
 
+    /// The pair `a` and `b`, with `a` grown by `skin`, if it is one of those, as
+    /// `move_and_slide` grows it: a point grown by it is a ball, a ball and a capsule take it on
+    /// their radius, and a box is a box rounded by it, as a capsule is its box rounded by its
+    /// radius. `None` for any other pair, as for points, balls and boxes against each other.
+    ///
+    /// Its radius is the grown shapes', summed as [`of`](Self::of) sums them: built from the
+    /// grown forms, the pair took a capsule's moves on a floor of tiles to 68 ns a tile, as each
+    /// tile's box was copied into a form, and into the pair of grown forms, and read back.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn grown(a: &Form<'_>, b: &Form<'_>, skin: f32) -> Option<Self> {
+        use Form::{Ball, Point, Rounded, Segment};
+        let pair = |point, radius, rect, swapped| {
+            Some(Self {
+                point,
+                radius,
+                rect,
+                swapped,
+            })
+        };
+        // `c`'s center against `d` widened by `c`, if they turn alike, as `pair_with_capsule`
+        // has it.
+        let aligned = |c: &Rect, d: &Rect, radius| {
+            (c.rot == d.rot).then(|| Self {
+                point: c.center,
+                radius,
+                rect: d.widened(c.half),
+                swapped: false,
+            })
+        };
+        match (a, b) {
+            (Point(p), Rounded(rect, r)) => pair(*p, skin + r, *rect, false),
+            (Point(p), Segment(segment)) => pair(*p, skin, segment.as_box(), false),
+            (Ball(p, s), Rounded(rect, r)) => pair(*p, (s + skin) + r, *rect, false),
+            (Ball(p, r), Segment(segment)) => pair(*p, r + skin, segment.as_box(), false),
+            (Form::Rect(c), Rounded(d, r)) => aligned(c, d, skin + r),
+            (Form::Rect(c), Segment(segment)) => aligned(c, &segment.as_box(), skin),
+            (Rounded(rect, r), Point(q)) => pair(*q, r + skin, *rect, true),
+            (Rounded(rect, r), Ball(q, s)) => pair(*q, (r + skin) + s, *rect, true),
+            (Rounded(c, r), Rounded(d, s)) => aligned(c, d, (r + skin) + s),
+            (Rounded(c, r), Form::Rect(d)) => aligned(c, d, r + skin),
+            (Rounded(c, r), Segment(segment)) => aligned(c, &segment.as_box(), r + skin),
+            _ => None,
+        }
+    }
+
     /// Whether the shapes overlap (touching counts).
     #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn overlaps(&self) -> bool {
@@ -1001,7 +1046,7 @@ impl RoundedPair {
 
     /// How `a`, moving at `vel`, first touches `b` from now on.
     #[cfg_attr(not(debug_assertions), inline(always))]
-    fn touch(&self, vel: Vec2) -> Option<Touch> {
+    pub(super) fn touch(&self, vel: Vec2) -> Option<Touch> {
         if self.swapped {
             ball_rect_touch(self.point, self.radius, &self.rect, -vel).map(Touch::swapped)
         } else {
