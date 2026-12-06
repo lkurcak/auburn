@@ -136,6 +136,31 @@
 //! ```toml
 //! auburn3d = { version = "0.7", default-features = false, features = ["bevy"] }
 //! ```
+//!
+//! # Debug builds
+//!
+//! The queries are generic, so most of their code compiles in the game's crate that calls them, at
+//! its own `opt-level`, not at the one it sets for its dependencies. With those at 3 and its own at
+//! a debug build's 0, a ray's [`toi`](prelude::Collider::toi) against a box, in a loop of them,
+//! takes 87 ns, where a release build takes 3.2. A game with many queries a frame sets its own
+//! crate's to 1, where the ray takes 26 ns, and builds auburn3d without debug assertions, where it
+//! takes 12: auburn3d forces its queries' parts inline only without them, and with them checks what
+//! it is given, such as that a polyhedron's points are finite.
+//!
+//! ```toml
+//! [profile.dev]
+//! opt-level = 1
+//!
+//! [profile.dev.package."*"]
+//! opt-level = 3
+//!
+//! [profile.dev.package.auburn3d]
+//! debug-assertions = false
+//! ```
+//!
+//! Most of the rest is cargo's incremental compilation, which a debug build takes, and which keeps
+//! the queries' parts out of line: with `incremental = false` too, the ray takes 3.7 ns, but each
+//! build compiles the game's crate whole.
 
 #![deny(clippy::mod_module_files)]
 #![warn(missing_docs)]
