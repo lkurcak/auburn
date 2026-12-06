@@ -2,8 +2,12 @@
 
 ## Now
 
-1. Release 0.7.10, which breaks nothing, so that docs.rs has the docs' Debug builds (#127) and a
-   game's enum of shapes and polygons (#128).
+1. `move_and_slide` in the benchmarks, in 2D and 3D: a character running on a floor of tiles,
+   with gravity. Measured by hand on a busy machine, a box or a ball standing on the floor and
+   running takes about 70 ns a call on one tile and 330 ns on 16, about 7 ns a tile each time it
+   goes through them: three times, once to move out of what it starts in, and once for each hit
+   and the move after it. Every candidate hit works out its contact point, though only the first
+   one's is kept.
 
 ## Later
 
@@ -51,12 +55,6 @@
 - At a seam of a tiled floor, a ball's hit on a shallow path can come from the next tile's
   rounded corner instead, by rounding, with its normal turned by up to 3e-4 rad, and its point
   as far below the floor: on 1 step in 10,000 at 10,000 steps a second. Boxes don't show it.
-- `move_and_slide` in the benchmarks: a character running on a floor of tiles, with gravity.
-  Measured by hand on a busy machine, a box or a ball standing on the floor and running takes
-  about 70 ns a call on one tile and 330 ns on 16, about 7 ns a tile each time it goes through
-  them: three times, once to move out of what it starts in, and once for each hit and the
-  move after it. Every candidate hit works out its contact point, though only the first
-  one's is kept.
 - Cast hits through support functions alone, with no ball to round by, as for a ball under an
   uneven bevy scale or a custom curved shape, in 2D and 3D: the normal comes from the ray
   cast's last separating line or plane, so at a curved contact it can be off by about the
@@ -180,6 +178,7 @@
 
 ## Done
 
+- Released 0.7.10 on crates.io, which breaks nothing: the docs' Debug builds (#127), and a game's enum of shapes and polygons (#128) (#129)
 - `Shape2d`'s and `Shape3d`'s docs show a game's enum of them and polygons, `Shape(Shape2d)` and `Poly(Poly2d)`, by two arms in `support` and `primitive` each: two boxes in it take their formula, and a box and a polygon the separating axis test (#128)
 - The docs' Debug builds: the queries compile at the opt-level of the game's crate that calls them, not at its dependencies', and auburn forces its inlining only without debug assertions, so a ray's `toi` against a box in a debug build takes 67 ns in 2D, 30 with the game's crate at 1, and 18 with auburn built without them too, to release's 2.1 (#127)
 - The randomized suite's truth for a polyhedron, cheaper: its faces as polygons, found once in its own frame, only the faces and edges that can be nearest, and 147 depths a sweep, where it took 328. 3D's suite takes 44 s on CI's Linux, from 194, and 37 to 41 on macOS and Windows, from 170 to 204, with the same cases (#126)
@@ -189,4 +188,3 @@
 - Released 0.7.8 on crates.io, which breaks nothing: a polyhedron's separating axis test, against a point, a box, a segment and another of up to 256 pairs of edge directions (#121) (#122)
 - A polyhedron's separating axis test: `Poly3d` against a point, a box, a segment and another polyhedron, up to 256 pairs of edge directions, as two ramps or a box and a rock. A point's queries take 32 to 91 ns, from 51 to 682, and a box's casts against a ramp 0.12 to 0.22 times their time, 0.23 to 0.62 times parry's. The randomized suite has polyhedra with faces of more than three corners (#121)
 - `polyhedra3d`, a benchmark of `Poly3d`'s pairs next to parry's `ConvexPolyhedron`, the numbers before its separating axis test: a ramp and a rock against a point, a ball, a box, an upright capsule and another of their kind. auburn's casts match the randomized suite's truth on every pair, where parry's are off by up to 1.2e-3 (#120)
-- `Poly3d`, a convex polyhedron, the hull of the points it is made of, in any order, as 2D's `Poly2d`: every query takes it through support functions, as a game's own shape, with its volume and bounding box, and the randomized suite checks its pairs at 20 times the cases (#117)
