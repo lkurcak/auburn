@@ -54,8 +54,8 @@ default branch, so it has to be true there.
   the basic pairs in `queries2d` and `queries3d`, the pairs a game has most of segments and
   capsules in `segments2d` and `segments3d`, the basic pairs held in an enum of shapes in
   `enums2d` and `enums3d`, and a polyhedron's pairs, with no formula, in `polyhedra3d`, and
-  `move_and_slide` alone, a character running on a floor of tiles, in `slide2d` and `slide3d`
-  ([`benches/README.md`](benches/README.md)). For a change to a query's speed, or a move's, run
+  `move_and_slide` alone, a character running on a floor of tiles, in `slide2d` and `slide3d`,
+  and on a slope of prisms in `slide3d` ([`benches/README.md`](benches/README.md)). For a change to a query's speed, or a move's, run
   the benchmarks it touches before and after it (`-- --save-baseline before`, then `-- --baseline
   before`) and put the numbers in the pull request.
 - Run them on a quiet machine: another busy process inflates every time. `cat /proc/loadavg`
@@ -672,6 +672,46 @@ The randomized suite's truth, cheaper (agent, 6 Dec 2026, #126):
 - 3D's random scenes, `scenes::never_ends_in_an_obstacle` in `tests/slide.rs`, a game's own enum
   of shapes under `Transform3d`, take 10.8 ms in a release build, to 12.7, and 2D's 4.3, to 5.8,
   process start included. The queries' loops are `main`'s.
+
+A ball's and a capsule's casts against a polyhedron (agent, 6 Dec 2026, #134):
+
+- A ball is its center rounded by its radius, and a capsule its segment rounded by its own, so each
+  cast sweeps that core across the slabs of the polyhedron's faces, each widened by the radius
+  (`Features::face_lanes`), and where it doesn't touch a face as it enters the last of them, on to
+  the edges and corners, rounded by the radius (`Features::segments` and the vertices): each a
+  quadratic, a point's path into a cylinder or a ball, and for a capsule, its ends into them, the
+  corners into its side, and its side onto the edges' where their lines are nearest. Those last
+  are the faces across the segment and an edge that `collides` takes the cross products for, so
+  the sweep takes the polyhedron's faces alone. It is exact but for grazes, and agrees with the
+  randomized suite's truth at 100 times the cases.
+- Each face, edge and corner is worked out 8 at a time, with no branch, and the first picked by a
+  select, as a polyhedron's span is: with a branch for each, the edges and corners took about
+  0.5 µs a use for a ball against a ramp.
+- Where the core, moved back by the radius across the face it is crossing, meets the polyhedron,
+  only that face's slab is widened by a rounding, and a core past another face's goes on to the
+  edges and corners. Widened too, the slab of a face nearly in the plane of the one crossed let a
+  ball's center 2.4e-3 past the edge between them, and the normal came out 4e-3 rad off.
+- Overlapping now, `toi` answers without GJK: the core is in the polyhedron, or within the radius
+  across the face that has it furthest out, or of an edge or a corner. `cast` takes the way out
+  from `rounded_way_out`, with GJK's distance outside, as `penetrates` does: a capsule nearly
+  square on to a face, and overhanging its edge, is nearest the edge, and the face's normal as the
+  way out was off by 2e-5 at 100 times the cases. At rest, each cast takes `collides`' answer, as
+  before.
+- `move_and_slide` takes them for a point, a ball or a capsule against a polyhedron, with the
+  skin on the radius, by `polyhedra::grown`, after an `if` on `Shape::POLYHEDRON` in
+  `grown_support_hit`, out of line, as the casts through support functions were.
+- At `Vec3`, a ball's `toi` against a ramp takes 123 ns, from 791, and an upright capsule's 214,
+  from 1154, and against a rock 202 and 421, from 768 and 1274. Their casts take 0.11 to 0.52
+  times their time on `main`, and 0.06 to 0.28 times parry's. On a slope of prisms (`slide3d`),
+  `move_and_slide` takes 0.09 to 0.23 times its time: an upright capsule 0.88 µs on 2 prisms, from
+  6.6, and 9.3 on 32, from 40.7. The other benchmarks time as on `main`, within 4%, and their
+  loops are `main`'s, but the polyhedron's other pairs' casts, which call functions that changed,
+  and two turned boxes' `toi_and_exit` under `Transform3d`, whose moves LLVM picked otherwise,
+  with the same jumps and calls: 137 ns, to 140.
+- A polyhedron's contact point, `touching`, takes two sides as parallel where the gap between them
+  changes by no more than a rounding along the longer: a capsule's segment beside an edge crossed
+  it, by rounding, anywhere along them, and a cast at rest put the point 0.08 outside the
+  polyhedron, on `main` too.
 
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:

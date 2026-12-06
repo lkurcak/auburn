@@ -445,9 +445,9 @@ fn slides_down_a_slope() {
     check("capsule", at, slide, CAPSULE.at(&end).collides(&slope[0]));
 }
 
-/// A ball's casts against a polyhedron go through the support functions, as against a shape of
-/// the game's own: a ball slides down a slope that is the corners of a box as it does down the
-/// box.
+/// A ball's and a capsule's casts against a polyhedron take its test of their cores, a point and a
+/// segment, grown by the skin: they slide down a slope that is the corners of a box as they do down
+/// the box.
 #[test]
 fn slides_down_a_polyhedron() {
     let turn = Quat::from_rotation_z(30f32.to_radians());
@@ -468,6 +468,16 @@ fn slides_down_a_polyhedron() {
         "{slide:?}"
     );
     assert!(!ball.at(&(at + slide.moved)).collides(&slope[0]));
+    let at = Transform3d::from_rotation(turn).with_translation(normal * (0.9 + rest(0.3)));
+    let slide = CAPSULE.at(&at).move_and_slide(slope, gravity, 1.0);
+    assert!((slide.vel - along).length() < 1e-4, "{slide:?}");
+    assert!((slide.moved - along).length() < 1e-3, "{slide:?}");
+    assert!(
+        (slide.hits()[0].normal - normal).length() < 1e-4,
+        "{slide:?}"
+    );
+    let end = at.with_translation(at.translation + slide.moved);
+    assert!(!CAPSULE.at(&end).collides(&slope[0]));
 }
 
 #[test]

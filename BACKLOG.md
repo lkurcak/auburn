@@ -2,9 +2,8 @@
 
 ## Now
 
-1. [A ball's and a capsule's casts against a polyhedron](backlog/rounded-casts-poly.md), by a
-   test of their own: the city's walker spends its steps on its slopes there, 18 µs a step, to
-   0.5 among boxes (eighth review).
+1. Release 0.7.12, which breaks nothing: a ball's and a capsule's casts against a polyhedron, and
+   `move_and_slide`'s, by a sweep of their own (#134).
 
 ## Later
 
@@ -56,7 +55,10 @@
   as far below the floor: on 1 step in 10,000 at 10,000 steps a second. Boxes don't show it. At
   60 steps a second, a 3D ball that crosses a seam as it reaches the floor hits the next tile's
   rounded edge first, and then the tile under it, as on 1 of `slide3d`'s 1024 scenes on 16 tiles:
-  with the edge's normal turned by 2.1e-4, it keeps 1.1e-4 more speed along the floor (#130).
+  with the edge's normal turned by 2.1e-4, it keeps 1.1e-4 more speed along the floor (#130). On
+  `slide3d`'s slope of prisms, all of whose tops are in one plane, a ball's hit at the seam of a
+  cell's two triangles came from the rounded edge of either, with its normal turned by 3e-4 rad,
+  on 1 scene of 1024 on 8 prisms, and through the support functions, before #134, by 2e-3 on 2.
 - In 3D, a ball on a floor of tiles takes 21 ns a tile in `move_and_slide`, and an upright capsule
   35, to a box's 13 (`slide3d`): their paths down onto the floor meet each tile ahead beside an
   edge, as a cast looks ahead as far as it takes, and `rounded_edges_touch` takes 38% of the
@@ -164,6 +166,12 @@
 - At 1000 times the cases, `cast::transform2d_huge` fails on two `Poly2d`s some 10,000 across:
   the cast's point is 82 outside `a` and 2.7e-3 outside `b`, at the right time, though the line
   across the normal cuts only 1.9e-3 into them. It fails on `main` too (#72).
+- A box's `move_and_slide` against a polyhedron goes through the support functions, as a box grown
+  by the skin is rounded, where its queries take the separating axis test (#121), and a point's,
+  a ball's and a capsule's the polyhedron's test of their cores (#134).
+- At 100 times the cases, 3D's randomized suite fails on one box–polyhedron `cast` in 30,000,
+  under `ScaleTranslate3d`, and on one of two polyhedra's under `Transform3d` and one under a
+  mirrored bevy `Transform`, on `main` too (#134).
 - `diff-loops.py` reads the assembly of a build of its own, with `--emit=asm`, which can differ
   from the binary the benchmark runs: in #123, the binary called a `&mut` closure's shim for each
   of a polyhedron's faces, out of line, and box–rock `penetrates` took 340 ns, to 322, where the
@@ -192,6 +200,7 @@
 
 ## Done
 
+- A ball's and a capsule's casts against a polyhedron, and `move_and_slide`'s, by a sweep of the core across the faces' slabs, widened by the radius, and onto the edges and corners: 0.11 to 0.52 times their time at `Vec3` and under `Transform3d`, and 0.06 to 0.28 times parry's, and on `slide3d`'s new slope of prisms 0.09 to 0.23 (#134)
 - The eighth review, of the API and the choices since #124: no public item since 0.7.8, and 0.8.0 not due; #126, #130 and #131 hold, and in the city, #131 takes Downtown's wanderer from 10.2 ms to 7.3, where on its Highlands' slopes the walker's steps go to a capsule's casts against a polyhedron, next (#133)
 - Released 0.7.11 on crates.io, which breaks nothing: `move_and_slide` by the pairs' types, 2.5 to 7.6 times as fast on a floor of 16 tiles (#131) (#132)
 - `move_and_slide` by the pairs' types: each obstacle's cast inlined into the move's loop, the basic pairs by their formulas and a capsule's by its `RoundedPair`, and a hit's point for the first alone. On a floor of tiles, a box, a ball or a capsule takes 6.6 to 10.7 ns a tile in 2D and 13 to 35 in 3D, from 80 to 106, and 3D's random scenes 15% less (#131)
@@ -201,4 +210,3 @@
 - The docs' Debug builds: the queries compile at the opt-level of the game's crate that calls them, not at its dependencies', and auburn forces its inlining only without debug assertions, so a ray's `toi` against a box in a debug build takes 67 ns in 2D, 30 with the game's crate at 1, and 18 with auburn built without them too, to release's 2.1 (#127)
 - The randomized suite's truth for a polyhedron, cheaper: its faces as polygons, found once in its own frame, only the faces and edges that can be nearest, and 147 depths a sweep, where it took 328. 3D's suite takes 44 s on CI's Linux, from 194, and 37 to 41 on macOS and Windows, from 170 to 204, with the same cases (#126)
 - Released 0.7.9 on crates.io, which breaks nothing: a ball's and a capsule's `collides` and `penetrates` against a polyhedron, exact (#123) (#125)
-- The seventh review, of the API and the choices since #109: 2D and 3D match but for `Poly2d`'s public `points`, which goes behind `vertices()` with the next release that breaks the API, #121's and #123's agreement between `collides` and the other queries is worth what it costs at `Vec3`, and 3D's randomized suite, which takes most of CI's test job since #117, goes cheaper next (#124)

@@ -19,9 +19,13 @@ positions and turned by a `Transform2d`/`Transform3d`.
   formula: a game's would be the separating axis test, which auburn takes for a point and a box
   against either, and two ramps, but not for two rocks, which have too many pairs of edges (#121).
   A ball's and a capsule's `collides` and `penetrates` take it for the ball's center and the
-  capsule's segment, and GJK's distance where that isn't in the polyhedron (#123).
+  capsule's segment, and GJK's distance where that isn't in the polyhedron (#123), and their
+  casts sweep the center or the segment across the slabs of the faces, widened by the radius, and
+  onto the edges and corners, rounded by it (#134).
 - `slide2d` and `slide3d` time `move_and_slide`, as a game moves its player on every step: a
-  box, a ball or an upright capsule running on a floor of 1, 4 or 16 tiles, under gravity. parry
+  box, a ball or an upright capsule running on a floor of 1, 4 or 16 tiles, under gravity, and in
+  3D a ball and an upright capsule running on a slope of 2, 8 or 32 prisms, as a game's land of
+  heights is (#134). parry
   has no such move, and a game's own would be a loop of casts, as auburn's is, so they time
   auburn alone, for what a change to it gains.
 
@@ -35,7 +39,8 @@ cargo bench -p auburn-benches -- --baseline before        # each one's change si
 
 Each benchmark's id is `<2d|3d>/<query>/<moving shape>-<other shape>/<transformation>/<who>`,
 with `auburn`, `parry` or `formula` last. `move_and_slide`'s is
-`<2d|3d>/move_and_slide/<character>-tiles/<tiles>/auburn`. The time criterion gives is for one
+`<2d|3d>/move_and_slide/<character>-tiles/<tiles>/auburn`, and on the slope
+`3d/move_and_slide/<character>-prisms/<prisms>/auburn`. The time criterion gives is for one
 query, or one move.
 
 ## What they time
@@ -70,6 +75,11 @@ query, or one move.
   with gravity's pull of one step of 1/60 s, so it hits the floor and runs on along it: the move
   goes through the tiles three times, for what it starts in, for the hit, and for the move along
   the floor after it. A game hands it the tiles near the character, from a grid of its own.
+  The slope rises by 1/4 along x and 1/8 along z, about 15.6°, over a square of 1, 2 or 4 cells
+  of side 1 a side, each two triangles, with a `Poly3d` prism under each, down to 1 below it, as
+  the city's Highlands are. The character stands where a move straight into it leaves it, and
+  runs along it at a speed drawn up to 8, pushed into it by one step of gravity's pull, so it
+  hits the slope and runs on along it, up or down.
 - **auburn** through its public API, as a game calls it: `a.at(&pos).collides(&b.at(&pos))`.
 - **parry** 0.31 through its public query functions: `intersection_test`, `contact`, and
   `cast_shapes` for `toi` and `cast`, or a point query and a ray cast for a point, as parry

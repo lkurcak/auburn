@@ -4,7 +4,10 @@
 //! Against a ball and a capsule, whether they overlap and the shortest move that parts them, by
 //! the test of the core, a ball's center or a capsule's segment, where it is in the polyhedron,
 //! and by GJK's distance where it isn't, as for a capsule against a turned box: see
-//! [`rounded_way_out`].
+//! [`rounded_way_out`]. Their casts sweep the core across the slabs of the polyhedron's faces,
+//! each widened by the radius, and on to its edges and corners, rounded by it, where it doesn't
+//! touch a face as it enters the last slab: see [`RoundedCast`]. `move_and_slide` takes them too,
+//! by [`grown`], with the skin on the radius.
 //!
 //! The axes are the polyhedron's faces' normals, the other shape's, if it has faces, and the cross
 //! products of an edge of each, in the polyhedron's frame, or for two polyhedra in `b`'s: a
@@ -24,12 +27,12 @@
 //! [`Shape::POLYHEDRON`], so that rustc leaves it out of every other pair's code.
 
 use crate::algorithm::toi::nearest_to_origin;
-use crate::cast::{CastHit, from_span, is_at_rest};
+use crate::cast::{CastHit, direction_and_speed, from_span, is_at_rest, unit};
 use crate::collider::Collider;
 use crate::interactions::cast::{Cuboid, Form, Segment};
 use crate::interactions::generic::length_and_direction;
 use crate::interactions::separating_axes::{self, Axes, Facing, Frame, TOLERANCE};
-use crate::shape::poly3d::{self, Features};
+use crate::shape::poly3d::{self, Features, LANES};
 use crate::shape::{Poly3d, Primitive, Shape};
 use crate::transformation::Transformation3d;
 use crate::{Mat3, Quat, Vec2, Vec3};
@@ -95,13 +98,9 @@ where
     Some(way_out.map(|v| if swapped { -v } else { v }))
 }
 
-/// When `a`, moving at `vel`, given as its three components, overlaps `b`, over all of time, for
-/// a polyhedron's pair that [`pays`]: from when to when, `None` inside if never, and `None`
-/// outside for any other pair. The casts take `vel` so, as the out-of-line copies in
-/// [`cast`](super::cast) do.
-///
-/// A ball's and a capsule's pairs are `None` outside too, and go through support functions, but
-/// at rest, where they take `collides`' answer, so that the two agree.
+/// When `a`, moving at `vel`, overlaps `b`, over all of time, for a polyhedron's pair that
+/// [`pays`] but a ball's and a capsule's, which [`Rounded`] casts: from when to when, `None`
+/// inside if never, and `None` outside for any other pair.
 fn span<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
     b: &Collider<'_, S2, T2>,
@@ -114,11 +113,6 @@ where
     T2: Transformation3d,
 {
     use separating_axes::slabs;
-    if let Some((pair, _)) = rounded(a, b) {
-        // Overlapping at rest is overlapping over all of time.
-        let all_of_time = (f32::NEG_INFINITY, f32::INFINITY);
-        return is_at_rest(vel).then(|| pair.way_out().map(|_| all_of_time));
-    }
     let (pair, swapped) = pair(a, b)?;
     // `b` moving at `-vel` is `a` moving at `vel`.
     let vel = if swapped { -vel } else { vel };
@@ -132,7 +126,8 @@ where
 }
 
 /// [`Collider::toi`] for a polyhedron's pair that [`pays`], with `vel` as its three components:
-/// `None` outside for any other pair.
+/// `None` outside for any other pair. The casts take `vel` so, as the out-of-line copies in
+/// [`cast`](super::cast) do.
 #[inline(never)]
 pub(super) fn toi<S1, S2, T1, T2>(
     a: Collider<'_, S1, T1>,
@@ -147,7 +142,12 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    span(&a, &b, Vec3::new(x, y, z)).map(from_span::toi)
+    let vel = Vec3::new(x, y, z);
+    if let Some((pair, swapped)) = rounded(&a, &b) {
+        // `b` moving at `-vel` is `a` moving at `vel`.
+        return Some(pair.toi(if swapped { -vel } else { vel }));
+    }
+    span(&a, &b, vel).map(from_span::toi)
 }
 
 /// [`Collider::toi_and_exit`] as [`toi`] has it.
@@ -165,13 +165,17 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    span(&a, &b, Vec3::new(x, y, z)).map(from_span::toi_and_exit)
+    let vel = Vec3::new(x, y, z);
+    if let Some((pair, swapped)) = rounded(&a, &b) {
+        return Some(pair.toi_and_exit(if swapped { -vel } else { vel }));
+    }
+    span(&a, &b, vel).map(from_span::toi_and_exit)
 }
 
 /// [`Collider::cast`] as [`toi`] has it: when `a` and `b` first touch from now on, the normal of
 /// the slab that `a` enters last, and where they touch, by [`contact_point`]. If they overlap
-/// now, they part by the shortest move instead. A ball's and a capsule's pairs at rest, as
-/// [`span`] has them, by [`rounded_hit`].
+/// now, they part by the shortest move instead. A ball's and a capsule's pairs by
+/// [`Rounded::hit`].
 #[inline(never)]
 pub(super) fn hit<S1, S2, T1, T2>(
     a: Collider<'_, S1, T1>,
@@ -197,10 +201,7 @@ where
     }
     let vel = Vec3::new(x, y, z);
     let (hit, swapped) = if let Some((pair, swapped)) = rounded(&a, &b) {
-        if !is_at_rest(vel) {
-            return None;
-        }
-        (pair.hit(), swapped)
+        (pair.hit(if swapped { -vel } else { vel }), swapped)
     } else {
         let (pair, swapped) = pair(&a, &b)?;
         let vel = if swapped { -vel } else { vel };
@@ -385,25 +386,43 @@ fn with(form: Form, poly: Polyhedron<'_>) -> Option<Pair<'_>> {
 
 /// A ball's or a capsule's pair with a polyhedron, `b`: the ball's center or the capsule's
 /// segment, its radius, and the polyhedron.
-enum Rounded<'a> {
+pub(super) enum Rounded<'a> {
     Ball(Vec3, f32, Polyhedron<'a>),
     Capsule(Segment, f32, Polyhedron<'a>),
 }
 
 impl Rounded<'_> {
     /// The way out of `b` and how far, by [`rounded_way_out`]: `None` if they don't overlap.
-    fn way_out(&self) -> Option<(Vec3, f32)> {
+    pub(super) fn way_out(&self) -> Option<(Vec3, f32)> {
         match self {
             Rounded::Ball(p, r, b) => rounded_way_out::<PointIn>(p, *r, b),
             Rounded::Capsule(s, r, b) => rounded_way_out::<SegmentIn>(s, *r, b),
         }
     }
 
-    /// Where they touch at rest, by [`rounded_hit`].
-    fn hit(&self) -> Option<(CastHit, Vec3)> {
+    /// [`Collider::toi`] for the ball or the capsule, moving at `vel`, by [`rounded_toi`].
+    fn toi(&self, vel: Vec3) -> Option<f32> {
         match self {
-            Rounded::Ball(p, r, b) => rounded_hit::<PointIn>(p, *r, b),
-            Rounded::Capsule(s, r, b) => rounded_hit::<SegmentIn>(s, *r, b),
+            Rounded::Ball(p, r, b) => rounded_toi::<PointIn>(p, *r, b, vel),
+            Rounded::Capsule(s, r, b) => rounded_toi::<SegmentIn>(s, *r, b, vel),
+        }
+    }
+
+    /// [`Collider::toi_and_exit`] for the ball or the capsule, moving at `vel`, by
+    /// [`rounded_toi_and_exit`].
+    fn toi_and_exit(&self, vel: Vec3) -> Option<(f32, f32)> {
+        match self {
+            Rounded::Ball(p, r, b) => rounded_toi_and_exit::<PointIn>(p, *r, b, vel),
+            Rounded::Capsule(s, r, b) => rounded_toi_and_exit::<SegmentIn>(s, *r, b, vel),
+        }
+    }
+
+    /// [`Collider::cast`] for the ball or the capsule, moving at `vel`, by [`rounded_cast`], with
+    /// how far it has moved where they touch.
+    pub(super) fn hit(&self, vel: Vec3) -> Option<(CastHit, Vec3)> {
+        match self {
+            Rounded::Ball(p, r, b) => rounded_cast::<PointIn>(p, *r, b, vel),
+            Rounded::Capsule(s, r, b) => rounded_cast::<SegmentIn>(s, *r, b, vel),
         }
     }
 }
@@ -436,6 +455,26 @@ where
         }
         _ => None,
     }
+}
+
+/// For `move_and_slide`, the pair of the moving shape, at its form `x`, grown by `skin`, and `b`,
+/// if the shape is a point, a ball or a capsule, and `b` a polyhedron that the test takes: a point
+/// grown by the skin is a ball of that radius, and a ball and a capsule take it on theirs.
+pub(super) fn grown<'a, S: Shape, T: Transformation3d>(
+    x: &Form,
+    skin: f32,
+    b: &Collider<'a, S, T>,
+) -> Option<Rounded<'a>> {
+    let Primitive::Poly3d(q) = b.shape.primitive() else {
+        return None;
+    };
+    let x = match *x {
+        Form::Point(p) => Form::Ball(p, skin),
+        Form::Ball(p, r) => Form::Ball(p, r + skin),
+        Form::Rounded(c, r) => Form::Rounded(c, r + skin),
+        _ => return None,
+    };
+    rounded_with(x, || Polyhedron::of(q, b.transformation))
 }
 
 /// The pair of the shape of form `form`, if it is a ball or a capsule, and the polyhedron that
@@ -822,23 +861,728 @@ impl<'a> InFrame<'a> for PolyIn<'a> {
 }
 
 /// The core of a ball or a capsule, its center or its segment, in a polyhedron's frame, which GJK
-/// takes by its support function.
+/// takes by its support function, and [`RoundedCast`] by how far it reaches along the polyhedron's
+/// faces' normals, where it meets the polyhedron, and when it reaches its edges and corners.
 trait CoreIn<'a>: InFrame<'a> {
     /// Its point that reaches the furthest along `dir`.
     fn support(&self, dir: Vec3) -> Vec3;
+
+    /// The core moved by `shift`.
+    fn moved(&self, shift: Vec3) -> Self;
+
+    /// How far it reaches along `axis`, times its length, as [`InFrame::span`] has it, for
+    /// [`LANES`] at a time.
+    fn reach(&self, axis: Vec3) -> (f32, f32);
+
+    /// Where it meets polyhedron `b`, if it does, with the slab across `b`'s face `across` widened
+    /// by `tolerance`, or every face's slab if `None`, and the others as they are: the middle of
+    /// where.
+    fn meets(&self, b: &Polyhedron<'a>, tolerance: f32, across: Option<usize>) -> Option<Vec3>;
+
+    /// How far it goes along the unit vector `dir`, from now on, until it first comes within
+    /// `radius` of one of `b`'s edges or corners, or of one of its own with one of `b`'s, but for
+    /// their faces: the edges and the corners of the set of the moves that put it onto `b`, and its
+    /// faces across a capsule's segment and an edge of `b`. With that, the contact's unit normal out
+    /// of `b`, and the point of `b` where they touch. `None` if never.
+    fn edges_touch(&self, dir: Vec3, radius: f32, b: &Polyhedron<'a>) -> Option<(f32, Vec3, Vec3)>;
 }
 
-impl CoreIn<'_> for PointIn {
+impl<'a> CoreIn<'a> for PointIn {
     fn support(&self, _: Vec3) -> Vec3 {
         self.0
     }
+
+    fn moved(&self, shift: Vec3) -> Self {
+        Self(self.0 + shift)
+    }
+
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn reach(&self, axis: Vec3) -> (f32, f32) {
+        let d = self.0.dot(axis);
+        (d, d)
+    }
+
+    fn meets(&self, b: &Polyhedron<'a>, tolerance: f32, across: Option<usize>) -> Option<Vec3> {
+        let p = self.0;
+        let ([nx, ny, nz], lo, hi) = b.faces();
+        let s = b.scale;
+        let mut inside = [true; LANES];
+        for c in 0..lo.len() {
+            for k in 0..LANES {
+                let d = Vec3::new(nx[c][k], ny[c][k], nz[c][k]).dot(p);
+                let tolerance = widened(tolerance, across, c * LANES + k);
+                inside[k] &= (s * lo[c][k] - tolerance <= d) & (d <= s * hi[c][k] + tolerance);
+            }
+        }
+        inside.iter().all(|&inside| inside).then_some(p)
+    }
+
+    fn edges_touch(&self, dir: Vec3, radius: f32, b: &Polyhedron<'a>) -> Option<(f32, Vec3, Vec3)> {
+        let (along, near) = point_edges_touch(self.0, dir, radius, b);
+        let at = self.0 + dir * along;
+        let on_b = b.nearest_on(near, at);
+        along.is_finite().then(|| (along, unit(at - on_b).unwrap_or(-dir), on_b))
+    }
 }
 
-impl CoreIn<'_> for SegmentIn {
+impl<'a> CoreIn<'a> for SegmentIn {
     fn support(&self, dir: Vec3) -> Vec3 {
         let [p, q] = self.0;
         if (q - p).dot(dir) > 0.0 { q } else { p }
     }
+
+    fn moved(&self, shift: Vec3) -> Self {
+        Self(self.0.map(|p| p + shift))
+    }
+
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn reach(&self, axis: Vec3) -> (f32, f32) {
+        let [p, q] = self.0.map(|p| p.dot(axis));
+        if p < q { (p, q) } else { (q, p) }
+    }
+
+    /// The part of it in each of `b`'s faces' slabs, as a box's edge is clipped to a face.
+    fn meets(&self, b: &Polyhedron<'a>, tolerance: f32, across: Option<usize>) -> Option<Vec3> {
+        let [p, q] = self.0;
+        let e = q - p;
+        let ([nx, ny, nz], lo, hi) = b.faces();
+        let s = b.scale;
+        // From `p`, as a fraction of the way to `q`.
+        let (mut from, mut to) = ([0.0f32; LANES], [1.0f32; LANES]);
+        for c in 0..lo.len() {
+            for k in 0..LANES {
+                let n = Vec3::new(nx[c][k], ny[c][k], nz[c][k]);
+                let (d, slope) = (n.dot(p), n.dot(e));
+                let tolerance = widened(tolerance, across, c * LANES + k);
+                let (lo, hi) = (s * lo[c][k] - tolerance - d, s * hi[c][k] + tolerance - d);
+                let (u, w) = (lo / slope, hi / slope);
+                let (u, w) = if u < w { (u, w) } else { (w, u) };
+                // Square on to the normal, in the slab all along, or nowhere.
+                let within = (lo <= 0.0) & (hi >= 0.0);
+                let all = if within { f32::INFINITY } else { f32::NEG_INFINITY };
+                let (u, w) = if slope == 0.0 { (-all, all) } else { (u, w) };
+                from[k] = if u > from[k] { u } else { from[k] };
+                to[k] = if w < to[k] { w } else { to[k] };
+            }
+        }
+        let from = from.into_iter().fold(0.0, f32::max);
+        let to = to.into_iter().fold(1.0, f32::min);
+        (from <= to).then(|| p + e * (0.5 * (from + to)))
+    }
+
+    /// Its ends against `b`'s edges and corners, as a point's, `b`'s corners against its side, each
+    /// moving the other way, against it as it stands, and its side against `b`'s edges'.
+    fn edges_touch(&self, dir: Vec3, radius: f32, b: &Polyhedron<'a>) -> Option<(f32, Vec3, Vec3)> {
+        let [p, q] = self.0;
+        let e = q - p;
+        let [(at_p, near_p), (at_q, near_q)] = [p, q].map(|end| point_edges_touch(end, dir, radius, b));
+        let (by_corner, corner) = corners_touch_side(p, e, -dir, radius, b);
+        let (by_side, side) = sides_touch_side(p, e, dir, radius, b);
+        let along = at_p.min(at_q).min(by_corner).min(by_side);
+        if !along.is_finite() {
+            return None;
+        }
+        let shift = dir * along;
+        let (on_core, on_b) = if along == by_side {
+            let (from, edge) = b.side(side);
+            let (on_b, on_core) = nearest_between(from, edge, p + shift, e);
+            (on_core, on_b)
+        } else if along == by_corner {
+            let corner = b.corner(corner);
+            let from = p + shift;
+            let u = ((corner - from).dot(e) / e.length_squared()).clamp(0.0, 1.0);
+            (from + e * u, corner)
+        } else {
+            let (end, near) = if along == at_p { (p, near_p) } else { (q, near_q) };
+            let at = end + shift;
+            (at, b.nearest_on(near, at))
+        };
+        Some((along, unit(on_core - on_b).unwrap_or(-dir), on_b))
+    }
+}
+
+/// How far [`CoreIn::meets`] widens the slab across face `face`: by `tolerance` if it is `across`,
+/// or if that is `None`, and not at all otherwise.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn widened(tolerance: f32, across: Option<usize>, face: usize) -> f32 {
+    if across.is_none_or(|across| across == face) {
+        tolerance
+    } else {
+        0.0
+    }
+}
+
+/// One of a polyhedron's edges, by its place in [`Features::segments`], or one of its corners, by
+/// its vertex's.
+#[derive(Clone, Copy)]
+enum Near {
+    Side(usize),
+    Corner(usize),
+}
+
+impl Polyhedron<'_> {
+    /// Its faces, [`LANES`] at a time, by their normals' x, y and z, and how far it reaches along
+    /// each, its least and its greatest, before its scale: the other way round if it mirrors it.
+    fn faces(&self) -> ([Lanes<'_>; 3], Lanes<'_>, Lanes<'_>) {
+        let faces = &self.features.face_lanes;
+        let (lo, hi) = if self.scale < 0.0 {
+            (&faces.hi, &faces.lo)
+        } else {
+            (&faces.lo, &faces.hi)
+        };
+        (faces.normal.each_ref().map(|v| lanes(v)), lanes(lo), lanes(hi))
+    }
+
+    /// Its vertex `i`, in its frame.
+    fn corner(&self, i: usize) -> Vec3 {
+        self.scale * self.features.vertex(i)
+    }
+
+    /// Its edge `k`, in its frame: its first end, and the vector to its second.
+    fn side(&self, k: usize) -> (Vec3, Vec3) {
+        let (from, e) = self.features.segments.get(k);
+        (self.scale * from, self.scale * e)
+    }
+
+    /// The point of its edge or corner `near` nearest to `p`, in its frame.
+    fn nearest_on(&self, near: Near, p: Vec3) -> Vec3 {
+        match near {
+            Near::Corner(i) => self.corner(i),
+            Near::Side(k) => {
+                let (from, e) = self.side(k);
+                from + e * ((p - from).dot(e) / e.length_squared()).clamp(0.0, 1.0)
+            }
+        }
+    }
+
+    /// A point `p`, a unit vector `dir` and a `radius` in its frame, in the frame of its features,
+    /// which its scale scales: a mirror turns the unit vector round.
+    fn unscaled(&self, p: Vec3, dir: Vec3, radius: f32) -> (Vec3, Vec3, f32) {
+        let s = self.scale;
+        (p / s, dir * s.signum(), radius / s.abs())
+    }
+}
+
+/// The points nearest each other of the segment from `p` along `e` and the one from `q` along `f`,
+/// each kept to its segment, for segments that aren't parallel: the first's and the second's.
+fn nearest_between(p: Vec3, e: Vec3, q: Vec3, f: Vec3) -> (Vec3, Vec3) {
+    let w = q - p;
+    let (a, b, c) = (e.length_squared(), e.dot(f), f.length_squared());
+    let (d, g) = (e.dot(w), f.dot(w));
+    let denominator = a * c - b * b;
+    let u = ((c * d - b * g) / denominator).clamp(0.0, 1.0);
+    // The second's nearest to the first's, and the first's nearest to that.
+    let v = ((b * u - g) / c).clamp(0.0, 1.0);
+    let u = ((d + b * v) / a).clamp(0.0, 1.0);
+    (p + e * u, q + f * v)
+}
+
+/// How far point `p` goes along the unit vector `dir`, from now on, until it first comes within
+/// `radius` of one of polyhedron `b`'s edges or corners, in its frame, and which: infinite if
+/// never, and 0 if it is within it now.
+///
+/// Each edge and corner is a quadratic, [`side_entry`] and [`ball_entry`], with no branch, worked
+/// out [`LANES`] at a time, as a polyhedron's span along an axis is, and the first picked by a
+/// select. With a branch for each, on random paths, each use took about 0.5 µs for a ball against
+/// a ramp.
+fn point_edges_touch(p: Vec3, dir: Vec3, radius: f32, b: &Polyhedron<'_>) -> (f32, Near) {
+    let (p, dir, radius) = b.unscaled(p, dir, radius);
+    let r2 = radius * radius;
+    let f = b.features;
+    let segments = &f.segments;
+    let [fx, fy, fz] = segments.from.each_ref().map(|v| lanes(v));
+    let [ex, ey, ez] = segments.along.each_ref().map(|v| lanes(v));
+    let inverse = lanes(&segments.inverse_length_squared);
+    let mut first = First::new();
+    for c in 0..inverse.len() {
+        let mut along = [0.0; LANES];
+        for k in 0..LANES {
+            let rel = p - Vec3::new(fx[c][k], fy[c][k], fz[c][k]);
+            let e = Vec3::new(ex[c][k], ey[c][k], ez[c][k]);
+            along[k] = side_entry(rel, e, inverse[c][k], dir, r2);
+        }
+        first.take(c, &along);
+    }
+    let (side, which_side) = first.of();
+    let [xs, ys, zs] = [&f.xs, &f.ys, &f.zs].map(|v| lanes(v));
+    let mut first = First::new();
+    for c in 0..xs.len() {
+        let mut along = [0.0; LANES];
+        for k in 0..LANES {
+            let rel = p - Vec3::new(xs[c][k], ys[c][k], zs[c][k]);
+            along[k] = ball_entry(rel, dir, r2);
+        }
+        first.take(c, &along);
+    }
+    let (corner, which_corner) = first.of();
+    let scale = b.scale.abs();
+    if side <= corner {
+        (side * scale, Near::Side(which_side))
+    } else {
+        (corner * scale, Near::Corner(which_corner))
+    }
+}
+
+/// How far each of polyhedron `b`'s corners goes along the unit vector `dir`, from now on, until
+/// it first comes within `radius` of the segment from `p` along `e`, in its frame, between its
+/// ends, and which: infinite if never, and 0 if one is within it now. As [`point_edges_touch`],
+/// [`LANES`] at a time.
+fn corners_touch_side(p: Vec3, e: Vec3, dir: Vec3, radius: f32, b: &Polyhedron<'_>) -> (f32, usize) {
+    let (p, dir, radius) = b.unscaled(p, dir, radius);
+    let e = e / b.scale;
+    let (r2, inverse) = (radius * radius, 1.0 / e.length_squared());
+    let f = b.features;
+    let [xs, ys, zs] = [&f.xs, &f.ys, &f.zs].map(|v| lanes(v));
+    let mut first = First::new();
+    for c in 0..xs.len() {
+        let mut along = [0.0; LANES];
+        for k in 0..LANES {
+            let rel = Vec3::new(xs[c][k], ys[c][k], zs[c][k]) - p;
+            along[k] = side_entry(rel, e, inverse, dir, r2);
+        }
+        first.take(c, &along);
+    }
+    let (along, which) = first.of();
+    (along * b.scale.abs(), which)
+}
+
+/// How far the segment from `p` along `e` goes along the unit vector `dir`, from now on, until its
+/// side first comes within `radius` of one of polyhedron `b`'s edges' sides, in its frame, where
+/// they are nearest between the ends of both, and which: infinite if never, and 0 if it is within
+/// one now. As [`point_edges_touch`], [`LANES`] at a time.
+///
+/// Two lines not parallel are nearest across the cross product of their directions, `m`: the
+/// segment comes within the radius of the edge where the gap between their lines along it closes
+/// to the radius. Where they are nearest then, if between both one's ends, they touch there. The
+/// edges parallel to the segment, and their ends, are the corners' and the ends' to touch.
+fn sides_touch_side(p: Vec3, e: Vec3, dir: Vec3, radius: f32, b: &Polyhedron<'_>) -> (f32, usize) {
+    let (p, dir, radius) = b.unscaled(p, dir, radius);
+    let e = e / b.scale;
+    let ee = e.length_squared();
+    let segments = &b.features.segments;
+    let [fx, fy, fz] = segments.from.each_ref().map(|v| lanes(v));
+    let [ex, ey, ez] = segments.along.each_ref().map(|v| lanes(v));
+    let mut first = First::new();
+    for c in 0..fx.len() {
+        let mut along = [0.0; LANES];
+        for k in 0..LANES {
+            let edge = Vec3::new(ex[c][k], ey[c][k], ez[c][k]);
+            let rel = p - Vec3::new(fx[c][k], fy[c][k], fz[c][k]);
+            let m = edge.cross(e);
+            let mm = m.length_squared();
+            // The gap between the lines along `m`, beyond the radius, and how fast it closes, both
+            // times `m`'s length.
+            let (gap, speed) = (m.dot(rel), m.dot(dir));
+            let (gap, closing) = if gap < 0.0 { (-gap, speed) } else { (gap, -speed) };
+            let gap = gap - radius * mm.sqrt();
+            let time = gap / closing;
+            let time = if gap <= 0.0 {
+                0.0
+            } else if closing > 0.0 {
+                time
+            } else {
+                f32::INFINITY
+            };
+            // Where the lines are nearest then, along each, as fractions of the edge and the
+            // segment.
+            let q = rel + dir * time;
+            let (eb, d, g) = (edge.dot(e), edge.dot(q), e.dot(q));
+            let (u, v) = ((ee * d - eb * g) / mm, (eb * d - edge.length_squared() * g) / mm);
+            // Each test as a bool of its own, as `&&`, and `contains`, would branch on each.
+            #[allow(clippy::manual_range_contains)]
+            let between = (u >= 0.0) & (u <= 1.0) & (v >= 0.0) & (v <= 1.0);
+            along[k] = if between { time } else { f32::INFINITY };
+        }
+        first.take(c, &along);
+    }
+    let (along, which) = first.of();
+    (along * b.scale.abs(), which)
+}
+
+/// Numbers, [`LANES`] at a time.
+type Lanes<'a> = &'a [[f32; LANES]];
+
+/// The numbers of `v`, of a length that is a multiple of [`LANES`], that many at a time.
+fn lanes(v: &[f32]) -> Lanes<'_> {
+    v.as_chunks::<LANES>().0
+}
+
+/// The least of the numbers that [`take`](Self::take) takes, [`LANES`] at a time, and where it
+/// is, lane by lane.
+struct First {
+    along: [f32; LANES],
+    at: [u32; LANES],
+}
+
+impl First {
+    fn new() -> Self {
+        Self {
+            along: [f32::INFINITY; LANES],
+            at: [0; LANES],
+        }
+    }
+
+    /// Takes `along`, the numbers of chunk `c`, lane by lane, by a select.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn take(&mut self, c: usize, along: &[f32; LANES]) {
+        for k in 0..LANES {
+            let less = along[k] < self.along[k];
+            self.along[k] = if less { along[k] } else { self.along[k] };
+            self.at[k] = if less { (c * LANES + k) as u32 } else { self.at[k] };
+        }
+    }
+
+    /// The least, and where it is.
+    fn of(&self) -> (f32, usize) {
+        let mut first = (self.along[0], self.at[0]);
+        for k in 1..LANES {
+            if self.along[k] < first.0 {
+                first = (self.along[k], self.at[k]);
+            }
+        }
+        (first.0, first.1 as usize)
+    }
+}
+
+/// How far a point, at `rel` from a segment's first end, goes along the unit vector `dir`, from
+/// now on, until it first comes within the radius of the segment, between its ends, whose square
+/// is `r2`: infinite if never, and 0 if it is within it now. The segment runs along `e`, one over
+/// whose length squared is `inverse`. Its ends are balls of their own, which [`ball_entry`] takes.
+///
+/// The point is within the capsule round the segment only once it is within the cylinder round
+/// its line, so it reaches the capsule's side only there, if it is then between the ends: past an
+/// end, it reaches the ball at that end first. Across the line, it is [`entry`] at a speed of
+/// less than 1, `a`'s square root. With no branch, for [`LANES`] at a time.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn side_entry(rel: Vec3, e: Vec3, inverse: f32, dir: Vec3, r2: f32) -> f32 {
+    // Along the segment, as a fraction of it, and how fast.
+    let (at, rate) = (rel.dot(e) * inverse, dir.dot(e) * inverse);
+    let (across, dir_across) = (rel - e * at, dir - e * rate);
+    let a = dir_across.length_squared();
+    let along = entry(across, dir_across, a, r2);
+    let at = at + rate * along;
+    #[allow(clippy::manual_range_contains)]
+    let between = (at >= 0.0) & (at <= 1.0);
+    if between {
+        along
+    } else {
+        f32::INFINITY
+    }
+}
+
+/// How far point `p`, relative to the center of a ball the square of whose radius is `r2`, goes
+/// along the unit vector `dir`, from now on, until it first comes within it: infinite if never,
+/// and 0 if it is within it now. With no branch, for [`LANES`] at a time.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn ball_entry(p: Vec3, dir: Vec3, r2: f32) -> f32 {
+    entry(p, dir, 1.0, r2)
+}
+
+/// How far point `p`, relative to the center of a ball the square of whose radius is `r2`, goes
+/// along `v`, of length squared `a`, from now on, until it first comes within it, in units of
+/// `v`'s length: infinite if never, and 0 if it is within it now.
+///
+/// It is within it while `a s² + 2 b s + c <= 0`, for `b = p · v` and `c = |p|² - r2`. The
+/// discriminant over 4 is `a r2 - |p × v|²`, from the cross product, as in `chord_times`, which
+/// stays precise however far away the point starts, and the entry is `c` over the larger root
+/// times `a`, a form that doesn't cancel. From outside, moving away from the center, or across,
+/// or on a path that misses, it never comes nearer.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn entry(p: Vec3, v: Vec3, a: f32, r2: f32) -> f32 {
+    let (b, c) = (p.dot(v), p.length_squared() - r2);
+    let discriminant = a * r2 - p.cross(v).length_squared();
+    let along = c / (discriminant.sqrt() - b);
+    let ahead = (b < 0.0) & (discriminant >= 0.0);
+    if c <= 0.0 {
+        0.0
+    } else if ahead {
+        along
+    } else {
+        f32::INFINITY
+    }
+}
+
+/// When a core, rounded by a radius and moving, is in each slab across one of a polyhedron's
+/// faces, widened by the radius: from when to when, over all of time, and the unit normals, out of
+/// the polyhedron, of the slab it enters last and of the one it leaves first. With them, the unit
+/// normal, out of the polyhedron, of the one that has them the furthest apart now, and how far: 0
+/// or less if none has them apart. All in its frame.
+///
+/// Each slab comes with its face's place in [`Features::faces`], so that [`CoreIn::meets`] can
+/// widen it alone by a rounding: a core moved back across it by the radius is on its edge, within
+/// a rounding, and in each other face's slab only if it is over the face. Widened too, the slab of
+/// a face nearly in the same plane as this one let a ball's center 2.4e-3 past the edge between
+/// them, by 7e-5 across it, and the cast took the face's normal for the edge's, 4e-3 rad from it.
+#[derive(Clone, Copy)]
+struct Slabs {
+    entry: f32,
+    exit: f32,
+    entry_face: (Vec3, usize),
+    exit_face: (Vec3, usize),
+    apart: (Vec3, f32, usize),
+}
+
+/// [`Slabs`] for `core`, rounded by `radius`, moving at `vel`, against polyhedron `b`, all in its
+/// frame: `None` if it is never in all of them. They are worked out [`LANES`] at a time, with no
+/// branch, and which is the last to enter, the first to leave and the furthest apart is picked by
+/// a select.
+fn rounded_slabs<'a, A: CoreIn<'a>>(
+    core: &A,
+    radius: f32,
+    b: &Polyhedron<'a>,
+    vel: Vec3,
+) -> Option<Slabs> {
+    let ([nx, ny, nz], lo, hi) = b.faces();
+    let s = b.scale;
+    // The latest entry and the greatest gap, as the least of their opposites.
+    let (mut entry, mut exit, mut apart) = (First::new(), First::new(), First::new());
+    for c in 0..lo.len() {
+        let (mut late, mut soon, mut gap) = ([0.0; LANES], [0.0; LANES], [0.0; LANES]);
+        for k in 0..LANES {
+            let n = Vec3::new(nx[c][k], ny[c][k], nz[c][k]);
+            let (a_lo, a_hi) = core.reach(n);
+            // How far the core can move along `n` and still overlap the polyhedron.
+            let (lo, hi) = (s * lo[c][k] - a_hi, s * hi[c][k] - a_lo);
+            gap[k] = if lo > -hi { -lo } else { hi };
+            let (lo, hi) = (lo - radius, hi + radius);
+            // A speed too small for its reciprocal to be finite counts as not moving, as in
+            // `slab`: in the slab for all of time, or never.
+            let inv = 1.0 / n.dot(vel);
+            let (t, u) = (lo * inv, hi * inv);
+            let (t, u) = if t < u { (t, u) } else { (u, t) };
+            let all = if (lo <= 0.0) & (hi >= 0.0) {
+                f32::INFINITY
+            } else {
+                f32::NEG_INFINITY
+            };
+            let moving = inv.abs() < f32::INFINITY;
+            late[k] = if moving { -t } else { all };
+            soon[k] = if moving { u } else { all };
+        }
+        entry.take(c, &late);
+        exit.take(c, &soon);
+        apart.take(c, &gap);
+    }
+    let ((entry, i), (exit, j), (apart, l)) = (entry.of(), exit.of(), apart.of());
+    let (entry, apart) = (-entry, -apart);
+    // Never in all of them, or not a number, from a velocity that isn't.
+    if entry.partial_cmp(&exit).is_none_or(|order| order.is_gt()) {
+        return None;
+    }
+    let normal = |i: usize| b.features.faces[i].normal;
+    // It enters through the side of the slab that it moves away from, and leaves through the other.
+    let entering = |n: Vec3| if n.dot(vel) > 0.0 { -n } else { n };
+    let (n, l_lo) = (normal(l), s * lo[l / LANES][l % LANES]);
+    let (a_lo, a_hi) = core.reach(n);
+    let below = l_lo - a_hi > a_lo - s * hi[l / LANES][l % LANES];
+    Some(Slabs {
+        entry,
+        exit,
+        entry_face: (entering(normal(i)), i),
+        exit_face: (-entering(normal(j)), j),
+        apart: (if below { -n } else { n }, apart, l),
+    })
+}
+
+/// A ball's or a capsule's cast against a polyhedron: its core, a point or a segment, rounded by
+/// its radius, moving at a velocity.
+///
+/// The core is within the radius of the polyhedron while it is in the set of the moves that put it
+/// onto the polyhedron, rounded by the radius. That set is in the slabs across the polyhedron's
+/// faces, each widened by the radius, [`Slabs`]: across a face of the set that is one of the
+/// polyhedron's, rounded, they are its surface, and beside an edge or a corner, they are a little
+/// way out from it. So the core touches the polyhedron no sooner than it enters the widened slabs,
+/// and it does then if it touches across the slab it enters last: if the core, moved back across
+/// it by the radius, meets the polyhedron. That is a walker that comes down onto a slope. Otherwise
+/// it touches the rounded set first at an edge or a corner of the set, or at a face across a
+/// capsule's segment and one of the polyhedron's edges, by [`CoreIn::edges_touch`], a quadratic for
+/// each, as a ball's formula against a box meets its rounded edges.
+///
+/// Its path reaches a face of the set that is one of the polyhedron's only as it enters that face's
+/// widened slab, but for a path along the slab's side, a graze, which rounding decides anyway. So
+/// it is exact but for those, as the randomized suite checks. Overlapping now, it takes
+/// `collides`' test of whether they do, but for a core outside the polyhedron, where the face that
+/// has them furthest apart, and then the edges and corners, say so without GJK, and `cast` takes
+/// the way out by [`rounded_way_out`], with GJK's distance, as the core may be nearest the edge
+/// of the face it is furthest from.
+///
+/// Through the support functions, by GJK and the ray cast, a ball's `toi` against a ramp took 791
+/// ns at `Vec3`, and an upright capsule's 1154, and they take 123 and 214. Against a rock, of 18
+/// vertices on average, they take 202 and 421, from 768 and 1274.
+struct RoundedCast<'a, A> {
+    /// In `b`'s frame.
+    core: A,
+    radius: f32,
+    b: Polyhedron<'a>,
+    /// The velocity's direction, a unit vector in `b`'s frame, and how fast.
+    dir: Vec3,
+    speed: f32,
+    slabs: Slabs,
+}
+
+impl<'a, A: CoreIn<'a>> RoundedCast<'a, A> {
+    /// The cast of `a`, rounded by `radius`, moving at `vel`, not at rest, against `b`: `None` if
+    /// it is never in the slabs from now on, so that it never touches `b`.
+    fn new(a: &A::World, radius: f32, b: &Polyhedron<'a>, vel: Vec3) -> Option<Self> {
+        let (core, vel) = (A::new(a, b), b.turned_in(vel));
+        let slabs = rounded_slabs(&core, radius, b, vel).filter(|slabs| slabs.exit >= 0.0)?;
+        let (dir, speed) = direction_and_speed(vel);
+        Some(Self {
+            core,
+            radius,
+            b: *b,
+            dir,
+            speed,
+            slabs,
+        })
+    }
+
+    /// How far within a rounding of each other the core and the polyhedron count as touching.
+    fn tolerance(&self) -> f32 {
+        self.b.tolerance() + TOLERANCE * self.radius
+    }
+
+    /// Whether the core, at `time`, touches the polyhedron across the slab of face `face`, whose
+    /// unit normal is `normal`, with the radius, and where: its point that the core meets, moved
+    /// back across the slab by the radius.
+    fn touches_across(&self, time: f32, (normal, face): (Vec3, usize)) -> Option<Vec3> {
+        let shift = self.dir * (time * self.speed) - normal * self.radius;
+        self.core.moved(shift).meets(&self.b, self.tolerance(), Some(face))
+    }
+
+    /// When the core first touches the polyhedron from now on, and how: `None` if never.
+    fn entry(&self) -> Option<RoundedTouch> {
+        let Slabs {
+            entry, entry_face, ..
+        } = self.slabs;
+        if entry > 0.0 {
+            if let Some(point) = self.touches_across(entry, entry_face) {
+                return Some(RoundedTouch::At(entry, entry_face.0, point));
+            }
+            let at = self.core.moved(self.dir * (entry * self.speed));
+            let (along, normal, point) = at.edges_touch(self.dir, self.radius, &self.b)?;
+            return Some(RoundedTouch::At(entry + along / self.speed, normal, point));
+        }
+        // In the slabs now: in the polyhedron, or within the radius of it across the face that has
+        // them the furthest apart, or of an edge or a corner. It reaches it otherwise only at an
+        // edge or a corner.
+        let tolerance = self.tolerance();
+        let (normal, apart, face) = self.slabs.apart;
+        if let Some(point) = self.core.meets(&self.b, tolerance, None) {
+            return Some(RoundedTouch::Now(normal, point));
+        }
+        // Where it is nearest the polyhedron across a face, no other face has them as far apart
+        // as that one does: a point on it, that far along its normal, is within that of any other
+        // face's plane. That decides whether they overlap, but isn't the way out for a segment: if
+        // it is nearly square on to the face, and overhangs it, the way out turns towards the
+        // edge it overhangs.
+        if apart > 0.0
+            && let Some(point) = (self.core.moved(-normal * apart)).meets(&self.b, tolerance, Some(face))
+        {
+            return Some(RoundedTouch::Now(normal, point));
+        }
+        let (along, normal, point) = self.core.edges_touch(self.dir, self.radius, &self.b)?;
+        Some(if along > 0.0 {
+            RoundedTouch::At(along / self.speed, normal, point)
+        } else {
+            RoundedTouch::Now(normal, point)
+        })
+    }
+
+    /// When the core last touches the polyhedron, if it first touches it at `entry`: where it
+    /// leaves the slabs, if it touches across the slab it leaves first, or else back from there to
+    /// the last edge or corner it touches, as [`entry`](Self::entry) has it the other way round.
+    fn exit(&self, entry: f32) -> f32 {
+        let Slabs {
+            exit, exit_face, ..
+        } = self.slabs;
+        if !exit.is_finite() || self.touches_across(exit, exit_face).is_some() {
+            return exit;
+        }
+        let at = self.core.moved(self.dir * (exit * self.speed));
+        // A graze, which it enters and leaves at once, that rounding has it miss on the way back.
+        (at.edges_touch(-self.dir, self.radius, &self.b))
+            .map_or(entry, |(back, ..)| (exit - back / self.speed).max(entry))
+    }
+}
+
+/// How a ball or a capsule first touches a polyhedron from now on, as [`RoundedCast::entry`] finds
+/// it: with the contact's unit normal out of the polyhedron, and the point of it where they touch,
+/// both in its frame.
+enum RoundedTouch {
+    /// They overlap now: `cast` parts them by the shortest move, by [`rounded_way_out`], which
+    /// takes GJK's distance where the core isn't in the polyhedron. If that finds them apart, by a
+    /// rounding, they touch where this has it.
+    Now(Vec3, Vec3),
+    /// At a time.
+    At(f32, Vec3, Vec3),
+}
+
+impl RoundedTouch {
+    fn time(&self) -> f32 {
+        match self {
+            RoundedTouch::Now(..) => 0.0,
+            RoundedTouch::At(time, ..) => *time,
+        }
+    }
+}
+
+/// [`Collider::toi`] for `a`, the core of a ball or a capsule, rounded by `radius`, moving at `vel`,
+/// against polyhedron `b`, by [`RoundedCast`]. At rest, `collides`' answer, by [`rounded_way_out`],
+/// so that the two agree.
+fn rounded_toi<'a, A: CoreIn<'a>>(
+    a: &A::World,
+    radius: f32,
+    b: &Polyhedron<'a>,
+    vel: Vec3,
+) -> Option<f32> {
+    if is_at_rest(vel) {
+        return rounded_way_out::<A>(a, radius, b).map(|_| 0.0);
+    }
+    let cast = RoundedCast::<A>::new(a, radius, b, vel)?;
+    Some(cast.entry()?.time())
+}
+
+/// [`Collider::toi_and_exit`] as [`rounded_toi`] has it.
+fn rounded_toi_and_exit<'a, A: CoreIn<'a>>(
+    a: &A::World,
+    radius: f32,
+    b: &Polyhedron<'a>,
+    vel: Vec3,
+) -> Option<(f32, f32)> {
+    if is_at_rest(vel) {
+        return rounded_way_out::<A>(a, radius, b).map(|_| (0.0, f32::INFINITY));
+    }
+    let cast = RoundedCast::<A>::new(a, radius, b, vel)?;
+    let entry = cast.entry()?.time();
+    Some((entry, cast.exit(entry)))
+}
+
+/// [`Collider::cast`] as [`rounded_toi`] has it, with how far `a` has moved where they touch: if
+/// they overlap now, they part by the shortest move, by [`rounded_hit`].
+fn rounded_cast<'a, A: CoreIn<'a>>(
+    a: &A::World,
+    radius: f32,
+    b: &Polyhedron<'a>,
+    vel: Vec3,
+) -> Option<(CastHit, Vec3)> {
+    if is_at_rest(vel) {
+        return rounded_hit::<A>(a, radius, b);
+    }
+    let cast = RoundedCast::<A>::new(a, radius, b, vel)?;
+    let (time, normal, point) = match cast.entry()? {
+        RoundedTouch::Now(normal, point) => match rounded_way_out::<A>(a, radius, b) {
+            Some(way_out) => return Some(rounded_hit_by::<A>(a, radius, b, way_out)),
+            None => (0.0, normal, point),
+        },
+        RoundedTouch::At(time, normal, point) => (time, normal, point),
+    };
+    let hit = CastHit {
+        time,
+        normal: b.in_world(normal),
+        point: b.origin + b.in_world(point),
+    };
+    Some((hit, time * vel))
 }
 
 /// How to part `a`, the core of a ball or a capsule, rounded by `radius`, from polyhedron `b` by
@@ -917,7 +1661,18 @@ fn rounded_hit<'a, A: CoreIn<'a>>(
     radius: f32,
     b: &Polyhedron<'a>,
 ) -> Option<(CastHit, Vec3)> {
-    let (normal, depth) = rounded_way_out::<A>(a, radius, b)?;
+    let way_out = rounded_way_out::<A>(a, radius, b)?;
+    Some(rounded_hit_by::<A>(a, radius, b, way_out))
+}
+
+/// [`rounded_hit`], for `a` and `b`, which overlap, and `way_out`, the unit normal out of `b`, in
+/// the world, and how far, by which [`rounded_way_out`] parts them.
+fn rounded_hit_by<'a, A: CoreIn<'a>>(
+    a: &A::World,
+    radius: f32,
+    b: &Polyhedron<'a>,
+    (normal, depth): (Vec3, f32),
+) -> (CastHit, Vec3) {
     let shift = depth * normal;
     let point = contact_point(&A::new(a, b), b, shift - radius * normal, normal);
     let hit = CastHit {
@@ -925,7 +1680,7 @@ fn rounded_hit<'a, A: CoreIn<'a>>(
         normal,
         point,
     };
-    Some((hit, shift))
+    (hit, shift)
 }
 
 /// Points of a face, an edge or a corner, as many as [`MAX_VERTICES`]: those past it are left
@@ -1008,7 +1763,7 @@ fn touching(on_a: &[Vec3], on_b: &[Vec3], n: Vec3, tolerance: f32) -> Vec3 {
     }
     for (p, q) in sides(a) {
         for (r, s) in sides(b) {
-            if let Some(x) = crossing(p, q, r, s) {
+            if let Some(x) = crossing(p, q, r, s, tolerance) {
                 add(x);
             }
         }
@@ -1068,10 +1823,17 @@ fn holds(corners: &[Vec2], lengths: &[f32], p: Vec2, tolerance: f32) -> bool {
 }
 
 /// Where the segments from `p` to `q` and from `r` to `s` cross, if they do: `None` for parallel
-/// ones, whose overlap's ends are each the end of one in the other.
-fn crossing(p: Vec2, q: Vec2, r: Vec2, s: Vec2) -> Option<Vec2> {
+/// ones, whose overlap's ends are each the end of one in the other, and for those so nearly
+/// parallel that the gap between them changes by no more than `tolerance` along the longer.
+/// Rounding turns two sides that are parallel, as a capsule's segment beside a polyhedron's edge,
+/// by a little, and the point where their lines cross is then anywhere along them.
+fn crossing(p: Vec2, q: Vec2, r: Vec2, s: Vec2, tolerance: f32) -> Option<Vec2> {
     let (d, e) = (q - p, s - r);
     let denominator = d.perp_dot(e);
+    let (dd, ee) = (d.length_squared(), e.length_squared());
+    if denominator * denominator * dd.max(ee) <= tolerance * tolerance * dd * ee {
+        return None;
+    }
     // Along each, from 0 to 1, times the denominator, without dividing by it.
     let (t, u) = ((r - p).perp_dot(e), (r - p).perp_dot(d));
     let within = |x: f32| {
