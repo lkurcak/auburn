@@ -36,8 +36,8 @@ pub trait Shape {
     ///
     /// The default, [`Primitive::Other`], always works. A shape that wraps a built-in one,
     /// as [`Shape3d`] does, can hand it out to get its formulas: a game's enum of shapes of
-    /// several kinds. Two points, balls or boxes that it hands out take their own types'
-    /// formulas, after a match on what each is.
+    /// several kinds, as [`Shape3d`]'s second example makes. Two points, balls or boxes that it
+    /// hands out take their own types' formulas, after a match on what each is.
     fn primitive(&self) -> Primitive<'_> {
         Primitive::Other
     }
