@@ -817,8 +817,8 @@ The seventh review (agent, 6 Dec 2026, #124):
 - A game with polygons beside the other shapes wraps `Shape2d` or `Shape3d` in an enum of its
   own, `Shape(Shape2d)` and `Poly(Poly2d)`, and implements `support` and `primitive` by two arms
   each: about 20 lines, which work in both crates, tried in a crate of their own. That is no more
-  than it should write, as `Shape2d` stays `Copy` (fourth review). The docs say to make one, and
-  can show it.
+  than it should write, as `Shape2d` stays `Copy` (fourth review). `Shape2d`'s and `Shape3d`'s
+  docs show one (#128).
 - The city's walker, caught between a mover and a wall, ends up in one of them by as much as the
   room is short, and asks `penetrates` how deep, in 8 lines, after a step in which something
   stopped a push, at no cost that shows (its `FRICTION.md`). `Slide` says nothing of what it
