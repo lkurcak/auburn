@@ -22,10 +22,11 @@ mod hull;
 /// test, along its faces' normals and its edges' directions, which it keeps beside its vertices.
 /// Its work grows with the pairs of an edge of each shape, so it takes a box against a polyhedron
 /// of up to about 30 vertices, as a level's rocks, and two of up to about 7 each, as its ramps and
-/// crates. Against a ball or a capsule, `collides` and `penetrates` take the test of the ball's
-/// center or the capsule's segment, and their distance from it where that is outside it. Larger
-/// pairs, and a ball's and a capsule's casts, go through the shapes' support functions, as a shape
-/// of the game's own does: see [`Shape`].
+/// crates. Against a ball or a capsule, its queries take the test of the ball's center or the
+/// capsule's segment: `collides` and `penetrates` with their distance from it where that is outside
+/// it, and the casts by when it comes within the radius of a face, an edge or a corner, as
+/// `move_and_slide` does too. Larger pairs go through the shapes' support functions, as a shape of
+/// the game's own does: see [`Shape`].
 ///
 /// # Examples
 ///
@@ -101,9 +102,81 @@ pub(crate) struct Features {
     pub(crate) faces: Box<[Face]>,
     /// Its edges' directions, each line once, either way round.
     pub(crate) edges: Box<[Edge]>,
+    /// Its faces, as `faces` has them, by coordinate, for a ball's and a capsule's casts.
+    pub(crate) face_lanes: FaceLanes,
+    /// Its edges, each once, as segments: where a ball and a capsule meet it rounded, at an edge or
+    /// a corner, in their casts.
+    pub(crate) segments: Segments,
     /// How far it reaches along the axis it spreads most along: what a rounding is in proportion
     /// to.
     pub(crate) size: f32,
+}
+
+/// A polyhedron's faces, as [`Face`] has them, by their normals' x, y and z, and how far the
+/// polyhedron reaches along each, its least and its greatest, so that a ball's and a capsule's
+/// casts take them [`LANES`] at a time, as [`span`] takes the vertices. Each is padded to a multiple
+/// of that by a slab that holds everything, so that the padding's place is no face's.
+#[derive(Debug)]
+pub(crate) struct FaceLanes {
+    pub(crate) normal: [Box<[f32]>; 3],
+    pub(crate) lo: Box<[f32]>,
+    pub(crate) hi: Box<[f32]>,
+}
+
+impl FaceLanes {
+    fn of(faces: &[Face]) -> Self {
+        let padded = faces.len().next_multiple_of(LANES);
+        // A slab across no direction, which holds everything: its normal is zero, and it reaches
+        // from minus infinity to infinity, either way round.
+        let none = Face {
+            normal: Vec3::ZERO,
+            lo: f32::NEG_INFINITY,
+            hi: f32::INFINITY,
+        };
+        let face = |i: usize| *faces.get(i).unwrap_or(&none);
+        let lanes = |f: &dyn Fn(Face) -> f32| -> Box<[f32]> {
+            (0..padded).map(|i| f(face(i))).collect()
+        };
+        Self {
+            normal: [0, 1, 2].map(|k| lanes(&|face| face.normal[k])),
+            lo: lanes(&|face| face.lo),
+            hi: lanes(&|face| face.hi),
+        }
+    }
+}
+
+/// A polyhedron's edges, each once, by their first ends' x, y and z, and their vectors' to their
+/// second ends, each padded to a multiple of [`LANES`] with the first edge's, so that a cast takes
+/// them that many at a time, as [`span`] takes the vertices.
+#[derive(Debug)]
+pub(crate) struct Segments {
+    pub(crate) from: [Box<[f32]>; 3],
+    pub(crate) along: [Box<[f32]>; 3],
+    /// One over the square of each one's length.
+    pub(crate) inverse_length_squared: Box<[f32]>,
+}
+
+impl Segments {
+    /// The edges from `ends`, each a first end and a second.
+    fn of(ends: &[[Vec3; 2]]) -> Self {
+        let padded = ends.len().next_multiple_of(LANES);
+        let edge = |i: usize| *ends.get(i).unwrap_or(&ends[0]);
+        let lanes = |f: &dyn Fn([Vec3; 2]) -> f32| -> Box<[f32]> {
+            (0..padded).map(|i| f(edge(i))).collect()
+        };
+        Self {
+            from: [0, 1, 2].map(|k| lanes(&|[p, _]| p[k])),
+            along: [0, 1, 2].map(|k| lanes(&|[p, q]| (q - p)[k])),
+            inverse_length_squared: lanes(&|[p, q]| 1.0 / (q - p).length_squared()),
+        }
+    }
+
+    /// Edge `k`: its first end, and the vector to its second.
+    pub(crate) fn get(&self, k: usize) -> (Vec3, Vec3) {
+        let [x, y, z] = &self.from;
+        let [u, v, w] = &self.along;
+        (Vec3::new(x[k], y[k], z[k]), Vec3::new(u[k], v[k], w[k]))
+    }
 }
 
 /// A face's unit normal, either way round, and how far along it the polyhedron reaches, its
@@ -180,6 +253,7 @@ impl Features {
             });
             faces.push(Face { normal, lo, hi });
         }
+        let ends: Vec<_> = (hull.edges.iter()).map(|&[p, q, ..]| [points[p], points[q]]).collect();
         let mut edges: Vec<Edge> = Vec::new();
         for &[p, q, left, right] in &hull.edges {
             let wide = |v: Vec3| DVec3::new(v.x.into(), v.y.into(), v.z.into());
@@ -205,8 +279,10 @@ impl Features {
             ys: coordinate(1),
             zs: coordinate(2),
             count: vertices.len(),
+            face_lanes: FaceLanes::of(&faces),
             faces: faces.into(),
             edges: edges.into(),
+            segments: Segments::of(&ends),
             size: (max - min).max_element(),
         })
     }

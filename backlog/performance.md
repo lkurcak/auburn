@@ -5,7 +5,8 @@
 The benchmarks (`cargo bench -p auburn-benches`) cover the basic pairs, since #85 the pairs a
 game has most of segments and capsules, whose casts against a shape turned another way go through
 support functions, and since #120 a polyhedron's, which all did until its separating axis test
-(#121), and a ball's and a capsule's casts, and two rocks, still do. Time a change here to any
+(#121), and a ball's and a capsule's casts until a sweep of their own (#134), and two rocks still
+do. Time a change here to any
 other pair, as a polygon's or a shape of the game's own, with a benchmark of the pair it speeds
 up.
 

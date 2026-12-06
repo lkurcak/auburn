@@ -1,5 +1,5 @@
 //! auburn3d's `move_and_slide`: a character running on a floor of tiles, under gravity, timed
-//! alone, as in `slide2d`.
+//! alone, as in `slide2d`, and on a slope of prisms, as on a game's land of heights.
 //!
 //! Each scene is a character standing on a square of tiles, cubes of side 1 side by side, at a
 //! place drawn on it, running across it at a velocity drawn up to 8 along x and z, with gravity's
@@ -7,6 +7,11 @@
 //! through the tiles three times, as in 2D. Its id is
 //! `3d/move_and_slide/<character>-tiles/<tiles>/auburn`, with 1, 4 or 16 tiles, a square of 1, 2
 //! or 4 tiles a side: a game hands it the tiles near the character, from a grid of its own.
+//!
+//! The slope is a square of cells of side 1, each two triangles of a plane, with a `Poly3d` prism
+//! under each, as the city's Highlands are. A ball and an upright capsule run across it, pushed
+//! into it by a step of gravity's pull along its normal. Its id is
+//! `3d/move_and_slide/<character>-prisms/<prisms>/auburn`, with 2, 8 or 32 prisms.
 
 #[allow(dead_code, unused_macros, unused_imports)] // What the queries' benchmarks compare by.
 mod common;
@@ -107,13 +112,123 @@ fn slide<S: Shape>(c: &mut Criterion, name: &str, shape: S) {
     }
 }
 
+/// How high the slope is at `x` and `z`: it rises by 1/4 along x and 1/8 along z, about 15.6°.
+fn height(x: f32, z: f32) -> f32 {
+    0.25 * x + 0.125 * z
+}
+
+/// The unit normal out of the slope.
+fn slope_normal() -> Vec3 {
+    Vec3::new(-0.25, 1.0, -0.125).normalize()
+}
+
+/// A slope of `side` by `side` cells of side 1 along x and z, from the origin, each cut into two
+/// triangles along its diagonal, with a prism under each, down to 1 below it, as a game makes its
+/// land of heights solid: each prism in its cell's frame, at its corner on the slope.
+fn prisms(side: usize) -> Vec<(Poly3d, Vec3)> {
+    let prism = |corners: [(f32, f32); 3]| {
+        let top = corners.map(|(x, z)| Vec3::new(x, height(x, z), z));
+        Poly3d::new(
+            top.into_iter()
+                .flat_map(|p| [p, p - Vec3::Y])
+                .collect::<Vec<_>>(),
+        )
+    };
+    let halves = [
+        prism([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)]),
+        prism([(0.0, 0.0), (1.0, 1.0), (0.0, 1.0)]),
+    ];
+    (0..side)
+        .flat_map(|i| (0..side).map(move |j| (i as f32, j as f32)))
+        .flat_map(|(x, z)| {
+            halves
+                .clone()
+                .map(|half| (half, Vec3::new(x, height(x, z), z)))
+        })
+        .collect()
+}
+
+/// The prisms as a game hands them to `move_and_slide`.
+#[inline(always)]
+fn prism_obstacles(
+    prisms: &[(Poly3d, Vec3)],
+) -> impl Iterator<Item = Collider<'_, Poly3d, Vec3>> + Clone {
+    prisms.iter().map(|(prism, at)| prism.at(at))
+}
+
+/// Times `shape`'s `move_and_slide` on a slope of 2, 8 and 32 prisms, as [`slide`] on tiles. Each
+/// scene stands on the slope, where a move straight into it, `move_and_collide`, leaves it, and
+/// runs across it at up to 8 along x and z, along the slope, pushed into it by a step of gravity's
+/// pull, so that it hits the slope's top and runs on along it, whether up or down.
+///
+/// The prisms' tops are in one plane, but each prism's are its own vertices, so a move that
+/// reaches the slope at a seam between two can hit the rounded edge of either, by rounding: a
+/// ball's normal was turned by 3e-4 rad, on one scene of 8 prisms, and it ran 1.9e-5 short of the
+/// whole step, and its velocity, of 8, came out 1.2e-3 from the slope's. Through the support
+/// functions, before #134, one was turned by 2e-3 on 2 prisms.
+fn slide_on_slope<S: Shape>(c: &mut Criterion, name: &str, shape: S) {
+    let normal = slope_normal();
+    for side in [1, 2, 4] {
+        let prisms = &prisms(side);
+        let mut rng = Rng::new(5);
+        let width = side as f32;
+        let scenes: Vec<_> = (0..PAIRS)
+            .map(|_| {
+                let (x, z) = (rng.range(0.25, width - 0.25), rng.range(0.25, width - 0.25));
+                let above = Vec3::new(x, height(x, z), z) + 3.0 * normal;
+                let landed =
+                    shape
+                        .at(&above)
+                        .move_and_collide(prism_obstacles(prisms), -normal, 10.0);
+                let run = Vec3::new(rng.range(-8.0, 8.0), 0.0, rng.range(-8.0, 8.0));
+                let along = run - normal * run.dot(normal);
+                Scene {
+                    pos: above + landed.moved,
+                    vel: along - normal * (GRAVITY * DT),
+                }
+            })
+            .collect();
+        let id = format!("3d/move_and_slide/{name}-prisms/{}", prisms.len());
+        for (i, scene) in scenes.iter().enumerate() {
+            let slide = shape
+                .at(&scene.pos)
+                .move_and_slide(prism_obstacles(prisms), scene.vel, DT);
+            let run = scene.vel - normal * scene.vel.dot(normal);
+            let ran = slide.moved - run * DT;
+            let hits = slide.hits();
+            let on_slope =
+                !hits.is_empty() && hits.iter().all(|hit| hit.normal.dot(normal) > 0.999);
+            assert!(
+                on_slope && ran.length() < 1e-4 && (slide.vel - run).length() < 1e-2,
+                "{id}, scene {i}, at {}, moving at {}: {slide:?}",
+                scene.pos,
+                scene.vel
+            );
+        }
+        let move_and_slide = {
+            #[inline(always)]
+            |i: usize| {
+                let scene = &scenes[i];
+                shape
+                    .at(&scene.pos)
+                    .move_and_slide(prism_obstacles(prisms), scene.vel, DT)
+            }
+        };
+        let mut group = c.benchmark_group(id);
+        group.bench_function("auburn", |b| common::run(b, &move_and_slide));
+        group.finish();
+    }
+}
+
 /// A box, a ball and an upright capsule, each about as big as a character on a floor of tiles of
-/// side 1.
+/// side 1, and the ball and the capsule on a slope of prisms.
 fn characters(c: &mut Criterion) {
     slide(c, "box", Box3d::new(Vec3::new(0.5, 1.0, 0.5)));
     slide(c, "ball", Ball::new(0.5));
     let capsule = Capsule::new(Vec3::new(0.0, -0.6, 0.0), Vec3::new(0.0, 0.6, 0.0), 0.3);
     slide(c, "capsule", capsule);
+    slide_on_slope(c, "ball", Ball::new(0.5));
+    slide_on_slope(c, "capsule", capsule);
 }
 
 criterion_group! {

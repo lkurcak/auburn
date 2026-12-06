@@ -8,8 +8,9 @@
 //! and a moving box grown by it is a box rounded by it, as a capsule is its segment rounded by
 //! its radius: so a point, a ball, a box or a capsule against a capsule or a segment is a pair of
 //! [`capsules`], which has exact casts where it is a [`RoundedPair`], as an upright capsule
-//! against boxes that don't turn is. Every other pair goes through the support functions, with
-//! the skin added to the moving shape's rounding.
+//! against boxes that don't turn is. A point, a ball or a capsule against a polyhedron takes the
+//! polyhedron's test of its core, with the skin on its radius, and every other pair goes through
+//! the support functions, with the skin added to the moving shape's rounding.
 //!
 //! A cast of the grown pair stops the shape a skin away from what it hits, and moving it back
 //! along the normal by the skin, from there, makes it touch: [`contact_point`] finds where, for
@@ -18,11 +19,12 @@
 //! Each obstacle's cast, and the start's test of whether the shape is in it, is inlined into the
 //! move's loop, as in 2D: the basic pairs by their own formulas, by an `if` on [`Shape::BASIC`],
 //! and a capsule's pairs by the [`RoundedPair`] of the grown shapes. Only the casts through
-//! support functions are out of line. See [`grown_hit`].
+//! support functions, and a polyhedron's, are out of line. See [`grown_hit`].
 
 use super::capsules::{self, RoundedPair};
 use super::cast::{Form, Touch, cores_hit, radii, touch, way_out};
 use super::generic::{length_and_direction, penetration};
+use super::polyhedra::{self, can_be_polyhedron};
 use crate::Vec3;
 use crate::algorithm::toi::{Radii, nearest_to_origin, sweep};
 use crate::cast::{is_at_rest, unit};
@@ -483,7 +485,9 @@ where
     grown_support_hit(a, x, shift, b, skin, vel)
 }
 
-/// [`grown_hit`] through the support functions of the shapes' cores, out of line.
+/// [`grown_hit`] through the support functions of the shapes' cores, out of line, or for a point,
+/// a ball or a capsule against a polyhedron, by the polyhedron's test of its core, after an `if` on
+/// [`Shape::POLYHEDRON`], so that rustc leaves it out of every other pair's code.
 #[inline(never)]
 fn grown_support_hit<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
@@ -499,6 +503,18 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
+    // A point, a ball or a capsule against a polyhedron, by its test of their cores.
+    if const { can_be_polyhedron::<S1, S2>() }
+        && let Some(x) = shifted(x, shift)
+        && let Some(pair) = polyhedra::grown(&x, skin, b)
+    {
+        let (hit, _) = pair.hit(vel)?;
+        return Some(GrownHit {
+            time: hit.time,
+            normal: hit.normal,
+            contact: Contact::At(hit.point),
+        });
+    }
     let y = Form::of(b);
     let origin = y.origin(b);
     let core = x.core(a, origin);
@@ -607,7 +623,8 @@ where
     grown_support_way_out(a, x, shift, b, skin)
 }
 
-/// [`grown_way_out`] through the support functions of the shapes' cores, out of line.
+/// [`grown_way_out`] through the support functions of the shapes' cores, out of line, or by a
+/// polyhedron's test, as [`grown_support_hit`] has it.
 #[inline(never)]
 fn grown_support_way_out<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
@@ -622,6 +639,12 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
+    if const { can_be_polyhedron::<S1, S2>() }
+        && let Some(x) = shifted(x, shift)
+        && let Some(pair) = polyhedra::grown(&x, skin, b)
+    {
+        return pair.way_out();
+    }
     let y = Form::of(b);
     let origin = y.origin(b);
     let core = x.core(a, origin);

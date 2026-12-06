@@ -4,7 +4,8 @@
 //!
 //! A benchmark of its own, as `segments3d` is, so that the basic pairs' has none of these pairs'
 //! code. There is no formula: a game that wants one takes the separating axis test, as auburn
-//! does but for two rocks, and for a ball's and a capsule's casts.
+//! does but for two rocks, and for a ball's and a capsule's casts the slabs across the faces,
+//! widened by the radius, and the edges and corners, rounded by it, as auburn does since #134.
 //!
 //! The pairs are the basic pairs' bodies, with `b`, and `a` in a pair of two of them, a
 //! polyhedron of its body's half size, of two kinds: a ramp, with 6 vertices and 5 faces, and a
