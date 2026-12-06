@@ -713,6 +713,34 @@ A ball's and a capsule's casts against a polyhedron (agent, 6 Dec 2026, #134):
   it, by rounding, anywhere along them, and a cast at rest put the point 0.08 outside the
   polyhedron, on `main` too.
 
+A move's paths beside a box's edge (agent, 7 Dec 2026, #136):
+
+- A path that a formula takes as a ball's against a box rounded by its radius, as a ball's, a
+  capsule's, a box's or a point's grown by the skin against a box, and that enters the box widened
+  by the radius beside an edge or a corner, finds when it touches the rounded edge by
+  `rounded_edges_touch`, out of line. A cast looks ahead as far as it takes, so a ball's path down
+  onto a floor of 16 tiles came beside the edges of 5.4 of them a move, ahead of it, though it hits
+  the tile under it first, and a ball took 21 ns a tile to a box's 13, and an upright capsule 35.
+- So `move_and_slide` and `move_and_collide` take each obstacle's cast by `touch_by_faces`, which
+  gives when such a path comes beside the edge, as it is outside the rounded box there and touches
+  it only after, and find those hits after the rest, in `beside_edges_hit`, out of line, only for
+  the obstacles beside whose edges the path comes sooner than the first of the rest. Of two hits
+  at once, it keeps the one before among the obstacles, as one pass did. A path that comes beside
+  an edge exactly as soon as the first hit isn't looked at, as it hits after, but by a rounding:
+  the tiles next to the one under a ball come beside their edges as soon as it hits that one.
+- On the floor, no move takes that pass: a ball takes 10.5 ns a tile, an upright capsule 13.7 and
+  a box 12.6, and on 16 tiles 0.54, 0.45 and 0.98 times their time, but a box on one tile takes
+  86 ns, to 81, as LLVM laid out its loop otherwise. Kept in a plain struct with an infinite time
+  for none, or as a variant of the hit's contact, the obstacles beside edges took the capsule's
+  loop back to 520 ns on 16 tiles, to 320, and `#[cold]` changed nothing. 2% of the random
+  scenes' moves take the pass, and 13.5% of the city wanderer's steps: its moves alone take
+  2.35 ms, to 3.13, and the random scenes 11.6 ms, as on `main`.
+- Timed whole, `tests/slide.rs`'s city wanderer took 17.0 ms, to 12.9, as LLVM inlined the test's
+  own search for the solids nearby, which takes most of its time, into it: kept out of line, it
+  takes 13.0 ms, to 12.9. Time a move by replaying its inputs, not by a test that does more.
+- The queries' formulas are as they were: `ball_cuboid_touch_by_faces` is a copy of
+  `ball_cuboid_touch`'s first steps, and the benchmarks' loops are `main`'s.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 

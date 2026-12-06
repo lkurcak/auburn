@@ -283,8 +283,9 @@ impl<'a, S: Shape, T: Transformation3d> Collider<'a, S, T> {
     /// [`Slide`](crate::slide::Slide) for what it gives, and [the module](crate::slide) for how
     /// it slides.
     ///
-    /// `obstacles` is gone through once, and once more for each hit, so it is a cheap iterator:
-    /// the game's own, of only the obstacles nearby if it has many.
+    /// `obstacles` is gone through once, and once more for each hit, and in part again where the
+    /// shape's path comes beside an edge or a corner of a box sooner than it hits anything else, so
+    /// it is a cheap iterator: the game's own, of only the obstacles nearby if it has many.
     ///
     /// # Examples
     ///
@@ -334,7 +335,8 @@ impl<'a, S: Shape, T: Transformation3d> Collider<'a, S, T> {
     /// only down. See [`Slide`](crate::slide::Slide) for what it gives, with one hit at most,
     /// and [the module](crate::slide#stopping-at-the-first-hit) for what a game moves by it.
     ///
-    /// `obstacles` is gone through twice, so it is a cheap iterator, as for `move_and_slide`.
+    /// `obstacles` is gone through twice, and in part a third time, as for `move_and_slide`, so it
+    /// is a cheap iterator.
     ///
     /// # Examples
     ///

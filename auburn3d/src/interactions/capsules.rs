@@ -32,7 +32,8 @@ use crate::algorithm::{epa, gjk};
 use crate::cast::{CastHit, from_span, is_at_rest};
 use crate::collider::Collider;
 use crate::interactions::cast::{
-    Cuboid, Form, Segment, Touch, ball_cuboid_entry_and_exit, ball_cuboid_touch, cores_hit, radii,
+    Cuboid, Form, Found, Segment, Touch, ball_cuboid_entry_and_exit, ball_cuboid_touch,
+    ball_cuboid_touch_by_faces, cores_hit, radii,
 };
 use crate::interactions::generic::{
     ball_cuboid_penetration, in_rounded_aabb, length_and_direction,
@@ -394,6 +395,19 @@ impl RoundedPair {
             ball_cuboid_touch(self.point, self.radius, &self.cuboid, -vel).map(Touch::swapped)
         } else {
             ball_cuboid_touch(self.point, self.radius, &self.cuboid, vel)
+        }
+    }
+
+    /// How `a`, moving at `vel`, first touches `b` from now on, as [`touch`](Self::touch) finds
+    /// it, but for a path beside an edge or a corner of the box, as
+    /// [`ball_cuboid_touch_by_faces`] has it.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn touch_by_faces(&self, vel: Vec3) -> Option<Found> {
+        if self.swapped {
+            ball_cuboid_touch_by_faces(self.point, self.radius, &self.cuboid, -vel)
+                .map(Found::swapped)
+        } else {
+            ball_cuboid_touch_by_faces(self.point, self.radius, &self.cuboid, vel)
         }
     }
 
