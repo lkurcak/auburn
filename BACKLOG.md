@@ -2,9 +2,6 @@
 
 ## Now
 
-1. The docs say that the queries, being generic, compile at the opt-level of the game's crate that
-   calls them, not at the one it sets for its dependencies: the city's bake of 30 million rays
-   took 6.6 s at 0, and 0.8 at 1 or 3 (its `FRICTION.md`).
 1. `Shape2d`'s and `Shape3d`'s docs show a game's enum of them and polygons, `Shape(Shape2d)` and
    `Poly(Poly2d)`, which implements `support` and `primitive` by two arms each, in about 20 lines
    (seventh review).
@@ -14,6 +11,12 @@
 ### Base layer and upkeep
 
 - [Performance](backlog/performance.md): GJK, EPA and the casts that have no formula.
+- A game's debug build builds auburn with debug assertions, so without its forced inlining, which
+  goes by them (`CLAUDE.md`, Tests): with the game's crate at opt-level 1 and its dependencies at
+  3, a ray's `toi` against a box takes 29.5 ns in 2D and 26.5 in 3D, 18.7 and 16.3 with the
+  inlining forced in a copy of auburn, and 17.8 and 11.8 without the assertions, as the docs
+  suggest since #127. A switch of its own, off in the randomized suites' debug builds, would keep
+  a game's checks, but forced at opt-level 0, each use carries every arm its pair never takes.
 - Playground: the platformer's character clings to a wall, sliding down it no faster than
   `WALL_SLIDE`, only while the wall is beside its lower half, as a jump off it needs since #55.
   Now any wall that stops it slows its fall, though only its upper half is beside it, as below
@@ -178,6 +181,7 @@
 
 ## Done
 
+- The docs' Debug builds: the queries compile at the opt-level of the game's crate that calls them, not at its dependencies', and auburn forces its inlining only without debug assertions, so a ray's `toi` against a box in a debug build takes 67 ns in 2D, 30 with the game's crate at 1, and 18 with auburn built without them too, to release's 2.1 (#127)
 - The randomized suite's truth for a polyhedron, cheaper: its faces as polygons, found once in its own frame, only the faces and edges that can be nearest, and 147 depths a sweep, where it took 328. 3D's suite takes 44 s on CI's Linux, from 194, and 37 to 41 on macOS and Windows, from 170 to 204, with the same cases (#126)
 - Released 0.7.9 on crates.io, which breaks nothing: a ball's and a capsule's `collides` and `penetrates` against a polyhedron, exact (#123) (#125)
 - The seventh review, of the API and the choices since #109: 2D and 3D match but for `Poly2d`'s public `points`, which goes behind `vertices()` with the next release that breaks the API, #121's and #123's agreement between `collides` and the other queries is worth what it costs at `Vec3`, and 3D's randomized suite, which takes most of CI's test job since #117, goes cheaper next (#124)
@@ -187,4 +191,3 @@
 - `polyhedra3d`, a benchmark of `Poly3d`'s pairs next to parry's `ConvexPolyhedron`, the numbers before its separating axis test: a ramp and a rock against a point, a ball, a box, an upright capsule and another of their kind. auburn's casts match the randomized suite's truth on every pair, where parry's are off by up to 1.2e-3 (#120)
 - Released 0.7.7 on crates.io, which breaks nothing: `Poly3d`, a convex polyhedron, the hull of the points it is made of (#117) (#118)
 - `Poly3d`, a convex polyhedron, the hull of the points it is made of, in any order, as 2D's `Poly2d`: every query takes it through support functions, as a game's own shape, with its volume and bounding box, and the randomized suite checks its pairs at 20 times the cases (#117)
-- Released 0.7.6 on crates.io, which breaks nothing: `Shape3d`, any of auburn3d's built-in shapes, as 2D's `Shape2d` (#115) (#116)
