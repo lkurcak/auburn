@@ -1581,6 +1581,74 @@ pub(super) fn ball_cuboid_touch(
     Some(cuboid.touch_in_world(Touch { time, normal }))
 }
 
+/// How a ball at `center`, moving at `vel`, first touches `cuboid` from now on, as
+/// [`ball_cuboid_touch`] finds it, but where its center enters the box widened by `radius` beside
+/// an edge or a corner: then [`Found::BesideEdge`], of when it enters it, as it touches the
+/// rounded box no sooner, and [`rounded_edges_touch`] would find when it does.
+///
+/// Only `move_and_slide` and `move_and_collide` take it, to find what of that only where nothing
+/// else they hit comes sooner. A ball on a floor of tiles comes beside the edges of each tile its
+/// path down onto the floor meets ahead, as a cast looks ahead as far as it takes, but it hits the
+/// tile under it first.
+#[cfg_attr(not(debug_assertions), inline(always))]
+pub(super) fn ball_cuboid_touch_by_faces(
+    center: Vec3,
+    radius: f32,
+    cuboid: &Cuboid,
+    vel: Vec3,
+) -> Option<Found> {
+    let half = cuboid.half;
+    let (p, vel) = cuboid.in_frame(center, vel);
+    if in_rounded_aabb(p, half, radius) {
+        return Some(Found::Touch(Touch::NOW));
+    }
+    let (time, face) = point_aabb_entry(p, half + radius, vel)?;
+    if beside_edge(p + vel * time, half) {
+        return Some(Found::BesideEdge(time));
+    }
+    if time == 0.0 && is_at_rest(vel) {
+        return None;
+    }
+    let normal = unit(outside_aabb(p + vel * time, half)).unwrap_or(face);
+    Some(Found::Touch(cuboid.touch_in_world(Touch { time, normal })))
+}
+
+/// How a formula of [`touch_by_faces`] finds how `a` first touches `b` from now on: the touch,
+/// or for a ball's path that enters a box widened by its radius beside an edge or a corner, when
+/// it does, before which it can't touch the box.
+#[derive(Clone, Copy)]
+pub(super) enum Found {
+    Touch(Touch),
+    BesideEdge(f32),
+}
+
+impl Found {
+    /// How `b`, moving at `-vel`, first touches `a`, as [`Touch::swapped`] has it.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn swapped(self) -> Self {
+        match self {
+            Self::Touch(touch) => Self::Touch(touch.swapped()),
+            beside => beside,
+        }
+    }
+}
+
+/// How `a`, moving at `vel`, first touches `b` from now on, by the pair's exact formula, as
+/// [`touch`] has it, but for a ball's path beside a box's edge or corner, as
+/// [`ball_cuboid_touch_by_faces`] has it: `None` if the pair has no formula, and `Some(None)` if
+/// they never touch from now on.
+#[cfg_attr(not(debug_assertions), inline(always))]
+pub(super) fn touch_by_faces(a: &Form, b: &Form, vel: Vec3) -> Option<Option<Found>> {
+    use Form::{Ball, Cuboid};
+    match (a, b) {
+        (Ball(p, r), Cuboid(cuboid)) => Some(ball_cuboid_touch_by_faces(*p, *r, cuboid, vel)),
+        (Cuboid(cuboid), Ball(p, r)) => {
+            Some(ball_cuboid_touch_by_faces(*p, *r, cuboid, -vel).map(Found::swapped))
+        }
+        _ => touch(a, b, vel).map(|touch| touch.map(Found::Touch)),
+    }
+}
+
 /// When a ball at `center`, moving at `vel`, first touches `cuboid` from now on, as
 /// [`ball_cuboid_touch`] finds it, and when it last does.
 ///

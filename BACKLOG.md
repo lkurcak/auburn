@@ -2,11 +2,8 @@
 
 ## Now
 
-1. In 3D, a ball on a floor of tiles takes 21 ns a tile in `move_and_slide`, and an upright
-   capsule 35, to a box's 13 (`slide3d`): their paths down onto the floor meet each tile ahead
-   beside an edge, as a cast looks ahead as far as it takes, and `rounded_edges_touch` takes 38%
-   of the ball's time, though only a hit within the step, or one it touches already, counts
-   (#131). Downtown's walker in the city is such a capsule, among boxes.
+1. Release 0.7.13, which breaks nothing: a 3D ball's and capsule's `move_and_slide` on a floor
+   of tiles, 0.54 and 0.45 times their time on 16 tiles (#136).
 
 ## Later
 
@@ -165,6 +162,10 @@
 - At 1000 times the cases, `cast::transform2d_huge` fails on two `Poly2d`s some 10,000 across:
   the cast's point is 82 outside `a` and 2.7e-3 outside `b`, at the right time, though the line
   across the normal cuts only 1.9e-3 into them. It fails on `main` too (#72).
+- A 3D box's `move_and_slide` on one tile takes 86 ns, to 81 before #136, as LLVM laid out the
+  move's loop otherwise, though a box's path hardly ever comes beside a tile's edge: on 16 tiles it
+  takes 0.98 times its time. The other ways of keeping the obstacles beside edges that #136 tried
+  took the capsule's loop back to 520 ns on 16 tiles, to 320.
 - A box's `move_and_slide` against a polyhedron goes through the support functions, as a box grown
   by the skin is rounded, where its queries take the separating axis test (#121), and a point's,
   a ball's and a capsule's the polyhedron's test of their cores (#134).
@@ -199,6 +200,7 @@
 
 ## Done
 
+- 3D's `move_and_slide` and `move_and_collide` find a hit beside a box's rounded edge or corner only where nothing else is hit sooner: on a floor of 16 tiles, a ball takes 10.5 ns a tile, from 21.7, and an upright capsule 13.7, from 34.4, to a box's 12.6, and the city wanderer's moves 0.75 times their time (#136)
 - Released 0.7.12 on crates.io, which breaks nothing: a ball's and a capsule's casts against a polyhedron, and `move_and_slide`'s, by a sweep of their own, 0.11 to 0.52 times their time (#134) (#135)
 - A ball's and a capsule's casts against a polyhedron, and `move_and_slide`'s, by a sweep of the core across the faces' slabs, widened by the radius, and onto the edges and corners: 0.11 to 0.52 times their time at `Vec3` and under `Transform3d`, and 0.06 to 0.28 times parry's, and on `slide3d`'s new slope of prisms 0.09 to 0.23 (#134)
 - The eighth review, of the API and the choices since #124: no public item since 0.7.8, and 0.8.0 not due; #126, #130 and #131 hold, and in the city, #131 takes Downtown's wanderer from 10.2 ms to 7.3, where on its Highlands' slopes the walker's steps go to a capsule's casts against a polyhedron, next (#133)
@@ -208,4 +210,3 @@
 - Released 0.7.10 on crates.io, which breaks nothing: the docs' Debug builds (#127), and a game's enum of shapes and polygons (#128) (#129)
 - `Shape2d`'s and `Shape3d`'s docs show a game's enum of them and polygons, `Shape(Shape2d)` and `Poly(Poly2d)`, by two arms in `support` and `primitive` each: two boxes in it take their formula, and a box and a polygon the separating axis test (#128)
 - The docs' Debug builds: the queries compile at the opt-level of the game's crate that calls them, not at its dependencies', and auburn forces its inlining only without debug assertions, so a ray's `toi` against a box in a debug build takes 67 ns in 2D, 30 with the game's crate at 1, and 18 with auburn built without them too, to release's 2.1 (#127)
-- The randomized suite's truth for a polyhedron, cheaper: its faces as polygons, found once in its own frame, only the faces and edges that can be nearest, and 147 depths a sweep, where it took 328. 3D's suite takes 44 s on CI's Linux, from 194, and 37 to 41 on macOS and Windows, from 170 to 204, with the same cases (#126)

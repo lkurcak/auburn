@@ -19,10 +19,12 @@
 //! Each obstacle's cast, and the start's test of whether the shape is in it, is inlined into the
 //! move's loop, as in 2D: the basic pairs by their own formulas, by an `if` on [`Shape::BASIC`],
 //! and a capsule's pairs by the [`RoundedPair`] of the grown shapes. Only the casts through
-//! support functions, and a polyhedron's, are out of line. See [`grown_hit`].
+//! support functions, and a polyhedron's, are out of line. See [`grown_hit`]. A path that a
+//! formula takes as a ball's, and that comes beside a box's edge or corner, is found only if
+//! nothing else is hit sooner, out of line: see [`beside_edges_hit`].
 
 use super::capsules::{self, RoundedPair};
-use super::cast::{Form, Touch, cores_hit, radii, touch, way_out};
+use super::cast::{Form, Found, Touch, cores_hit, radii, touch, touch_by_faces, way_out};
 use super::generic::{length_and_direction, penetration};
 use super::polyhedra::{self, can_be_polyhedron};
 use crate::Vec3;
@@ -85,9 +87,17 @@ where
     while !is_at_rest(slide.vel) && !slide.is_full() {
         let vel = slide.vel;
         let mut first: Option<(usize, GrownHit, Collider<'b, S2, T2>)> = None;
+        let mut beside: Option<BesideEdges> = None;
         for (obstacle, b) in obstacles.clone().enumerate() {
-            let Some(hit) = grown_hit(a, &x, slide.moved, &b, skin, vel) else {
-                continue;
+            let hit = match grown_hit(a, &x, slide.moved, &b, skin, vel, Edges::Later) {
+                Some(Grown::Hit(hit)) => hit,
+                Some(Grown::BesideEdge(time)) => {
+                    if first.is_none_or(|(_, first, _)| time < first.time) {
+                        beside = Some(BesideEdges::with(beside, obstacle, time));
+                    }
+                    continue;
+                }
+                None => continue,
             };
             // A step too short to reach the skin still hits what it touches already.
             let reaches = hit.time <= left || gap(hit.time, hit.normal, vel) <= touching;
@@ -95,6 +105,12 @@ where
             if reaches && sooner && goes_into(vel, hit.normal) {
                 first = Some((obstacle, hit, b));
             }
+        }
+        if let Some(beside) = beside
+            && first.is_none_or(|(_, first, _)| beside.soonest < first.time)
+        {
+            let obstacles = obstacles.clone();
+            first = beside_edges_hit(a, &x, slide.moved, obstacles, skin, vel, left, beside, first);
         }
         let Some((obstacle, hit, b)) = first else {
             slide.moved += vel * left;
@@ -219,17 +235,113 @@ where
     T1: Transformation3d,
     S2: Shape + 'b,
     T2: Transformation3d + 'b,
-    I: Iterator<Item = Collider<'b, S2, T2>>,
+    I: Iterator<Item = Collider<'b, S2, T2>> + Clone,
 {
     let touching = skin * TOUCHING;
     let mut first: Option<(usize, GrownHit, Collider<'b, S2, T2>)> = None;
-    for (obstacle, b) in obstacles.enumerate() {
-        let Some(hit) = grown_hit(a, x, shift, &b, skin, vel) else {
-            continue;
+    let mut beside: Option<BesideEdges> = None;
+    for (obstacle, b) in obstacles.clone().enumerate() {
+        let hit = match grown_hit(a, x, shift, &b, skin, vel, Edges::Later) {
+            Some(Grown::Hit(hit)) => hit,
+            Some(Grown::BesideEdge(time)) => {
+                if first.is_none_or(|(_, first, _)| time < first.time) {
+                    beside = Some(BesideEdges::with(beside, obstacle, time));
+                }
+                continue;
+            }
+            None => continue,
         };
         // A step too short to reach the skin still hits what it touches already.
         let reaches = hit.time <= left || gap(hit.time, hit.normal, vel) <= touching;
         let sooner = first.is_none_or(|(_, first, _)| hit.time < first.time);
+        if reaches && sooner && goes_into(vel, hit.normal) {
+            first = Some((obstacle, hit, b));
+        }
+    }
+    if let Some(beside) = beside
+        && first.is_none_or(|(_, first, _)| beside.soonest < first.time)
+    {
+        first = beside_edges_hit(a, x, shift, obstacles, skin, vel, left, beside, first);
+    }
+    first
+}
+
+/// The obstacles beside whose edges or corners a path comes sooner than the first hit found before
+/// each of them, as [`Grown::BesideEdge`] has it: when the first of them does, as none of them is
+/// hit sooner, and the first and the last of their places among the obstacles, between which
+/// [`beside_edges_hit`] finds their hits once the rest are found.
+#[derive(Clone, Copy)]
+struct BesideEdges {
+    soonest: f32,
+    from: usize,
+    to: usize,
+}
+
+impl BesideEdges {
+    /// `beside`, with the obstacle at `obstacle`, after those, beside whose edge or corner the
+    /// path comes at `time`.
+    fn with(beside: Option<Self>, obstacle: usize, time: f32) -> Self {
+        match beside {
+            Some(beside) => Self {
+                soonest: beside.soonest.min(time),
+                to: obstacle,
+                ..beside
+            },
+            None => Self {
+                soonest: time,
+                from: obstacle,
+                to: obstacle,
+            },
+        }
+    }
+}
+
+/// The first hit of `obstacles` for `a`, at its form `x` moved by `shift`, moving at `vel` within
+/// `left` or touching it already, from `first`, the first that [`grown_hit`] found with
+/// [`Edges::Later`]: it finds the hits of the obstacles among `beside` whose edges or corners the
+/// path comes beside sooner than that, and of two hits at once, keeps the one before in
+/// `obstacles`, as a single pass would.
+///
+/// Out of line, as it is rare: a ball on a floor of tiles comes beside the edges of each tile ahead
+/// of it, as a cast looks ahead as far as it takes, but it hits the tile under it first, no later
+/// than it comes beside the edges of the tiles next to it.
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn beside_edges_hit<'b, S1, T1, S2, T2, I>(
+    a: &Collider<'_, S1, T1>,
+    x: &Form,
+    shift: Vec3,
+    obstacles: I,
+    skin: f32,
+    vel: Vec3,
+    left: f32,
+    beside: BesideEdges,
+    mut first: Option<(usize, GrownHit, Collider<'b, S2, T2>)>,
+) -> Option<(usize, GrownHit, Collider<'b, S2, T2>)>
+where
+    S1: Shape,
+    T1: Transformation3d,
+    S2: Shape + 'b,
+    T2: Transformation3d + 'b,
+    I: Iterator<Item = Collider<'b, S2, T2>>,
+{
+    let touching = skin * TOUCHING;
+    let places = obstacles.enumerate().skip(beside.from);
+    for (obstacle, b) in places.take(beside.to + 1 - beside.from) {
+        let Some(Grown::BesideEdge(time)) = grown_hit(a, x, shift, &b, skin, vel, Edges::Later)
+        else {
+            continue;
+        };
+        if first.is_some_and(|(_, first, _)| time >= first.time) {
+            continue;
+        }
+        let Some(Grown::Hit(hit)) = grown_hit(a, x, shift, &b, skin, vel, Edges::Find) else {
+            continue;
+        };
+        let reaches = hit.time <= left || gap(hit.time, hit.normal, vel) <= touching;
+        let sooner = first.is_none_or(|(before, first, _)| {
+            hit.time < first.time || (hit.time == first.time && obstacle < before)
+        });
         if reaches && sooner && goes_into(vel, hit.normal) {
             first = Some((obstacle, hit, b));
         }
@@ -388,6 +500,24 @@ struct GrownHit {
     contact: Contact,
 }
 
+/// What [`grown_hit`] finds of how the shape grown by its skin first touches an obstacle.
+#[derive(Clone, Copy)]
+enum Grown {
+    Hit(GrownHit),
+    /// With [`Edges::Later`], when a path that a formula takes as a ball's, against a box rounded
+    /// by its radius, enters the box widened by the radius beside an edge or a corner: it is
+    /// outside the rounded box there, and touches it only after. See [`beside_edges_hit`].
+    BesideEdge(f32),
+}
+
+/// Whether [`grown_hit`] finds a hit beside a box's edge or corner, or leaves it for later, as
+/// [`Grown::BesideEdge`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Edges {
+    Find,
+    Later,
+}
+
 /// Where a hit touches an obstacle, but for the skin, or how to find it: only a move's first hit
 /// needs it.
 #[derive(Clone, Copy)]
@@ -410,11 +540,14 @@ enum Contact {
 /// against a segment, take the [`RoundedPair`] of the grown shapes, which it builds from the
 /// forms as they are, and the other pairs the basic pairs' formulas, for an enum's shapes. It is
 /// inlined into the loop, which knows `x`'s form, and so which pair it is, as `move_and_slide`
-/// finds it before the loop. On a floor of tiles (`slide3d`), a box takes 13 ns a tile, a ball 21
-/// and an upright capsule 35, where with the matches on the grown forms out of line, which took
-/// them by reference, they took 101 to 106. What is left is the formula: a ball's path down onto
-/// the floor meets each tile ahead of it beside an edge, as a cast looks ahead as far as it takes,
-/// and `rounded_edges_touch` takes 38% of its time.
+/// finds it before the loop. On a floor of tiles (`slide3d`), a box takes 12.6 ns a tile, a ball
+/// 10.5 and an upright capsule 13.7, where with the matches on the grown forms out of line, which
+/// took them by reference, they took 101 to 106.
+///
+/// With [`Edges::Later`], a path that comes beside a box's edge or corner gives when it does,
+/// and [`beside_edges_hit`] finds the hit only if nothing else is hit sooner. A ball's path down
+/// onto a floor of 16 tiles came beside the edges of 5.4 of them a move, ahead of it, as a cast
+/// looks ahead as far as it takes, and a ball took 21 ns a tile, and a capsule 35.
 ///
 /// The casts through support functions are out of line, in [`grown_support_hit`].
 #[cfg_attr(not(debug_assertions), inline(always))]
@@ -425,7 +558,8 @@ fn grown_hit<S1, S2, T1, T2>(
     b: &Collider<'_, S2, T2>,
     skin: f32,
     vel: Vec3,
-) -> Option<GrownHit>
+    edges: Edges,
+) -> Option<Grown>
 where
     S1: Shape,
     S2: Shape,
@@ -437,18 +571,23 @@ where
     // `(depth - skin) * normal`, within a rounding: taken off so at each call, or in `hit_point`,
     // a 2D capsule took 1 to 5 ns a tile more on a floor of tiles, as LLVM laid out its loop
     // otherwise.
-    let hit = |time, normal, moved: Vec3| GrownHit {
-        time,
-        normal,
-        contact: Contact::After(moved - skin * normal),
+    let hit = |time, normal, moved: Vec3| {
+        Grown::Hit(GrownHit {
+            time,
+            normal,
+            contact: Contact::After(moved - skin * normal),
+        })
     };
     let y = Form::of(b);
     if S1::BASIC.0 && S2::BASIC.0 {
         if let Some(x) = shifted(x, shift)
             && let Some((grown_a, grown_b)) = basic_grown(&x, &y, skin)
-            && let Some(touch) = touch(&grown_a, &grown_b, vel)
+            && let Some(found) = grown_touch(&grown_a, &grown_b, vel, edges)
         {
-            let Touch { time, normal } = touch?;
+            let Touch { time, normal } = match found? {
+                Found::Touch(touch) => touch,
+                Found::BesideEdge(time) => return Some(Grown::BesideEdge(time)),
+            };
             return Some(if time > 0.0 {
                 hit(time, normal, time * vel)
             } else {
@@ -459,7 +598,14 @@ where
         }
     } else if let Some(x) = shifted(x, shift) {
         if let Some(pair) = RoundedPair::grown(&x, &y, skin) {
-            let Touch { time, normal } = pair.touch(vel)?;
+            let found = match edges {
+                Edges::Find => pair.touch(vel).map(Found::Touch),
+                Edges::Later => pair.touch_by_faces(vel),
+            };
+            let Touch { time, normal } = match found? {
+                Found::Touch(touch) => touch,
+                Found::BesideEdge(time) => return Some(Grown::BesideEdge(time)),
+            };
             return Some(if time > 0.0 {
                 hit(time, normal, time * vel)
             } else {
@@ -471,9 +617,12 @@ where
         // box turned another way, but points, balls and boxes, as a game's enum of shapes hands
         // them out.
         if let Some((grown_a, grown_b)) = basic_grown(&x, &y, skin)
-            && let Some(touch) = touch(&grown_a, &grown_b, vel)
+            && let Some(found) = grown_touch(&grown_a, &grown_b, vel, edges)
         {
-            let Touch { time, normal } = touch?;
+            let Touch { time, normal } = match found? {
+                Found::Touch(touch) => touch,
+                Found::BesideEdge(time) => return Some(Grown::BesideEdge(time)),
+            };
             return Some(if time > 0.0 {
                 hit(time, normal, time * vel)
             } else {
@@ -482,7 +631,20 @@ where
             });
         }
     }
-    grown_support_hit(a, x, shift, b, skin, vel)
+    grown_support_hit(a, x, shift, b, skin, vel).map(Grown::Hit)
+}
+
+/// How `a`, a grown shape, moving at `vel`, first touches `b` from now on, by the pair's exact
+/// formula, as [`touch`] has it, or with [`Edges::Later`], [`touch_by_faces`]. A function: a
+/// closure in [`grown_hit`] was a call, which took the forms by reference, and the basic pairs'
+/// loops kept the casts through support functions, which they never take. A box's move on a floor
+/// of 16 tiles took 714 ns, to 286 on `main`.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn grown_touch(a: &Form, b: &Form, vel: Vec3, edges: Edges) -> Option<Option<Found>> {
+    match edges {
+        Edges::Find => touch(a, b, vel).map(|touch| touch.map(Found::Touch)),
+        Edges::Later => touch_by_faces(a, b, vel),
+    }
 }
 
 /// [`grown_hit`] through the support functions of the shapes' cores, out of line, or for a point,

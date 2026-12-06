@@ -395,6 +395,51 @@ fn says_which_obstacle_it_hit() {
 }
 
 #[test]
+fn hits_an_edge_before_a_face_beyond_it_whatever_their_order() {
+    // A ball rolling down at a curb, whose rounded top edge it hits, and a wall beyond it. Its
+    // path comes beside the curb's edge before it would hit the wall's face, and the moves find
+    // when it hits the edge only once they know when the wall's face is: listed before the wall,
+    // and after it.
+    let curb = (
+        Box3d::new(Vec3::new(0.5, 0.25, 5.0)),
+        Vec3::new(1.5, 0.0, 0.0),
+    );
+    let obstacles = [curb, (WALL, WALL_AT)];
+    let (ball, at) = (Ball::new(0.5), Vec3::new(0.0, 0.6, 0.0));
+    let ball = ball.at(&at);
+    let vel = Vec3::new(5.0, -1.0, 0.0);
+    let moved = |stops: bool, obstacles: &[(Box3d, Vec3)]| {
+        let obstacles = obstacles.iter().map(|(b, at)| b.at(at));
+        if stops {
+            ball.move_and_collide(obstacles, vel, 1.0)
+        } else {
+            ball.move_and_slide(obstacles, vel, 1.0)
+        }
+    };
+    let reversed = [obstacles[1], obstacles[0]];
+    for stops in [false, true] {
+        let (before, after) = (moved(stops, &obstacles), moved(stops, &reversed));
+        let hit = before.hits()[0];
+        assert_eq!(hit.obstacle, 0, "{before:?}");
+        // On the curb's top west edge, with the normal turned up and back.
+        assert!(hit.normal.x < -0.1 && hit.normal.y > 0.1, "{before:?}");
+        assert_near(hit.point, Vec3::new(1.0, 0.25, 0.0));
+        assert_eq!(after.hits()[0].obstacle, 1, "{after:?}");
+        assert_eq!(before.moved, after.moved);
+        assert_eq!(before.vel, after.vel);
+        let hits = |slide: &Slide| {
+            slide
+                .hits()
+                .iter()
+                .map(|hit| (hit.time, hit.normal))
+                .collect()
+        };
+        let hits: (Vec<_>, Vec<_>) = (hits(&before), hits(&after));
+        assert_eq!(hits.0, hits.1);
+    }
+}
+
+#[test]
 fn a_point_slides_with_no_skin() {
     let slide =
         Point
