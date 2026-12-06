@@ -2,9 +2,8 @@
 
 ## Now
 
-1. [`move_and_slide` by the pairs' types](backlog/slide-by-types.md): on a floor of tiles, it
-   takes 80 to 106 ns a tile (`slide2d`, `slide3d`), as it matches on each pair's forms at run
-   time, out of line, where the queries take the basic pairs by their types (#82).
+1. Release 0.7.11, which breaks nothing, so that games get `move_and_slide` by the pairs' types
+   (#131): on a floor of 16 tiles, 2.5 to 7.6 times as fast.
 
 ## Later
 
@@ -55,6 +54,10 @@
   60 steps a second, a 3D ball that crosses a seam as it reaches the floor hits the next tile's
   rounded edge first, and then the tile under it, as on 1 of `slide3d`'s 1024 scenes on 16 tiles:
   with the edge's normal turned by 2.1e-4, it keeps 1.1e-4 more speed along the floor (#130).
+- In 3D, a ball on a floor of tiles takes 21 ns a tile in `move_and_slide`, and an upright capsule
+  35, to a box's 13 (`slide3d`): their paths down onto the floor meet each tile ahead beside an
+  edge, as a cast looks ahead as far as it takes, and `rounded_edges_touch` takes 38% of the
+  ball's time, though only a hit within the step, or one it touches already, counts (#131).
 - Cast hits through support functions alone, with no ball to round by, as for a ball under an
   uneven bevy scale or a custom curved shape, in 2D and 3D: the normal comes from the ray
   cast's last separating line or plane, so at a curved contact it can be off by about the
@@ -178,6 +181,7 @@
 
 ## Done
 
+- `move_and_slide` by the pairs' types: each obstacle's cast inlined into the move's loop, the basic pairs by their formulas and a capsule's by its `RoundedPair`, and a hit's point for the first alone. On a floor of tiles, a box, a ball or a capsule takes 6.6 to 10.7 ns a tile in 2D and 13 to 35 in 3D, from 80 to 106, and 3D's random scenes 15% less (#131)
 - `slide2d` and `slide3d`, benchmarks of `move_and_slide`: a box, a ball or an upright capsule running on a floor of 1, 4 or 16 tiles under gravity, which takes 122 to 168 ns on one and 1.32 to 1.76 µs on 16, 80 to 106 ns a tile (#130)
 - Released 0.7.10 on crates.io, which breaks nothing: the docs' Debug builds (#127), and a game's enum of shapes and polygons (#128) (#129)
 - `Shape2d`'s and `Shape3d`'s docs show a game's enum of them and polygons, `Shape(Shape2d)` and `Poly(Poly2d)`, by two arms in `support` and `primitive` each: two boxes in it take their formula, and a box and a polygon the separating axis test (#128)
@@ -187,4 +191,3 @@
 - The seventh review, of the API and the choices since #109: 2D and 3D match but for `Poly2d`'s public `points`, which goes behind `vertices()` with the next release that breaks the API, #121's and #123's agreement between `collides` and the other queries is worth what it costs at `Vec3`, and 3D's randomized suite, which takes most of CI's test job since #117, goes cheaper next (#124)
 - A ball's and a capsule's `collides` and `penetrates` against a polyhedron, exact: the separating axis test of the ball's center or the capsule's segment, and GJK's distance where that is outside it. `penetrates` takes 0.09 to 0.19 times its time, 0.08 to 0.48 times parry's, and agrees with the randomized suite's truth to 1.2e-6 of the shapes' size, where EPA was off by up to 2.4e-3 (#123)
 - Released 0.7.8 on crates.io, which breaks nothing: a polyhedron's separating axis test, against a point, a box, a segment and another of up to 256 pairs of edge directions (#121) (#122)
-- A polyhedron's separating axis test: `Poly3d` against a point, a box, a segment and another polyhedron, up to 256 pairs of edge directions, as two ramps or a box and a rock. A point's queries take 32 to 91 ns, from 51 to 682, and a box's casts against a ramp 0.12 to 0.22 times their time, 0.23 to 0.62 times parry's. The randomized suite has polyhedra with faces of more than three corners (#121)

@@ -325,6 +325,50 @@ impl RoundedPair {
         }
     }
 
+    /// The pair `a` and `b`, with `a` grown by `skin`, if it is one of those, as
+    /// `move_and_slide` grows it: a point grown by it is a ball, a ball and a capsule take it on
+    /// their radius, and a box is a box rounded by it, as a capsule is its box rounded by its
+    /// radius. `None` for any other pair, as for points, balls and boxes against each other.
+    ///
+    /// Its radius is the grown shapes', summed as [`of`](Self::of) sums them: built from the
+    /// grown forms, the pair took 2D's capsule 68 ns a tile on a floor of tiles, as each tile's
+    /// box was copied into a form, and into the pair of grown forms, and read back.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn grown(a: &Form, b: &Form, skin: f32) -> Option<Self> {
+        use Form::{Ball, Point, Rounded, Segment};
+        let pair = |point, radius, cuboid, swapped| {
+            Some(Self {
+                point,
+                radius,
+                cuboid,
+                swapped,
+            })
+        };
+        // `c`'s center against `d` widened by `c`, if they turn alike, as `of` has it.
+        let aligned = |c: &Cuboid, d: &Cuboid, radius| {
+            c.turned_as(d).then(|| Self {
+                point: c.center,
+                radius,
+                cuboid: d.widened(c.half),
+                swapped: false,
+            })
+        };
+        match (a, b) {
+            (Point(p), Rounded(cuboid, r)) => pair(*p, skin + r, *cuboid, false),
+            (Point(p), Segment(segment)) => pair(*p, skin, segment.as_box(), false),
+            (Ball(p, s), Rounded(cuboid, r)) => pair(*p, (s + skin) + r, *cuboid, false),
+            (Ball(p, r), Segment(segment)) => pair(*p, r + skin, segment.as_box(), false),
+            (Form::Cuboid(c), Rounded(d, r)) => aligned(c, d, skin + r),
+            (Form::Cuboid(c), Segment(segment)) => aligned(c, &segment.as_box(), skin),
+            (Rounded(cuboid, r), Point(q)) => pair(*q, r + skin, *cuboid, true),
+            (Rounded(cuboid, r), Ball(q, s)) => pair(*q, (r + skin) + s, *cuboid, true),
+            (Rounded(c, r), Rounded(d, s)) => aligned(c, d, (r + skin) + s),
+            (Rounded(c, r), Form::Cuboid(d)) => aligned(c, d, r + skin),
+            (Rounded(c, r), Segment(segment)) => aligned(c, &segment.as_box(), r + skin),
+            _ => None,
+        }
+    }
+
     /// Whether the shapes overlap (touching counts).
     #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn overlaps(&self) -> bool {
