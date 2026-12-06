@@ -2,7 +2,9 @@
 
 ## Now
 
-1. [The eighth review](backlog/eighth-review.md), of the API and the choices since #124.
+1. [A ball's and a capsule's casts against a polyhedron](backlog/rounded-casts-poly.md), by a
+   test of their own: the city's walker spends its steps on its slopes there, 18 µs a step, to
+   0.5 among boxes (eighth review).
 
 ## Later
 
@@ -15,6 +17,8 @@
   inlining forced in a copy of auburn, and 17.8 and 11.8 without the assertions, as the docs
   suggest since #127. A switch of its own, off in the randomized suites' debug builds, would keep
   a game's checks, but forced at opt-level 0, each use carries every arm its pair never takes.
+  No game of the owner's needs it: in the city's debug build, the assertions cost its walker
+  0.18 µs a step at most (eighth review).
 - Playground: the platformer's character clings to a wall, sliding down it no faster than
   `WALL_SLIDE`, only while the wall is beside its lower half, as a jump off it needs since #55.
   Now any wall that stops it slows its fall, though only its upper half is beside it, as below
@@ -171,15 +175,24 @@
 - Projectiles: a range they don't overshoot, and continuous collision for fast ones, at no
   cost in speed.
 - Tilemap collision.
+- A heightfield, for a game's land. The city's Highlands walks on a `Poly3d` prism under each
+  triangle of its heights, 3 m deep, so that nothing catches on the edge between two from below,
+  and makes each by its hull in 7.9 µs, 512 for a chunk of 32 m in 4 ms, off the main thread. A
+  heightfield would take the heights as they are, and look at only the cells under a move. A
+  `Poly3d` of three points is a triangle already (eighth review).
 - A character controller, in 2D or 3D. The city's walker (`crates/walker/src/body.rs` in its
   repo) is one, on `move_and_slide`, where it grows first: it stands on the ground by a cast
   down, steps up stairs by three moves and a cast, and stands at the edge of a ledge (fifth
   review). It rides movers and is pushed by them, by a `move_and_slide` in each one's frame. It
-  still pins #93's auburn, and keeps twice the skin clear by its own reckoning, where
-  `move_and_collide` (#100) would keep it (sixth review).
+  keeps twice the skin clear by its own reckoning, where `move_and_collide` (#100) would keep it,
+  though it pins 0.7.9 (#125) since its Highlands (sixth and eighth reviews). Rising from a jump
+  into a slope it could stand on, it ran up the hillside in the air, as `Slide::vel` turns the
+  speed into the slope up it, so it keeps the lesser of its own `vel.y` and `Slide::vel`'s while
+  it rises: a controller of auburn's would need the same (eighth review).
 
 ## Done
 
+- The eighth review, of the API and the choices since #124: no public item since 0.7.8, and 0.8.0 not due; #126, #130 and #131 hold, and in the city, #131 takes Downtown's wanderer from 10.2 ms to 7.3, where on its Highlands' slopes the walker's steps go to a capsule's casts against a polyhedron, next (#133)
 - Released 0.7.11 on crates.io, which breaks nothing: `move_and_slide` by the pairs' types, 2.5 to 7.6 times as fast on a floor of 16 tiles (#131) (#132)
 - `move_and_slide` by the pairs' types: each obstacle's cast inlined into the move's loop, the basic pairs by their formulas and a capsule's by its `RoundedPair`, and a hit's point for the first alone. On a floor of tiles, a box, a ball or a capsule takes 6.6 to 10.7 ns a tile in 2D and 13 to 35 in 3D, from 80 to 106, and 3D's random scenes 15% less (#131)
 - `slide2d` and `slide3d`, benchmarks of `move_and_slide`: a box, a ball or an upright capsule running on a floor of 1, 4 or 16 tiles under gravity, which takes 122 to 168 ns on one and 1.32 to 1.76 µs on 16, 80 to 106 ns a tile (#130)
@@ -189,4 +202,3 @@
 - The randomized suite's truth for a polyhedron, cheaper: its faces as polygons, found once in its own frame, only the faces and edges that can be nearest, and 147 depths a sweep, where it took 328. 3D's suite takes 44 s on CI's Linux, from 194, and 37 to 41 on macOS and Windows, from 170 to 204, with the same cases (#126)
 - Released 0.7.9 on crates.io, which breaks nothing: a ball's and a capsule's `collides` and `penetrates` against a polyhedron, exact (#123) (#125)
 - The seventh review, of the API and the choices since #109: 2D and 3D match but for `Poly2d`'s public `points`, which goes behind `vertices()` with the next release that breaks the API, #121's and #123's agreement between `collides` and the other queries is worth what it costs at `Vec3`, and 3D's randomized suite, which takes most of CI's test job since #117, goes cheaper next (#124)
-- A ball's and a capsule's `collides` and `penetrates` against a polyhedron, exact: the separating axis test of the ball's center or the capsule's segment, and GJK's distance where that is outside it. `penetrates` takes 0.09 to 0.19 times its time, 0.08 to 0.48 times parry's, and agrees with the randomized suite's truth to 1.2e-6 of the shapes' size, where EPA was off by up to 2.4e-3 (#123)
