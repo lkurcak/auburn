@@ -622,10 +622,12 @@ A polyhedron against a ball and a capsule (agent, 6 Dec 2026, #123):
 
 The randomized suite's truth, cheaper (agent, 6 Dec 2026, #126):
 
-- 3D's suite took 339 s of CPU in a debug build, as CI builds it, and 82 s on four threads, where
-  CI's Linux job took 194: a polyhedron's pairs took 87% of its slowest test, most of it a ball's
-  and a capsule's sweeps. It takes 80 s, and 17.6 on four threads, and at 20 times the cases, in
-  the `randomized` profile, 8.6 s, where it took 32. It draws the same cases.
+- 3D's suite took 339 s of CPU in a debug build, as CI builds it, and 82 s on four threads: a
+  polyhedron's pairs took 87% of its slowest test, most of it a ball's and a capsule's sweeps. It
+  takes 80 s, and 17.6 on four threads, and at 20 times the cases, in the `randomized` profile,
+  8.6 s, where it took 32. It draws the same cases. On CI it takes 44 s on Linux, from 194, 41 on
+  macOS, from 204, and 37 on Windows, from 170, about as long as 2D's, and the test jobs 3 to 4
+  minutes, from 5.5 to 6.5.
 - The truth's polyhedron is its faces, each the points in a plane with all the others behind it,
   as a convex polygon, and their sides, where it was every triangle of a face's corners, 20 for
   one of six, and their edges, diagonals and all. A point's nearest is on a face whose plane it is
