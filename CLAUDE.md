@@ -91,7 +91,11 @@ default branch, so it has to be true there.
   to the code the benchmarks share, `common.rs` and `pairs2d.rs`, still moves them: #85's
   `compare` moved 22 of the basic pairs' loops, by registers, and 3D box–box `cast` under
   `Transform3d` took 227 ns instead of 219, and its `toi_and_exit` 137 instead of 141. Diff the
-  loops after such a change too.
+  loops after such a change too. The script's build emits assembly, and can differ from the
+  binary the benchmark runs: in #123, the binary called a closure's shim out of line for each of
+  a polyhedron's faces, where the script's build had it inlined. Where a loop times otherwise
+  than its diff says, look for its calls in `objdump -d` of the binary in
+  `target/release/deps`.
 - To see why a query is slower than the formula, read the loop that times it: the script
   writes each one to `target/loops/head/<id>.s`, by benchmark id, followed by the functions it
   calls. `llvm-mca -mcpu=znver4` on a loop's body estimates its cycles. A call left in it hides
@@ -571,6 +575,50 @@ A polyhedron's separating axis test (agent, 5 Dec 2026, #121):
   reach of a triangle's plane as in it, so that a face of four corners is four triangles, whose
   planes differ by a rounding, and finds a point's nearest over all of them: only among those
   whose plane the point is beyond, a point on such a face was 0.08 from where it was nearest.
+
+A polyhedron against a ball and a capsule (agent, 6 Dec 2026, #123):
+
+- A ball is its center rounded by its radius, and a capsule its segment rounded by its own, so
+  `collides` and `penetrates` take #121's test of that core, a point or a segment, against the
+  polyhedron. Where the core is in it, every axis's slab holds the core, and the way out is the
+  least overlap's, plus the radius: exact, as for a point. Where it isn't, the shortest way out is
+  along the distance between the core and the polyhedron, which GJK finds exactly between two
+  polytopes, and they overlap if it is within the radius. An axis whose gap is more than the
+  radius parts them at once. Through EPA, as before, `penetrates` was off by up to 2.4e-3 of the
+  shapes' size on the randomized suite, and it agrees with its truth to 1.2e-6. A capsule far from
+  the origin is off by 3.5e-4, by the rounding of its form's center in the world, as every query
+  of it is.
+- The polyhedron's faces go first, by their unit normals with no division by a length, which is a
+  ball's whole test. A segment's other axes, its crossings with the edges, go only if every face's
+  slab holds it: where one doesn't, the segment is outside, and GJK finds the distance. With those
+  axes first, capsule–rock `collides` took 332 ns at `Vec3`.
+- `collides` and `penetrates` take the same steps, so that the two agree, and the casts at rest
+  take them, as a polyhedron's other pairs do. The moving casts go through support functions
+  still, and take 0.31 to 1.05 times parry's time.
+- A support function that takes the vertices 8 at a time, by `Features`' lanes, was slower, as a
+  ramp and a rock have few, and GJK before the edges' axes, or stopping once its distance is past
+  the radius, no faster.
+- They go by an enum of their own, `Rounded`, which each query takes first, by `rounded`, an
+  inlined match on the forms that rustc leaves out of the other pairs' code, as their forms are
+  known by their shapes' types. With a ball and a capsule in `Pair`, LLVM built a box's forms in
+  pieces before its `penetrates` called the test, which read them back whole: box–rock
+  `penetrates` took 335 ns, to 320, and a point's `cast` 74.5, to 70.7.
+- The test splits `each_axis` into the polyhedron's faces and the rest, as the ball's takes the
+  faces alone, and both halves are inlined into it and take `along` by reference. As an `impl
+  FnMut`, `each_axis` handed them a `&mut` of its own, which LLVM called out of line for each of
+  `b`'s faces in the benchmark's binary, and box–rock `penetrates` took 340 ns, to 322:
+  diff-loops' build had the call inlined, and found only a register moved.
+- The polyhedron's `local`, `upright` and `turned_in`, and the cores' `InFrame::new`, are
+  `#[inline]`: the queries are monomorphized in the game's crate, which can't inline a function
+  that isn't generic otherwise, and a point's `collides` stored the polyhedron for the call and
+  read it back. Inlined, it is a loop over the faces: 15.8 ns against a ramp, from 31.5 on `main`.
+- So a ball's `penetrates` against a ramp or a rock takes 0.09 to 0.16 times its time on `main`,
+  and a capsule's 0.13 to 0.19, 0.08 to 0.48 times parry's, and their `collides` 0.32 to 0.88
+  times, 0.47 to 0.83 times parry's, but a capsule's against a rock at `Vec3`, 215 ns, to 170. A
+  point's `collides` takes 0.50 to 0.69 times its time, its `penetrates` 0.56 to 0.60 at `Vec3`,
+  and its `toi` and `toi_and_exit` 0.78 to 0.95. Every other query of a polyhedron's pairs, a
+  ball's and a capsule's casts included, takes 0.95 to 1.04 times `main`'s time, and the other
+  benchmarks' loops are `main`'s.
 
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:

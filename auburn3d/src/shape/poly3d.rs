@@ -22,8 +22,10 @@ mod hull;
 /// test, along its faces' normals and its edges' directions, which it keeps beside its vertices.
 /// Its work grows with the pairs of an edge of each shape, so it takes a box against a polyhedron
 /// of up to about 30 vertices, as a level's rocks, and two of up to about 7 each, as its ramps and
-/// crates. Larger pairs, and its pairs with a ball and a capsule, go through the shapes' support
-/// functions, as a shape of the game's own does: see [`Shape`].
+/// crates. Against a ball or a capsule, `collides` and `penetrates` take the test of the ball's
+/// center or the capsule's segment, and their distance from it where that is outside it. Larger
+/// pairs, and a ball's and a capsule's casts, go through the shapes' support functions, as a shape
+/// of the game's own does: see [`Shape`].
 ///
 /// # Examples
 ///

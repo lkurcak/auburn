@@ -5,8 +5,9 @@
 The benchmarks (`cargo bench -p auburn-benches`) cover the basic pairs, since #85 the pairs a
 game has most of segments and capsules, whose casts against a shape turned another way go through
 support functions, and since #120 a polyhedron's, which all did until its separating axis test
-(#121), and with a ball, a capsule and two rocks still do. Time a change here to any other
-pair, as a polygon's or a shape of the game's own, with a benchmark of the pair it speeds up.
+(#121), and a ball's and a capsule's casts, and two rocks, still do. Time a change here to any
+other pair, as a polygon's or a shape of the game's own, with a benchmark of the pair it speeds
+up.
 
 - Poly2d casts under a rotation or a scale collect the polygon's turned vertices into a `Vec`
   on every call. Under a translation alone they don't.
@@ -25,6 +26,11 @@ pair, as a polygon's or a shape of the game's own, with a benchmark of the pair 
   takes each of those across every vertex, and two rocks took 1.2 to 6.6 µs in it, to the support
   functions' 0.17 to 2.4 (#121). The pairs whose arcs cross could be found without testing every
   one, as by walking the arcs of one shape's edges across the other's faces' regions.
+- A capsule's `collides` against a rock takes 215 ns at `Vec3`, where GJK's test of whether they
+  overlap took 170 before #123: it takes the separating axis test of the capsule's segment, which
+  `penetrates` takes too, so that the two agree, and GJK's distance where the segment is outside.
+  It takes the rock's faces first, and the segment crossed with its edges only where every face's
+  slab holds the segment: with those axes first, it took 332 ns.
 - In #32, Box2d–Poly2d casts took 1.2 times as long as the hand-written ones they replaced,
   which are gone. Two 2D boxes turned different ways have a test of their own since #72.
 - Two 2D boxes turned different ways (#72): `cast` takes 2.2 times `toi`'s time, 34.7 ns

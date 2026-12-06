@@ -445,8 +445,9 @@ fn slides_down_a_slope() {
     check("capsule", at, slide, CAPSULE.at(&end).collides(&slope[0]));
 }
 
-/// A polyhedron goes through the support functions, as a shape of the game's own does: a ball
-/// slides down a slope that is the corners of a box as it does down the box.
+/// A ball's casts against a polyhedron go through the support functions, as against a shape of
+/// the game's own: a ball slides down a slope that is the corners of a box as it does down the
+/// box.
 #[test]
 fn slides_down_a_polyhedron() {
     let turn = Quat::from_rotation_z(30f32.to_radians());
