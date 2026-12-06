@@ -2,9 +2,6 @@
 
 ## Now
 
-1. A polyhedron's `collides` and `penetrates` against a ball and a capsule, by the separating axis
-   test where the core is inside it and GJK's distance where not, as a capsule's against a turned
-   box (#77): a ball's `penetrates` takes up to 4.7 times parry's (#120).
 1. [The seventh review](backlog/seventh-review.md), of the API and the choices since #109.
 
 ## Later
@@ -152,6 +149,11 @@
 - At 1000 times the cases, `cast::transform2d_huge` fails on two `Poly2d`s some 10,000 across:
   the cast's point is 82 outside `a` and 2.7e-3 outside `b`, at the right time, though the line
   across the normal cuts only 1.9e-3 into them. It fails on `main` too (#72).
+- `diff-loops.py` reads the assembly of a build of its own, with `--emit=asm`, which can differ
+  from the binary the benchmark runs: in #123, the binary called a `&mut` closure's shim for each
+  of a polyhedron's faces, out of line, and box–rock `penetrates` took 340 ns, to 322, where the
+  script's build had it inlined and found only a register moved. Read the loops from the
+  benchmark's own binary, by `objdump -d`, or find which flag makes them differ.
 
 ### Above the base layer, once it's right
 
@@ -167,6 +169,7 @@
 
 ## Done
 
+- A ball's and a capsule's `collides` and `penetrates` against a polyhedron, exact: the separating axis test of the ball's center or the capsule's segment, and GJK's distance where that is outside it. `penetrates` takes 0.09 to 0.19 times its time, 0.08 to 0.48 times parry's, and agrees with the randomized suite's truth to 1.2e-6 of the shapes' size, where EPA was off by up to 2.4e-3 (#123)
 - Released 0.7.8 on crates.io, which breaks nothing: a polyhedron's separating axis test, against a point, a box, a segment and another of up to 256 pairs of edge directions (#121) (#122)
 - A polyhedron's separating axis test: `Poly3d` against a point, a box, a segment and another polyhedron, up to 256 pairs of edge directions, as two ramps or a box and a rock. A point's queries take 32 to 91 ns, from 51 to 682, and a box's casts against a ramp 0.12 to 0.22 times their time, 0.23 to 0.62 times parry's. The randomized suite has polyhedra with faces of more than three corners (#121)
 - `polyhedra3d`, a benchmark of `Poly3d`'s pairs next to parry's `ConvexPolyhedron`, the numbers before its separating axis test: a ramp and a rock against a point, a ball, a box, an upright capsule and another of their kind. auburn's casts match the randomized suite's truth on every pair, where parry's are off by up to 1.2e-3 (#120)
@@ -176,4 +179,3 @@
 - `Shape3d`, any of auburn3d's built-in shapes, as 2D's `Shape2d`, for a game with 3D shapes of more than one kind: `enums3d` holds its pairs in it, and `penetrates` and the casts hand the other pairs of such shapes out of line, as `collides` does, so the basic pairs in it take 0.96 to 1.5 times their own types' time, but for `collides`, a call, up to 2.0 (#115)
 - Released 0.7.5 on crates.io, which breaks nothing: 2D's `move_and_slide` stops a slide that turns the move back, as 3D's does, so a ball comes to rest at the bottom of a valley (#113) (#114)
 - 2D's `move_and_slide` stops where a slide would turn the move back against the way it set out, as 3D's does (#93): a ball under gravity, dropped into a valley of slopes at 20° and 40°, comes to rest at the bottom within 2 s, at `vel` zero, where it went side to side for ever, by up to 1.6 mm a step. In 2D two obstacles meet at a point, so 2D's is 3D's on a scene drawn out along z (#113)
-- Released 0.7.4 on crates.io, which breaks nothing: every public item has docs, in the queries' voice (#110), and with neither glam nor bevy, each crate fails by one `compile_error!` that says what to take (#111) (#112)

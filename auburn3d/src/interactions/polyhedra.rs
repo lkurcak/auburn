@@ -1,6 +1,10 @@
 //! A polyhedron against a point, a box, a segment or another polyhedron, by the separating axis
 //! test: whether they overlap, the shortest move that parts them, the casts, and where a cast's
 //! shapes touch, as for two turned boxes and a segment against a box, in [`separating_axes`].
+//! Against a ball and a capsule, whether they overlap and the shortest move that parts them, by
+//! the test of the core, a ball's center or a capsule's segment, where it is in the polyhedron,
+//! and by GJK's distance where it isn't, as for a capsule against a turned box: see
+//! [`rounded_way_out`].
 //!
 //! The axes are the polyhedron's faces' normals, the other shape's, if it has faces, and the cross
 //! products of an edge of each, in the polyhedron's frame, or for two polyhedra in `b`'s: a
@@ -19,9 +23,11 @@
 //! It is out of line, as only a polyhedron needs it, and each query takes it after an `if` on
 //! [`Shape::POLYHEDRON`], so that rustc leaves it out of every other pair's code.
 
-use crate::cast::{CastHit, from_span};
+use crate::algorithm::toi::nearest_to_origin;
+use crate::cast::{CastHit, from_span, is_at_rest};
 use crate::collider::Collider;
 use crate::interactions::cast::{Cuboid, Form, Segment};
+use crate::interactions::generic::length_and_direction;
 use crate::interactions::separating_axes::{self, Axes, Facing, Frame, TOLERANCE};
 use crate::shape::poly3d::{self, Features};
 use crate::shape::{Poly3d, Primitive, Shape};
@@ -44,6 +50,9 @@ where
     T2: Transformation3d,
 {
     use separating_axes::overlapping;
+    if let Some((pair, _)) = rounded(&a, &b) {
+        return Some(pair.way_out().is_some());
+    }
     let (pair, _) = pair(&a, &b)?;
     Some(match pair {
         Pair::Point(p, b) => overlapping::<InPoly<PointIn>>(&p, &b),
@@ -70,12 +79,17 @@ where
         let (normal, depth) = separating_axes::way_out::<InPoly<'a, A>>(a, b)?;
         Some(b.in_world(normal) * depth)
     }
-    let (pair, swapped) = pair(&a, &b)?;
-    let way_out = match pair {
-        Pair::Point(p, b) => way_out::<PointIn>(&p, &b),
-        Pair::Box(c, b) => way_out::<BoxIn>(&c, &b),
-        Pair::Segment(s, b) => way_out::<SegmentIn>(&s, &b),
-        Pair::Polyhedra(p, b) => way_out::<PolyIn>(&p, &b),
+    let (way_out, swapped) = if let Some((pair, swapped)) = rounded(&a, &b) {
+        (pair.way_out().map(|(normal, depth)| normal * depth), swapped)
+    } else {
+        let (pair, swapped) = pair(&a, &b)?;
+        let way_out = match pair {
+            Pair::Point(p, b) => way_out::<PointIn>(&p, &b),
+            Pair::Box(c, b) => way_out::<BoxIn>(&c, &b),
+            Pair::Segment(s, b) => way_out::<SegmentIn>(&s, &b),
+            Pair::Polyhedra(p, b) => way_out::<PolyIn>(&p, &b),
+        };
+        (way_out, swapped)
     };
     // Parting `b` from `a` by a move parts `a` from `b` by the opposite one.
     Some(way_out.map(|v| if swapped { -v } else { v }))
@@ -85,6 +99,9 @@ where
 /// a polyhedron's pair that [`pays`]: from when to when, `None` inside if never, and `None`
 /// outside for any other pair. The casts take `vel` so, as the out-of-line copies in
 /// [`cast`](super::cast) do.
+///
+/// A ball's and a capsule's pairs are `None` outside too, and go through support functions, but
+/// at rest, where they take `collides`' answer, so that the two agree.
 fn span<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
     b: &Collider<'_, S2, T2>,
@@ -97,6 +114,11 @@ where
     T2: Transformation3d,
 {
     use separating_axes::slabs;
+    if let Some((pair, _)) = rounded(a, b) {
+        // Overlapping at rest is overlapping over all of time.
+        let all_of_time = (f32::NEG_INFINITY, f32::INFINITY);
+        return is_at_rest(vel).then(|| pair.way_out().map(|_| all_of_time));
+    }
     let (pair, swapped) = pair(a, b)?;
     // `b` moving at `-vel` is `a` moving at `vel`.
     let vel = if swapped { -vel } else { vel };
@@ -148,7 +170,8 @@ where
 
 /// [`Collider::cast`] as [`toi`] has it: when `a` and `b` first touch from now on, the normal of
 /// the slab that `a` enters last, and where they touch, by [`contact_point`]. If they overlap
-/// now, they part by the shortest move instead.
+/// now, they part by the shortest move instead. A ball's and a capsule's pairs at rest, as
+/// [`span`] has them, by [`rounded_hit`].
 #[inline(never)]
 pub(super) fn hit<S1, S2, T1, T2>(
     a: Collider<'_, S1, T1>,
@@ -173,13 +196,21 @@ where
         })
     }
     let vel = Vec3::new(x, y, z);
-    let (pair, swapped) = pair(&a, &b)?;
-    let vel = if swapped { -vel } else { vel };
-    let hit = match pair {
-        Pair::Point(p, b) => hit_of::<PointIn>(&p, &b, vel),
-        Pair::Box(c, b) => hit_of::<BoxIn>(&c, &b, vel),
-        Pair::Segment(s, b) => hit_of::<SegmentIn>(&s, &b, vel),
-        Pair::Polyhedra(p, b) => hit_of::<PolyIn>(&p, &b, vel),
+    let (hit, swapped) = if let Some((pair, swapped)) = rounded(&a, &b) {
+        if !is_at_rest(vel) {
+            return None;
+        }
+        (pair.hit(), swapped)
+    } else {
+        let (pair, swapped) = pair(&a, &b)?;
+        let vel = if swapped { -vel } else { vel };
+        let hit = match pair {
+            Pair::Point(p, b) => hit_of::<PointIn>(&p, &b, vel),
+            Pair::Box(c, b) => hit_of::<BoxIn>(&c, &b, vel),
+            Pair::Segment(s, b) => hit_of::<SegmentIn>(&s, &b, vel),
+            Pair::Polyhedra(p, b) => hit_of::<PolyIn>(&p, &b, vel),
+        };
+        (hit, swapped)
     };
     Some(hit.map(|(hit, shift)| {
         if swapped {
@@ -224,11 +255,19 @@ impl<'a> Polyhedron<'a> {
     }
 
     /// Whether it doesn't turn.
+    #[inline]
     fn upright(&self) -> bool {
         self.rot.to_array() == Quat::IDENTITY.to_array()
     }
 
     /// The point `p` in its frame: from its origin, turned with it.
+    ///
+    /// It is inlined, as are [`upright`](Self::upright), [`Frame::turned_in`] and the cores'
+    /// [`InFrame::new`]: the queries are monomorphized in a game's crate, which can only call a
+    /// function that isn't generic unless it is `#[inline]`, and a point's `collides` stored the
+    /// polyhedron for the call, and read it back. Inlined, it is a loop over the faces, which
+    /// takes 15.8 ns against a ramp, where it took 31.5.
+    #[inline]
     fn local(&self, p: Vec3) -> Vec3 {
         self.turned_in(p - self.origin)
     }
@@ -243,6 +282,23 @@ impl<'a> Polyhedron<'a> {
     /// How far a rounding of it is, by its size.
     fn tolerance(&self) -> f32 {
         TOLERANCE * self.features.size * self.scale.abs()
+    }
+
+    /// Its vertex that reaches the furthest along `dir`, in its frame: its support function, for
+    /// GJK.
+    fn support(&self, dir: Vec3) -> Vec3 {
+        let f = self.features;
+        // Mirrored, the vertex that reaches the furthest the other way.
+        let dir = self.scale * dir;
+        let mut best = (f.vertex(0), f.vertex(0).dot(dir));
+        for i in 1..f.count {
+            let v = f.vertex(i);
+            let along = v.dot(dir);
+            if along > best.1 {
+                best = (v, along);
+            }
+        }
+        self.scale * best.0
     }
 
     /// Its vertices that reach the furthest along the unit vector `dir`, within a rounding: its
@@ -261,6 +317,7 @@ impl<'a> Polyhedron<'a> {
 }
 
 impl Frame for Polyhedron<'_> {
+    #[inline]
     fn turned_in(&self, v: Vec3) -> Vec3 {
         if self.upright() {
             v
@@ -326,13 +383,94 @@ fn with(form: Form, poly: Polyhedron<'_>) -> Option<Pair<'_>> {
     })
 }
 
+/// A ball's or a capsule's pair with a polyhedron, `b`: the ball's center or the capsule's
+/// segment, its radius, and the polyhedron.
+enum Rounded<'a> {
+    Ball(Vec3, f32, Polyhedron<'a>),
+    Capsule(Segment, f32, Polyhedron<'a>),
+}
+
+impl Rounded<'_> {
+    /// The way out of `b` and how far, by [`rounded_way_out`]: `None` if they don't overlap.
+    fn way_out(&self) -> Option<(Vec3, f32)> {
+        match self {
+            Rounded::Ball(p, r, b) => rounded_way_out::<PointIn>(p, *r, b),
+            Rounded::Capsule(s, r, b) => rounded_way_out::<SegmentIn>(s, *r, b),
+        }
+    }
+
+    /// Where they touch at rest, by [`rounded_hit`].
+    fn hit(&self) -> Option<(CastHit, Vec3)> {
+        match self {
+            Rounded::Ball(p, r, b) => rounded_hit::<PointIn>(p, *r, b),
+            Rounded::Capsule(s, r, b) => rounded_hit::<SegmentIn>(s, *r, b),
+        }
+    }
+}
+
+/// The pair of `a` and `b`, if one is a ball or a capsule and the other a polyhedron, and the
+/// test pays, with the polyhedron as `b`, and whether that swaps them.
+///
+/// Each query takes it before [`pair`], and rustc leaves it out of the other pairs' code, as their
+/// forms are known by their shapes' types: with a ball and a capsule in [`Pair`], LLVM built a
+/// box's forms in pieces before the test, which read them back whole, and box–rock `penetrates`
+/// took 335 ns, to 320.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn rounded<'a, S1, S2, T1, T2>(
+    a: &Collider<'a, S1, T1>,
+    b: &Collider<'a, S2, T2>,
+) -> Option<(Rounded<'a>, bool)>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    match (a.shape.primitive(), b.shape.primitive()) {
+        (Primitive::Poly3d(_), Primitive::Poly3d(_)) => None,
+        (_, Primitive::Poly3d(q)) => {
+            Some((rounded_with(Form::of(a), || Polyhedron::of(q, b.transformation))?, false))
+        }
+        (Primitive::Poly3d(p), _) => {
+            Some((rounded_with(Form::of(b), || Polyhedron::of(p, a.transformation))?, true))
+        }
+        _ => None,
+    }
+}
+
+/// The pair of the shape of form `form`, if it is a ball or a capsule, and the polyhedron that
+/// `poly` finds, if the test takes it.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn rounded_with<'a>(
+    form: Form,
+    poly: impl FnOnce() -> Option<Polyhedron<'a>>,
+) -> Option<Rounded<'a>> {
+    match form {
+        Form::Ball(p, r) => Some(Rounded::Ball(p, r, poly()?)),
+        Form::Rounded(c, r) => {
+            let poly = poly()?;
+            // Its segment, from its center to either end, as its box has it.
+            let end = c.in_world(c.half);
+            let segment = Segment {
+                origin: c.center,
+                ends: [-end, end],
+            };
+            // A segment's axes are its crossings with each of the polyhedron's edges.
+            (poly.features.edges.len() <= MAX_EDGE_PAIRS).then_some(Rounded::Capsule(
+                segment, r, poly,
+            ))
+        }
+        _ => None,
+    }
+}
+
 /// The most vertices of a polyhedron that is `a` against another, which the test puts in `b`'s
 /// frame at once.
 const MAX_VERTICES: usize = 64;
 
 /// The most pairs of an edge's direction of each shape that the test takes, a box having 3, a
-/// segment 1 and a point none: their cross products are the axes it may test, each across every
-/// vertex. Random hulls under a `Transform3d`, against support functions: two of 6 vertices each,
+/// segment and a capsule 1, and a point and a ball none: their cross products are the axes it may
+/// test, each across every vertex. Random hulls under a `Transform3d`, against support functions: two of 6 vertices each,
 /// about 144 pairs, take 0.4 to 0.8 times their time, two of 8, about 310, 1.1 times in `collides`
 /// and 0.6 in the casts, and two of 10, about 550, 2.5 times in `collides`. A box against one of
 /// 20 points, about 145 pairs, takes as long in `collides` and 0.3 to 0.5 times in the others, and
@@ -377,14 +515,46 @@ impl<'a, A: InFrame<'a>> Axes for InPoly<'a, A> {
         vel: Vec3,
         mut along: impl FnMut(Vec3, f32, f32, f32) -> Option<()>,
     ) -> Option<()> {
+        self.each_face_axis(vel, &mut along)?;
+        self.each_other_axis(vel, &mut along)
+    }
+}
+
+impl<'a, A: InFrame<'a>> InPoly<'a, A> {
+    /// The axes of `b`'s faces, unit vectors, as [`Axes::each_axis`] gives them.
+    ///
+    /// It and [`each_other_axis`](Self::each_other_axis) are inlined, so that `each_axis` is what
+    /// it was before a ball's test took its halves apart: two polyhedra's took 494 instructions
+    /// otherwise, to 472. Each takes `along` by reference and calls it, not the reference: as an
+    /// `impl FnMut`, `each_axis` handed them a `&mut` of its own, which LLVM called out of line
+    /// for each of `b`'s faces, and box–rock `penetrates` took 340 ns, to 322.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn each_face_axis(
+        &self,
+        vel: Vec3,
+        along: &mut impl FnMut(Vec3, f32, f32, f32) -> Option<()>,
+    ) -> Option<()> {
         let (a, b) = (&self.a, &self.b);
-        let mut test = |axis: Vec3, (a_lo, a_hi): (f32, f32), (b_lo, b_hi): (f32, f32)| {
-            along(axis, b_lo - a_hi, b_hi - a_lo, axis.dot(vel))
-        };
         for face in &b.features.faces {
             let axis = face.normal;
-            test(axis, a.span(axis), scaled(b.scale, face.lo, face.hi))?;
+            let ((a_lo, a_hi), (b_lo, b_hi)) = (a.span(axis), scaled(b.scale, face.lo, face.hi));
+            (*along)(axis, b_lo - a_hi, b_hi - a_lo, axis.dot(vel))?;
         }
+        Some(())
+    }
+
+    /// The other axes, `a`'s faces' and the cross products of their edges, as
+    /// [`Axes::each_axis`] gives them.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn each_other_axis(
+        &self,
+        vel: Vec3,
+        along: &mut impl FnMut(Vec3, f32, f32, f32) -> Option<()>,
+    ) -> Option<()> {
+        let (a, b) = (&self.a, &self.b);
+        let mut test = |axis: Vec3, (a_lo, a_hi): (f32, f32), (b_lo, b_hi): (f32, f32)| {
+            (*along)(axis, b_lo - a_hi, b_hi - a_lo, axis.dot(vel))
+        };
         a.each_face(|axis, span| test(axis, span, b.span(axis)))?;
         a.each_edge(|dir, arc| {
             for edge in &b.features.edges {
@@ -441,6 +611,7 @@ impl<'a> InFrame<'a> for PointIn {
     type World = Vec3;
     const WHOLE_CIRCLES: bool = true;
 
+    #[inline]
     fn new(p: &Vec3, b: &Polyhedron<'a>) -> Self {
         Self(b.local(*p))
     }
@@ -474,6 +645,7 @@ impl<'a> InFrame<'a> for SegmentIn {
     type World = Segment;
     const WHOLE_CIRCLES: bool = true;
 
+    #[inline]
     fn new(s: &Segment, b: &Polyhedron<'a>) -> Self {
         // From `b`'s origin to the segment's first, so that it is as precise far from the world's
         // origin as near it.
@@ -647,6 +819,113 @@ impl<'a> InFrame<'a> for PolyIn<'a> {
     fn tolerance(&self) -> f32 {
         self.a.tolerance()
     }
+}
+
+/// The core of a ball or a capsule, its center or its segment, in a polyhedron's frame, which GJK
+/// takes by its support function.
+trait CoreIn<'a>: InFrame<'a> {
+    /// Its point that reaches the furthest along `dir`.
+    fn support(&self, dir: Vec3) -> Vec3;
+}
+
+impl CoreIn<'_> for PointIn {
+    fn support(&self, _: Vec3) -> Vec3 {
+        self.0
+    }
+}
+
+impl CoreIn<'_> for SegmentIn {
+    fn support(&self, dir: Vec3) -> Vec3 {
+        let [p, q] = self.0;
+        if (q - p).dot(dir) > 0.0 { q } else { p }
+    }
+}
+
+/// How to part `a`, the core of a ball or a capsule, rounded by `radius`, from polyhedron `b` by
+/// the shortest move, if it overlaps it (touching counts): the unit normal out of `b`, in the
+/// world, and how far.
+///
+/// Where the core is in `b`, it is the core's way out, by the separating axis test, as
+/// [`least_overlap`](separating_axes::least_overlap) has it, and the radius more: the distance
+/// from a point in a convex polytope to the edge of it grown by a radius is the distance to the
+/// plane of its nearest face, and the radius. Where it isn't, it is out from `b`'s nearest point,
+/// by GJK's distance between the core and `b`, which is exact for two polytopes up to rounding,
+/// as for a capsule against a turned box.
+///
+/// The test's spans are the core's, so an axis that has the core apart by more than the radius
+/// has the ball or the capsule apart too: the test ends there, and GJK isn't needed. It takes
+/// `b`'s faces first, whose normals need no dividing by their lengths, and that is the whole test
+/// for a point. A segment's other axes, the cross products of its edge with `b`'s, are each
+/// across every vertex of `b`, so it takes them only if each face's slab holds the segment: where
+/// one has it apart, GJK says how far, and they can't say more.
+fn rounded_way_out<'a, A: CoreIn<'a>>(
+    a: &A::World,
+    radius: f32,
+    b: &Polyhedron<'a>,
+) -> Option<(Vec3, f32)> {
+    let pair = InPoly::<A>::new(a, b);
+    let mut best = (Vec3::X, f32::INFINITY);
+    pair.each_face_axis(Vec3::ZERO, &mut |axis, lo, hi, _| {
+        least(&mut best, axis, lo, hi, radius)
+    })?;
+    if best.1 >= 0.0 {
+        pair.each_other_axis(Vec3::ZERO, &mut |axis, lo, hi, _| {
+            // An axis too short to have a direction is that of two parallel edges.
+            let Some((length, axis)) = length_and_direction(axis) else {
+                return Some(());
+            };
+            least(&mut best, axis, lo / length, hi / length, radius)
+        })?;
+    }
+    let (normal, depth) = best;
+    if depth >= 0.0 {
+        return Some((b.in_world(normal), depth + radius));
+    }
+    let core = &pair.a;
+    // `near` is from the core's nearest point to `b`'s, in `b`'s frame.
+    let near = nearest_to_origin(|dir| core.support(dir), |dir| b.support(dir));
+    let Some((distance, normal)) = near.and_then(|(near, _)| length_and_direction(-near)) else {
+        // In it by rounding, where the test has them apart: touching, across the axis that has
+        // them apart the most.
+        return Some((b.in_world(normal), radius));
+    };
+    (distance <= radius).then(|| (b.in_world(normal), radius - distance))
+}
+
+/// Takes the ways out of a core along the unit vector `axis`, along which it overlaps a polyhedron
+/// while it moves by from `lo` to `hi`, into `best`, the least way out so far: `None` if they have
+/// it apart from the polyhedron by more than `radius`.
+///
+/// By `hi` along `axis`, or by `-lo` back along it, the core leaves the polyhedron, and a way of
+/// less than 0 has it apart already, by as much. So the least way out over every axis is the way
+/// out, if it is at least 0, and how far the axis that has them the furthest apart has them so if
+/// not.
+fn least(best: &mut (Vec3, f32), axis: Vec3, lo: f32, hi: f32, radius: f32) -> Option<()> {
+    for way in [(axis, hi), (-axis, -lo)] {
+        if way.1 < best.1 {
+            *best = way;
+        }
+    }
+    (best.1 >= -radius).then_some(())
+}
+
+/// [`Collider::cast`] at rest for `a`, the core of a ball or a capsule, rounded by `radius`,
+/// against polyhedron `b`: as [`rounded_way_out`] parts them, if they overlap, and where the core,
+/// moved out by that and back towards `b` by the radius, touches it, with how far `a` has moved.
+fn rounded_hit<'a, A: CoreIn<'a>>(
+    a: &A::World,
+    radius: f32,
+    b: &Polyhedron<'a>,
+) -> Option<(CastHit, Vec3)> {
+    let (normal, depth) = rounded_way_out::<A>(a, radius, b)?;
+    let shift = depth * normal;
+    let point = contact_point(&A::new(a, b), b, shift - radius * normal, normal);
+    let hit = CastHit {
+        time: 0.0,
+        normal,
+        point,
+    };
+    Some((hit, shift))
 }
 
 /// Points of a face, an edge or a corner, as many as [`MAX_VERTICES`]: those past it are left

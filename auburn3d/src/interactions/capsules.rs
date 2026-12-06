@@ -19,9 +19,12 @@
 //! the separating axis test, if the segment is in the box, as in [`separating_axes`], and
 //! otherwise by the distance between them, by GJK, which is exact for two polytopes up to
 //! rounding. The casts go through support functions, with a capsule as its segment rounded by
-//! its radius, but at rest, where they take `collides`' answer, so that the two agree.
+//! its radius, but at rest, where they take `collides`' answer, so that the two agree. A capsule
+//! and a ball against a polyhedron go the same way, in [`polyhedra`], which each query takes
+//! first.
 //!
 //! [`separating_axes`]: super::separating_axes
+//! [`polyhedra`]: super::polyhedra
 
 use crate::Vec3;
 use crate::algorithm::toi::{nearest_to_origin, rounded_shape_cast};

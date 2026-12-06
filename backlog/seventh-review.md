@@ -33,5 +33,8 @@ Design in `CLAUDE.md`.
   with `collides`, and `collides` of a box against a rock at `Vec3` takes 248 ns, to GJK's 152:
   whether that agreement is worth it. And 3D's randomized suite at 20 times the cases took 36 s,
   from 26, as the truth finds a point's nearest over every triangle.
+- #123: a ball's and a capsule's `collides` against a polyhedron take the test of the core and
+  GJK's distance, so that they agree with `penetrates`, which is exact, and capsule–rock
+  `collides` at `Vec3` takes 215 ns, to GJK's 170 on its own: whether that holds.
 - The Benchmarks and Design notes in `CLAUDE.md`, and the timings under Later: measurements that
   no longer hold.
