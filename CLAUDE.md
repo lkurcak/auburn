@@ -770,6 +770,40 @@ A capsule's casts, inlined (agent, 7 Dec 2026, #139):
 - The queries' formulas are as they were: `ball_cuboid_touch_by_faces` is a copy of
   `ball_cuboid_touch`'s first steps, and the benchmarks' loops are `main`'s.
 
+A point or a ball against a 3D capsule (agent, 7 Dec 2026, #141):
+
+- A `RoundedPair` whose box has no width but along one of its axes, a point's or a ball's against
+  a capsule or a segment, and two upright capsules', is a point against a capsule, and the casts
+  take a capsule's own formula, `capsule_touch` and `capsule_exit` along that axis, by
+  `ball_capsule_touch` and `ball_capsule_entry_and_exit`. By the formula of a ball against a box,
+  such a path came beside the box's edges on every hit, and `rounded_edges_touch` took the capsule
+  around each, three of them past an end. At `Vec3`, a ball's casts against an upright capsule
+  take 0.61 to 0.77 times their time, and 1.01 to 1.13 times the formula's, from 1.31 to 1.85,
+  and under `Transform3d` 0.67 to 0.85 times it. Two upright capsules' take 0.79 to 0.89 times it,
+  1.11 to 1.34 times the formula's, from 1.24 to 1.70.
+- Which axis it is is known only as the box is, so each vector's part across it is picked by a
+  select, `Vec3::select` on `half.cmpne(Vec3::ZERO)`, and the end it is past is the box's corner
+  on its side, as across, the box's half size is 0: an index, as `capsule_touch` takes, goes
+  through memory unless it is a constant. A box of one point, a segment's of one point, has no
+  axis, and the capsule is a ball about it. The basic pairs' `capsule_touch` is as it was.
+- Each arm of `RoundedPair`'s match sets whether it is a capsule, by `capsule`, and only two
+  capsules turned the same way test the box: a capsule against a segment never takes the
+  capsule's formula, though the segment may lie along it, as a level's segments lie along x, y
+  and z, and a branch on which would split them by chance. So a capsule's casts against a box or
+  a segment take 0.93 to 1.02 times their time, and `move_and_slide` 0.99 to 1.01.
+- The casts take the slab test of the box widened by the radius first, as `ball_cuboid_touch`
+  does, only to leave out the paths that miss it: a path that misses the capsule can still meet
+  the infinite cylinder around its segment, past an end, and go on to the ball there, with a
+  square root each. Without it, a ball's `toi` against a segment along an axis, which most paths
+  miss, took 24.2 ns at `Vec3`, where it took 20.0, and with it, it takes 15.8, to the formula's
+  18.0. Its casts take 0.74 to 0.84 times their time, and 0.88 to 0.92 times the formula's. A
+  ball's against a capsule take as long either way.
+- The ball at an end goes by `point_ball_entry_and_exit`, which works out no normal: by
+  `point_ball_touch`, two capsules' `toi` kept a call of `against` for a point at the ball's
+  center, which it never used.
+- The basic pairs' loops are `main`'s, and so are the polyhedra's, and `enums3d`'s, which call the
+  other pairs' copies that changed.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 

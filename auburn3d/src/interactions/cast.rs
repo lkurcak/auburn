@@ -1719,10 +1719,11 @@ fn beside_edge(q: Vec3, half: Vec3) -> bool {
 /// that face where it meets those capsules.
 ///
 /// Inlined, as the formula has it, as is [`rounded_edges_exit`]. A path against an upright
-/// capsule, a box of no width but along its axis, comes beside its edges on every hit: with a
+/// capsule, a box of no width but along its axis, came beside its edges on every hit: with a
 /// capsule's casts inlined and these calls, two upright capsules' `toi` took 46.5 ns at `Vec3`,
-/// where it took 36.5 out of line, and takes 33.7. A ball's casts against a box, whose path
-/// comes beside an edge in one pair in five, take 0.94 to 0.99 times as long inlined, and
+/// where it took 36.5 out of line, and 33.7 inlined. A capsule's box takes
+/// [`ball_capsule_touch`] since, which has no need of them. A ball's casts against a box, whose
+/// path comes beside an edge in one pair in five, take 0.94 to 0.99 times as long inlined, and
 /// through a `Shape3d` 0.97 to 1.03.
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn rounded_edges_touch(p: Vec3, half: Vec3, radius: f32, vel: Vec3, q: Vec3) -> Option<f32> {
@@ -1811,4 +1812,120 @@ fn capsule_exit(p: Vec3, along: usize, half_length: f32, radius: f32, vel: Vec3)
     let mut end = Vec3::ZERO;
     end[along] = half_length.copysign(at);
     point_ball_entry_and_exit(p - end, radius, vel).map(|(_, exit)| exit)
+}
+
+/// How a ball at `center`, moving at `vel`, first touches `cuboid` from now on, as
+/// [`ball_cuboid_touch`] finds it, where the box has no width but along one of its axes at most,
+/// as a capsule's, two upright capsules' or a segment's: rounded by `radius`, it is a capsule, and
+/// [`point_capsule_touch`] finds when the center enters it.
+///
+/// A path into such a box widened by `radius` is beside its edges, as it is outside the box
+/// across the axis, and [`ball_cuboid_touch`] took the capsules around them, three of them where
+/// the path enters past an end: a ball's `toi` against an upright capsule took 36.6 ns at `Vec3`,
+/// to the formula's 24.5, and takes 26.5.
+///
+/// It takes the slab test of the widened box first, as `ball_cuboid_touch` does, only to leave
+/// out the paths that miss it, as most of a ball's against a segment do: such a path can still
+/// meet the infinite cylinder around the segment, past an end, and then goes on to the ball
+/// there, with a square root each. Without the test, a ball's `toi` against a segment along an
+/// axis took 24.2 ns at `Vec3`, where it took 20.0 by `ball_cuboid_touch`, and it takes 15.8, to
+/// the formula's 18.0. A ball's against a capsule takes as long either way.
+///
+/// The normal is out from the segment's nearest point to where the center is then, or against
+/// `vel` where they are one point, as for a point against a ball.
+#[cfg_attr(not(debug_assertions), inline(always))]
+pub(super) fn ball_capsule_touch(
+    center: Vec3,
+    radius: f32,
+    cuboid: &Cuboid,
+    vel: Vec3,
+) -> Option<Touch> {
+    let half = cuboid.half;
+    let (p, vel) = cuboid.in_frame(center, vel);
+    // As `collides` has it, so that casts at rest agree with it.
+    if in_rounded_aabb(p, half, radius) {
+        return Some(Touch::NOW);
+    }
+    point_aabb_entry(p, half + radius, vel)?;
+    let time = point_capsule_touch(p, half, radius, vel)?;
+    let normal = unit(outside_aabb(p + vel * time, half)).unwrap_or_else(|| against(vel));
+    Some(cuboid.touch_in_world(Touch { time, normal }))
+}
+
+/// When a ball at `center`, moving at `vel`, first touches `cuboid` from now on, as
+/// [`ball_capsule_touch`] finds it, where the box has no width but along one of its axes at most,
+/// and when it last does: when its center leaves the capsule, by [`point_capsule_exit`], as
+/// [`ball_cuboid_entry_and_exit`] would find it. Its entry takes the slab test first, as
+/// `ball_capsule_touch` does: without it, a ball's `toi_and_exit` against a segment along an
+/// axis took 28.0 ns at `Vec3`, to `ball_cuboid_entry_and_exit`'s 27.2, and it takes 20.0.
+#[cfg_attr(not(debug_assertions), inline(always))]
+pub(super) fn ball_capsule_entry_and_exit(
+    center: Vec3,
+    radius: f32,
+    cuboid: &Cuboid,
+    vel: Vec3,
+) -> Option<(f32, f32)> {
+    let half = cuboid.half;
+    let (p, vel) = cuboid.in_frame(center, vel);
+    // As `collides` has it, so that casts at rest agree with it.
+    let inside = in_rounded_aabb(p, half, radius);
+    if is_at_rest(vel) {
+        return inside.then_some((0.0, f32::INFINITY));
+    }
+    let entry = if inside {
+        0.0
+    } else {
+        point_aabb_entry(p, half + radius, vel)?;
+        point_capsule_touch(p, half, radius, vel)?
+    };
+    // Rounding can make it miss a graze, which enters and exits at once.
+    let exit = point_capsule_exit(p, half, radius, vel).unwrap_or(entry);
+    Some((entry, later(entry, exit)))
+}
+
+/// When a point at `p`, moving at `vel`, first touches a capsule of `radius` at the origin from
+/// now on, around the box of half size `half`, which has no width but along one of its axes at
+/// most: [`capsule_touch`], along that axis.
+///
+/// Which axis it is, x, y or z, is known only as the box is, so each vector's part across it is
+/// picked by a select, and the end it is past is the box's corner on its side: across, the
+/// box's half size is 0. As an index, `p[along]` went through memory. A box of one point, a
+/// segment's of one point against a ball, has no axis, and the capsule is a ball about it.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn point_capsule_touch(p: Vec3, half: Vec3, radius: f32, vel: Vec3) -> Option<f32> {
+    let along = half.cmpne(Vec3::ZERO);
+    let across = Vec3::select(along, Vec3::ZERO, p);
+    let vel_across = Vec3::select(along, Vec3::ZERO, vel);
+    let c = across.length_squared() - radius * radius;
+    let time = if c <= 0.0 {
+        0.0
+    } else {
+        point_ball_times(across, c, radius, vel_across)?.0
+    };
+    let at = p + vel * time;
+    if !(at.abs().cmpgt(half) & along).any() {
+        return Some(time);
+    }
+    // By the ball's times, which work out no normal: by `point_ball_touch`, two capsules'
+    // `toi` kept the call of `against` for one, which LLVM didn't leave out.
+    point_ball_entry_and_exit(p - half.copysign(at), radius, vel).map(|(entry, _)| entry)
+}
+
+/// When a point at `p`, moving at `vel`, last touches a capsule of `radius` at the origin, around
+/// the box of half size `half`, which has no width but along one of its axes at most, if it
+/// touches it from now on: [`point_capsule_touch`], the other way round, as [`capsule_exit`] is
+/// [`capsule_touch`]'s. Not at rest.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn point_capsule_exit(p: Vec3, half: Vec3, radius: f32, vel: Vec3) -> Option<f32> {
+    let along = half.cmpne(Vec3::ZERO);
+    let across = Vec3::select(along, Vec3::ZERO, p);
+    let vel_across = Vec3::select(along, Vec3::ZERO, vel);
+    // ∞ if it moves along the axis, and so past an end then. Across it, `at` is then NaN, as
+    // `vel` is 0 there, which the test leaves out.
+    let (_, time) = point_ball_entry_and_exit(across, radius, vel_across)?;
+    let at = p + vel * time;
+    if !(at.abs().cmpgt(half) & along).any() {
+        return Some(time);
+    }
+    point_ball_entry_and_exit(p - half.copysign(at), radius, vel).map(|(_, exit)| exit)
 }

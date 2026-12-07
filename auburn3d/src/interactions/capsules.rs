@@ -11,7 +11,10 @@
 //! ball against a capsule, a ball against a segment, and a capsule against a box, a segment or a
 //! capsule turned the same way, as an upright character against a level's walls and floors,
 //! are a point against a rounded box, as in 2D: the formulas of a ball against a box, with the
-//! radii summed, and `b`'s box widened by `a`'s, as for two boxes. See [`RoundedPair`].
+//! radii summed, and `b`'s box widened by `a`'s, as for two boxes. See [`RoundedPair`]. Where that
+//! box has no width but along one of its axes, as a capsule's, two upright capsules' or a
+//! segment's, it is a capsule, and the casts take a capsule's own formula: the cylinder around
+//! its segment, and the ball at the end it is past.
 //!
 //! Turned another way, a capsule overlaps a shape while its segment is within its radius of it,
 //! and the way out is the segment's, by the radius more, or out from the shape's nearest point:
@@ -32,8 +35,8 @@ use crate::algorithm::{epa, gjk};
 use crate::cast::{CastHit, from_span, is_at_rest};
 use crate::collider::Collider;
 use crate::interactions::cast::{
-    Cuboid, Form, Found, Segment, Touch, ball_cuboid_entry_and_exit, ball_cuboid_touch,
-    ball_cuboid_touch_by_faces, cores_hit, radii,
+    Cuboid, Form, Found, Segment, Touch, ball_capsule_entry_and_exit, ball_capsule_touch,
+    ball_cuboid_entry_and_exit, ball_cuboid_touch, ball_cuboid_touch_by_faces, cores_hit, radii,
 };
 use crate::interactions::generic::{
     ball_cuboid_penetration, in_rounded_aabb, length_and_direction,
@@ -330,6 +333,9 @@ where
 /// no width. A capsule against a box, a segment or a capsule turned the same way, as an upright
 /// character against a level's walls, is `a`'s center against `b`'s box widened by `a`'s, as for
 /// two boxes.
+///
+/// Where the box has no width but along one of its axes, as a capsule's, the casts take a
+/// capsule's own formula, by [`ball_capsule_touch`].
 #[derive(Clone, Copy)]
 pub(super) struct RoundedPair {
     point: Vec3,
@@ -338,6 +344,24 @@ pub(super) struct RoundedPair {
     /// Whether the point is `b`'s, and the box `a`'s: `b` moving at `-vel` is `a` moving at
     /// `vel`, with the normal out of the other shape.
     swapped: bool,
+    /// Whether the box has no width but along one of its axes at most, as [`no_width`] finds
+    /// it, so that the point moves against a capsule: always for a point or a ball against a
+    /// capsule or a segment, by that test for two capsules turned the same way, as two upright
+    /// characters are, and never for a capsule against a box or a segment, though a segment may
+    /// lie along it. Each arm of the match sets it, so that it is known where the pair's types
+    /// are: a point's or a ball's against a capsule, a capsule's against a box, and a capsule's
+    /// against a segment have no branch on it. A level's segments lie along x, y and z, as the
+    /// benchmarks' do, and a branch on whether one lies along the capsule would split them by
+    /// chance.
+    capsule: bool,
+}
+
+/// Whether a box of half size `half` has no width but along one of its axes at most: two zero
+/// half sizes of three, by one test of the bitmask, as `beside_edge` has it.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn no_width(half: Vec3) -> bool {
+    let zero = half.cmpeq(Vec3::ZERO).bitmask();
+    zero & zero.wrapping_sub(1) != 0
 }
 
 impl RoundedPair {
@@ -346,21 +370,27 @@ impl RoundedPair {
     #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn of(a: &Form, b: &Form) -> Option<Self> {
         use Form::{Ball, Point, Rounded};
-        let pair = |point, radius, cuboid, swapped| {
+        // A point against a capsule's box, or a segment's.
+        let pair = |point, radius, cuboid: Cuboid, swapped| {
+            debug_assert!(no_width(cuboid.half), "a capsule's box has width");
             Some(Self {
                 point,
                 radius,
                 cuboid,
                 swapped,
+                capsule: true,
             })
         };
-        // `c`'s center against `d` widened by `c`, if they turn alike.
-        let aligned = |c: &Cuboid, d: &Cuboid, radius| {
+        // `c`'s center against `d` widened by `c`, if they turn alike: a capsule if both are
+        // capsules', along the same axis.
+        let aligned = |c: &Cuboid, d: &Cuboid, radius, capsules: bool| {
+            let cuboid = d.widened(c.half);
             c.turned_as(d).then(|| Self {
                 point: c.center,
                 radius,
-                cuboid: d.widened(c.half),
+                cuboid,
                 swapped: false,
+                capsule: capsules && no_width(cuboid.half),
             })
         };
         match (a, b) {
@@ -370,12 +400,12 @@ impl RoundedPair {
             (Rounded(cuboid, r), Ball(q, s)) => pair(*q, r + s, *cuboid, true),
             (Ball(p, r), Form::Segment(segment)) => pair(*p, *r, segment.as_box(), false),
             (Form::Segment(segment), Ball(q, r)) => pair(*q, *r, segment.as_box(), true),
-            (Rounded(c, r), Rounded(d, s)) => aligned(c, d, r + s),
+            (Rounded(c, r), Rounded(d, s)) => aligned(c, d, r + s, true),
             (Rounded(c, r), Form::Cuboid(d)) | (Form::Cuboid(c), Rounded(d, r)) => {
-                aligned(c, d, *r)
+                aligned(c, d, *r, false)
             }
-            (Rounded(c, r), Form::Segment(segment)) => aligned(c, &segment.as_box(), *r),
-            (Form::Segment(segment), Rounded(d, r)) => aligned(&segment.as_box(), d, *r),
+            (Rounded(c, r), Form::Segment(segment)) => aligned(c, &segment.as_box(), *r, false),
+            (Form::Segment(segment), Rounded(d, r)) => aligned(&segment.as_box(), d, *r, false),
             _ => None,
         }
     }
@@ -391,21 +421,25 @@ impl RoundedPair {
     #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn grown(a: &Form, b: &Form, skin: f32) -> Option<Self> {
         use Form::{Ball, Point, Rounded, Segment};
-        let pair = |point, radius, cuboid, swapped| {
+        // As `of` has them.
+        let pair = |point, radius, cuboid: Cuboid, swapped| {
+            debug_assert!(no_width(cuboid.half), "a capsule's box has width");
             Some(Self {
                 point,
                 radius,
                 cuboid,
                 swapped,
+                capsule: true,
             })
         };
-        // `c`'s center against `d` widened by `c`, if they turn alike, as `of` has it.
-        let aligned = |c: &Cuboid, d: &Cuboid, radius| {
+        let aligned = |c: &Cuboid, d: &Cuboid, radius, capsules: bool| {
+            let cuboid = d.widened(c.half);
             c.turned_as(d).then(|| Self {
                 point: c.center,
                 radius,
-                cuboid: d.widened(c.half),
+                cuboid,
                 swapped: false,
+                capsule: capsules && no_width(cuboid.half),
             })
         };
         match (a, b) {
@@ -413,13 +447,13 @@ impl RoundedPair {
             (Point(p), Segment(segment)) => pair(*p, skin, segment.as_box(), false),
             (Ball(p, s), Rounded(cuboid, r)) => pair(*p, (s + skin) + r, *cuboid, false),
             (Ball(p, r), Segment(segment)) => pair(*p, r + skin, segment.as_box(), false),
-            (Form::Cuboid(c), Rounded(d, r)) => aligned(c, d, skin + r),
-            (Form::Cuboid(c), Segment(segment)) => aligned(c, &segment.as_box(), skin),
+            (Form::Cuboid(c), Rounded(d, r)) => aligned(c, d, skin + r, false),
+            (Form::Cuboid(c), Segment(segment)) => aligned(c, &segment.as_box(), skin, false),
             (Rounded(cuboid, r), Point(q)) => pair(*q, r + skin, *cuboid, true),
             (Rounded(cuboid, r), Ball(q, s)) => pair(*q, (r + skin) + s, *cuboid, true),
-            (Rounded(c, r), Rounded(d, s)) => aligned(c, d, (r + skin) + s),
-            (Rounded(c, r), Form::Cuboid(d)) => aligned(c, d, r + skin),
-            (Rounded(c, r), Segment(segment)) => aligned(c, &segment.as_box(), r + skin),
+            (Rounded(c, r), Rounded(d, s)) => aligned(c, d, (r + skin) + s, true),
+            (Rounded(c, r), Form::Cuboid(d)) => aligned(c, d, r + skin, false),
+            (Rounded(c, r), Segment(segment)) => aligned(c, &segment.as_box(), r + skin, false),
             _ => None,
         }
     }
@@ -442,24 +476,46 @@ impl RoundedPair {
         }
     }
 
-    /// How `a`, moving at `vel`, first touches `b` from now on.
+    /// How the point, moving at `vel`, first touches the box rounded by the radius from now on:
+    /// as a capsule, if it is one.
     #[cfg_attr(not(debug_assertions), inline(always))]
-    pub(super) fn touch(&self, vel: Vec3) -> Option<Touch> {
-        if self.swapped {
-            ball_cuboid_touch(self.point, self.radius, &self.cuboid, -vel).map(Touch::swapped)
+    fn point_touch(&self, vel: Vec3) -> Option<Touch> {
+        if self.capsule {
+            ball_capsule_touch(self.point, self.radius, &self.cuboid, vel)
         } else {
             ball_cuboid_touch(self.point, self.radius, &self.cuboid, vel)
         }
     }
 
+    /// How `a`, moving at `vel`, first touches `b` from now on.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn touch(&self, vel: Vec3) -> Option<Touch> {
+        if self.swapped {
+            self.point_touch(-vel).map(Touch::swapped)
+        } else {
+            self.point_touch(vel)
+        }
+    }
+
     /// How `a`, moving at `vel`, first touches `b` from now on, as [`touch`](Self::touch) finds
-    /// it, but for a path beside an edge or a corner of the box, as
-    /// [`ball_cuboid_touch_by_faces`] has it.
+    /// it, but for a path beside an edge or a corner of a box that isn't a capsule's, as
+    /// [`ball_cuboid_touch_by_faces`] has it: a capsule's own formula finds the touch at once.
     #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn touch_by_faces(&self, vel: Vec3) -> Option<Found> {
         if self.swapped {
-            ball_cuboid_touch_by_faces(self.point, self.radius, &self.cuboid, -vel)
-                .map(Found::swapped)
+            self.point_touch_by_faces(-vel).map(Found::swapped)
+        } else {
+            self.point_touch_by_faces(vel)
+        }
+    }
+
+    /// How the point, moving at `vel`, first touches the box rounded by the radius from now on,
+    /// as [`point_touch`](Self::point_touch) finds it, but for a path beside an edge or a corner
+    /// of a box that isn't a capsule's.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn point_touch_by_faces(&self, vel: Vec3) -> Option<Found> {
+        if self.capsule {
+            ball_capsule_touch(self.point, self.radius, &self.cuboid, vel).map(Found::Touch)
         } else {
             ball_cuboid_touch_by_faces(self.point, self.radius, &self.cuboid, vel)
         }
@@ -470,7 +526,11 @@ impl RoundedPair {
     #[cfg_attr(not(debug_assertions), inline(always))]
     fn entry_and_exit(&self, vel: Vec3) -> Option<(f32, f32)> {
         let vel = if self.swapped { -vel } else { vel };
-        ball_cuboid_entry_and_exit(self.point, self.radius, &self.cuboid, vel)
+        if self.capsule {
+            ball_capsule_entry_and_exit(self.point, self.radius, &self.cuboid, vel)
+        } else {
+            ball_cuboid_entry_and_exit(self.point, self.radius, &self.cuboid, vel)
+        }
     }
 }
 

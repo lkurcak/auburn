@@ -2,12 +2,6 @@
 
 ## Now
 
-1. A point or a ball meets a 3D capsule's box of no width at its rounded edges on every path, by
-   `rounded_edges_touch`, inline since #139 (#77): at `Vec3`, ball–capsule `toi` takes 36.5 ns,
-   `cast` 39.5 and `toi_and_exit` 57.3, to the formula's 24.6, 30.2 and 31.0, and two upright
-   capsules' 33.7, 40.6 and 53.3, to 25.5, 32.7 and 31.3. `capsule_touch`, along the capsule's
-   axis, could answer directly.
-
 ## Later
 
 ### Base layer and upkeep
@@ -133,10 +127,14 @@
   of whether a cast is at rest costs 0.5 ns of `toi` (#86). Inlined, the cold path along the
   segment's line, which takes its arguments in registers, took `toi` at `Vec2` to 3.64 ns, from
   3.87, `toi_and_exit` to 3.64, from 4.07, and `cast` to 9.35, from 9.93 (fourth review).
-- A ball against a turned 3D segment takes 4 to 5 times the formula's time, `collides` 38.3 ns to
-  7.8 and `toi` 62.4 to 23.0, where along an axis at `Vec3` it takes 4.7 and 20.3, to 3.7 and
-  17.9: a segment along none of its frame's axes is a box turned by a quaternion of its own
-  (#77) (#85).
+- A ball against a turned 3D segment takes 2.6 to 4.9 times the formula's time, `collides` 38.3 ns
+  to 7.8 (#85) and `toi` 59.4 to 22.6, where along an axis at `Vec3` it takes 4.7 and 15.8, to 3.7
+  and 18.0 (#141): a segment along none of its frame's axes is a box turned by a quaternion of its
+  own (#77).
+- A ball's casts against a turned 3D capsule take 1.29 to 1.38 times the formula's time under
+  `Transform3d`, `toi` 38.7 ns to 30.0, where at `Vec3`, upright, they take 1.01 to 1.13, and two
+  upright capsules' `toi_and_exit` 1.34 at `Vec3`, 41.9 to 31.2, where their `toi` and `cast` take
+  1.11 to 1.16 (#141).
 - A box against a segment along an axis is still slower than the formula at positions, in
   `collides`, 2.0 ns to 1.1 in 2D and 2.9 to 1.4 in 3D, and `toi`, 5.4 to 2.1 and 6.1 to 3.4, and
   3D's `penetrates`, 4.8 to 3.3, where `cast` and `toi_and_exit` take no longer than the formula:
@@ -204,6 +202,7 @@
 
 ## Done
 
+- A point or a ball against a 3D capsule, and two upright capsules, by a capsule's own formula, and a ball against a segment along an axis behind the slab test: at `Vec3`, a ball's casts against an upright capsule take 0.61 to 0.77 times their time, two upright capsules' 0.79 to 0.89, and a ball's against a segment 0.74 to 0.84, below the formula's (#141)
 - Released 0.7.14 on crates.io, which breaks nothing: a 3D capsule's casts take its formula inline, against a box 1.09 to 1.24 times the formula's time at `Vec3`, from 1.15 to 1.36 (#139) (#140)
 - A 3D capsule's casts take its formula inline, as a ball's against a box do, and the paths beside a box's rounded edge are inline too: at `Vec3`, an upright capsule's casts against a box take 1.09 to 1.24 times the formula's time, from 1.15 to 1.36, against a segment 1.07 to 1.37, from 1.10 to 1.43, and two upright capsules' 0.79 to 0.92 times their time (#139)
 - A formula for a 3D ball's casts against a box in the benchmarks, and an upright capsule's against a box or a segment at `Vec3`: the box grown by the radius, and the capsules around the edges where the path gets there beside them. auburn takes 0.90 to 1.23 times its time for a ball, and 1.12 to 1.42 for a capsule (#138)
@@ -213,4 +212,3 @@
 - A ball's and a capsule's casts against a polyhedron, and `move_and_slide`'s, by a sweep of the core across the faces' slabs, widened by the radius, and onto the edges and corners: 0.11 to 0.52 times their time at `Vec3` and under `Transform3d`, and 0.06 to 0.28 times parry's, and on `slide3d`'s new slope of prisms 0.09 to 0.23 (#134)
 - The eighth review, of the API and the choices since #124: no public item since 0.7.8, and 0.8.0 not due; #126, #130 and #131 hold, and in the city, #131 takes Downtown's wanderer from 10.2 ms to 7.3, where on its Highlands' slopes the walker's steps go to a capsule's casts against a polyhedron, next (#133)
 - Released 0.7.11 on crates.io, which breaks nothing: `move_and_slide` by the pairs' types, 2.5 to 7.6 times as fast on a floor of 16 tiles (#131) (#132)
-- `move_and_slide` by the pairs' types: each obstacle's cast inlined into the move's loop, the basic pairs by their formulas and a capsule's by its `RoundedPair`, and a hit's point for the first alone. On a floor of tiles, a box, a ball or a capsule takes 6.6 to 10.7 ns a tile in 2D and 13 to 35 in 3D, from 80 to 106, and 3D's random scenes 15% less (#131)
