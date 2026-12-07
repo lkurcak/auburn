@@ -6,11 +6,11 @@
 //! [`separating_axes`], which each cast takes first, by [`turned_boxes`]. A box that doesn't turn
 //! and a segment along x, y or z are two boxes turned the same way, which each cast takes next,
 //! by [`upright_boxes`], and any other box and segment out of line, by [`are_box_and_segment`].
-//! A segment has formulas
-//! against a point, a box or another segment, out of line, in [`segments`], and so do a capsule and
-//! a ball against a segment, against the shapes turned the same way, in [`capsules`]. Every other
-//! pair goes through [`rounded_shape_cast`], on the colliders' support functions, with a ball as
-//! its center and a capsule as its segment, rounded by its radius.
+//! A segment has formulas against a point, a box or another segment, out of line, in
+//! [`segments`], and a capsule, and a ball against a segment, have them against the shapes turned
+//! the same way, in [`capsules`]. Every other pair goes through [`rounded_shape_cast`], on the
+//! colliders' support functions, with a ball as its center and a capsule as its segment, rounded
+//! by its radius.
 //!
 //! [`Collider::toi`] and [`Collider::cast`] look only forward, from now on, and only for the
 //! first touch, as a game's own formula would: [`touch`] gives it, with the contact's normal,
@@ -26,18 +26,19 @@
 //! `toi` and `toi_and_exit` themselves, the formulas of the casts for the basic pairs, the
 //! matches on the pair's forms and the forms themselves are `#[inline(always)]`, as in 2D: LLVM
 //! keeps some of them as calls otherwise, `toi` among them when it was only `#[inline]`. A call
-//! hides which pair it is, so every other pair's code stays too. What only a ball that meets a
-//! box's edge or corner needs is kept out of line. As in 2D, inlining is forced only where
-//! `debug_assertions` is off.
+//! hides which pair it is, so every other pair's code stays too. As in 2D, inlining is forced
+//! only where `debug_assertions` is off.
 //!
 //! The matches on the pair's forms have only points, balls and boxes, and the other pairs go out
-//! of line, to [`out_of_line_span`] and [`out_of_line_hit`]. Points, balls and boxes against each
-//! other go by an `if` on [`Shape::BASIC`] to [`basic_out_of_line_span`] and
-//! [`basic_out_of_line_hit`] instead, which have none of the other pairs' code, and `toi` takes
-//! them by a path without its test for a capsule's pairs. Two of them that a
-//! [`Shape3d`](crate::shape::Shape3d) or a game's enum of shapes hands out, by
-//! [`Shape::primitive`], each cast hands to itself first, with colliders of their own types, by
-//! [`by_types!`].
+//! of line, to [`out_of_line_span`] and [`out_of_line_hit`], but for a capsule's, and a ball's
+//! against a segment, which go to [`capsules`]' casts, inlined: a capsule turned as the other
+//! shape is, as an upright character against a level's boxes, by the formula of a ball against a
+//! box, as in 2D, and any other out of line. Points, balls and boxes against each other go by an
+//! `if` on [`Shape::BASIC`] to [`basic_out_of_line_span`] and [`basic_out_of_line_hit`] instead,
+//! which have none of the other pairs' code, and `toi` takes them by a path without its test for
+//! a capsule's pairs. Two of them that a [`Shape3d`](crate::shape::Shape3d) or a game's enum of
+//! shapes hands out, by [`Shape::primitive`], each cast hands to itself first, with colliders of
+//! their own types, by [`by_types!`].
 
 use crate::algorithm::toi::{Radii, nearest_to_origin, rounded_shape_cast, sweep};
 use crate::algorithm::{epa, gjk};
@@ -128,11 +129,15 @@ where
     let (x, y) = (Form::of(a), Form::of(b));
     match entry_and_exit(&x, &y, vel) {
         Some(entry_and_exit) => entry_and_exit,
-        None => from_span::toi_and_exit(if S1::BASIC.0 && S2::BASIC.0 {
-            basic_out_of_line_span(a, b, vel)
-        } else {
-            out_of_line_span(a, b, vel)
-        }),
+        None => {
+            if S1::BASIC.0 && S2::BASIC.0 {
+                from_span::toi_and_exit(basic_out_of_line_span(a, b, vel))
+            } else if capsules::is_pair(&x, &y) {
+                capsules::toi_and_exit(a, b, &x, &y, vel)
+            } else {
+                from_span::toi_and_exit(out_of_line_span(a, b, vel))
+            }
+        }
     }
 }
 
@@ -235,7 +240,7 @@ where
     }
     match entry(&x, &y, vel) {
         Some(entry) => entry,
-        None if capsules::is_pair(&x, &y) => capsules::toi(a, b, vel),
+        None if capsules::is_pair(&x, &y) => capsules::toi(a, b, &x, &y, vel),
         None => from_span::toi(out_of_line_span(a, b, vel)),
     }
 }
@@ -489,9 +494,9 @@ where
 
 /// When `a`, moving at `vel`, overlaps `b`, over all of time (touching counts), for a pair that
 /// the matches on the forms leave out, but for two boxes turned different ways, which the casts
-/// take first: a capsule's and a segment's pairs by their formulas, and any other pair through
-/// the support functions of the colliders' cores, a ball's being its center, rounded by its
-/// radius. From when to when, or `None` if never.
+/// take first, and a capsule's pairs, which they take to [`capsules`]: a segment's pairs by their
+/// formulas, and any other pair through the support functions of the colliders' cores, a ball's
+/// being its center, rounded by its radius. From when to when, or `None` if never.
 ///
 /// It finds the forms again, rather than taking the caller's: out of line, it wouldn't know
 /// them, and every pair would have the code of all three casts, which made GJK slower.
@@ -507,9 +512,6 @@ where
     T2: Transformation3d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
-    if capsules::is_pair(&x, &y) {
-        return capsules::span(a, b, vel);
-    }
     if segments::is_pair(&x, &y)
         && let Some(span) = segments::span(&x, &y, vel)
     {
@@ -612,6 +614,9 @@ where
         if S1::BASIC.0 && S2::BASIC.0 {
             return basic_out_of_line_hit(a, b, vel);
         }
+        if capsules::is_pair(&x, &y) {
+            return capsules::hit(a, b, &x, &y, vel);
+        }
         return out_of_line_hit(a, b, vel);
     };
     let Touch { time, normal } = touch?;
@@ -691,9 +696,6 @@ where
     T2: Transformation3d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
-    if capsules::is_pair(&x, &y) {
-        return capsules::hit(a, b, vel);
-    }
     if segments::is_pair(&x, &y)
         && let Some(hit) = segments::hit(&x, &y, vel)
     {
@@ -1054,7 +1056,9 @@ impl Form {
                 };
                 let radius = capsule.radius * s.x;
                 // A capsule of one point is a ball, with the ball's formulas against every shape.
-                if e == Vec3::ZERO {
+                // By the bitmask that `Cuboid::along` takes too, so that the two are one test:
+                // `e == Vec3::ZERO` was a branch on each component.
+                if e.cmpeq(Vec3::ZERO).bitmask() == 0b111 {
                     return Form::Ball(center, radius);
                 }
                 Form::Rounded(Cuboid::along(center, e, rot), radius)
@@ -1565,9 +1569,6 @@ pub(super) fn ball_cuboid_touch(
     let (time, face) = point_aabb_entry(p, half + radius, vel)?;
     let q = p + vel * time;
     let time = if beside_edge(q, half) {
-        // Taken apart and put together again, so that LLVM knows that the call gives `Some` or
-        // `None`. Otherwise it can't tell that from `touch`'s `None`, for a pair without a
-        // formula, and the caller keeps the code for those.
         rounded_edges_touch(p, half, radius, vel, q)?
     } else {
         // In front of a face, it is in the widened box at time 0 only by rounding: at rest,
@@ -1716,7 +1717,14 @@ fn beside_edge(q: Vec3, half: Vec3) -> bool {
 /// point as near an edge or a corner as `q` is, that plane touches the rounded box on one of
 /// those capsules, or it is the plane of a face that the path runs along, and the path meets
 /// that face where it meets those capsules.
-#[inline(never)]
+///
+/// Inlined, as the formula has it, as is [`rounded_edges_exit`]. A path against an upright
+/// capsule, a box of no width but along its axis, comes beside its edges on every hit: with a
+/// capsule's casts inlined and these calls, two upright capsules' `toi` took 46.5 ns at `Vec3`,
+/// where it took 36.5 out of line, and takes 33.7. A ball's casts against a box, whose path
+/// comes beside an edge in one pair in five, take 0.94 to 0.99 times as long inlined, and
+/// through a `Shape3d` 0.97 to 1.03.
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn rounded_edges_touch(p: Vec3, half: Vec3, radius: f32, vel: Vec3, q: Vec3) -> Option<f32> {
     let outside = q.abs().cmpgt(half);
     let corner = half.copysign(q);
@@ -1740,7 +1748,7 @@ fn rounded_edges_touch(p: Vec3, half: Vec3, radius: f32, vel: Vec3, q: Vec3) -> 
 ///
 /// Both are loops: with an iterator of the edges for both, LLVM made ball–box `toi` take
 /// 12.8 ns instead of 9.8.
-#[inline(never)]
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn rounded_edges_exit(p: Vec3, half: Vec3, radius: f32, vel: Vec3, q: Vec3) -> Option<f32> {
     let outside = q.abs().cmpgt(half);
     let corner = half.copysign(q);
