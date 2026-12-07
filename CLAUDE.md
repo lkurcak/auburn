@@ -249,7 +249,8 @@ Capsules in 3D (agent, 3 Dec 2026, #77):
   `b.penetrates(a)` disagreed: the way out is the part of it square on to both segments, or to
   the one whose inside the nearest point is in. The casts go through support functions, and at
   rest take `collides`' answer.
-- Each query takes a capsule's pairs to functions of the colliders, which find the forms again.
+- Each query takes a capsule's pairs to functions of the colliders, which find the forms again:
+  `collides` and `penetrates` still do, and the casts take them inline since #139.
 - In those functions, the formulas' path takes nothing by reference. `way_out` did, out of line,
   so the forms stayed in memory, and the formulas read a capsule's rotation back with a load
   wider than the stores that wrote it: ball–capsule `collides` took 15.7 ns, where it takes
@@ -720,9 +721,10 @@ A move's paths beside a box's edge (agent, 7 Dec 2026, #136):
 - A path that a formula takes as a ball's against a box rounded by its radius, as a ball's, a
   capsule's, a box's or a point's grown by the skin against a box, and that enters the box widened
   by the radius beside an edge or a corner, finds when it touches the rounded edge by
-  `rounded_edges_touch`, out of line. A cast looks ahead as far as it takes, so a ball's path down
-  onto a floor of 16 tiles came beside the edges of 5.4 of them a move, ahead of it, though it hits
-  the tile under it first, and a ball took 21 ns a tile to a box's 13, and an upright capsule 35.
+  `rounded_edges_touch`, out of line until #139. A cast looks ahead as far as it takes, so a
+  ball's path down onto a floor of 16 tiles came beside the edges of 5.4 of them a move, ahead of
+  it, though it hits the tile under it first, and a ball took 21 ns a tile to a box's 13, and an
+  upright capsule 35.
 - So `move_and_slide` and `move_and_collide` take each obstacle's cast by `touch_by_faces`, which
   gives when such a path comes beside the edge, as it is outside the rounded box there and touches
   it only after, and find those hits after the rest, in `beside_edges_hit`, out of line, only for
@@ -740,6 +742,31 @@ A move's paths beside a box's edge (agent, 7 Dec 2026, #136):
 - Timed whole, `tests/slide.rs`'s city wanderer took 17.0 ms, to 12.9, as LLVM inlined the test's
   own search for the solids nearby, which takes most of its time, into it: kept out of line, it
   takes 13.0 ms, to 12.9. Time a move by replaying its inputs, not by a test that does more.
+
+A capsule's casts, inlined (agent, 7 Dec 2026, #139):
+
+- Each cast takes a 3D capsule's pairs, and a ball's against a segment, to `capsules`' casts,
+  inlined into it with the forms it has found, and a `RoundedPair` by the formula of a ball
+  against a box, as 2D has since #82. Any other pair goes out of line, by its cores, with `vel` as
+  three `f32`s. As functions of the colliders, out of line, which found the forms again, an
+  upright capsule's casts against a box took 1.15 to 1.36 times the formula's time at `Vec3`, and
+  take 1.09 to 1.24, and against a segment 1.10 to 1.43, and take 1.07 to 1.37.
+- `rounded_edges_touch` and `rounded_edges_exit`, a path's touch with a box's rounded edges, are
+  inlined, as the formula has them. A path against an upright capsule comes beside its edges on
+  every hit: with the capsule's casts inlined and those calls, two upright capsules' `toi` took
+  46.5 ns, where it took 36.5 out of line, and takes 33.7. Ball–box's casts' loops are up to four
+  times the size, and take 0.94 to 0.99 times their time, and through a `Shape3d` 0.97 to 1.03.
+- A capsule's form tests whether it is one point by the bitmask that `Cuboid::along` takes:
+  `e == Vec3::ZERO` was a branch on each component. Finding the form takes about 0.5 ns of what is
+  left of the gap. The test of whether the path starts in the rounded box, which the formula
+  doesn't have, saves time: without it, a capsule's `toi` against a box took 30.7 ns, to 25.0, as
+  its path starts there in 38% of the pairs, where the formula goes on to the edges.
+- The basic pairs' loops are `main`'s, but ball–box's casts, and two turned boxes' `cast` and
+  `toi_and_exit` under `Transform3d`, by registers, which time as `main`'s. Two turned boxes'
+  `toi` there, whose loop and callees are `main`'s, took 137 ns, to 133, in two runs, as LLVM laid
+  out the binary otherwise. A capsule's pairs turned another way, and a polyhedron's, take
+  `main`'s time within 2%, and `move_and_slide` within 1%, but an upright capsule's on 16 tiles,
+  0.96 times it.
 - The queries' formulas are as they were: `ball_cuboid_touch_by_faces` is a copy of
   `ball_cuboid_touch`'s first steps, and the benchmarks' loops are `main`'s.
 

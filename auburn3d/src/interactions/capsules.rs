@@ -1,10 +1,10 @@
 //! A capsule against any shape, and a ball against a segment: whether they overlap, the shortest
 //! move that parts them, and the casts. Each query takes these pairs, by [`is_pair`], to the
-//! functions here, which take the colliders and find their forms again: `penetrates` first,
-//! `collides` and `toi` from the arm of their match for the pairs without a formula, and `cast`
-//! and `toi_and_exit` from the functions out of line that theirs call. Points, balls and boxes
-//! against each other never reach that test, nor these functions: each query takes them by a
-//! path of their own, which [`Shape::BASIC`] picks.
+//! functions here: `collides` and `penetrates` to functions out of line, which take the colliders
+//! and find their forms again, and the casts to functions inlined into them, which take the forms
+//! they found, and call out of line for a pair that isn't a [`RoundedPair`]. Points, balls and
+//! boxes against each other never reach that test, nor these functions: each query takes them by
+//! a path of their own, which [`Shape::BASIC`] picks.
 //!
 //! A capsule is the box of no width along its segment, rounded by its radius, as a ball is its
 //! center rounded by its own, and against a ball, a segment is that box too. So a point or a
@@ -92,10 +92,20 @@ where
     }
 }
 
-/// [`Collider::toi`] for a pair of [`is_pair`].
+// The casts take the forms that the query has found, and a `RoundedPair` by its formula, inlined
+// into the query, as a ball against a box is. Out of line, as functions of the colliders that
+// found the forms again, an upright capsule's casts against a box took 1.15 to 1.36 times the
+// formula's time at `Vec3`, and take 1.09 to 1.24, where a ball's take 0.85 to 1.11 times it.
+// Any other pair goes out of line, by its cores, with `vel` as three `f32`s, as the queries'
+// other copies take it.
+
+/// [`Collider::toi`] for a pair of [`is_pair`], whose forms are `x` and `y`.
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn toi<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
     b: &Collider<'_, S2, T2>,
+    x: &Form,
+    y: &Form,
     vel: Vec3,
 ) -> Option<f32>
 where
@@ -104,19 +114,19 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    match RoundedPair::of(&Form::of(a), &Form::of(b)) {
+    match RoundedPair::of(x, y) {
         Some(pair) => pair.touch(vel).map(|touch| touch.time),
-        None => from_span::toi(span_by_cores(a, b, vel)),
+        None => toi_by_cores(*a, *b, vel.x, vel.y, vel.z),
     }
 }
 
-/// When `a`, moving at `vel`, overlaps `b`, a pair of [`is_pair`], for
-/// [`Collider::toi_and_exit`]: from when it first touches it from now on, as [`toi`] finds it,
-/// to when it last does, for a [`RoundedPair`], and over all of time for any other pair, as
-/// [`span_by_cores`] finds it. `None` if never.
-pub(super) fn span<S1, S2, T1, T2>(
+/// [`Collider::toi_and_exit`] for a pair of [`is_pair`], whose forms are `x` and `y`.
+#[cfg_attr(not(debug_assertions), inline(always))]
+pub(super) fn toi_and_exit<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
     b: &Collider<'_, S2, T2>,
+    x: &Form,
+    y: &Form,
     vel: Vec3,
 ) -> Option<(f32, f32)>
 where
@@ -125,17 +135,21 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    match RoundedPair::of(&Form::of(a), &Form::of(b)) {
+    match RoundedPair::of(x, y) {
+        // From now on already, as a ball's against a box.
         Some(pair) => pair.entry_and_exit(vel),
-        None => span_by_cores(a, b, vel),
+        None => toi_and_exit_by_cores(*a, *b, vel.x, vel.y, vel.z),
     }
 }
 
-/// [`Collider::cast`] for a pair of [`is_pair`]: when and how `a`, moving at `vel`, first
-/// touches `b` from now on.
+/// [`Collider::cast`] for a pair of [`is_pair`], whose forms are `x` and `y`: when and how `a`,
+/// moving at `vel`, first touches `b` from now on.
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn hit<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
     b: &Collider<'_, S2, T2>,
+    x: &Form,
+    y: &Form,
     vel: Vec3,
 ) -> Option<CastHit>
 where
@@ -144,16 +158,15 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    let (x, y) = (Form::of(a), Form::of(b));
-    let Some(pair) = RoundedPair::of(&x, &y) else {
-        return hit_by_cores(a, b, vel);
+    let Some(pair) = RoundedPair::of(x, y) else {
+        return hit_by_cores(*a, *b, vel.x, vel.y, vel.z);
     };
     let Touch { time, normal } = pair.touch(vel)?;
     Some(if time > 0.0 {
         CastHit {
             time,
             normal,
-            point: rounded_contact_point(&x, &y, time * vel, normal),
+            point: rounded_contact_point(x, y, time * vel, normal),
         }
     } else {
         // They overlap now, touching counts: out by the shortest move.
@@ -161,7 +174,7 @@ where
         CastHit {
             time: 0.0,
             normal,
-            point: rounded_contact_point(&x, &y, depth * normal, normal),
+            point: rounded_contact_point(x, y, depth * normal, normal),
         }
     })
 }
@@ -212,6 +225,43 @@ where
     }
 }
 
+/// [`toi`] for a pair that isn't a [`RoundedPair`], as [`span_by_cores`] has it, with `vel` as
+/// its three components.
+#[inline(never)]
+fn toi_by_cores<S1, S2, T1, T2>(
+    a: Collider<'_, S1, T1>,
+    b: Collider<'_, S2, T2>,
+    x: f32,
+    y: f32,
+    z: f32,
+) -> Option<f32>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    from_span::toi(span_by_cores(&a, &b, Vec3::new(x, y, z)))
+}
+
+/// [`toi_and_exit`] for a pair that isn't a [`RoundedPair`], as [`toi_by_cores`] has it.
+#[inline(never)]
+fn toi_and_exit_by_cores<S1, S2, T1, T2>(
+    a: Collider<'_, S1, T1>,
+    b: Collider<'_, S2, T2>,
+    x: f32,
+    y: f32,
+    z: f32,
+) -> Option<(f32, f32)>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    from_span::toi_and_exit(span_by_cores(&a, &b, Vec3::new(x, y, z)))
+}
+
 /// When `a`, moving at `vel`, overlaps `b`, over all of time (touching counts), for a pair of
 /// [`is_pair`] that isn't a [`RoundedPair`]: through the support functions of the colliders'
 /// cores, but at rest, where it takes `collides`' answer, if the pair has a formula for it. From
@@ -238,11 +288,14 @@ where
 }
 
 /// [`hit`] for a pair that isn't a [`RoundedPair`], as [`span_by_cores`] has it, so that the time
-/// is `toi`'s.
+/// is `toi`'s, with `vel` as its three components.
+#[inline(never)]
 fn hit_by_cores<S1, S2, T1, T2>(
-    a: &Collider<'_, S1, T1>,
-    b: &Collider<'_, S2, T2>,
-    vel: Vec3,
+    a: Collider<'_, S1, T1>,
+    b: Collider<'_, S2, T2>,
+    x: f32,
+    y: f32,
+    z: f32,
 ) -> Option<CastHit>
 where
     S1: Shape,
@@ -250,7 +303,8 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    let (x, y) = (Form::of(a), Form::of(b));
+    let vel = Vec3::new(x, y, z);
+    let (x, y) = (Form::of(&a), Form::of(&b));
     // At rest, as `collides` finds it.
     if is_at_rest(vel)
         && let Some(way_out) = way_out(&x, &y, vel)
@@ -262,8 +316,8 @@ where
             point: contact_point(&x, &y, depth * normal, normal),
         });
     }
-    let origin = y.origin(b);
-    let hit = cores_hit(x.core(a, origin), y.core(b, origin), radii(&x, &y), vel)?;
+    let origin = y.origin(&b);
+    let hit = cores_hit(x.core(&a, origin), y.core(&b, origin), radii(&x, &y), vel)?;
     Some(CastHit {
         point: hit.point + origin,
         ..hit
