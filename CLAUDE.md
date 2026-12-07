@@ -79,8 +79,10 @@ default branch, so it has to be true there.
   `#[inline(always)]` (`benches/common.rs`), so that only auburn and parry decide what of
   theirs is inlined: keep new ones so. A formula goes in as `formula!(f)`, a closure: passed as
   itself, a function goes through the shim that makes it a `Fn`, which LLVM left out of line
-  for the larger ones, though the function is `#[inline(always)]`. `rg 'callq.*formula'` in the
-  loops' assembly finds any that are called.
+  for the larger ones, though the function is `#[inline(always)]`. So within a formula: a helper
+  of 3D's rounded box that took the query of an edge as a closure and `f32::min` as a `fn` called
+  both out of line, where a loop of its own for each is inline (#138). `rg 'callq.*formula'` in
+  the loops' assembly finds any that are called.
 - After a change to the basic pairs' code, `python3 benches/diff-loops.py` lists the benchmark
   loops it moved, against `main` or another commit, and how: the instructions that came or
   went, the jumps and the calls, and the functions they call that changed, auburn's out-of-line

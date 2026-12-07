@@ -91,16 +91,18 @@ query, or one move.
   costs a move or two.
 - **The formula** in [`formula2d.rs`](formula2d.rs) and [`formula3d.rs`](formula3d.rs): each
   pair as a point against a shape at the origin, as a game would write it. A turned box works
-  in its own frame. Two boxes turned different ways have none, as that takes the separating
-  axis test, and nor do a 3D ball's casts against a box, whose edges are rounded as well as
-  its corners.
+  in its own frame. A 3D ball against a box is a point against a box rounded at its edges as
+  well as its corners: its casts go through the box grown by the radius, and where the point
+  gets there beside an edge or a corner, the capsules around the edges there, as in Ericson's
+  Real-Time Collision Detection. Two boxes turned different ways have none, as that takes the
+  separating axis test.
 - **The segments' formula** in [`segments_formula2d.rs`](segments_formula2d.rs) and
   [`segments_formula3d.rs`](segments_formula3d.rs), as auburn takes those pairs: a ray against a
   segment where their lines cross, and a capsule, or a ball against a segment, as a point
   against a rounded box of both cores and both radii, in 3D a capsule where it is one. So a ball
-  against a segment, or a box at positions, is the basic pairs' formula. A box against a turned
-  segment has none, nor a capsule against a shape turned another way, nor a 3D capsule's casts
-  against a box or a segment, whose rounded box has edges.
+  against a segment, or a box at positions, is the basic pairs' formula, and a 3D capsule
+  against a box or a segment a ball's against a box. A box against a turned segment has none,
+  nor a capsule against a shape turned another way.
 - **The loop** around each query, the wrappers that make the three implementations alike and
   the formulas are `#[inline(always)]`, so that it compiles as a game's own loop would: the
   formula written into it, and auburn's and parry's queries inlined or called as their own

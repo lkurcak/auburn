@@ -5,8 +5,9 @@
 //! it, which a capsule rounds by its radius. So a box against a segment is two boxes, and a
 //! ball against a segment or a capsule, or two upright capsules, a point against a capsule, of
 //! both radii, which has a short formula: the cylinder around its segment, and the ball at an
-//! end. A capsule against a box or a segment has none for its casts, as a ball against a box,
-//! and nor does a capsule against a shape turned another way.
+//! end. A capsule against a box or a segment is a point against the box of both cores rounded
+//! by its radius, as a ball against a box. A capsule against a shape turned another way has no
+//! short formula.
 //!
 //! In every pair, `a` moves at `vel` and `b` stands still.
 //!
@@ -252,6 +253,27 @@ pub fn capsule_box_collides(a: &Body, b: &Body) -> bool {
 #[inline(always)]
 pub fn capsule_box_penetrates(a: &Body, b: &Body) -> Option<Vec3> {
     rounded::push(a.pos - b.pos, a.half_size + b.half_size, a.radius)
+}
+
+#[inline(always)]
+pub fn capsule_box_toi(a: &Body, b: &Body, vel: Vec3) -> Option<f32> {
+    rounded::toi(a.pos - b.pos, a.half_size + b.half_size, a.radius, vel)
+}
+
+#[inline(always)]
+pub fn capsule_box_cast(a: &Body, b: &Body, vel: Vec3) -> Option<CastHit> {
+    let entry = rounded::entry(a.pos - b.pos, a.half_size + b.half_size, a.radius, vel)?;
+    let (time, normal, center) = hit(entry, a, vel);
+    Some(CastHit {
+        time,
+        normal,
+        point: touching(center, normal, a.half_size, a.radius, b, 0.0),
+    })
+}
+
+#[inline(always)]
+pub fn capsule_box_toi_and_exit(a: &Body, b: &Body, vel: Vec3) -> Option<(f32, f32)> {
+    rounded::toi_and_exit(a.pos - b.pos, a.half_size + b.half_size, a.radius, vel)
 }
 
 /// Two upright capsules: a point against the capsule of both cores and both radii.

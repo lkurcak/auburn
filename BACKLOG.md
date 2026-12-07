@@ -2,10 +2,10 @@
 
 ## Now
 
-1. A formula for a 3D ball's casts against a box in the benchmarks, through the rounded box's
-   edges and corners, so that they check auburn's against one, as for the other basic pairs. An
-   upright capsule's casts against a box or a segment at `Vec3` are the same rounded box's, and
-   have none either (#85): the city's walker casts such a capsule up and down against its boxes.
+1. Close the gap between an upright capsule's casts against a box or a segment at `Vec3` and the
+   formula's: they take 1.12 to 1.42 times its time, `toi_and_exit` the most, 44.1 ns against a
+   box to 32.6, where a ball's against a box take 0.90 to 1.13 times the same formula's (#138).
+   The city's walker casts such a capsule up and down against its boxes.
 
 ## Later
 
@@ -89,6 +89,11 @@
 - 2D ball–box `cast` takes 1.1 times the formula's time, 18.9 ns against 17.2 at `Vec2` and
   23.3 against 21.2 under `Transform2d`, and 2D ball–ball `penetrates` under `Transform2d` 1.13
   times, 7.8 against 6.9 (#71).
+- 3D ball–box `toi_and_exit` takes 1.13 times the formula's time at `Vec3`, 37.7 ns against
+  33.2, and 1.23 under `Transform3d`, 47.5 against 38.7, and `cast` 1.08 under `Transform3d`,
+  40.7 against 37.7, where `toi` takes 0.90 and 0.98 times and `cast` 0.90 at `Vec3` (#138). The
+  loops call `rounded_edges_touch` and `rounded_edges_exit` out of line, where the formula has
+  the capsules around the edges inline.
 - Through `Shape2d`, `Shape3d` or a game's enum, the basic pairs' `collides` is a call, which LLVM
   leaves out of line: it takes 2.1 to 2.5 ns at `Vec2`, to their own types' 1.0 to 1.2, and 2.3
   to 2.8 at `Vec3`, to 1.2 to 1.4, where LLVM picks the pair by jump tables (#115). So is 2D's
@@ -145,8 +150,8 @@
   `rounded_edges_touch`, on nearly every path (#77): at `Vec3`, ball–capsule `toi` takes
   37.5 ns, `cast` 49.3 and `toi_and_exit` 64.0, to the formula's 24.9, 30.3 and 31.0, and two
   upright capsules' 36.5, 52.5 and 66.5, to 25.4, 32.6 and 31.1, where an upright capsule's
-  against a box takes 26.9, 37.5 and 44.5 (#85). `capsule_touch`, along the capsule's axis,
-  could answer directly.
+  against a box takes 26.9, 35.9 and 44.1, to the formula's 22.9, 30.9 and 32.6 (#85, #138).
+  `capsule_touch`, along the capsule's axis, could answer directly.
 - A 3D capsule against a box, a segment or a capsule turned another way (#77): `collides` and
   `penetrates` against a box take 409 and 405 ns, against parry's 333 and 2481, by GJK's
   distance where the segment is outside the box, and the casts go through support functions:
@@ -198,6 +203,7 @@
 
 ## Done
 
+- A formula for a 3D ball's casts against a box in the benchmarks, and an upright capsule's against a box or a segment at `Vec3`: the box grown by the radius, and the capsules around the edges where the path gets there beside them. auburn takes 0.90 to 1.23 times its time for a ball, and 1.12 to 1.42 for a capsule (#138)
 - Released 0.7.13 on crates.io, which breaks nothing: a 3D ball's and an upright capsule's `move_and_slide` on a floor of 16 tiles, 0.54 and 0.45 times their time (#136) (#137)
 - 3D's `move_and_slide` and `move_and_collide` find a hit beside a box's rounded edge or corner only where nothing else is hit sooner: on a floor of 16 tiles, a ball takes 10.5 ns a tile, from 21.7, and an upright capsule 13.7, from 34.4, to a box's 12.6, and the city wanderer's moves 0.75 times their time (#136)
 - Released 0.7.12 on crates.io, which breaks nothing: a ball's and a capsule's casts against a polyhedron, and `move_and_slide`'s, by a sweep of their own, 0.11 to 0.52 times their time (#134) (#135)
@@ -207,4 +213,3 @@
 - `move_and_slide` by the pairs' types: each obstacle's cast inlined into the move's loop, the basic pairs by their formulas and a capsule's by its `RoundedPair`, and a hit's point for the first alone. On a floor of tiles, a box, a ball or a capsule takes 6.6 to 10.7 ns a tile in 2D and 13 to 35 in 3D, from 80 to 106, and 3D's random scenes 15% less (#131)
 - `slide2d` and `slide3d`, benchmarks of `move_and_slide`: a box, a ball or an upright capsule running on a floor of 1, 4 or 16 tiles under gravity, which takes 122 to 168 ns on one and 1.32 to 1.76 µs on 16, 80 to 106 ns a tile (#130)
 - Released 0.7.10 on crates.io, which breaks nothing: the docs' Debug builds (#127), and a game's enum of shapes and polygons (#128) (#129)
-- `Shape2d`'s and `Shape3d`'s docs show a game's enum of them and polygons, `Shape(Shape2d)` and `Poly(Poly2d)`, by two arms in `support` and `primitive` each: two boxes in it take their formula, and a box and a polygon the separating axis test (#128)

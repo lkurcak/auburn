@@ -72,8 +72,8 @@ fn at_positions(c: &mut Criterion) {
     let pairs = &pairs(false);
 
     // A segment lies along x, y or z, and a capsule along y, as a character. So a ball against
-    // either, or two capsules, are a point against a capsule, and a box against a segment two
-    // boxes. A capsule cast against a box or a segment has no short formula, as a ball against
+    // either, or two capsules, are a point against a capsule, a box against a segment two boxes,
+    // and a capsule against a box or a segment a point against a rounded box, as a ball against
     // a box.
     let to_segment = &reshaped(pairs, Kind::Solid, Kind::Segment);
     let to_capsule = &reshaped(pairs, Kind::Solid, Kind::Capsule);
@@ -125,9 +125,9 @@ fn at_positions(c: &mut Criterion) {
         &parry::of::<ParryCapsule, Cuboid>(capsule_to),
         Some(formula!(capsule_box_collides)),
         Some(formula!(capsule_box_penetrates)),
-        None::<Moving<Option<f32>>>,
-        None::<Moving<Option<CastHit>>>,
-        None::<Moving<Option<(f32, f32)>>>,
+        Some(formula!(capsule_box_toi, vel)),
+        Some(formula!(capsule_box_cast, vel)),
+        Some(formula!(capsule_box_toi_and_exit, vel)),
     );
     queries(
         c,
@@ -137,9 +137,9 @@ fn at_positions(c: &mut Criterion) {
         &parry::of::<ParryCapsule, ParrySegment>(capsule_to_segment),
         Some(formula!(capsule_box_collides)),
         Some(formula!(capsule_box_penetrates)),
-        None::<Moving<Option<f32>>>,
-        None::<Moving<Option<CastHit>>>,
-        None::<Moving<Option<(f32, f32)>>>,
+        Some(formula!(capsule_box_toi, vel)),
+        Some(formula!(capsule_box_cast, vel)),
+        Some(formula!(capsule_box_toi_and_exit, vel)),
     );
     queries(
         c,
