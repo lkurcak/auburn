@@ -62,6 +62,69 @@ fn a_ray_hits_a_capsule_on_its_side_and_on_its_end() {
 }
 
 #[test]
+fn a_point_moves_along_a_capsule() {
+    let capsule = LYING.at(&Vec3::ZERO);
+    // Along its axis, from past its end: in at the tip of one end, out at the other's.
+    let on_axis_at = Vec3::new(3.0, 0.0, 0.0);
+    let on_axis = Point.at(&on_axis_at);
+    assert_eq!(
+        on_axis.toi_and_exit(&capsule, Vec3::NEG_X),
+        Some((1.5, 4.5))
+    );
+    // 0.3 off its axis: through the balls at its ends, 0.4 out from their centers along it.
+    let off_axis_at = Vec3::new(3.0, 0.3, 0.0);
+    let off_axis = Point.at(&off_axis_at);
+    let (entry, exit) = off_axis.toi_and_exit(&capsule, Vec3::NEG_X).unwrap();
+    assert_close(entry, 1.6);
+    assert_close(exit, 4.4);
+    let hit = off_axis.cast(&capsule, Vec3::NEG_X).unwrap();
+    assert_close(hit.time, 1.6);
+    assert_near(hit.normal, Vec3::new(0.8, 0.6, 0.0));
+    assert_near(hit.point, Vec3::new(1.4, 0.3, 0.0));
+    // In it already, beside its segment: out through the far end's ball.
+    let inside_at = Vec3::new(0.0, 0.3, 0.0);
+    let inside = Point.at(&inside_at);
+    let (entry, exit) = inside.toi_and_exit(&capsule, Vec3::X).unwrap();
+    assert_eq!(entry, 0.0);
+    assert_close(exit, 1.4);
+    // At rest, in it and beside it.
+    assert_eq!(
+        inside.toi_and_exit(&capsule, Vec3::ZERO),
+        Some((0.0, f32::INFINITY))
+    );
+    assert_eq!(off_axis.toi_and_exit(&capsule, Vec3::ZERO), None);
+    assert_eq!(off_axis.toi(&capsule, Vec3::ZERO), None);
+    // One character falling onto another's head, and on through it, as a capsule of both.
+    let below = UPRIGHT.at(&Vec3::ZERO);
+    let above_at = Vec3::new(0.0, 5.0, 0.0);
+    let above = UPRIGHT.at(&above_at);
+    let hit = above.cast(&below, Vec3::NEG_Y).unwrap();
+    assert_eq!(
+        (hit.time, hit.normal, hit.point),
+        (3.0, Vec3::Y, Vec3::new(0.0, 1.0, 0.0))
+    );
+    assert_eq!(above.toi_and_exit(&below, Vec3::NEG_Y), Some((3.0, 7.0)));
+    // Against a segment of one point, a ball is against that point.
+    let dot = Segment::new(Vec3::new(1.0, 2.0, 3.0), Vec3::new(1.0, 2.0, 3.0));
+    let ball = Ball::new(0.5);
+    let ball = ball.at(&Vec3::ZERO);
+    let dot_at = Vec3::new(1.0, 2.0, 3.0);
+    let point = Point.at(&dot_at);
+    for vel in [Vec3::new(1.0, 2.0, 3.0), Vec3::new(1.0, 2.2, 2.9), Vec3::X] {
+        let (got, want) = (ball.cast(&dot.at(&Vec3::ZERO), vel), ball.cast(&point, vel));
+        assert_eq!(got.map(|hit| hit.time), want.map(|hit| hit.time));
+        if let (Some(got), Some(want)) = (got, want) {
+            assert_near(got.normal, want.normal);
+            assert_near(got.point, want.point);
+        }
+        assert_eq!(
+            ball.toi_and_exit(&dot.at(&Vec3::ZERO), vel),
+            ball.toi_and_exit(&point, vel)
+        );
+    }
+}
+
+#[test]
 fn a_point_in_a_capsule_goes_out_across_its_segment() {
     let capsule = LYING.at(&Vec3::ZERO);
     let point = Vec3::new(0.5, 0.1, 0.0);
