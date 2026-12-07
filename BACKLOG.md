@@ -2,6 +2,8 @@
 
 ## Now
 
+1. [The ninth review](backlog/ninth-review.md), of the API and the choices since #133.
+
 ## Later
 
 ### Base layer and upkeep
@@ -202,6 +204,7 @@
 
 ## Done
 
+- Released 0.7.15 on crates.io, which breaks nothing: a point or a ball against a 3D capsule, and two upright capsules, by a capsule's own formula, 0.61 to 0.89 times their time at `Vec3`, and a ball against a segment along an axis 0.74 to 0.84 (#141) (#142)
 - A point or a ball against a 3D capsule, and two upright capsules, by a capsule's own formula, and a ball against a segment along an axis behind the slab test: at `Vec3`, a ball's casts against an upright capsule take 0.61 to 0.77 times their time, two upright capsules' 0.79 to 0.89, and a ball's against a segment 0.74 to 0.84, below the formula's (#141)
 - Released 0.7.14 on crates.io, which breaks nothing: a 3D capsule's casts take its formula inline, against a box 1.09 to 1.24 times the formula's time at `Vec3`, from 1.15 to 1.36 (#139) (#140)
 - A 3D capsule's casts take its formula inline, as a ball's against a box do, and the paths beside a box's rounded edge are inline too: at `Vec3`, an upright capsule's casts against a box take 1.09 to 1.24 times the formula's time, from 1.15 to 1.36, against a segment 1.07 to 1.37, from 1.10 to 1.43, and two upright capsules' 0.79 to 0.92 times their time (#139)
@@ -211,4 +214,3 @@
 - Released 0.7.12 on crates.io, which breaks nothing: a ball's and a capsule's casts against a polyhedron, and `move_and_slide`'s, by a sweep of their own, 0.11 to 0.52 times their time (#134) (#135)
 - A ball's and a capsule's casts against a polyhedron, and `move_and_slide`'s, by a sweep of the core across the faces' slabs, widened by the radius, and onto the edges and corners: 0.11 to 0.52 times their time at `Vec3` and under `Transform3d`, and 0.06 to 0.28 times parry's, and on `slide3d`'s new slope of prisms 0.09 to 0.23 (#134)
 - The eighth review, of the API and the choices since #124: no public item since 0.7.8, and 0.8.0 not due; #126, #130 and #131 hold, and in the city, #131 takes Downtown's wanderer from 10.2 ms to 7.3, where on its Highlands' slopes the walker's steps go to a capsule's casts against a polyhedron, next (#133)
-- Released 0.7.11 on crates.io, which breaks nothing: `move_and_slide` by the pairs' types, 2.5 to 7.6 times as fast on a floor of 16 tiles (#131) (#132)
