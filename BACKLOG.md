@@ -2,8 +2,10 @@
 
 ## Now
 
-1. Release 0.7.13, which breaks nothing: a 3D ball's and capsule's `move_and_slide` on a floor
-   of tiles, 0.54 and 0.45 times their time on 16 tiles (#136).
+1. A formula for a 3D ball's casts against a box in the benchmarks, through the rounded box's
+   edges and corners, so that they check auburn's against one, as for the other basic pairs. An
+   upright capsule's casts against a box or a segment at `Vec3` are the same rounded box's, and
+   have none either (#85): the city's walker casts such a capsule up and down against its boxes.
 
 ## Later
 
@@ -155,10 +157,6 @@
 - Two 3D segments that are parallel, or that move in the plane of both, cast through support
   functions (#75): as rods end to end, or a plank that falls flat onto a floor, they hit within
   1e-5 of the time. A point along a segment's line has a formula of its own.
-- A formula for a 3D ball's casts against a box in the benchmarks, through the rounded box's
-  edges and corners, so that they check auburn's against one, as for the other basic pairs. An
-  upright capsule's casts against a box or a segment at `Vec3` are the same rounded box's, and
-  have none either (#85).
 - At 1000 times the cases, `cast::transform2d_huge` fails on two `Poly2d`s some 10,000 across:
   the cast's point is 82 outside `a` and 2.7e-3 outside `b`, at the right time, though the line
   across the normal cuts only 1.9e-3 into them. It fails on `main` too (#72).
@@ -200,6 +198,7 @@
 
 ## Done
 
+- Released 0.7.13 on crates.io, which breaks nothing: a 3D ball's and an upright capsule's `move_and_slide` on a floor of 16 tiles, 0.54 and 0.45 times their time (#136) (#137)
 - 3D's `move_and_slide` and `move_and_collide` find a hit beside a box's rounded edge or corner only where nothing else is hit sooner: on a floor of 16 tiles, a ball takes 10.5 ns a tile, from 21.7, and an upright capsule 13.7, from 34.4, to a box's 12.6, and the city wanderer's moves 0.75 times their time (#136)
 - Released 0.7.12 on crates.io, which breaks nothing: a ball's and a capsule's casts against a polyhedron, and `move_and_slide`'s, by a sweep of their own, 0.11 to 0.52 times their time (#134) (#135)
 - A ball's and a capsule's casts against a polyhedron, and `move_and_slide`'s, by a sweep of the core across the faces' slabs, widened by the radius, and onto the edges and corners: 0.11 to 0.52 times their time at `Vec3` and under `Transform3d`, and 0.06 to 0.28 times parry's, and on `slide3d`'s new slope of prisms 0.09 to 0.23 (#134)
@@ -209,4 +208,3 @@
 - `slide2d` and `slide3d`, benchmarks of `move_and_slide`: a box, a ball or an upright capsule running on a floor of 1, 4 or 16 tiles under gravity, which takes 122 to 168 ns on one and 1.32 to 1.76 µs on 16, 80 to 106 ns a tile (#130)
 - Released 0.7.10 on crates.io, which breaks nothing: the docs' Debug builds (#127), and a game's enum of shapes and polygons (#128) (#129)
 - `Shape2d`'s and `Shape3d`'s docs show a game's enum of them and polygons, `Shape(Shape2d)` and `Poly(Poly2d)`, by two arms in `support` and `primitive` each: two boxes in it take their formula, and a box and a polygon the separating axis test (#128)
-- The docs' Debug builds: the queries compile at the opt-level of the game's crate that calls them, not at its dependencies', and auburn forces its inlining only without debug assertions, so a ray's `toi` against a box in a debug build takes 67 ns in 2D, 30 with the game's crate at 1, and 18 with auburn built without them too, to release's 2.1 (#127)
