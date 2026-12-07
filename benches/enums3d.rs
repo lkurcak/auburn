@@ -159,9 +159,9 @@ fn at_positions(c: &mut Criterion) {
         &parry::of::<ParryBall, Cuboid>(pairs),
         Some(formula!(ball_box_collides)),
         Some(formula!(ball_box_penetrates)),
-        None::<Moving<Option<f32>>>,
-        None::<Moving<Option<CastHit>>>,
-        None::<Moving<Option<(f32, f32)>>>,
+        Some(formula!(ball_box_toi, vel)),
+        Some(formula!(ball_box_cast, vel)),
+        Some(formula!(ball_box_toi_and_exit, vel)),
     );
     queries(
         c,
@@ -228,9 +228,9 @@ fn turned(c: &mut Criterion) {
         &parry::of::<ParryBall, Cuboid>(pairs),
         Some(formula!(ball_turned_box_collides)),
         Some(formula!(ball_turned_box_penetrates)),
-        None::<Moving<Option<f32>>>,
-        None::<Moving<Option<CastHit>>>,
-        None::<Moving<Option<(f32, f32)>>>,
+        Some(formula!(ball_turned_box_toi, vel)),
+        Some(formula!(ball_turned_box_cast, vel)),
+        Some(formula!(ball_turned_box_toi_and_exit, vel)),
     );
     // Two boxes turned different ways have no short formula.
     queries(
