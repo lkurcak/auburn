@@ -1053,6 +1053,51 @@ The eighth review (agent, 6 Dec 2026, #133):
   for which type's name LLVM gives the one growth of a vector of 24 bytes that 58 of 3D's call,
   `HorizonEdge`'s where it was `DVec3`'s: the same code.
 
+The ninth review (agent, 8 Dec 2026, #145):
+
+- Neither crate's public API changed from 0.7.11 to 0.7.15, item for item and signature for
+  signature, by rustdoc's JSON with every feature. 0.8.0 isn't due: no game of the owner's needs
+  what waits for it (eighth review), as the arena game is on auburn2d 0.3.3, the platformer has no
+  code yet, and the city takes auburn3d with the `bevy` feature. glam 0.34.3 and bevy 0.20.1, on
+  glam 0.33, are still the latest.
+- The nightly of 6 Dec 2026 moved no benchmark loop: #134's code, built by it and by the nightly
+  of 4 Dec, has the same 1012 loops, by a copy of the older build's assembly kept aside before
+  `diff-loops.py` threw it out for the new rustc. From #134 to #144, no 2D loop moved, and each 3D
+  one moved where its pull request said: #136 none, #138 only the formulas' new loops, #139
+  ball–box's casts, two turned boxes' `cast` and `toi_and_exit` under `Transform3d` by registers,
+  and a polyhedron's casts of a point, a ball and another polyhedron, 23 instructions longer,
+  which it timed within 2%, and #141 the capsules' and `enums3d`'s callees.
+- #134 holds: at `Vec3`, a ball's `toi` against a ramp takes 124 ns and a capsule's 216, and
+  `move_and_slide` of a capsule on 2 and 32 prisms 0.90 µs and 9.5. In the city, built against
+  0.7.9 and 0.7.15 and run in turn 5 times each, the Highlands' wanderer takes 114 ms for its
+  30,000 steps, to 540, on the same walk: 3.8 µs a step, to 18. The three casts that 3D's suite
+  fails at 100 times the cases fail on #133 too, the same cases with the same answers, and #134
+  fixed two more there, a capsule's casts at rest against a polyhedron, whose point was 0.89
+  outside it. Each of the three puts the point outside the shapes, by up to 0.81, at the right
+  time and normal: they go under Now.
+- #136 holds on its floor of tiles: a ball takes 10.4 ns a tile, a box 12.5, and a capsule 12.8,
+  from #136's 13.7 by #139, and a box on one tile 85.7 ns, to 81.1 on 0.7.12. The city doesn't
+  gain by it, as Downtown's ground is one box, so that the walker crosses no seams: its walker
+  takes the pass beside the edges in 974 of its 25,534 searches for a first hit, on 667 of its
+  20,000 steps, and the Highlands' never. Downtown's steps took 7.42 ms on 0.7.13, to 7.23 on
+  0.7.12, and take 7.22 on 0.7.15, after #139.
+- #138's formula is still the one a game would write: Ericson's 5.5.7, the slab test of the box
+  grown by the radius, and the capsules around the edges where the path gets there beside them.
+- #139's inlining of `rounded_edges_touch` and `rounded_edges_exit` still pays, though a
+  capsule's box no longer reaches them: out of line, as before it, a ball's casts against a box
+  take 1.00 to 1.07 times as long, through a `Shape3d` 0.97 to 1.04, and a capsule's against a box
+  or a segment up to 1.04. But two upright capsules' `toi` and `toi_and_exit` take 0.95 and 0.94
+  times as long, as their loop holds the box's edges, which they never reach (Later). Two turned
+  boxes' `toi` under `Transform3d` takes 134.7 ns, to 133 before #139 and 137.7 with the edges out
+  of line: where LLVM lays out the binary.
+- #141 holds: by a capsule's own formula against a segment along its axis, a third of
+  `segments3d`'s, a capsule's casts against a segment took 1.10 to 1.16 times as long at `Vec3`,
+  as the branch on which splits the pairs by chance, as #141 expected.
+- Every timing these notes and the backlog's Later give holds within 3%, where it was taken: the
+  loops are the same, and those that moved time as their pull requests found. But a capsule's
+  `toi` against a segment at `Vec3` has taken 25.0 ns since #141, to the formula's 22.6, where
+  Later had 24.3, from #139.
+
 ## Reviews
 
 - Every ten or so merged pull requests, and before a release that breaks the API, review: the
