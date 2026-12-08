@@ -804,6 +804,25 @@ A point or a ball against a 3D capsule (agent, 7 Dec 2026, #141):
 - The basic pairs' loops are `main`'s, and so are the polyhedra's, and `enums3d`'s, which call the
   other pairs' copies that changed.
 
+A polyhedron's contact point, where the facing features miss (agent, 8 Dec 2026, #146):
+
+- Rounding can make the slab that a cast enters last one whose axis is only nearly that of where
+  the shapes touch. Where an edge beside one's face, edge or corner lies nearly in the plane across
+  that axis, but out of it by more than a rounding, the features that face each other along it miss
+  each other by a rounding over the edge's slope: a box's edge and a polyhedron's crossed 1.4e-4
+  past the box's corner, and a prism's corner was 3.4e-2 past the other's face, at the end of its
+  long edge, on shapes about 5 across, at 100 times the cases. The middle of the two put the point
+  0.81 outside the box, and the corner, taken as the point unchecked, 3.4e-2 outside the face.
+- So the contact point is where the features overlap, by `touching`, or a corner only where the
+  other holds it, and otherwise `b`'s point nearest to `a`, moved apart by the tolerance along the
+  normal, by GJK, out of line and cold: on `b`, and within 3.1e-6 of `a` in the three cases. A
+  point touches where it is, so its cast takes no test of whether the other's face holds it.
+- GJK never runs on `polyhedra3d`'s pairs, and their casts take 0.95 to 1.03 times `main`'s time,
+  each the best of three runs in turn with `main`'s: a point's 0.95 to 0.98, as it no longer finds
+  the other's facing points, and a box's and a capsule's 1.01 to 1.03, for the test of whether the
+  other's face holds a corner. Two rocks', through support functions, took 1.27 times in a run
+  while the load was 45, and 0.97 to 0.99 interleaved.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 

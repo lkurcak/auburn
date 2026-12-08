@@ -622,6 +622,9 @@ trait InFrame<'a>: Sized {
     /// that the other's arc alone says whether they cross.
     const WHOLE_CIRCLES: bool;
 
+    /// Whether it is a point, which touches another shape where it is.
+    const POINT: bool = false;
+
     fn new(a: &Self::World, b: &Polyhedron<'a>) -> Self;
 
     /// How far it reaches along `axis`, times its length: its least and its greatest.
@@ -639,6 +642,9 @@ trait InFrame<'a>: Sized {
     /// face, edge or corner that faces `dir`.
     fn facing(&self, dir: Vec3, points: &mut Points);
 
+    /// Its point that reaches the furthest along `dir`, for GJK.
+    fn support(&self, dir: Vec3) -> Vec3;
+
     /// How far a rounding of it is, by its size.
     fn tolerance(&self) -> f32;
 }
@@ -649,6 +655,7 @@ struct PointIn(Vec3);
 impl<'a> InFrame<'a> for PointIn {
     type World = Vec3;
     const WHOLE_CIRCLES: bool = true;
+    const POINT: bool = true;
 
     #[inline]
     fn new(p: &Vec3, b: &Polyhedron<'a>) -> Self {
@@ -670,6 +677,10 @@ impl<'a> InFrame<'a> for PointIn {
 
     fn facing(&self, _: Vec3, points: &mut Points) {
         points.push(self.0);
+    }
+
+    fn support(&self, _: Vec3) -> Vec3 {
+        self.0
     }
 
     fn tolerance(&self) -> f32 {
@@ -717,6 +728,11 @@ impl<'a> InFrame<'a> for SegmentIn {
         if dq >= dp - tolerance {
             points.push(q);
         }
+    }
+
+    fn support(&self, dir: Vec3) -> Vec3 {
+        let [p, q] = self.0;
+        if (q - p).dot(dir) > 0.0 { q } else { p }
     }
 
     fn tolerance(&self) -> f32 {
@@ -773,6 +789,12 @@ impl<'a> InFrame<'a> for BoxIn {
         for &corner in &corners[..count] {
             points.push(self.center + self.axes.mul_vec3(corner));
         }
+    }
+
+    fn support(&self, dir: Vec3) -> Vec3 {
+        let along = self.axes.transpose().mul_vec3(dir);
+        let corner = Vec3::select(along.cmpge(Vec3::ZERO), self.half, -self.half);
+        self.center + self.axes.mul_vec3(corner)
     }
 
     fn tolerance(&self) -> f32 {
@@ -855,6 +877,18 @@ impl<'a> InFrame<'a> for PolyIn<'a> {
         }
     }
 
+    fn support(&self, dir: Vec3) -> Vec3 {
+        let vertex = |i: usize| Vec3::new(self.xs[i], self.ys[i], self.zs[i]);
+        let mut best = (vertex(0), vertex(0).dot(dir));
+        for i in 1..self.a.features.count {
+            let along = vertex(i).dot(dir);
+            if along > best.1 {
+                best = (vertex(i), along);
+            }
+        }
+        best.0
+    }
+
     fn tolerance(&self) -> f32 {
         self.a.tolerance()
     }
@@ -864,9 +898,6 @@ impl<'a> InFrame<'a> for PolyIn<'a> {
 /// takes by its support function, and [`RoundedCast`] by how far it reaches along the polyhedron's
 /// faces' normals, where it meets the polyhedron, and when it reaches its edges and corners.
 trait CoreIn<'a>: InFrame<'a> {
-    /// Its point that reaches the furthest along `dir`.
-    fn support(&self, dir: Vec3) -> Vec3;
-
     /// The core moved by `shift`.
     fn moved(&self, shift: Vec3) -> Self;
 
@@ -888,10 +919,6 @@ trait CoreIn<'a>: InFrame<'a> {
 }
 
 impl<'a> CoreIn<'a> for PointIn {
-    fn support(&self, _: Vec3) -> Vec3 {
-        self.0
-    }
-
     fn moved(&self, shift: Vec3) -> Self {
         Self(self.0 + shift)
     }
@@ -926,11 +953,6 @@ impl<'a> CoreIn<'a> for PointIn {
 }
 
 impl<'a> CoreIn<'a> for SegmentIn {
-    fn support(&self, dir: Vec3) -> Vec3 {
-        let [p, q] = self.0;
-        if (q - p).dot(dir) > 0.0 { q } else { p }
-    }
-
     fn moved(&self, shift: Vec3) -> Self {
         Self(self.0.map(|p| p + shift))
     }
@@ -1711,8 +1733,9 @@ impl Points {
 }
 
 /// A point where `a`, moved by `shift`, touches polyhedron `b`, with `normal` the contact's unit
-/// normal, out of `b`: where the face, edge or corner of each that faces the other overlap, as
-/// [`touching`] finds it, on `b`'s, in the world.
+/// normal, out of `b`, in the world: where the face, edge or corner of each that faces the other
+/// overlap, as [`touching`] finds it, on `b`'s, or where they are nearest, by [`nearest`], if
+/// those miss each other, and failing that, the middle of `b`'s. A point touches where it is.
 fn contact_point<'a, A: InFrame<'a>>(a: &A, b: &Polyhedron<'a>, shift: Vec3, normal: Vec3) -> Vec3 {
     let n = b.turned_in(normal);
     let shift = b.turned_in(shift);
@@ -1721,24 +1744,56 @@ fn contact_point<'a, A: InFrame<'a>>(a: &A, b: &Polyhedron<'a>, shift: Vec3, nor
     for p in &mut on_a.at[..on_a.len] {
         *p += shift;
     }
+    if A::POINT {
+        return b.origin + b.in_world(on_a.at[0]);
+    }
     b.facing(n, &mut on_b);
     let tolerance = a.tolerance().max(b.tolerance());
-    b.origin + b.in_world(touching(on_a.as_slice(), on_b.as_slice(), n, tolerance))
+    let p = touching(on_a.as_slice(), on_b.as_slice(), n, tolerance)
+        .or_else(|| nearest(a, b, shift, n, tolerance))
+        .unwrap_or_else(|| {
+            let on_b = on_b.as_slice();
+            on_b.iter().sum::<Vec3>() / on_b.len() as f32
+        });
+    b.origin + b.in_world(p)
+}
+
+/// Where `a`, moved by `shift`, touches polyhedron `b`, across the unit vector `n`, where the
+/// face, edge or corner of each that faces the other miss each other: `b`'s point nearest to `a`,
+/// moved apart from it by `tolerance` along `n`, by GJK, in `b`'s frame. `None` if they overlap
+/// even so.
+///
+/// Rounding can make the slab that `a` enters last one whose axis is only nearly that of where
+/// they touch. Where an edge beside one's face, edge or corner lies nearly in the plane across
+/// that axis, but too far out of it to be in it within a rounding, the two miss each other by a
+/// rounding over the edge's slope: a box's edge and a polyhedron's crossed 1.4e-4 past the box's
+/// corner, where its other edge runs at 8.8e-4 rad to the plane, and a polyhedron's corner was
+/// 3.4e-2 past the other's face, at the end of an edge that runs nearly along it. The middle of
+/// the two edges, as it was, put the point 0.81 outside the box, and the corner, 3.4e-2 outside
+/// the other polyhedron.
+#[cold]
+#[inline(never)]
+fn nearest<'a, A: InFrame<'a>>(
+    a: &A,
+    b: &Polyhedron<'a>,
+    shift: Vec3,
+    n: Vec3,
+    tolerance: f32,
+) -> Option<Vec3> {
+    let apart = shift + tolerance * n;
+    let support_a = |dir: Vec3| a.support(dir) + apart;
+    nearest_to_origin(support_a, |dir| b.support(dir)).map(|(_, on_b)| on_b)
 }
 
 /// Where the face, edge or corner of `a` through `on_a` overlaps `b`'s, through `on_b`, which
-/// touch across the unit vector `n`, within `tolerance`.
+/// touch across the unit vector `n`, within `tolerance`, or `None` if they miss each other by
+/// more than that.
 ///
-/// Where either is a corner, it is that corner. Otherwise it is the mean of the corners of where
-/// they overlap, in the plane across `n`, on `b`'s: of the points of each that are in the other,
-/// and of where their sides cross, which are those corners, but that one at a side of both is
-/// counted twice. Where rounding leaves none, it is between the two, and in either case, as
-/// far along `n` as `b`'s.
-fn touching(on_a: &[Vec3], on_b: &[Vec3], n: Vec3, tolerance: f32) -> Vec3 {
-    match (on_a, on_b) {
-        ([p], _) | (_, [p]) => return *p,
-        _ => {}
-    }
+/// Where either is a corner, it is that corner, if it is in the other. Otherwise it is the mean
+/// of the corners of where they overlap, in the plane across `n`, on `b`'s: of the points of each
+/// that are in the other, and of where their sides cross, which are those corners, but that one
+/// at a side of both is counted twice, as far along `n` as `b`'s.
+fn touching(on_a: &[Vec3], on_b: &[Vec3], n: Vec3, tolerance: f32) -> Option<Vec3> {
     let (u, w) = n.any_orthonormal_pair();
     let (mut a, mut b) = ([Vec2::ZERO; MAX_VERTICES], [Vec2::ZERO; MAX_VERTICES]);
     for (flat, points) in [(&mut a, on_a), (&mut b, on_b)] {
@@ -1748,6 +1803,11 @@ fn touching(on_a: &[Vec3], on_b: &[Vec3], n: Vec3, tolerance: f32) -> Vec3 {
         in_order(&mut flat[..points.len()]);
     }
     let (a, b) = (&a[..on_a.len()], &b[..on_b.len()]);
+    match (on_a, on_b) {
+        ([p], _) => return holds(b, &side_lengths(b), a[0], tolerance).then_some(*p),
+        (_, [p]) => return holds(a, &side_lengths(a), b[0], tolerance).then_some(*p),
+        _ => {}
+    }
     let (mut sum, mut count) = (Vec2::ZERO, 0.0);
     let mut add = |p: Vec2| {
         sum += p;
@@ -1768,14 +1828,12 @@ fn touching(on_a: &[Vec3], on_b: &[Vec3], n: Vec3, tolerance: f32) -> Vec3 {
             }
         }
     }
-    let middle = if count > 0.0 {
-        sum / count
-    } else {
-        let mean = |points: &[Vec2]| points.iter().sum::<Vec2>() / points.len() as f32;
-        0.5 * (mean(a) + mean(b))
-    };
+    if count == 0.0 {
+        return None;
+    }
+    let middle = sum / count;
     let height = on_b.iter().map(|p| p.dot(n)).sum::<f32>() / on_b.len() as f32;
-    u * middle.x + w * middle.y + n * height
+    Some(u * middle.x + w * middle.y + n * height)
 }
 
 /// Puts the corners of a convex polygon in order, counterclockwise around their mean, by a
@@ -1810,8 +1868,12 @@ fn side_lengths(corners: &[Vec2]) -> [f32; MAX_VERTICES] {
 }
 
 /// Whether the convex polygon through `corners`, in order, holds `p`, within `tolerance`: for two
-/// corners, whether `p` is on the segment between them. `lengths` are its sides'.
+/// corners, whether `p` is on the segment between them, and for one, whether it is that corner.
+/// `lengths` are its sides'.
 fn holds(corners: &[Vec2], lengths: &[f32], p: Vec2, tolerance: f32) -> bool {
+    if let [c] = *corners {
+        return p.distance(c) <= tolerance;
+    }
     if let [a, b] = *corners {
         let (d, length) = (b - a, lengths[0]);
         let along = (p - a).dot(d);
