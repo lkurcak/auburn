@@ -823,6 +823,30 @@ A polyhedron's contact point, where the facing features miss (agent, 8 Dec 2026,
   other's face holds a corner. Two rocks', through support functions, took 1.27 times in a run
   while the load was 45, and 0.97 to 0.99 interleaved.
 
+A polygon's contact point, where the facing sides miss (agent, 8 Dec 2026, #148):
+
+- As 3D's polyhedra (#146): where the side or corner of each shape that faces the other along the
+  normal miss each other by more than the facing tolerance, `facing_point` takes the middle of
+  their nearest points, by GJK with `a` moved apart by that tolerance, out of line and cold. Two
+  `Poly2d`s some 60,000 across, at 1000 times the cases, had `b`'s corner 163 past the end of
+  `a`'s side, as `b`'s side beside it runs at 2.2e-5 rad to `a`'s, 0.54 over its length, more than
+  the tolerance of 0.34. The middle of the two put the point 82 outside `a`, and it is within
+  7.3e-4 of each, under a rounding of their coordinates.
+- The middle, not `b`'s point, as 3D takes, where `b` is always a polyhedron: in 2D, `b` can be a
+  capsule's core, which the shapes touch a radius out from. At rest, a rounded pair's way out is
+  off by up to the square root of a rounding, as the depth changes with the square of the angle,
+  and the cores miss each other by that times the radius: a segment's end and a capsule's by
+  2.5e-3, at 6e-4 rad, where `b`'s point was that far outside the segment. The middle is what
+  `main` gave there, 1.3e-3 from each.
+- Two turned boxes' contact point, inlined into their casts' loops, takes the middle of the facing
+  sides as before: at 1000 times the cases, no cast of two boxes in the randomized suite puts it
+  off them.
+- GJK never runs on the benchmarks' pairs, and every loop is `main`'s: 20 of `segments2d`'s
+  and `enums2d`'s reach `facing_point`, out of line, through what they call. Their casts take
+  0.987 to 1.010 times `main`'s time, each the best of three runs in turn with `main`'s, and
+  `move_and_slide` 0.993 to 1.004, but a box's on 16 tiles, 1.021 in five runs, whose code is
+  `main`'s, 464 bytes further on: 16 bytes into a cache line, where `main`'s starts on one.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 

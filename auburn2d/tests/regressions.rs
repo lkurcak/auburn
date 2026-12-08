@@ -250,6 +250,73 @@ fn small_polygon_casts() {
     assert!(near_span(r, (80.0, 120.0)), "poly {r:?}");
 }
 
+/// The slab across `a`'s long side is the last that `a` enters, by a rounding, where `a`'s corner
+/// meets `b`'s side, which runs at 2.2e-5 rad to it: over its 24,000, too far from it to face `a`
+/// with it, so that `b`'s corner faced `a`'s side alone, 163 past its end. The middle of the two,
+/// as it was, put the point 82 outside `a` (the randomized suite's `cast::transform2d_huge`, at
+/// 1000 times the cases).
+#[test]
+fn huge_polygons_whose_facing_side_and_corner_miss_cast_onto_both() {
+    let a = Poly2d::new(vec![
+        Vec2::new(5934.767, 2239.6716),
+        Vec2::new(-13159.943, 5706.6675),
+        Vec2::new(15711.013, -4841.2393),
+    ]);
+    let at = Transform2d::from_translation(Vec2::new(-23024.39, -13676.305))
+        .with_rotation(Rotation2d::from_cos_sin(-0.9979412, 0.06413531))
+        .with_scale(2.1142242);
+    let b = Poly2d::new(vec![
+        Vec2::new(71.58447, 10283.43),
+        Vec2::new(3207.4517, 11573.193),
+        Vec2::new(6665.256, 11091.561),
+        Vec2::new(12409.233, 1035.6145),
+        Vec2::new(11894.432, -2315.816),
+        Vec2::new(11129.582, -4177.51),
+        Vec2::new(1699.5271, -7778.7876),
+        Vec2::new(-3548.1191, 38.97644),
+    ]);
+    let b_at = Transform2d::from_translation(Vec2::new(23562.277, -9761.113))
+        .with_rotation(Rotation2d::from_cos_sin(0.84450966, 0.5355403))
+        .with_scale(2.5701013);
+    let vel = Vec2::new(64707.39, 6235.999);
+    let hit = a.at(&at).cast(&b.at(&b_at), vel).unwrap();
+    assert!((hit.time - 0.5229792).abs() < 1e-6, "{hit:?}");
+    // Within a rounding of each, at shapes some 60,000 across.
+    let moved = at.with_translation(at.translation + vel * hit.time);
+    let ball = Ball::new(0.5);
+    let near = ball.at(&hit.point);
+    assert!(near.collides(&a.at(&moved)), "off a: {hit:?}");
+    assert!(near.collides(&b.at(&b_at)), "off b: {hit:?}");
+}
+
+/// At rest, the way out of a capsule's rounded end for a segment's end is 6e-4 rad off, as the depth
+/// changes only by the square of that, 7.8e-7, so the capsule's core and the segment, moved back to
+/// touch along it, miss each other by that times the radius, 2.5e-3. The point is the middle of
+/// their nearest points, 1.3e-3 from each: `b`'s, as 3D takes, was 2.5e-3 outside the segment (the
+/// randomized suite's `cast::vec2_and_transform2d_at_rest`, at 1000 times the cases).
+#[test]
+fn a_segment_in_a_capsule_casts_at_rest_onto_both() {
+    let a = Segment::new(
+        Vec2::new(-0.32254538, -2.4521658),
+        Vec2::new(-0.32254538, 1.5326006),
+    );
+    let at = Vec2::new(-1.9759809, 2.7799873);
+    let b = Capsule::new(
+        Vec2::new(-0.07301688, -0.39236277),
+        Vec2::new(-0.07301688, -0.78811294),
+        1.8946034,
+    );
+    let b_at = Transform2d::from_translation(Vec2::new(-0.47407293, -1.4740638))
+        .with_rotation(Rotation2d::from_cos_sin(0.7464223, 0.6654726))
+        .with_scale(2.2628088);
+    let hit = a.at(&at).cast(&b.at(&b_at), Vec2::ZERO).unwrap();
+    let moved = at + hit.normal * a.at(&at).penetrates(&b.at(&b_at)).unwrap().length();
+    let ball = Ball::new(2e-3);
+    let near = ball.at(&hit.point);
+    assert!(near.collides(&a.at(&moved)), "off a: {hit:?}");
+    assert!(near.collides(&b.at(&b_at)), "off b: {hit:?}");
+}
+
 /// `Poly2d::area` was `unimplemented!()`.
 #[test]
 fn poly2d_area() {

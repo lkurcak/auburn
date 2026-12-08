@@ -585,14 +585,68 @@ fn aligned_contact_point(a: &Rect, b: &Rect, shift: Vec2) -> Vec2 {
 
 /// [`contact_point`] for polygons and segments, against each other and against boxes: where the
 /// side or corner of each that faces the other overlap, along the contact, the middle of it, on
-/// `b`'s side.
+/// `b`'s side, or the middle of where they are nearest, by [`nearest`], if those miss each other by
+/// more than a rounding, and failing that, the middle of `b`'s.
 fn facing_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec2) -> Vec2 {
     let across = normal.perp();
     let offset = (a.anchor() - b.anchor() + shift).dot(across);
-    let (b_lo, b_hi, level) = b.facing(normal, across);
-    let (a_lo, a_hi, _) = a.facing(-normal, across);
+    let (b_lo, b_hi, level, b_tolerance) = b.facing(normal, across);
+    let (a_lo, a_hi, _, a_tolerance) = a.facing(-normal, across);
     let (lo, hi) = (b_lo.max(a_lo + offset), b_hi.min(a_hi + offset));
-    b.anchor() + normal * level + across * (0.5 * (lo + hi))
+    let on_b = |along: f32| b.anchor() + normal * level + across * along;
+    let tolerance = a_tolerance.max(b_tolerance);
+    if lo > hi + tolerance {
+        return nearest(a, b, shift, normal, tolerance)
+            .unwrap_or_else(|| on_b(0.5 * (b_lo + b_hi)));
+    }
+    on_b(0.5 * (lo + hi))
+}
+
+/// Where `a`, moved by `shift`, touches `b`, polygons, segments or boxes, across the unit vector
+/// `normal`, out of `b`, where the side or corner of each that faces the other miss each other: the
+/// middle of their nearest points, found by GJK with `a` moved apart by `tolerance` along `normal`.
+/// `None` if they overlap even so.
+///
+/// Rounding can make the slab that `a` enters last one whose axis is only nearly that of where
+/// they touch. Where a side beside one's side or corner lies nearly across that axis, but too far
+/// from it over its length to be part of what faces the other within a rounding, the two miss each
+/// other by a rounding over that side's slope: a polygon's corner was 163 past the end of the
+/// other's side, at the end of a side 24,000 long that runs at 2.2e-5 rad to it, and the middle of
+/// the two, as it was, put the point 82 outside the other, where their nearest points are the
+/// other's corner and the point under it on that side. As 3D's polyhedra (#146).
+///
+/// The middle, not `b`'s point, as 3D takes, where `b` is always a polyhedron: here it can be a
+/// capsule's core, which the shapes touch a radius out from. At rest, the way out between a
+/// capsule's end and a segment's was 6e-4 rad off, as the depth changes with the square of that, by
+/// 7.8e-7, so the segment's end and the capsule's core missed each other by that times the radius,
+/// 2.5e-3, as their nearest points, and `b`'s point was that far outside the segment. The middle is
+/// the old point there, 1.3e-3 from each.
+#[cold]
+#[inline(never)]
+fn nearest(
+    a: &Form<'_>,
+    b: &Form<'_>,
+    shift: Vec2,
+    normal: Vec2,
+    tolerance: f32,
+) -> Option<Vec2> {
+    // Measured from `b`'s anchor, so that it is as precise far from the origin as near it.
+    let apart = a.anchor() - b.anchor() + shift + tolerance * normal;
+    let furthest = |form: &Form<'_>, dir: Vec2| {
+        let mut best = (Vec2::ZERO, f32::NEG_INFINITY);
+        form.each_corner(|p| {
+            let along = p.dot(dir);
+            if along > best.1 {
+                best = (p, along);
+            }
+        });
+        best.0
+    };
+    let support_a = |dir: Vec2| apart + furthest(a, dir);
+    let support_b = |dir: Vec2| furthest(b, dir);
+    // From `a`'s nearest point to `b`'s, with `a` moved apart.
+    let (gap, on_b) = nearest_to_origin(support_a, support_b)?;
+    Some(b.anchor() + on_b - 0.5 * (gap + tolerance * normal))
 }
 
 /// The radii that round the cores of `a` and `b` in a cast through support functions: a
@@ -1323,10 +1377,11 @@ impl<'a> Form<'a> {
     }
 
     /// The side or corner of a point, box, polygon or segment that faces the unit vector `m`,
-    /// measured from its anchor: where it spans along `across`, and how far along `m` it is.
-    fn facing(&self, m: Vec2, across: Vec2) -> (f32, f32, f32) {
+    /// measured from its anchor: where it spans along `across`, how far along `m` it is, and how
+    /// far short of that a corner of it can be.
+    fn facing(&self, m: Vec2, across: Vec2) -> (f32, f32, f32, f32) {
         match self {
-            Form::Point(_) => (0.0, 0.0, 0.0),
+            Form::Point(_) => (0.0, 0.0, 0.0, 0.0),
             Form::Rect(rect) => facing(&rect.corners(), m, across),
             Form::Polygon(Polygon { vertices, .. }) => facing(vertices, m, across),
             Form::Segment(Segment { ends, .. }) => facing(ends, m, across),
@@ -2061,12 +2116,13 @@ fn edge_normals(vertices: &[Vec2]) -> impl Iterator<Item = Vec2> + '_ {
 pub(super) const FACING_TOLERANCE: f32 = 1e-5;
 
 /// The side or corner of the polygon through `vertices` that faces the unit vector `m`: where
-/// it spans along `across`, and how far along `m` it is.
+/// it spans along `across`, how far along `m` it is, and how far short of that a vertex of it can
+/// be.
 ///
 /// A vertex within rounding of the furthest along `m` is part of it, so that a side square on
 /// to `m` counts whole. Any point of the side or corner, as found, is within that of the
 /// polygon.
-fn facing(vertices: &[Vec2], m: Vec2, across: Vec2) -> (f32, f32, f32) {
+fn facing(vertices: &[Vec2], m: Vec2, across: Vec2) -> (f32, f32, f32, f32) {
     let level = vertices
         .iter()
         .map(|p| p.dot(m))
@@ -2075,14 +2131,15 @@ fn facing(vertices: &[Vec2], m: Vec2, across: Vec2) -> (f32, f32, f32) {
         .iter()
         .map(|p| p.abs().max_element())
         .fold(0.0, f32::max);
+    let tolerance = FACING_TOLERANCE * size;
     let (lo, hi) = vertices
         .iter()
-        .filter(|p| p.dot(m) >= level - FACING_TOLERANCE * size)
+        .filter(|p| p.dot(m) >= level - tolerance)
         .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), p| {
             let d = p.dot(across);
             (lo.min(d), hi.max(d))
         });
-    (lo, hi, level)
+    (lo, hi, level, tolerance)
 }
 
 /// The vertex of `vertices` furthest along `dir`.

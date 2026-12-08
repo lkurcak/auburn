@@ -2,13 +2,6 @@
 
 ## Now
 
-1. At 1000 times the cases, `cast::transform2d_huge` fails on two `Poly2d`s some 10,000 across:
-   the cast's point is 82 outside `a` and 2.7e-3 outside `b`, at the right time, though the line
-   across the normal cuts only 1.9e-3 into them (#72). `facing_point` takes the middle of the two
-   facing sides where they miss each other, as 3D's polyhedra took the middle of their facing
-   features until #146, where rounding had them miss by up to 3.4e-2, over the slope of an edge
-   beside one that lies nearly along the other.
-
 ## Later
 
 ### Base layer and upkeep
@@ -170,6 +163,12 @@
   capsule 997 and 1473, against 5492 and 5450, and against a segment 758 and 880, against 1479
   and 1449 (#85). A test of their own, as two turned boxes have (#67), could give them a
   formula.
+- A rounded pair's contact point, where the corners of its cores that face each other along the
+  normal miss, is the middle of where they are nearest: at rest, the way out is off by up to the
+  square root of a rounding, as the depth changes with its square, and the cores miss by that times
+  the radius. A segment's end in a capsule's end, 6e-4 rad and 2.5e-3, put it 1.3e-3 from each, at
+  1000 times the cases (#148). Weighed by the radii, `b`'s over both, it would be the corner of the
+  shape that isn't rounded, which is where they touch.
 - Two 3D segments that are parallel, or that move in the plane of both, cast through support
   functions (#75): as rods end to end, or a plank that falls flat onto a floor, they hit within
   1e-5 of the time. A point along a segment's line has a formula of its own.
@@ -209,6 +208,7 @@
 
 ## Done
 
+- Two polygons' cast puts its contact point on both where the sides or corners that face each other along the normal miss each other by more than a rounding: the middle of their nearest points, by GJK. `cast::transform2d_huge` passes at 1000 times the cases, where the point was 82 outside `a` (#148)
 - Released 0.7.16 on crates.io, which breaks nothing: a polyhedron's cast puts its contact point on both shapes, where it was up to 0.81 outside them (#146) (#147)
 - A polyhedron's cast puts its contact point on both shapes where the faces, edges or corners that face each other along the normal miss each other by a rounding: at `b`'s point nearest `a`, by GJK. The three casts of 3D's suite at 100 times the cases that put it up to 0.81 outside them pass (#146)
 - The ninth review, of the API and the choices since #133: no public item since 0.7.11, and 0.8.0 not due; #134 to #141 hold, and on 0.7.15 the city's walker takes 0.21 times its time on the Highlands' slopes; a polyhedron's cast's contact point goes under Now (#145)
@@ -218,4 +218,3 @@
 - A 3D capsule's casts take its formula inline, as a ball's against a box do, and the paths beside a box's rounded edge are inline too: at `Vec3`, an upright capsule's casts against a box take 1.09 to 1.24 times the formula's time, from 1.15 to 1.36, against a segment 1.07 to 1.37, from 1.10 to 1.43, and two upright capsules' 0.79 to 0.92 times their time (#139)
 - A formula for a 3D ball's casts against a box in the benchmarks, and an upright capsule's against a box or a segment at `Vec3`: the box grown by the radius, and the capsules around the edges where the path gets there beside them. auburn takes 0.90 to 1.23 times its time for a ball, and 1.12 to 1.42 for a capsule (#138)
 - Released 0.7.13 on crates.io, which breaks nothing: a 3D ball's and an upright capsule's `move_and_slide` on a floor of 16 tiles, 0.54 and 0.45 times their time (#136) (#137)
-- 3D's `move_and_slide` and `move_and_collide` find a hit beside a box's rounded edge or corner only where nothing else is hit sooner: on a floor of 16 tiles, a ball takes 10.5 ns a tile, from 21.7, and an upright capsule 13.7, from 34.4, to a box's 12.6, and the city wanderer's moves 0.75 times their time (#136)
