@@ -209,6 +209,7 @@
 
 ## Done
 
+- Released 0.7.16 on crates.io, which breaks nothing: a polyhedron's cast puts its contact point on both shapes, where it was up to 0.81 outside them (#146) (#147)
 - A polyhedron's cast puts its contact point on both shapes where the faces, edges or corners that face each other along the normal miss each other by a rounding: at `b`'s point nearest `a`, by GJK. The three casts of 3D's suite at 100 times the cases that put it up to 0.81 outside them pass (#146)
 - The ninth review, of the API and the choices since #133: no public item since 0.7.11, and 0.8.0 not due; #134 to #141 hold, and on 0.7.15 the city's walker takes 0.21 times its time on the Highlands' slopes; a polyhedron's cast's contact point goes under Now (#145)
 - Released 0.7.15 on crates.io, which breaks nothing: a point or a ball against a 3D capsule, and two upright capsules, by a capsule's own formula, 0.61 to 0.89 times their time at `Vec3`, and a ball against a segment along an axis 0.74 to 0.84 (#141) (#142)
@@ -218,4 +219,3 @@
 - A formula for a 3D ball's casts against a box in the benchmarks, and an upright capsule's against a box or a segment at `Vec3`: the box grown by the radius, and the capsules around the edges where the path gets there beside them. auburn takes 0.90 to 1.23 times its time for a ball, and 1.12 to 1.42 for a capsule (#138)
 - Released 0.7.13 on crates.io, which breaks nothing: a 3D ball's and an upright capsule's `move_and_slide` on a floor of 16 tiles, 0.54 and 0.45 times their time (#136) (#137)
 - 3D's `move_and_slide` and `move_and_collide` find a hit beside a box's rounded edge or corner only where nothing else is hit sooner: on a floor of 16 tiles, a ball takes 10.5 ns a tile, from 21.7, and an upright capsule 13.7, from 34.4, to a box's 12.6, and the city wanderer's moves 0.75 times their time (#136)
-- Released 0.7.12 on crates.io, which breaks nothing: a ball's and a capsule's casts against a polyhedron, and `move_and_slide`'s, by a sweep of their own, 0.11 to 0.52 times their time (#134) (#135)
