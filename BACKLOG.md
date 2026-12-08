@@ -2,7 +2,9 @@
 
 ## Now
 
-1. [The ninth review](backlog/ninth-review.md), of the API and the choices since #133.
+1. [A polyhedron's cast puts its contact point outside the shapes](backlog/poly-cast-point.md):
+   three casts of 3D's randomized suite at 100 times the cases, at the right time, with the point
+   up to 0.81 outside.
 
 ## Later
 
@@ -92,11 +94,13 @@
   capsules around the edges inline, as the formula has them (#139). An upright capsule's
   `toi_and_exit` against a box takes the same path, 1.24 times the formula's, 40.1 against 32.3.
 - An upright 3D capsule's `toi` and `cast` against a box take 1.09 and 1.11 times the formula's
-  time at `Vec3`, 25.0 ns against 22.9 and 33.8 against 30.6, and against a segment 1.07 and
-  1.16, 24.3 against 22.7 and 30.0 against 25.9 (#139). Finding its form takes about 0.5 ns of
+  time at `Vec3`, 25.0 ns against 22.9 and 33.8 against 30.6 (#139), and against a segment 1.11
+  and 1.15, 25.0 against 22.6 and 29.6 against 25.8 (#141). Finding its form takes about 0.5 ns of
   that: with no test of whether it is one point or lies along an axis, `toi` against a box took
   24.8, to 25.3. Not the test of whether the path starts in the rounded box, which the formula
-  doesn't have: without it, `toi` took 30.7.
+  doesn't have: without it, `toi` took 30.7. Nor a capsule's own formula against a segment along
+  its axis, as a third of a level's segments lie: by it, the casts took 1.10 to 1.16 times as
+  long, as the branch on which splits the pairs by chance (ninth review).
 - Through `Shape2d`, `Shape3d` or a game's enum, the basic pairs' `collides` is a call, which LLVM
   leaves out of line: it takes 2.1 to 2.5 ns at `Vec2`, to their own types' 1.0 to 1.2, and 2.3
   to 2.8 at `Vec3`, to 1.2 to 1.4, where LLVM picks the pair by jump tables (#115). So is 2D's
@@ -136,7 +140,10 @@
 - A ball's casts against a turned 3D capsule take 1.29 to 1.38 times the formula's time under
   `Transform3d`, `toi` 38.7 ns to 30.0, where at `Vec3`, upright, they take 1.01 to 1.13, and two
   upright capsules' `toi_and_exit` 1.34 at `Vec3`, 41.9 to 31.2, where their `toi` and `cast` take
-  1.11 to 1.16 (#141).
+  1.11 to 1.16 (#141). Their loop holds the box's rounded edges, which two upright capsules never
+  reach: with `rounded_edges_touch` and `rounded_edges_exit` out of line, their `toi_and_exit` took
+  39.5 ns, to 42.0, and `toi` 28.0, to 29.4, but a ball's casts against a box up to 1.07 times as
+  long (ninth review).
 - A box against a segment along an axis is still slower than the formula at positions, in
   `collides`, 2.0 ns to 1.1 in 2D and 2.9 to 1.4 in 3D, and `toi`, 5.4 to 2.1 and 6.1 to 3.4, and
   3D's `penetrates`, 4.8 to 3.3, where `cast` and `toi_and_exit` take no longer than the formula:
@@ -166,16 +173,13 @@
 - At 1000 times the cases, `cast::transform2d_huge` fails on two `Poly2d`s some 10,000 across:
   the cast's point is 82 outside `a` and 2.7e-3 outside `b`, at the right time, though the line
   across the normal cuts only 1.9e-3 into them. It fails on `main` too (#72).
-- A 3D box's `move_and_slide` on one tile takes 86 ns, to 81 before #136, as LLVM laid out the
-  move's loop otherwise, though a box's path hardly ever comes beside a tile's edge: on 16 tiles it
+- A 3D box's `move_and_slide` on one tile takes 86 ns, to 81 before #136, as it still does (ninth
+  review), as LLVM laid out the move's loop otherwise, though a box's path hardly ever comes beside a tile's edge: on 16 tiles it
   takes 0.98 times its time. The other ways of keeping the obstacles beside edges that #136 tried
   took the capsule's loop back to 520 ns on 16 tiles, to 320.
 - A box's `move_and_slide` against a polyhedron goes through the support functions, as a box grown
   by the skin is rounded, where its queries take the separating axis test (#121), and a point's,
   a ball's and a capsule's the polyhedron's test of their cores (#134).
-- At 100 times the cases, 3D's randomized suite fails on one box–polyhedron `cast` in 30,000,
-  under `ScaleTranslate3d`, and on one of two polyhedra's under `Transform3d` and one under a
-  mirrored bevy `Transform`, on `main` too (#134).
 - `diff-loops.py` reads the assembly of a build of its own, with `--emit=asm`, which can differ
   from the binary the benchmark runs: in #123, the binary called a `&mut` closure's shim for each
   of a polyhedron's faces, out of line, and box–rock `penetrates` took 340 ns, to 322, where the
@@ -197,13 +201,15 @@
   down, steps up stairs by three moves and a cast, and stands at the edge of a ledge (fifth
   review). It rides movers and is pushed by them, by a `move_and_slide` in each one's frame. It
   keeps twice the skin clear by its own reckoning, where `move_and_collide` (#100) would keep it,
-  though it pins 0.7.9 (#125) since its Highlands (sixth and eighth reviews). Rising from a jump
+  though it pins 0.7.9 (#125) since its Highlands (sixth and eighth reviews), where its steps on
+  the Highlands' slopes take 4.7 times their time on 0.7.15 (ninth review). Rising from a jump
   into a slope it could stand on, it ran up the hillside in the air, as `Slide::vel` turns the
   speed into the slope up it, so it keeps the lesser of its own `vel.y` and `Slide::vel`'s while
   it rises: a controller of auburn's would need the same (eighth review).
 
 ## Done
 
+- The ninth review, of the API and the choices since #133: no public item since 0.7.11, and 0.8.0 not due; #134 to #141 hold, and on 0.7.15 the city's walker takes 0.21 times its time on the Highlands' slopes; a polyhedron's cast's contact point goes under Now (#145)
 - Released 0.7.15 on crates.io, which breaks nothing: a point or a ball against a 3D capsule, and two upright capsules, by a capsule's own formula, 0.61 to 0.89 times their time at `Vec3`, and a ball against a segment along an axis 0.74 to 0.84 (#141) (#142)
 - A point or a ball against a 3D capsule, and two upright capsules, by a capsule's own formula, and a ball against a segment along an axis behind the slab test: at `Vec3`, a ball's casts against an upright capsule take 0.61 to 0.77 times their time, two upright capsules' 0.79 to 0.89, and a ball's against a segment 0.74 to 0.84, below the formula's (#141)
 - Released 0.7.14 on crates.io, which breaks nothing: a 3D capsule's casts take its formula inline, against a box 1.09 to 1.24 times the formula's time at `Vec3`, from 1.15 to 1.36 (#139) (#140)
@@ -213,4 +219,3 @@
 - 3D's `move_and_slide` and `move_and_collide` find a hit beside a box's rounded edge or corner only where nothing else is hit sooner: on a floor of 16 tiles, a ball takes 10.5 ns a tile, from 21.7, and an upright capsule 13.7, from 34.4, to a box's 12.6, and the city wanderer's moves 0.75 times their time (#136)
 - Released 0.7.12 on crates.io, which breaks nothing: a ball's and a capsule's casts against a polyhedron, and `move_and_slide`'s, by a sweep of their own, 0.11 to 0.52 times their time (#134) (#135)
 - A ball's and a capsule's casts against a polyhedron, and `move_and_slide`'s, by a sweep of the core across the faces' slabs, widened by the radius, and onto the edges and corners: 0.11 to 0.52 times their time at `Vec3` and under `Transform3d`, and 0.06 to 0.28 times parry's, and on `slide3d`'s new slope of prisms 0.09 to 0.23 (#134)
-- The eighth review, of the API and the choices since #124: no public item since 0.7.8, and 0.8.0 not due; #126, #130 and #131 hold, and in the city, #131 takes Downtown's wanderer from 10.2 ms to 7.3, where on its Highlands' slopes the walker's steps go to a capsule's casts against a polyhedron, next (#133)
