@@ -208,6 +208,7 @@
 
 ## Done
 
+- Released 0.7.17 on crates.io, which breaks nothing: two polygons' cast puts its contact point on both shapes, where it was 82 outside one (#148) (#149)
 - Two polygons' cast puts its contact point on both where the sides or corners that face each other along the normal miss each other by more than a rounding: the middle of their nearest points, by GJK. `cast::transform2d_huge` passes at 1000 times the cases, where the point was 82 outside `a` (#148)
 - Released 0.7.16 on crates.io, which breaks nothing: a polyhedron's cast puts its contact point on both shapes, where it was up to 0.81 outside them (#146) (#147)
 - A polyhedron's cast puts its contact point on both shapes where the faces, edges or corners that face each other along the normal miss each other by a rounding: at `b`'s point nearest `a`, by GJK. The three casts of 3D's suite at 100 times the cases that put it up to 0.81 outside them pass (#146)
@@ -217,4 +218,3 @@
 - Released 0.7.14 on crates.io, which breaks nothing: a 3D capsule's casts take its formula inline, against a box 1.09 to 1.24 times the formula's time at `Vec3`, from 1.15 to 1.36 (#139) (#140)
 - A 3D capsule's casts take its formula inline, as a ball's against a box do, and the paths beside a box's rounded edge are inline too: at `Vec3`, an upright capsule's casts against a box take 1.09 to 1.24 times the formula's time, from 1.15 to 1.36, against a segment 1.07 to 1.37, from 1.10 to 1.43, and two upright capsules' 0.79 to 0.92 times their time (#139)
 - A formula for a 3D ball's casts against a box in the benchmarks, and an upright capsule's against a box or a segment at `Vec3`: the box grown by the radius, and the capsules around the edges where the path gets there beside them. auburn takes 0.90 to 1.23 times its time for a ball, and 1.12 to 1.42 for a capsule (#138)
-- Released 0.7.13 on crates.io, which breaks nothing: a 3D ball's and an upright capsule's `move_and_slide` on a floor of 16 tiles, 0.54 and 0.45 times their time (#136) (#137)
