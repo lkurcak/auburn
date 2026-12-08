@@ -1,5 +1,5 @@
-//! A polyhedron against a ball and a capsule, worked out by hand, and a box as a polyhedron against
-//! the box.
+//! A polyhedron against a ball and a capsule, worked out by hand, a box as a polyhedron against
+//! the box, and the randomized suite's casts whose contact point was off the shapes.
 
 use auburn3d::prelude::*;
 use std::f32::consts::{FRAC_PI_2, SQRT_2};
@@ -331,4 +331,121 @@ fn a_ball_and_a_capsule_cast_against_a_box_as_a_polyhedron_as_against_the_box() 
             }
         }
     }
+}
+
+/// Where `a`, moving at `vel`, first touches `b`, as `cast` has it: at a point within 1e-4 of both,
+/// by a ball of that radius there, which overlaps each.
+#[track_caller]
+fn touches_on_both<S1: Shape, S2: Shape>(
+    a: &S1,
+    at: Transform3d,
+    b: &S2,
+    b_at: Transform3d,
+    vel: Vec3,
+    time: f32,
+) {
+    let hit = a.at(&at).cast(&b.at(&b_at), vel).unwrap();
+    assert!((hit.time - time).abs() < 1e-6, "{hit:?}");
+    let moved = at.with_translation(at.translation + vel * hit.time);
+    let ball = Ball::new(1e-4);
+    let near = ball.at(&hit.point);
+    assert!(near.collides(&a.at(&moved)), "off a: {hit:?}");
+    assert!(near.collides(&b.at(&b_at)), "off b: {hit:?}");
+}
+
+/// The slab across the cross product of the box's edge along z and the polyhedron's edge is the last
+/// the box enters, by a rounding, where the box's edge along x meets the polyhedron's, beside the
+/// corner of the two. That edge runs at 8.8e-4 rad to the plane across the slab's normal, so the
+/// edges cross 1.4e-4 past the corner, and the point was the middle of the two, 0.81 outside the
+/// box.
+#[test]
+fn a_box_whose_corner_meets_an_edge_nearly_along_its_face() {
+    let a = Box3d::new(Vec3::new(1.3061653, 0.94949937, 1.0309426));
+    let at = Transform3d::from_translation(Vec3::new(0.9114251, -2.624297, 0.0033640862))
+        .with_scale(1.3423436);
+    let b = Poly3d::new([
+        Vec3::new(-0.39990526, -0.60893565, 0.16287035),
+        Vec3::new(-0.23013222, -0.95342636, -0.4998062),
+        Vec3::new(1.5592408, -0.95499873, -1.5914519),
+        Vec3::new(-1.1442654, 0.81360227, 1.0557585),
+    ]);
+    let b_at = Transform3d::from_translation(Vec3::new(2.594296, 1.3395877, 0.43551564))
+        .with_scale(2.6344318);
+    let vel = Vec3::new(1.2753928, 4.1514945, 1.2540207);
+    touches_on_both(&a, at, &b, b_at, vel, 0.042_623_5);
+}
+
+/// The slab across the face is the last the thin prism enters, by a rounding, where the prism's long
+/// edge meets the face's edge. The long edge runs nearly along the face, so its corner, all of the
+/// prism that faces the face, is 3.4e-2 past it, and the point was the corner.
+#[test]
+fn a_prism_whose_long_edge_meets_a_face_s_edge() {
+    let a = Poly3d::new([
+        Vec3::new(1.5812123, -0.7725292, -2.269607),
+        Vec3::new(1.5812123, -0.7725292, 3.329926),
+        Vec3::new(2.131936, -0.08781397, -2.269607),
+        Vec3::new(2.131936, -0.08781397, 3.329926),
+        Vec3::new(2.1384013, -0.07057524, -2.269607),
+        Vec3::new(2.1384013, -0.07057524, 3.329926),
+        Vec3::new(1.520016, -0.8159068, -2.269607),
+        Vec3::new(1.520016, -0.8159068, 3.329926),
+    ]);
+    let at =
+        Transform3d::from_translation(Vec3::new(1.337637, 1.8210378, -2.0902114)).with_rotation(
+            Quat::from_xyzw(-0.7610861, 0.33416766, -0.30308878, -0.46606538),
+        );
+    let b = Poly3d::new([
+        Vec3::new(-0.6358032, -0.782934, -2.544802),
+        Vec3::new(-0.6358032, -0.782934, 2.2974603),
+        Vec3::new(-2.3722696, -0.37214184, -2.544802),
+        Vec3::new(-2.3722696, -0.37214184, 2.2974603),
+        Vec3::new(2.718038, 0.5865247, -2.544802),
+        Vec3::new(2.718038, 0.5865247, 2.2974603),
+        Vec3::new(2.730525, -0.0072319806, -2.544802),
+        Vec3::new(2.730525, -0.0072319806, 2.2974603),
+        Vec3::new(-2.5273714, 0.8495596, -2.544802),
+        Vec3::new(-2.5273714, 0.8495596, 2.2974603),
+    ]);
+    let b_at =
+        Transform3d::from_translation(Vec3::new(-0.15884757, -2.902079, 2.7929673)).with_rotation(
+            Quat::from_xyzw(0.6888889, -0.46926415, -0.5518497, 0.02617137),
+        );
+    let vel = Vec3::new(-2.0837212, -6.1491995, 5.8632946);
+    touches_on_both(&a, at, &b, b_at, vel, 0.64565856);
+}
+
+/// As above, the other way round: the corner of `b` that faces `a`'s face is 3.2e-3 past it.
+#[test]
+fn a_wedge_s_face_meets_an_edge_whose_corner_is_past_it() {
+    let a = Poly3d::new([
+        Vec3::new(-1.1584378, -2.3061228, -0.956859),
+        Vec3::new(-1.1584378, -2.3061228, 0.9836861),
+        Vec3::new(1.3100122, -2.3061228, -0.956859),
+        Vec3::new(1.3100122, -2.3061228, 0.9836861),
+        Vec3::new(1.3100122, 2.5375257, -0.956859),
+        Vec3::new(1.3100122, 2.5375257, 0.9836861),
+    ]);
+    let at = Transform3d::from_translation(Vec3::new(-0.06699014, -2.126071, 1.1801567))
+        .with_rotation(Quat::from_xyzw(
+            0.71555763, 0.12297065, 0.33073556, 0.6028844,
+        ))
+        .with_scale(1.9995427);
+    let b = Poly3d::new([
+        Vec3::new(0.45157993, 0.4865765, -0.50706095),
+        Vec3::new(1.6327195, 1.0997688, 0.3634461),
+        Vec3::new(0.018098027, -0.5324534, -0.16313073),
+        Vec3::new(-0.0049474835, -0.8967358, -0.9211916),
+        Vec3::new(1.7832274, 2.5023513, 0.6116063),
+        Vec3::new(0.81597656, -0.37651742, -0.26425725),
+    ]);
+    let b_at = Transform3d::from_translation(Vec3::new(0.8426328, 2.4138184, -2.1736414))
+        .with_rotation(Quat::from_xyzw(
+            0.6319144,
+            -0.30282128,
+            0.47577155,
+            0.5316248,
+        ))
+        .with_scale(1.150674);
+    let vel = Vec3::new(0.0, 8.5432205, 0.0);
+    touches_on_both(&a, at, &b, b_at, vel, 0.12397754);
 }
