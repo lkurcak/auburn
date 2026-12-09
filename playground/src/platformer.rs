@@ -2,8 +2,9 @@
 //! its own, and `move_and_slide` moves it a step at a time. The contacts are drawn, and slow
 //! motion and single steps show them a step at a time.
 //!
-//! [`step`], [`on_floor`], [`on_wall`] and [`wall_near`] are all the collision code the game
-//! has. The rest is how the character runs and jumps, the controls, and the drawing.
+//! [`step`], [`obstacles`], [`on_floor`], [`on_wall`] and [`wall_near`] are all the collision
+//! code the game has. The rest is how the character runs and jumps, the controls, and the
+//! drawing.
 
 use crate::bullet_hell::label;
 use auburn2d::prelude::*;
@@ -14,33 +15,37 @@ use std::sync::LazyLock;
 /// The page's URL after the `#` that opens the platformer.
 pub const LINK: &str = "platformer";
 
-/// The level, a character to a tile: `#` is a tile, and `@` is where the character starts.
-/// The top line is the top of the level. A tile is 1 square, and the level's bottom left
-/// corner is at the origin.
+/// The level, a character to a tile: `#` is a tile, `-` a one-way platform, and `@` is where the
+/// character starts. The top line is the top of the level. A tile is 1 square, and the level's
+/// bottom left corner is at the origin.
 const MAP: &str = "
     ########################################################################
     #......................................................................#
     #......................................................................#
     #......................................................................#
     #......................................................................#
-    #......................................................................#
+    #.....-----............................................................#
     #.......................................###########....................#
     #.................................................#..#.................#
-    #.................................................#..#.###.............#
+    #.....-----.......................................#..#.###.............#
     #.................................................#..#......###........#
     #.................................................#..#.................#
-    #.................................................#..#...........###...#
+    #.....-----.......................................#..#...........###...#
     #.................................................#..#.................#
     #.........................##########..............#..#.......###.......#
-    #.................##......##########.................#.................#
+    #.....-----.......##......##########.................#.................#
     #...............######...................................###...........#
     #..@..........##########.............###.##.##.###.....................#
     ########################################################################
 ";
 
 /// What the level's parts are there to try, and where it says so.
-const SIGNS: [(Vec2, &str); 7] = [
+const SIGNS: [(Vec2, &str); 8] = [
     (Vec2::new(7.5, 3.0), "a floor of tiles: run over the seams"),
+    (
+        Vec2::new(8.5, 15.0),
+        "one-way platforms: jump up through them",
+    ),
     (Vec2::new(19.0, 5.0), "steps"),
     (Vec2::new(31.0, 6.0), "a low ceiling: jump under it"),
     (Vec2::new(43.5, 3.0), "holes a tile wide"),
@@ -49,8 +54,10 @@ const SIGNS: [(Vec2, &str); 7] = [
     (Vec2::new(63.0, 12.0), "platforms back up"),
 ];
 
-/// A tile, at its center.
+/// A tile, and a one-way platform, a quarter of a tile thick along the top of its cell, each
+/// about its center.
 static TILE: Box2d = Box2d::square(0.5);
+static PLATFORM: Box2d = Box2d::new(Vec2::new(0.5, 0.125));
 
 /// The character: a box 0.8 wide and 1.5 tall, a ball 0.9 across, or a capsule as wide and as
 /// tall as the box.
@@ -118,17 +125,32 @@ const CHARACTER: Color32 = Color32::from_rgb(255, 165, 70);
 const CONTACT: Color32 = Color32::from_rgb(205, 135, 255);
 const FLOOR: Color32 = Color32::from_rgb(110, 230, 150);
 const TILE_FILL: Color32 = Color32::from_gray(70);
+const PLATFORM_FILL: Color32 = Color32::from_rgb(125, 100, 70);
 const NEAR_FILL: Color32 = Color32::from_rgb(78, 92, 120);
 const HIT_FILL: Color32 = Color32::from_rgb(95, 140, 215);
 const SIGN: Color32 = Color32::from_gray(150);
 
 /// Moves the character on by `dt`, from `pos` at `vel`: up to
-/// the tiles in its way, and on along them. Only the tiles near
-/// its path are cast against.
+/// the tiles in its way, and on along them.
 pub fn step(level: &Level, body: &Shape2d, pos: Vec2, vel: Vec2, dt: f32) -> Slide {
-    let near = level.tiles_near(pos, vel * dt);
-    let tiles = near.map(|at| TILE.at(at));
-    body.at(&pos).move_and_slide(tiles, vel, dt)
+    let tiles = obstacles(level, body, pos, vel * dt);
+    body.at(&pos)
+        .move_and_slide(tiles.map(Tile::collider), vel, dt)
+}
+
+/// The tiles that can stop the character at `pos` as it moves
+/// by `moved`: those near its path, and of them, a one-way
+/// platform only once the character's bottom is no lower than
+/// its top. So it jumps up through one, and lands on it.
+pub fn obstacles<'a>(
+    level: &'a Level,
+    body: &Shape2d,
+    pos: Vec2,
+    moved: Vec2,
+) -> impl Iterator<Item = &'a Tile> + Clone {
+    let (bottom, _) = body.at(&pos).bounding_box();
+    let near = level.tiles_near(pos, moved);
+    near.filter(move |tile| !tile.one_way || bottom.y >= tile.top())
 }
 
 /// Whether something below stopped the character: it's on the
@@ -169,8 +191,8 @@ pub fn wall_near(level: &Level, body: &Shape2d, pos: Vec2, reach: f32) -> Option
     let here = half.at(&at);
     let soonest = |side: f32| {
         let vel = Vec2::new(side * reach, 0.0);
-        let tiles = level.tiles_near(pos, vel);
-        let hits = tiles.map(|t| here.cast(&TILE.at(t), vel));
+        let tiles = obstacles(level, body, pos, vel);
+        let hits = tiles.map(|t| here.cast(&t.collider(), vel));
         let low = hits.flatten().filter(|h| h.point.y <= pos.y);
         low.map(|h| h.time).fold(f32::INFINITY, f32::min)
     };
@@ -179,8 +201,8 @@ pub fn wall_near(level: &Level, body: &Shape2d, pos: Vec2, reach: f32) -> Option
     (left.min(right) <= 1.0).then_some(side)
 }
 
-/// [`step`]'s, [`on_floor`]'s, [`on_wall`]'s and [`wall_near`]'s code, as the side panel shows
-/// it.
+/// [`step`]'s, [`obstacles`]'s, [`on_floor`]'s, [`on_wall`]'s and [`wall_near`]'s code, as the
+/// side panel shows it.
 fn collision_code() -> &'static str {
     static CODE: LazyLock<String> = LazyLock::new(|| {
         // A checkout on Windows may end its lines with "\r\n".
@@ -195,13 +217,44 @@ fn collision_code() -> &'static str {
     &CODE
 }
 
+/// A tile of the level: a box a tile square, or a one-way platform, which the character jumps up
+/// through and lands on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tile {
+    /// Its box's center.
+    pub at: Vec2,
+    /// Whether it's a one-way platform.
+    pub one_way: bool,
+}
+
+impl Tile {
+    fn shape(&self) -> &'static Box2d {
+        if self.one_way { &PLATFORM } else { &TILE }
+    }
+
+    /// Its box, where it is.
+    pub fn collider(&self) -> Collider<'_, Box2d, Vec2> {
+        self.shape().at(&self.at)
+    }
+
+    /// How high its top is.
+    pub fn top(&self) -> f32 {
+        self.at.y + self.shape().half_size.y
+    }
+
+    /// The cell it's in.
+    fn cell(&self) -> (usize, usize) {
+        (self.at.x as usize, self.at.y as usize)
+    }
+}
+
 /// The level's tiles, on a grid of cells a tile in size, with its bottom left corner at the
 /// origin.
 pub struct Level {
     width: usize,
     height: usize,
-    /// Each cell's tile, by its center, if it has one: a row at a time, from the bottom.
-    cells: Vec<Option<Vec2>>,
+    /// Each cell's tile, if it has one: a row at a time, from the bottom.
+    cells: Vec<Option<Tile>>,
     /// Where the character starts: a little above the floor, to fall onto it.
     start: Vec2,
 }
@@ -224,10 +277,20 @@ impl Level {
             let y = height - 1 - i;
             for (x, c) in row.chars().enumerate() {
                 let center = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
-                match c {
-                    '#' => cells[y * width + x] = Some(center),
-                    '@' => start = center + Vec2::new(0.0, 0.5),
-                    _ => {}
+                cells[y * width + x] = match c {
+                    '#' => Some(Tile {
+                        at: center,
+                        one_way: false,
+                    }),
+                    // Along the top of its cell.
+                    '-' => Some(Tile {
+                        at: center + Vec2::new(0.0, 0.5 - PLATFORM.half_size.y),
+                        one_way: true,
+                    }),
+                    _ => None,
+                };
+                if c == '@' {
+                    start = center + Vec2::new(0.0, 0.5);
                 }
             }
         }
@@ -243,9 +306,9 @@ impl Level {
         Vec2::new(self.width as f32, self.height as f32)
     }
 
-    /// The tiles near enough to a character at `pos` to touch it as it moves by `moved`, by
-    /// their centers: those within [`REACH`] of its path.
-    pub fn tiles_near(&self, pos: Vec2, moved: Vec2) -> impl Iterator<Item = &Vec2> + Clone {
+    /// The tiles near enough to a character at `pos` to touch it as it moves by `moved`: those
+    /// within [`REACH`] of its path.
+    pub fn tiles_near(&self, pos: Vec2, moved: Vec2) -> impl Iterator<Item = &Tile> + Clone {
         let last = self.size() - 1.0;
         let lo = (pos + moved.min(Vec2::ZERO) - REACH)
             .floor()
@@ -258,19 +321,14 @@ impl Level {
             (x0..=x1).filter_map(move |x| self.cells[y * self.width + x].as_ref())
         })
     }
-
-    /// The cell a tile is in, by its center.
-    fn cell(at: Vec2) -> (usize, usize) {
-        (at.x as usize, at.y as usize)
-    }
 }
 
 /// The character's last step, to draw and to show.
 struct Last {
     slide: Slide,
-    /// The tiles it was cast against, by their centers, in order: a hit's
-    /// [`obstacle`](SlideHit::obstacle) is its place among them.
-    tiles: Vec<Vec2>,
+    /// The tiles it was cast against, in order: a hit's [`obstacle`](SlideHit::obstacle) is its
+    /// place among them.
+    tiles: Vec<Tile>,
 }
 
 /// What the character touched in a step, which the trail shows.
@@ -483,7 +541,8 @@ impl Platformer {
     fn slide(&mut self, vel: Vec2, dt: f32) {
         let shape = self.body.shape();
         let slide = step(&self.level, shape, self.pos, vel, dt);
-        let tiles = self.level.tiles_near(self.pos, vel * dt).copied().collect();
+        let tiles = obstacles(&self.level, shape, self.pos, vel * dt);
+        let tiles = tiles.copied().collect();
         self.pos += slide.moved;
         self.vel = slide.vel;
         self.contact = Contact::of(&slide);
@@ -642,6 +701,8 @@ impl Platformer {
                      over.",
                     "Drag anywhere to put the character there. Put into the tiles, it moves \
                      out of them first.",
+                    "Jump up through the thin brown platforms, and land on them: one is cast \
+                     against only once the character's bottom is no lower than its top.",
                     "The tiles it's cast against are blue, and those that stopped it lighter. \
                      The purple arrows are the contacts' normals, out of the tiles, at the \
                      points where it touched them.",
@@ -665,9 +726,11 @@ impl Platformer {
             format!("{}, against {} tiles", hits(last), last.tiles.len()),
         ];
         for hit in last.slide.hits() {
-            let (x, y) = Level::cell(last.tiles[hit.obstacle]);
+            let tile = last.tiles[hit.obstacle];
+            let (x, y) = tile.cell();
+            let kind = if tile.one_way { "platform" } else { "tile" };
             lines.push(format!(
-                "tile ({x}, {y}): normal ({:.2}, {:.2}) at ({:.3}, {:.3})",
+                "{kind} ({x}, {y}): normal ({:.2}, {:.2}) at ({:.3}, {:.3})",
                 hit.normal.x, hit.normal.y, hit.point.x, hit.point.y
             ));
         }
@@ -725,24 +788,28 @@ impl Platformer {
         painter.rect_filled(level, 0.0, Color32::from_gray(14));
         let painter = painter.with_clip_rect(level.intersect(painter.clip_rect()));
 
-        let near: &[Vec2] = self.last.as_ref().map_or(&[], |last| &last.tiles);
-        let hit = |at: Vec2| {
+        let near: &[Tile] = self.last.as_ref().map_or(&[], |last| &last.tiles);
+        let hit = |tile: &Tile| {
             self.last.as_ref().is_some_and(|last| {
                 let mut hits = last.slide.hits().iter();
-                hits.any(|hit| last.tiles[hit.obstacle] == at)
+                hits.any(|hit| last.tiles[hit.obstacle] == *tile)
             })
         };
-        for at in self.level.cells.iter().flatten() {
-            let fill = if hit(*at) {
+        for tile in self.level.cells.iter().flatten() {
+            let fill = if hit(tile) {
                 HIT_FILL
-            } else if near.contains(at) {
+            } else if near.contains(tile) {
                 NEAR_FILL
+            } else if tile.one_way {
+                PLATFORM_FILL
             } else {
                 TILE_FILL
             };
             // A little smaller than the tile, so that the seams show.
-            let tile = Rect::from_two_pos(view.screen(*at - 0.5), view.screen(*at + 0.5));
-            painter.rect_filled(tile.shrink(0.75), 1.0, fill);
+            let half = tile.shape().half_size;
+            let at = tile.at;
+            let rect = Rect::from_two_pos(view.screen(at - half), view.screen(at + half));
+            painter.rect_filled(rect.shrink(0.75), 1.0, fill);
         }
 
         let font = FontId::proportional((0.4 * view.zoom).clamp(10.0, 18.0));
@@ -1454,15 +1521,24 @@ mod tests {
         let level = Level::read(MAP);
         // In the open, nowhere near a tile.
         assert_eq!(
-            level.tiles_near(Vec2::new(10.0, 9.0), Vec2::ZERO).count(),
+            level.tiles_near(Vec2::new(25.0, 9.0), Vec2::ZERO).count(),
             0
         );
-        // On the floor: the five tiles under it.
-        let on_floor = level.tiles_near(Vec2::new(10.5, 1.8), Vec2::ZERO);
-        assert_eq!(on_floor.count(), 5);
+        // On the floor, under the stack of one-way platforms at x = 6 to 11: the five tiles under
+        // it, and three of the lowest platform's, which it isn't cast against, as it's below them.
+        let on_floor = Vec2::new(10.5, 1.8);
+        let near = level.tiles_near(on_floor, Vec2::ZERO);
+        assert_eq!(near.clone().filter(|tile| !tile.one_way).count(), 5);
+        assert_eq!(near.filter(|tile| tile.one_way).count(), 3);
+        assert_eq!(obstacles(&level, &BOX, on_floor, Vec2::ZERO).count(), 5);
+        // On that platform, whose top is at y = 4, it is, but not the next one up.
+        let on_platform = Vec2::new(10.5, 4.8);
+        let tiles = obstacles(&level, &BOX, on_platform, Vec2::ZERO);
+        let tops: Vec<f32> = tiles.filter(|tile| tile.one_way).map(Tile::top).collect();
+        assert_eq!(tops, [4.0; 3]);
         // A move takes in the tiles along it.
         let moving = level.tiles_near(Vec2::new(10.5, 1.8), Vec2::new(4.0, 0.0));
-        assert!(moving.clone().any(|&at| at == Vec2::new(14.5, 1.5)));
+        assert!(moving.clone().any(|tile| tile.at == Vec2::new(14.5, 1.5)));
         // Past the level's edges, none.
         let past = level.tiles_near(Vec2::new(100.0, 100.0), Vec2::ZERO);
         assert_eq!(past.count(), 0);
@@ -1472,6 +1548,10 @@ mod tests {
     fn the_side_panel_shows_all_the_collision_code() {
         let code = collision_code();
         assert!(code.starts_with("pub fn step("), "{code}");
+        assert!(
+            code.contains("\n}\n\n/// The tiles that can stop"),
+            "{code}"
+        );
         assert!(
             code.contains("\n}\n\n/// Whether something below"),
             "{code}"
@@ -1484,6 +1564,143 @@ mod tests {
             code.ends_with("(left.min(right) <= 1.0).then_some(side)\n}"),
             "{code}"
         );
+    }
+
+    /// How high the character stands on what has its top at `top`.
+    fn standing_on(body: Body, top: f32) -> f32 {
+        let half = half_size(body);
+        top + half.y + rest(half.min_element())
+    }
+
+    #[test]
+    fn it_jumps_up_through_each_platform_and_lands_on_it() {
+        for (body, rate) in bodies_and_rates() {
+            // Under the stack of one-way platforms, at x = 6 to 11, whose tops are 3 apart, at
+            // y = 4 to 13.
+            let mut game = Platformer {
+                rate,
+                ..landed_at(body, Vec2::new(8.5, 1.8))
+            };
+            for top in [4.0, 7.0, 10.0, 13.0] {
+                jump(
+                    &mut game,
+                    Held {
+                        jump: true,
+                        ..STILL
+                    },
+                );
+                let mut through = false;
+                for _ in 0..rate {
+                    game.play(Held {
+                        jump: true,
+                        ..STILL
+                    });
+                    let at = game.pos;
+                    let hits = game.last().slide.hits();
+                    assert!(
+                        hits.iter().all(|hit| hit.normal == Vec2::Y),
+                        "{body:?}, {rate}: {at}, {hits:?}"
+                    );
+                    through |= game.pos.y > top;
+                    if through && game.contact == Contact::Floor {
+                        break;
+                    }
+                }
+                let at = game.pos;
+                assert_eq!(game.contact, Contact::Floor, "{body:?}, {rate}: {at}");
+                assert!(
+                    (at.y - standing_on(body, top)).abs() < 1e-5,
+                    "{body:?}, {rate}: {at}, onto {top}"
+                );
+                let last = game.last();
+                let tile = last.tiles[last.slide.hits()[0].obstacle];
+                assert!(tile.one_way, "{body:?}, {rate}: {at}, {tile:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn it_runs_along_a_platform_and_falls_off_its_end() {
+        for body in [Body::Box, Body::Ball, Body::Capsule] {
+            // On the stack's lowest platform, whose top is at y = 4, from x = 6 to 11.
+            let mut game = landed_at(body, Vec2::new(6.8, 4.8));
+            let y = game.pos.y;
+            assert!((y - standing_on(body, 4.0)).abs() < 1e-5, "{body:?}, {y}");
+            // Over its seams, as along the floor, and past its end, down onto the floor.
+            while game.pos.x < 10.5 {
+                game.play(RIGHT);
+                assert_eq!(game.contact, Contact::Floor, "{body:?}: {}", game.pos);
+                assert_eq!(game.pos.y, y, "{body:?}: {}", game.pos);
+            }
+            play_for(&mut game, 0.2, RIGHT);
+            play_for(&mut game, 1.0, STILL);
+            assert_eq!(game.contact, Contact::Floor, "{body:?}: {}", game.pos);
+            let at = game.pos;
+            assert!(
+                (at.y - standing_on(body, 1.0)).abs() < 1e-5,
+                "{body:?}: {at}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_platform_is_no_wall() {
+        let level = Level::read(MAP);
+        for body in [Body::Box, Body::Ball, Body::Capsule] {
+            // Beside the left end of the stack's lowest platform, at x = 6, a twentieth of a tile
+            // from it, level with it: its lower half reaches the platform's end.
+            let x = 5.95 - half_size(body).x;
+            let near = wall_near(&level, body.shape(), Vec2::new(x, 4.0), WALL_NEAR);
+            assert_eq!(near, None, "{body:?}");
+            // Rising beside it, and pushing into its end, it goes on through, and lands on it.
+            let mut game = Platformer {
+                body,
+                ..Platformer::default()
+            };
+            game.put(Vec2::new(x, 3.0));
+            game.vel = Vec2::new(0.0, 16.0);
+            for _ in 0..steps(0.25) {
+                game.play(RIGHT);
+                assert_ne!(game.contact, Contact::Wall(1.0), "{body:?}: {}", game.pos);
+            }
+            play_for(&mut game, 1.0, STILL);
+            let at = game.pos;
+            assert!(at.x > 6.0, "{body:?}: {at}");
+            assert_eq!(game.contact, Contact::Floor, "{body:?}: {at}");
+            assert!(
+                (at.y - standing_on(body, 4.0)).abs() < 1e-5,
+                "{body:?}: {at}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_fall_as_fast_as_it_goes_lands_on_a_platform() {
+        // A shaft 3 tiles wide, with a one-way platform 15 tiles down, whose top is at y = 4.
+        let mut map = String::from("#####\n");
+        map.extend(std::iter::repeat_n("#...#\n", 15));
+        map.push_str("#---#\n#...#\n#...#\n#####\n");
+        for (body, rate) in bodies_and_rates() {
+            let mut game = Platformer {
+                level: Level::read(&map),
+                body,
+                rate,
+                ..Platformer::default()
+            };
+            game.put(Vec2::new(2.5, 17.0));
+            let mut fastest = 0.0f32;
+            for _ in 0..rate * 2 {
+                game.play(STILL);
+                fastest = fastest.max(-game.vel.y);
+            }
+            assert_eq!(fastest, MAX_FALL, "{body:?}, {rate}");
+            let at = game.pos;
+            assert_eq!(game.contact, Contact::Floor, "{body:?}, {rate}: {at}");
+            assert!(
+                (at.y - standing_on(body, 4.0)).abs() < 1e-5,
+                "{body:?}, {rate}: {at}"
+            );
+        }
     }
 
     #[test]

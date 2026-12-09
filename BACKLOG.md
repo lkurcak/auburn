@@ -2,10 +2,8 @@
 
 ## Now
 
-1. Playground: one-way platforms in the platformer, which the character jumps up through and
-   lands on. A game passes such a platform to `move_and_slide` only once the character's bottom
-   is above its top: if it takes more than that filter, the base layer is missing something
-   (owner, 2 Dec 2026).
+1. [A 2D capsule at `Vec2`, nearer the formula](backlog/capsule-2d-speed.md), as 3D's is since
+   #139 and #141: its `toi` and `cast` against a box take 1.8 and 2.7 times the formula's time.
 
 ## Later
 
@@ -106,12 +104,6 @@
   a point take 1.2 to 1.5 times their own types' time, a call each (#94). 2D's casts have the
   other pairs of `Shape2d`s inline, where 3D's hand them out of line: with them inline, a
   `Shape3d`'s point–ball `toi` at `Vec3` took 7.5 ns, to 6.4 (#115).
-- A 2D capsule at `Vec2` is slower than the formula, most in `collides` and `cast`, where the
-  way out and the contact point were calls in #76: `collides`, a call in the benchmarks' loops,
-  takes 4.3 ns against a box, 6.3 against a capsule and 5.3 against a segment, to the formula's
-  1.4 to 1.5, and `cast` 35.9, 35.8 and 45.9, to 13.5, 15.6 and 17.8. `toi` takes 18.1, 18.5 and
-  21.0, to 10.2, 13.6 and 14.9, and `penetrates` 1.2 to 1.8 times the formula's time. A ball's
-  `collides` against a capsule takes 3.1, to 1.4 (#85, #88).
 - A ball's `collides` against a 2D segment along an axis takes 2.2 ns at `Vec2`, to the formula's
   1.3, where its other queries take less than the formula's: LLVM leaves it a call, with a copy
   of the formula for each of the segment's boxes, and the segment's form is two ends about an
@@ -205,6 +197,7 @@
 
 ## Done
 
+- The platformer's one-way platforms, which the character jumps up through and lands on: a platform is an obstacle only once the character's bottom, by `bounding_box`, is no lower than its top, a filter of one line, and the base layer needs nothing more (#151)
 - The platformer's character slides down a wall slower only while the wall is beside its lower half, as a jump off it needs: below the foot of a wall that hangs down, it falls as in the air, though it pushes against the wall with its upper half (#150)
 - Released 0.7.17 on crates.io, which breaks nothing: two polygons' cast puts its contact point on both shapes, where it was 82 outside one (#148) (#149)
 - Two polygons' cast puts its contact point on both where the sides or corners that face each other along the normal miss each other by more than a rounding: the middle of their nearest points, by GJK. `cast::transform2d_huge` passes at 1000 times the cases, where the point was 82 outside `a` (#148)
@@ -214,4 +207,3 @@
 - Released 0.7.15 on crates.io, which breaks nothing: a point or a ball against a 3D capsule, and two upright capsules, by a capsule's own formula, 0.61 to 0.89 times their time at `Vec3`, and a ball against a segment along an axis 0.74 to 0.84 (#141) (#142)
 - A point or a ball against a 3D capsule, and two upright capsules, by a capsule's own formula, and a ball against a segment along an axis behind the slab test: at `Vec3`, a ball's casts against an upright capsule take 0.61 to 0.77 times their time, two upright capsules' 0.79 to 0.89, and a ball's against a segment 0.74 to 0.84, below the formula's (#141)
 - Released 0.7.14 on crates.io, which breaks nothing: a 3D capsule's casts take its formula inline, against a box 1.09 to 1.24 times the formula's time at `Vec3`, from 1.15 to 1.36 (#139) (#140)
-- A 3D capsule's casts take its formula inline, as a ball's against a box do, and the paths beside a box's rounded edge are inline too: at `Vec3`, an upright capsule's casts against a box take 1.09 to 1.24 times the formula's time, from 1.15 to 1.36, against a segment 1.07 to 1.37, from 1.10 to 1.43, and two upright capsules' 0.79 to 0.92 times their time (#139)
