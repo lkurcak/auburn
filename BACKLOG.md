@@ -2,6 +2,11 @@
 
 ## Now
 
+1. Playground: one-way platforms in the platformer, which the character jumps up through and
+   lands on. A game passes such a platform to `move_and_slide` only once the character's bottom
+   is above its top: if it takes more than that filter, the base layer is missing something
+   (owner, 2 Dec 2026).
+
 ## Later
 
 ### Base layer and upkeep
@@ -15,14 +20,6 @@
   a game's checks, but forced at opt-level 0, each use carries every arm its pair never takes.
   No game of the owner's needs it: in the city's debug build, the assertions cost its walker
   0.18 µs a step at most (eighth review).
-- Playground: the platformer's character clings to a wall, sliding down it no faster than
-  `WALL_SLIDE`, only while the wall is beside its lower half, as a jump off it needs since #55.
-  Now any wall that stops it slows its fall, though only its upper half is beside it, as below
-  the end of a wall that hangs down (owner, 2 Dec 2026).
-- Playground: one-way platforms in the platformer, which the character jumps up through and
-  lands on. A game passes such a platform to `move_and_slide` only once the character's bottom
-  is above its top: if it takes more than that filter, the base layer is missing something
-  (owner, 2 Dec 2026).
 - Playground: step through GJK and EPA, drawing the simplex and the polytope at each
   iteration. Needs hooks in the algorithms.
 - Playground in 3D. Drawing a `Poly3d` takes its faces, which its hull finds and doesn't keep
@@ -208,6 +205,7 @@
 
 ## Done
 
+- The platformer's character slides down a wall slower only while the wall is beside its lower half, as a jump off it needs: below the foot of a wall that hangs down, it falls as in the air, though it pushes against the wall with its upper half (#150)
 - Released 0.7.17 on crates.io, which breaks nothing: two polygons' cast puts its contact point on both shapes, where it was 82 outside one (#148) (#149)
 - Two polygons' cast puts its contact point on both where the sides or corners that face each other along the normal miss each other by more than a rounding: the middle of their nearest points, by GJK. `cast::transform2d_huge` passes at 1000 times the cases, where the point was 82 outside `a` (#148)
 - Released 0.7.16 on crates.io, which breaks nothing: a polyhedron's cast puts its contact point on both shapes, where it was up to 0.81 outside them (#146) (#147)
@@ -217,4 +215,3 @@
 - A point or a ball against a 3D capsule, and two upright capsules, by a capsule's own formula, and a ball against a segment along an axis behind the slab test: at `Vec3`, a ball's casts against an upright capsule take 0.61 to 0.77 times their time, two upright capsules' 0.79 to 0.89, and a ball's against a segment 0.74 to 0.84, below the formula's (#141)
 - Released 0.7.14 on crates.io, which breaks nothing: a 3D capsule's casts take its formula inline, against a box 1.09 to 1.24 times the formula's time at `Vec3`, from 1.15 to 1.36 (#139) (#140)
 - A 3D capsule's casts take its formula inline, as a ball's against a box do, and the paths beside a box's rounded edge are inline too: at `Vec3`, an upright capsule's casts against a box take 1.09 to 1.24 times the formula's time, from 1.15 to 1.36, against a segment 1.07 to 1.37, from 1.10 to 1.43, and two upright capsules' 0.79 to 0.92 times their time (#139)
-- A formula for a 3D ball's casts against a box in the benchmarks, and an upright capsule's against a box or a segment at `Vec3`: the box grown by the radius, and the capsules around the edges where the path gets there beside them. auburn takes 0.90 to 1.23 times its time for a ball, and 1.12 to 1.42 for a capsule (#138)

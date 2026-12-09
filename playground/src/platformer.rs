@@ -72,7 +72,8 @@ const SHORT_HOP: f32 = 3.0;
 /// never is.
 const JUMP: f32 = 18.5;
 /// How fast it slides down a wall it pushes against, at most, how fast a jump off a wall sends
-/// it away from it, and how near a wall its lower half has to be to jump off it, in tiles.
+/// it away from it, and how near a wall its lower half has to be to slide down it slower or to
+/// jump off it, in tiles.
 const WALL_SLIDE: f32 = 4.0;
 const WALL_JUMP: f32 = 9.0;
 const WALL_NEAR: f32 = 0.175;
@@ -334,6 +335,9 @@ pub struct Platformer {
     since_jump_key: f32,
     /// Which way that wall was: -1 on the left, 1 on the right.
     wall: f32,
+    /// Which way a wall near its lower half is, if one is, after its last move, as [`wall_near`]
+    /// finds it.
+    near: Option<f32>,
     /// Whether it's rising from a jump, which letting go of the jump key cuts short.
     jumping: bool,
     last: Option<Last>,
@@ -366,6 +370,7 @@ impl Default for Platformer {
             since_wall: f32::INFINITY,
             since_jump_key: f32::INFINITY,
             wall: 0.0,
+            near: None,
             jumping: false,
             last: None,
             trail: VecDeque::new(),
@@ -428,7 +433,12 @@ impl Platformer {
             GRAVITY
         };
         vel.y -= gravity * dt;
-        if let Contact::Wall(_) = self.contact {
+        // It slides down a wall slower only while it pushes against one beside its lower half,
+        // as a jump off one needs: not one beside its head alone, as below the foot of a wall
+        // that hangs down.
+        if let Contact::Wall(side) = self.contact
+            && self.near == Some(side)
+        {
             vel.y = vel.y.max(-WALL_SLIDE);
         }
         vel.y = vel.y.max(-MAX_FALL);
@@ -451,8 +461,7 @@ impl Platformer {
         }
 
         self.slide(vel, dt);
-        let shape = self.body.shape();
-        if let Some(side) = wall_near(&self.level, shape, self.pos, WALL_NEAR) {
+        if let Some(side) = self.near {
             self.since_wall = 0.0;
             self.wall = side;
         }
@@ -469,7 +478,8 @@ impl Platformer {
         }
     }
 
-    /// Moves the character by [`step`], at `vel` for `dt`, and keeps what it hit.
+    /// Moves the character by [`step`], at `vel` for `dt`, and keeps what it hit and which way a
+    /// wall near its lower half is.
     fn slide(&mut self, vel: Vec2, dt: f32) {
         let shape = self.body.shape();
         let slide = step(&self.level, shape, self.pos, vel, dt);
@@ -477,6 +487,7 @@ impl Platformer {
         self.pos += slide.moved;
         self.vel = slide.vel;
         self.contact = Contact::of(&slide);
+        self.near = wall_near(&self.level, shape, self.pos, WALL_NEAR);
         self.last = Some(Last { slide, tiles });
     }
 
@@ -621,9 +632,9 @@ impl Platformer {
                 for line in [
                     "Arrow keys or A and D to run, and Space, W or Up to jump. Hold the jump \
                      key to jump higher.",
-                    "Push against a wall in the air to slide down it slower. Jump next to one \
-                     to jump off it: beside the lower half of the character, from its bottom \
-                     to its center.",
+                    "Push against a wall in the air to slide down it slower, and jump next to \
+                     one to jump off it: a wall beside the lower half of the character, from \
+                     its bottom to its center.",
                     "The game plays as many steps a second as the side panel says, however \
                      long the frames are, so a jump is as high every time. Slow motion plays \
                      fewer of them.",
@@ -1176,32 +1187,33 @@ mod tests {
 
     #[test]
     fn it_slides_down_a_wall_of_tiles_without_catching() {
-        for body in [Body::Box, Body::Ball, Body::Capsule] {
+        for (body, rate) in bodies_and_rates() {
             let mut game = Platformer {
                 body,
+                rate,
                 ..Platformer::default()
             };
             // In the shaft, against its left wall, whose right side is at x = 51.
             game.put(Vec2::new(51.5, 10.0));
             play_for(&mut game, 0.2, LEFT);
-            assert_eq!(game.contact, Contact::Wall(-1.0), "{body:?}");
+            assert_eq!(game.contact, Contact::Wall(-1.0), "{body:?}, {rate}");
             // It slides down at the same speed, past the seams between the wall's tiles, to
             // near the wall's foot at y = 4.
             while game.pos.y > 5.0 {
                 let y = game.pos.y;
                 game.play(LEFT);
-                assert_eq!(game.contact, Contact::Wall(-1.0), "{body:?}, {}", game.pos);
+                let at = game.pos;
+                assert_eq!(game.contact, Contact::Wall(-1.0), "{body:?}, {rate}: {at}");
                 assert_eq!(
                     game.vel,
                     Vec2::new(0.0, -WALL_SLIDE),
-                    "{body:?}, {}",
-                    game.pos
+                    "{body:?}, {rate}: {at}"
                 );
-                let fell = y - game.pos.y;
+                let fell = y - at.y;
+                let step = 1.0 / rate as f32;
                 assert!(
-                    (fell - WALL_SLIDE * STEP).abs() < 1e-5,
-                    "{body:?}, {}",
-                    game.pos
+                    (fell - WALL_SLIDE * step).abs() < 1e-5,
+                    "{body:?}, {rate}: {at}"
                 );
             }
         }
@@ -1283,6 +1295,42 @@ mod tests {
         assert_eq!(game.contact, Contact::Wall(-1.0), "{}", game.pos);
         jump(&mut game, LEFT);
         assert!(game.vel.y < 0.0, "{}", game.vel);
+    }
+
+    #[test]
+    fn a_wall_beside_its_head_alone_does_not_slow_its_fall() {
+        for (body, rate) in bodies_and_rates() {
+            let mut game = Platformer {
+                body,
+                rate,
+                ..Platformer::default()
+            };
+            // Sliding down the shaft's left wall, whose right side is at x = 51, and whose foot
+            // is at y = 4, with nothing under it down to the floor at y = 1.
+            game.put(Vec2::new(51.05 + half_size(body).x, 6.0));
+            play_for(&mut game, 0.2, LEFT);
+            assert_eq!(game.contact, Contact::Wall(-1.0), "{body:?}, {rate}");
+            assert_eq!(game.vel.y, -WALL_SLIDE, "{body:?}, {rate}");
+            // Once its center is past the wall's foot, gravity pulls it faster than it slides, by
+            // half a step's pull or more, though it still pushes against the wall with its upper
+            // half. Not before: past the foot within a step, it slides along the wall's corner,
+            // which can turn its fall by a rounding.
+            let faster = -WALL_SLIDE - 0.5 * GRAVITY / rate as f32;
+            let mut pushing_faster = false;
+            for _ in 0..rate {
+                let (y, contact) = (game.pos.y, game.contact);
+                game.play(LEFT);
+                if game.contact == Contact::Floor {
+                    break;
+                }
+                let at = game.pos;
+                if game.vel.y < faster {
+                    assert!(y < 4.0, "{body:?}, {rate}: from {y} to {at}");
+                    pushing_faster |= contact == Contact::Wall(-1.0);
+                }
+            }
+            assert!(pushing_faster, "{body:?}, {rate}: {}", game.pos);
+        }
     }
 
     #[test]
