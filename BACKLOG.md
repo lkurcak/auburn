@@ -211,6 +211,7 @@
 
 ## Done
 
+- Released 0.7.18 on crates.io, which breaks nothing: a 2D capsule's casts take its formula inline, its `cast` against a box, a segment or a capsule 0.52 to 0.68 times its time at `Vec2` (#152) (#153)
 - A 2D capsule's casts take its formula inline, with its contact point, and `toi` whether the ball is in the rounded box by a select: at `Vec2`, a capsule's `cast` against a box, a segment or a capsule takes 0.52 to 0.68 times its time, and `toi` and `toi_and_exit` 0.74 to 0.97 (#152)
 - The platformer's one-way platforms, which the character jumps up through and lands on: a platform is an obstacle only once the character's bottom, by `bounding_box`, is no lower than its top, a filter of one line, and the base layer needs nothing more (#151)
 - The platformer's character slides down a wall slower only while the wall is beside its lower half, as a jump off it needs: below the foot of a wall that hangs down, it falls as in the air, though it pushes against the wall with its upper half (#150)
@@ -220,4 +221,3 @@
 - A polyhedron's cast puts its contact point on both shapes where the faces, edges or corners that face each other along the normal miss each other by a rounding: at `b`'s point nearest `a`, by GJK. The three casts of 3D's suite at 100 times the cases that put it up to 0.81 outside them pass (#146)
 - The ninth review, of the API and the choices since #133: no public item since 0.7.11, and 0.8.0 not due; #134 to #141 hold, and on 0.7.15 the city's walker takes 0.21 times its time on the Highlands' slopes; a polyhedron's cast's contact point goes under Now (#145)
 - Released 0.7.15 on crates.io, which breaks nothing: a point or a ball against a 3D capsule, and two upright capsules, by a capsule's own formula, 0.61 to 0.89 times their time at `Vec3`, and a ball against a segment along an axis 0.74 to 0.84 (#141) (#142)
-- A point or a ball against a 3D capsule, and two upright capsules, by a capsule's own formula, and a ball against a segment along an axis behind the slab test: at `Vec3`, a ball's casts against an upright capsule take 0.61 to 0.77 times their time, two upright capsules' 0.79 to 0.89, and a ball's against a segment 0.74 to 0.84, below the formula's (#141)
