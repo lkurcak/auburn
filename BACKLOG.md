@@ -2,9 +2,6 @@
 
 ## Now
 
-1. [A 2D capsule at `Vec2`, nearer the formula](backlog/capsule-2d-speed.md), as 3D's is since
-   #139 and #141: its `toi` and `cast` against a box take 1.8 and 2.7 times the formula's time.
-
 ## Later
 
 ### Base layer and upkeep
@@ -92,6 +89,23 @@
   doesn't have: without it, `toi` took 30.7. Nor a capsule's own formula against a segment along
   its axis, as a third of a level's segments lie: by it, the casts took 1.10 to 1.16 times as
   long, as the branch on which splits the pairs by chance (ninth review).
+- A 2D capsule at `Vec2` is still slower than the formula (#152): `collides` takes 2.3 to 4.2
+  times the formula's time, 4.3 ns against a box, to 1.4, `penetrates` 1.2 to 1.8, `cast` 1.33 to 1.74,
+  `toi` against a box and a segment 1.32 and 1.38, and `toi_and_exit` 1.10 to 1.26. Inlined,
+  `collides` took as long: its time is the capsule's form, the tests of whether it is one point
+  and lies along an axis, and a box whose turn LLVM doesn't know after them. `llvm-mca` puts its
+  loop at 11.4 cycles a pass, to the formula's 5.7, where they take 22 and 7, which a machine with
+  branch counters could explain. A capsule's `toi` against a segment took 0.97 times its time,
+  where against a box 0.74.
+- A capsule in a `Shape2d` or a game's enum takes the matches on the forms, as before #152, with
+  its contact point a call: with a capsule's path in their casts, whose loops hold every pair's
+  code, the basic pairs among them took 0.72 to 1.11 times their time. A copy of the cast out of
+  line for the other pairs of those shapes, as `collides_others`, could take it.
+- `ball_rect_touch` branches first on whether the ball is in the rounded box, for the normal,
+  which about two pairs in five are: `toi` of a capsule's pairs takes it by a select since #152,
+  0.81 to 0.86 times as long, where `cast`, 2D ball–box `toi` and `cast`, and `move_and_slide` of a
+  ball or a capsule against a box, as it takes the grown pair's `touch`, still branch. Time
+  `queries2d` before a change to the basic pairs' path.
 - Through `Shape2d`, `Shape3d` or a game's enum, the basic pairs' `collides` is a call, which LLVM
   leaves out of line: it takes 2.1 to 2.5 ns at `Vec2`, to their own types' 1.0 to 1.2, and 2.3
   to 2.8 at `Vec3`, to 1.2 to 1.4, where LLVM picks the pair by jump tables (#115). So is 2D's
@@ -197,6 +211,7 @@
 
 ## Done
 
+- A 2D capsule's casts take its formula inline, with its contact point, and `toi` whether the ball is in the rounded box by a select: at `Vec2`, a capsule's `cast` against a box, a segment or a capsule takes 0.52 to 0.68 times its time, and `toi` and `toi_and_exit` 0.74 to 0.97 (#152)
 - The platformer's one-way platforms, which the character jumps up through and lands on: a platform is an obstacle only once the character's bottom, by `bounding_box`, is no lower than its top, a filter of one line, and the base layer needs nothing more (#151)
 - The platformer's character slides down a wall slower only while the wall is beside its lower half, as a jump off it needs: below the foot of a wall that hangs down, it falls as in the air, though it pushes against the wall with its upper half (#150)
 - Released 0.7.17 on crates.io, which breaks nothing: two polygons' cast puts its contact point on both shapes, where it was 82 outside one (#148) (#149)
@@ -206,4 +221,3 @@
 - The ninth review, of the API and the choices since #133: no public item since 0.7.11, and 0.8.0 not due; #134 to #141 hold, and on 0.7.15 the city's walker takes 0.21 times its time on the Highlands' slopes; a polyhedron's cast's contact point goes under Now (#145)
 - Released 0.7.15 on crates.io, which breaks nothing: a point or a ball against a 3D capsule, and two upright capsules, by a capsule's own formula, 0.61 to 0.89 times their time at `Vec3`, and a ball against a segment along an axis 0.74 to 0.84 (#141) (#142)
 - A point or a ball against a 3D capsule, and two upright capsules, by a capsule's own formula, and a ball against a segment along an axis behind the slab test: at `Vec3`, a ball's casts against an upright capsule take 0.61 to 0.77 times their time, two upright capsules' 0.79 to 0.89, and a ball's against a segment 0.74 to 0.84, below the formula's (#141)
-- Released 0.7.14 on crates.io, which breaks nothing: a 3D capsule's casts take its formula inline, against a box 1.09 to 1.24 times the formula's time at `Vec3`, from 1.15 to 1.36 (#139) (#140)
