@@ -37,7 +37,11 @@
 //! took 10.1 ns instead of 7.8. What only polygons need is kept out of line. Two boxes turned
 //! different ways have a test of their own, in [`turned_boxes`], inlined, which each cast takes
 //! first, only for shapes and transformations that [can be](turned_boxes::can_be) such boxes.
-//! A capsule's casts are inlined as a ball's against a box are, by [`pair_with_capsule`]. A box
+//! A pair with a capsule each cast takes after the basic pairs, by [`with_capsule`], if [the
+//! shapes' types can be one](can_have_capsule): a [`RoundedPair`] by the formula of a ball
+//! against a box, with its contact point, inlined, as a ball's against a box are, and any other
+//! pair with a capsule out of line, by a copy of the cast that takes the colliders, as
+//! [`toi_by_cores`]. A box
 //! and a segment are taken first too, if [they can be](can_be_box_and_segment), as two boxes by
 //! [`Form::upright_boxes`], and any other box and segment out of line: see
 //! [`are_box_and_segment`]. Two points, balls or boxes that a [`Shape2d`](crate::shape::Shape2d)
@@ -112,12 +116,38 @@ where
     }
     let entry_and_exit = if S1::BASIC.0 && S2::BASIC.0 {
         basic_entry_and_exit(&x, &y, vel)
+    } else if const { can_have_capsule::<S1, S2>() } && with_capsule(&x, &y) {
+        return match pair_with_capsule(&x, &y) {
+            Some(pair) => pair.entry_and_exit(vel),
+            None => toi_and_exit_by_cores(*a, *b, vel),
+        };
     } else {
         entry_and_exit(&x, &y, vel)
     };
     match entry_and_exit {
         Some(entry_and_exit) => entry_and_exit,
         None => from_span::toi_and_exit(support_span(a, b, &x, &y, vel)),
+    }
+}
+
+/// [`toi_and_exit`] for a pair with a capsule that isn't a [`RoundedPair`], out of line, by the
+/// forms it finds again: see [`with_capsule`].
+#[inline(never)]
+fn toi_and_exit_by_cores<S1, S2, T1, T2>(
+    a: Collider<'_, S1, T1>,
+    b: Collider<'_, S2, T2>,
+    vel: Vec2,
+) -> Option<(f32, f32)>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation2d,
+    T2: Transformation2d,
+{
+    let (x, y) = (Form::of(&a), Form::of(&b));
+    match entry_and_exit(&x, &y, vel) {
+        Some(entry_and_exit) => entry_and_exit,
+        None => from_span::toi_and_exit(support_span(&a, &b, &x, &y, vel)),
     }
 }
 
@@ -185,12 +215,38 @@ where
     }
     let entry = if S1::BASIC.0 && S2::BASIC.0 {
         basic_entry(&x, &y, vel)
+    } else if const { can_have_capsule::<S1, S2>() } && with_capsule(&x, &y) {
+        return match pair_with_capsule(&x, &y) {
+            Some(pair) => pair.entry(vel),
+            None => toi_by_cores(*a, *b, vel),
+        };
     } else {
         entry(&x, &y, vel)
     };
     match entry {
         Some(entry) => entry,
         None => from_span::toi(support_span(a, b, &x, &y, vel)),
+    }
+}
+
+/// [`toi`] for a pair with a capsule that isn't a [`RoundedPair`], out of line, by the forms it
+/// finds again: see [`with_capsule`].
+#[inline(never)]
+fn toi_by_cores<S1, S2, T1, T2>(
+    a: Collider<'_, S1, T1>,
+    b: Collider<'_, S2, T2>,
+    vel: Vec2,
+) -> Option<f32>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation2d,
+    T2: Transformation2d,
+{
+    let (x, y) = (Form::of(&a), Form::of(&b));
+    match entry(&x, &y, vel) {
+        Some(entry) => entry,
+        None => from_span::toi(support_span(&a, &b, &x, &y, vel)),
     }
 }
 
@@ -279,6 +335,8 @@ where
     }
     let hit = if S1::BASIC.0 && S2::BASIC.0 {
         basic_formula_hit(&x, &y, vel)
+    } else if const { can_have_capsule::<S1, S2>() } && with_capsule(&x, &y) {
+        return capsule_hit(a, b, &x, &y, vel);
     } else {
         formula_hit(&x, &y, vel)
     };
@@ -292,6 +350,119 @@ where
         point: hit.point + origin,
         ..hit
     })
+}
+
+/// [`hit`] for a pair with a capsule, whose forms are `x` and `y`: a [`RoundedPair`] by its
+/// formula, inlined, and any other out of line, by [`hit_by_cores`].
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn capsule_hit<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+    x: &Form<'_>,
+    y: &Form<'_>,
+    vel: Vec2,
+) -> Option<CastHit>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation2d,
+    T2: Transformation2d,
+{
+    let Some(pair) = pair_with_capsule(x, y) else {
+        return hit_by_cores(*a, *b, vel);
+    };
+    Some(match pair.touch(vel)? {
+        Touch::At { time, normal } => CastHit {
+            time,
+            normal,
+            point: pair_contact_point(x, y, time * vel, normal),
+        },
+        // They overlap now, touching counts: out by the shortest move.
+        Touch::Overlapping => {
+            let (normal, depth) = pair.penetration();
+            CastHit {
+                time: 0.0,
+                normal,
+                point: pair_contact_point(x, y, depth * normal, normal),
+            }
+        }
+    })
+}
+
+/// [`hit`] for a pair with a capsule that isn't a [`RoundedPair`], out of line, by the forms it
+/// finds again: see [`with_capsule`].
+#[inline(never)]
+fn hit_by_cores<S1, S2, T1, T2>(
+    a: Collider<'_, S1, T1>,
+    b: Collider<'_, S2, T2>,
+    vel: Vec2,
+) -> Option<CastHit>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation2d,
+    T2: Transformation2d,
+{
+    let (x, y) = (Form::of(&a), Form::of(&b));
+    if let Some(hit) = formula_hit(&x, &y, vel) {
+        return hit;
+    }
+    let origin = y.origin(&b);
+    let (core_a, core_b) = (x.core(&a, origin), y.core(&b, origin));
+    let hit = support_hit(core_a, core_b, radii(&x, &y), vel)?;
+    Some(CastHit {
+        point: hit.point + origin,
+        ..hit
+    })
+}
+
+/// Whether `a` or `b` is a capsule, and the other any shape.
+///
+/// Each cast takes such a pair after the basic pairs: a [`RoundedPair`], as an upright
+/// character against a level's boxes, segments and capsules, by its formula, inlined, with its
+/// contact point, and any other, as a capsule against a box turned another way, out of line, by
+/// a copy of the cast that takes the colliders and finds the forms again, as [`toi_by_cores`].
+/// In the matches on the forms, with the other pairs' arms, the loops held the cast through
+/// support functions, and the contact point was a call, `rounded_contact_point`, which took the
+/// forms by reference: at `Vec2`, a capsule's `cast` against a box took 36.3 ns, to the
+/// formula's 13.6, and takes 23.6, and its `toi` 18.2, to 10.2, and takes 13.3, with
+/// [`ball_rect_entry`].
+///
+/// `collides` and `penetrates` take a capsule's pairs in the matches still: taken first, so, they
+/// took 0.97 to 1.04 times as long, as LLVM leaves them a call either way.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn with_capsule(a: &Form<'_>, b: &Form<'_>) -> bool {
+    matches!((a, b), (Form::Rounded(..), _) | (_, Form::Rounded(..)))
+}
+
+/// [`contact_point`] for a [`RoundedPair`]'s shapes: where a point or a ball touches, or where
+/// the boxes that the two round would touch, turned the same way, once `a` has moved towards `b`,
+/// along the normal, by their radii. A capsule's point is that far out from its box's.
+///
+/// In such a pair, a capsule's box and the other's turn alike, so it takes the formula of two
+/// boxes turned the same way, [`aligned_contact_point`], inlined, and a segment as its box of no
+/// width, where [`rounded_contact_point`], a call that takes the forms by reference, picks the
+/// formula by whether they turn alike, and takes a segment by the polygons' [`facing_point`].
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn pair_contact_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec2) -> Vec2 {
+    use Form::{Ball, Point};
+    match (a, b) {
+        (_, Point(q)) => *q,
+        (Point(p), _) => *p + shift,
+        (_, Ball(q, r)) => *q + normal * *r,
+        (Ball(p, r), _) => *p + shift - normal * *r,
+        _ => {
+            let core = |form: &Form<'_>| match form {
+                Form::Rounded(rect, r) => (*rect, *r),
+                Form::Rect(rect) => (*rect, 0.0),
+                Form::Segment(segment) => (segment.as_box(), 0.0),
+                _ => unreachable!("not a box, a segment or a capsule"),
+            };
+            let ((core_a, radius_a), (core_b, radius_b)) = (core(a), core(b));
+            let shift = shift - normal * (radius_a + radius_b);
+            aligned_contact_point(&core_a, &core_b, shift) + normal * radius_b
+        }
+    }
 }
 
 /// [`hit_by_forms`], out of line, for a box and a segment that aren't two upright boxes: see
@@ -871,6 +1042,26 @@ pub(super) const fn are_box_and_segment<S1: Shape, S2: Shape>() -> bool {
         || (S1::SEGMENT.0 && !S1::BOX.0 && S2::BOX.0 && !S2::SEGMENT.0)
 }
 
+/// Whether shapes `S1` and `S2` can be a pair with a capsule, by their types: whether either is
+/// none of a point, a ball, a box and a segment, as a [`Capsule`] isn't, and a polygon.
+///
+/// Each cast takes a pair with a capsule by [`with_capsule`], after an `if` on this, in an
+/// inline `const`, so that rustc leaves the test out of the code of every other pair. Taken by
+/// the test alone, which LLVM folds away for those pairs, it moved the loops of a point's and a
+/// ball's casts against a segment. A [`Shape2d`] or a game's own shape, which can be any, takes
+/// the matches on the forms, as before: with the capsule's path in the casts of two `Shape2d`s,
+/// whose loops hold every pair's code, the basic pairs among them took 0.72 to 1.11 times their
+/// time.
+///
+/// [`Capsule`]: crate::shape::Capsule
+/// [`Shape2d`]: crate::shape::Shape2d
+const fn can_have_capsule<S1: Shape, S2: Shape>() -> bool {
+    const fn is_one<S: Shape>() -> bool {
+        !S::BASIC.0 && !S::BOX.0 && !S::SEGMENT.0
+    }
+    is_one::<S1>() || is_one::<S2>()
+}
+
 /// A collider in world space, in a form with exact casts if it has one.
 pub(super) enum Form<'a> {
     Point(Vec2),
@@ -1106,6 +1297,14 @@ impl RoundedPair {
         } else {
             ball_rect_touch(self.point, self.radius, &self.rect, vel)
         }
+    }
+
+    /// When `a`, moving at `vel`, first touches `b` from now on, as [`touch`](Self::touch) finds
+    /// it.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn entry(&self, vel: Vec2) -> Option<f32> {
+        let vel = if self.swapped { -vel } else { vel };
+        ball_rect_entry(self.point, self.radius, &self.rect, vel)
     }
 
     /// When `a`, moving at `vel`, first touches `b` from now on, as [`touch`](Self::touch)
@@ -1932,6 +2131,37 @@ fn ball_rect_touch(center: Vec2, radius: f32, rect: &Rect, vel: Vec2) -> Option<
 }
 
 /// When a ball at `center`, moving at `vel`, first touches `rect` from now on, as
+/// [`ball_rect_touch`] finds it.
+///
+/// A ball in the rounded box already touches it at 0, by a select: [`ball_rect_touch`] branches
+/// first on whether it is in it, as its normal needs, and a ball and a box, or a capsule and a
+/// box, overlap in about two of the benchmarks' pairs in five. Moving, a ball in it has entered
+/// the widened box at 0, so only the corners' disks need the test, which a ball in one skips.
+/// So a capsule's `toi` against a box or a capsule, and a ball's against a capsule, take 0.81 to
+/// 0.86 times as long as by [`ball_rect_touch`]: a capsule's against a box 13.3 ns at `Vec2`, to
+/// the formula's 10.2.
+/// [`ball_rect_entry_and_exit`] took as long by the same select.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn ball_rect_entry(center: Vec2, radius: f32, rect: &Rect, vel: Vec2) -> Option<f32> {
+    let half = rect.half;
+    let (p, vel) = rect.in_frame(center, vel);
+    // As `collides` has it, so that casts at rest agree with it.
+    let inside = in_rounded_aabb(p, half, radius);
+    if is_at_rest(vel) {
+        return inside.then_some(0.0);
+    }
+    let Some((entry, _)) = point_aabb_entry(p, half + radius, vel) else {
+        // In the rounded box only by rounding, on its side.
+        return inside.then_some(0.0);
+    };
+    let q = p + vel * entry;
+    if !inside & (q.x.abs() > half.x) & (q.y.abs() > half.y) {
+        return Some(point_ball_entry_and_exit(p - half.copysign(q), radius, vel)?.0);
+    }
+    Some(select_unpredictable(inside, 0.0, entry))
+}
+
+/// When a ball at `center`, moving at `vel`, first touches `rect` from now on, as
 /// [`ball_rect_touch`] finds it, and when it last does.
 ///
 /// Its center leaves the rounded box as it enters it, the other way round: where it leaves the
@@ -2166,9 +2396,9 @@ fn project(vertices: &[Vec2], axis: Vec2) -> (f32, f32) {
 /// capsule's pair by this. Until #82, the basic pairs took the same matches, and how this was
 /// written moved their loops: with both in one match, LLVM laid out the loop of 2D ball–box
 /// `cast` under `Transform2d` otherwise, though it takes neither, and it took 23.5 ns instead
-/// of 23.1, as with this a method of `RoundedPair`, or a function named `capsule_pair` or
-/// `with_capsule`. They have a path of their own since, with none of this: renaming it left
-/// their loops as they were.
+/// of 23.1, as with this a method of `RoundedPair`, or a function of another name. They have a
+/// path of their own since, with none of this: renaming it left their loops as they were. The
+/// casts take a capsule's pairs by this before the matches, by [`with_capsule`].
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn pair_with_capsule(a: &Form<'_>, b: &Form<'_>) -> Option<RoundedPair> {
     use Form::{Ball, Point, Rounded};

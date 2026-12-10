@@ -847,6 +847,44 @@ A polygon's contact point, where the facing sides miss (agent, 8 Dec 2026, #148)
   `move_and_slide` 0.993 to 1.004, but a box's on 16 tiles, 1.021 in five runs, whose code is
   `main`'s, 464 bytes further on: 16 bytes into a cache line, where `main`'s starts on one.
 
+A 2D capsule's casts, inlined (agent, 10 Dec 2026, #152):
+
+- Each cast takes a pair with a capsule after the basic pairs, by `with_capsule`, as 3D's casts
+  do since #139: a `RoundedPair` by the formula of a ball against a box, with its contact point
+  by the formula of two boxes turned the same way, inlined, and any other pair with a capsule out
+  of line, by copies of the casts that take the colliders and find the forms again, the
+  `*_by_cores`. In the matches on the forms, the loops held the cast through support functions,
+  and the contact point was a call that took the forms by reference. At `Vec2`, a capsule's
+  `cast` against a box, a segment or a capsule takes 0.52 to 0.68 times its time, 1.33 to 1.74
+  times the formula's, from 2.31 to 2.67, and its `toi` and `toi_and_exit` 0.74 to 0.97. Turned
+  another way, through support functions, the pairs take 1.01 to 1.05 times as long, for the
+  forms found again.
+- `toi` takes whether the ball is in the rounded box by a select, `ball_rect_entry`, as about two
+  pairs in five overlap, where `ball_rect_touch` branches on it for the normal: 0.81 to 0.86
+  times as long. `toi_and_exit` took as long by the same select, and so did its basic pair, a ball
+  against a box, which shares `ball_rect_entry_and_exit`.
+- Only where the shapes' types can be a capsule, by an `if` in an inline `const`,
+  `can_have_capsule`, which a `Shape2d` and a game's own shapes, which can be any, leave false:
+  they take the matches, as before. With the capsule's path in the casts of two `Shape2d`s, whose
+  loops hold every pair's code, the basic pairs among them took 0.72 to 1.11 times their time. By
+  `with_capsule` alone, which LLVM folds away for the other pairs, a point's and a ball's casts
+  against a segment moved.
+- `hit`'s path through support functions stays written out in it: as a function of its own,
+  `#[inline(always)]`, which `hit_by_cores` shared, it moved three of the basic pairs' loops,
+  point–box `cast` and ball–box's under `Transform2d`.
+- `collides` and `penetrates` are as they were. Taken first by `with_capsule`, they took 0.97 to
+  1.04 times as long, as LLVM leaves them a call either way, and forced inline for a capsule's
+  pairs, by an `if const` in `Collider::collides`, as long, and `penetrates` up to 1.13 times: their
+  time is the capsule's form, not the call. `llvm-mca` puts the loop of a capsule's inlined
+  `collides` against a box at 11.4 cycles a pass, to the formula's 5.7, where they take 22 and 7.
+  Forced inline all the way, through `generic::collides`, it inlined box–box `collides` under
+  `Transform2d` and moved ten of the basic pairs' loops, as in #94. Testing whether the capsule is
+  one point and whether its segment lies along an axis by one bitmask, as 3D does, made
+  `collides` 0.95 to 0.97 times as long, and two capsules' `toi` 1.10.
+- The basic pairs' loops, the segments' and `enums2d`'s are `main`'s: only 24 of `segments2d`'s
+  moved, the casts of a capsule's pairs. `move_and_slide` takes the grown pair's `touch`, for its
+  normal, and times as on `main`.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 
