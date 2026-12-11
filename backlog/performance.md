@@ -18,8 +18,8 @@ up.
   exit, or an overlap test, is needed only when the entry is in the past, to tell shapes that
   overlap now from shapes left behind. That is a 2D ball against a polygon, and any shape
   without a formula, as a ball under an uneven scale or a shape of the game's own (API review,
-  #57). In `polyhedra3d` (#120), two rocks' `toi` takes as long as their `toi_and_exit`, 1.92 µs
-  at `Vec3`, 3.8 times parry's 0.50: since #121, the other flat shapes' pairs with a polyhedron
+  #57). In `polyhedra3d` (#120), two rocks' `toi` takes as long as their `toi_and_exit`, 1.48 µs
+  at `Vec3` (#154), 3.0 times parry's 0.50: since #121, the other flat shapes' pairs with a polyhedron
   take the separating axis test, but for two of more than about 7 vertices each.
 - Two polyhedra of more than about 7 vertices each, as two rocks, go through the support
   functions: the separating axis test takes every pair of an edge direction of each, about 2200

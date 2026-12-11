@@ -151,17 +151,17 @@
   take up to 1.3 ns longer than before #87, for its test. A test of their own, as two turned
   boxes have (#72, #67), could give them a formula.
 - A 2D capsule against a shape turned another way, or a polygon, casts through support
-  functions (#76): against a box, `toi` takes 317 ns and `cast` 607, against parry's 652 and
-  654, against a capsule 306 and 554, against 973 and 944, and against a segment 305 and 459,
-  against 527 and 534. `collides` and `penetrates` take the separating axis test, 70 and 134 ns
+  functions (#76): against a box, `toi` takes 319 ns and `cast` 604, against parry's 652 and
+  654, against a capsule 302 and 532, against 973 and 944, and against a segment 299 and 461,
+  against 527 and 534 (#154). `collides` and `penetrates` take the separating axis test, 70 and 134 ns
   against a box (#85). A test of their own, as two turned boxes have (#72), could give them a
   formula.
 - A 3D capsule against a box, a segment or a capsule turned another way (#77): `collides` and
   `penetrates` against a box take 409 and 405 ns, against parry's 333 and 2481, by GJK's
   distance where the segment is outside the box, and the casts go through support functions:
-  against a box, `toi` takes 1471 ns and `cast` 2441, against parry's 3058 and 3089, against a
-  capsule 997 and 1473, against 5492 and 5450, and against a segment 758 and 880, against 1479
-  and 1449 (#85). A test of their own, as two turned boxes have (#67), could give them a
+  against a box, `toi` takes 1208 ns and `cast` 2007, against parry's 3058 and 3089, against a
+  capsule 905 and 1344, against 5492 and 5450, and against a segment 669 and 794, against 1479
+  and 1449 (#85, #154). A test of their own, as two turned boxes have (#67), could give them a
   formula.
 - A rounded pair's contact point, where the corners of its cores that face each other along the
   normal miss, is the middle of where they are nearest: at rest, the way out is off by up to the
@@ -208,7 +208,7 @@
 
 ## Done
 
-- The GJK ray cast keeps the support point it finds from where it stands, as GJK has it: two boxes with only a support function, turned different ways, part where they do, where the cast stalled 6.5e-5 from a face it runs nearly along, and they parted 0.06 late (#154)
+- The GJK ray cast keeps the support point it finds from where it stands, as GJK has it: two boxes with only a support function, turned different ways, part where they do, where the cast stalled 6.5e-5 from a face it runs nearly along, and they parted 0.06 late; and the casts through support functions take 0.80 to 0.99 times their time, as each step looks at fewer faces (#154)
 - Released 0.7.18 on crates.io, which breaks nothing: a 2D capsule's casts take its formula inline, its `cast` against a box, a segment or a capsule 0.52 to 0.68 times its time at `Vec2` (#152) (#153)
 - A 2D capsule's casts take its formula inline, with its contact point, and `toi` whether the ball is in the rounded box by a select: at `Vec2`, a capsule's `cast` against a box, a segment or a capsule takes 0.52 to 0.68 times its time, and `toi` and `toi_and_exit` 0.74 to 0.97 (#152)
 - The platformer's one-way platforms, which the character jumps up through and lands on: a platform is an obstacle only once the character's bottom, by `bounding_box`, is no lower than its top, a filter of one line, and the base layer needs nothing more (#151)

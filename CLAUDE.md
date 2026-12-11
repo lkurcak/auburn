@@ -902,6 +902,11 @@ The ray cast's new point (agent, 11 Dec 2026, #154):
   million in all, in 2D and 3D, turned any way and moving any way too, no answer is off by more
   than 1e-3 of the shapes' size, as on `main`, and two fewer differ from the separating axis
   test's by a graze within the cast's rounding.
+- Every benchmark's pairs get `main`'s answers, and two rocks' casts take as many steps, but each
+  step looks at fewer faces: three of a tetrahedron's four, and two of a triangle's three edges.
+  So the 3D casts through support functions take 0.80 to 0.93 times `main`'s time, two rocks'
+  `toi` 1.48 µs at `Vec3`, from 1.86, and a capsule's against a box turned another way 1.21, from
+  1.48, and 2D's 0.95 to 0.99. Every benchmark's loop is `main`'s, and the basic pairs' callees.
 
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
