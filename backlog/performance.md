@@ -42,6 +42,15 @@ up.
   and a ball took 146 ns against 21 before it had a formula (benchmarks under load, 28 Nov
   2026). Each support call turns the direction and the point by the quaternion. Since #67, only
   shapes without a formula go through it.
+- `settle`, the GJK distance, looks at every face of its simplex after each new point, as the
+  ray cast did before #154. Looking only at the new point's faces, as the ray cast does, took a
+  3D capsule's `collides` and `penetrates` against a turned box 320 ns, to 340, and a ball's and
+  a capsule's against a polyhedron 0.96 to 0.99 times their time, and moved no other benchmark
+  by more than 1.3% (tenth review). But where rounding takes it back to the face across from the
+  new point, as in 1 to 2% of its calls in 3D's suite, that face is the nearer, by up to 7.8e-4 of
+  the distance and 6.9e-4 rad, and it stops there with its answer: so it would go back to the
+  simplex it had where none of the new faces is nearer, which the test that stops it finds out
+  anyway.
 - 3D EPA looks for the closest face by scanning every face, removed ones too; a heap would
   do. Balls take 20 to 60 iterations to converge, and 2.6% of the randomized cases stopped at
   the cap of 64. Built-in balls no longer go through it, only those under an uneven scale or
