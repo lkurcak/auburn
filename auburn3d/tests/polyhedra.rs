@@ -449,3 +449,99 @@ fn a_wedge_s_face_meets_an_edge_whose_corner_is_past_it() {
     let vel = Vec3::new(0.0, 8.5432205, 0.0);
     touches_on_both(&a, at, &b, b_at, vel, 0.12397754);
 }
+
+/// As [`touches_on_both`], and across its normal: once `a` has moved to where they touch, they are
+/// apart along it by no less than -1e-5, as no plane across it keeps them apart otherwise.
+#[track_caller]
+fn touches_across_its_normal<S1: Shape, S2: Shape>(
+    a: &S1,
+    at: Transform3d,
+    b: &S2,
+    b_at: Transform3d,
+    vel: Vec3,
+    time: f32,
+) {
+    touches_on_both(a, at, b, b_at, vel, time);
+    let hit = a.at(&at).cast(&b.at(&b_at), vel).unwrap();
+    let moved = at.with_translation(at.translation + vel * hit.time);
+    let n = hit.normal;
+    let apart = a.at(&moved).support(-n).dot(n) - b.at(&b_at).support(n).dot(n);
+    assert!(apart > -1e-5, "apart by {apart:e}: {hit:?}");
+}
+
+/// The capsule's side touches the polyhedron's edge, which it lies nearly along, beside its end.
+/// Its end touches it a rounding later, with a normal turned by about the square root of that,
+/// and rounding put it first: the plane across its normal, 7e-4 rad off, cut 2.4e-3 into them.
+#[test]
+fn a_capsule_s_side_touches_an_edge_it_lies_nearly_along() {
+    let a = Capsule::new(
+        Vec3::new(-0.30123574, -2.0396812, 0.46512204),
+        Vec3::new(1.0174091, 1.0910861, 0.7065448),
+        0.40064844,
+    );
+    let at = Transform3d::from_translation(Vec3::new(-2.2888331, -1.8101209, 2.2762775));
+    let b = Poly3d::new([
+        Vec3::new(-0.5956774, -0.174429, 2.303681),
+        Vec3::new(-0.9375595, 0.45568958, 3.193246),
+        Vec3::new(0.89215326, -1.5361912, -2.6246629),
+        Vec3::new(2.293621, -0.4245802, -2.253165),
+        Vec3::new(-0.5580956, 0.5789838, 3.4027033),
+    ]);
+    let b_at = Transform3d::from_translation(Vec3::new(-0.9996958, 1.061029, -0.39354753));
+    let vel = Vec3::new(2.6549864, 5.5166626, -4.445352);
+    touches_across_its_normal(&a, at, &b, b_at, vel, 0.3444202);
+}
+
+/// As above, with the polyhedron moving, and its corner touching the capsule's side a rounding
+/// before its edge does: the plane across the normal, 1e-3 rad off, cut 3.7e-3 into them.
+#[test]
+fn a_capsule_s_side_touches_an_edge_beside_its_corner() {
+    let a = Poly3d::new([
+        Vec3::new(-2.7708418, -0.8424357, -1.4465971),
+        Vec3::new(-2.6264095, 0.3656883, 2.4333153),
+        Vec3::new(2.2739227, -2.8611453, 1.9940535),
+        Vec3::new(3.274231, -2.688458, 0.19820458),
+    ]);
+    let at = Transform3d::from_translation(Vec3::new(-2.436528, -0.24554539, 1.7973671))
+        .with_scale(0.7974647);
+    let b = Capsule::new(
+        Vec3::new(1.4087344, -0.0903953, 1.1086886),
+        Vec3::new(-0.5125679, -1.0224192, -0.5459567),
+        0.27159882,
+    );
+    let b_at = Transform3d::from_translation(Vec3::new(0.6408241, -0.7504406, 1.012949))
+        .with_scale(1.613378);
+    let vel = Vec3::new(0.0, 0.0, -3.3179939);
+    touches_across_its_normal(&a, at, &b, b_at, vel, 0.3154108);
+}
+
+/// The polyhedron is a sliver, two of whose faces meet at an edge at 0.047 rad, and the capsule
+/// comes down onto that edge across one of them. Moved back across that face's slab, widened by a
+/// rounding, its segment met it past the edge, by the rounding over the angle, and the point was
+/// 3.3e-3 outside the polyhedron.
+#[test]
+fn a_capsule_comes_down_onto_a_sliver_s_sharp_edge() {
+    let a = Poly3d::new([
+        Vec3::new(2.611186, -1.4636726, -2.0194142),
+        Vec3::new(2.7057157, -1.322917, -2.0577917),
+        Vec3::new(2.0424733, -2.7920566, 0.6245706),
+        Vec3::new(-2.6266146, 1.9849639, -1.6361951),
+    ]);
+    let at = Transform3d::from_translation(Vec3::new(-2.059448, -2.352017, 2.18498))
+        .with_rotation(Quat::from_xyzw(
+            0.23051892, -0.6375029, 0.20702833, -0.7054009,
+        ))
+        .with_scale(2.3331256);
+    let b = Capsule::new(
+        Vec3::new(1.2445601, 0.55718505, 0.060408056),
+        Vec3::new(-1.7777094, 0.55718505, 0.060408056),
+        1.4420624,
+    );
+    let b_at = Transform3d::from_translation(Vec3::new(-0.8406706, 0.48997307, -2.0875626))
+        .with_rotation(Quat::from_xyzw(
+            0.46380195, -0.5455541, 0.09703892, -0.6912611,
+        ))
+        .with_scale(2.6367881);
+    let vel = Vec3::new(3.3886368, 7.445967, -9.869115);
+    touches_across_its_normal(&a, at, &b, b_at, vel, 0.09787343);
+}
