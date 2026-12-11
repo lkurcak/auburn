@@ -16,7 +16,7 @@ fn near_span(got: Option<(f32, f32)>, want: (f32, f32)) -> bool {
 
 const X5: Vec3 = Vec3::new(5.0, 0.0, 0.0);
 
-// Known bugs.
+// Fixed bugs.
 
 /// A box with only a support function, so that its casts go through the support functions.
 struct Crate(Vec3);
@@ -27,18 +27,42 @@ impl Shape for Crate {
     }
 }
 
-/// The GJK ray cast stalls short of the set for two boxes turned different ways, and takes what
-/// it reached for the exit: 0.4796, 0.06 further along the path than where they part. Found by
-/// the randomized suite at 1000 times the cases, for two `Box3d`s, which have the separating
-/// axis test now: see `turned_boxes_part_where_they_do`.
+/// The GJK ray cast stalled short of the set for two boxes turned different ways, and took what
+/// it reached for the exit: 0.4796, 0.06 further along the path than where they part. The ray
+/// runs 6.5e-5 from a face of their Minkowski difference, at 1.1e-3 rad to it, and the simplex
+/// went back to a triangle that reaches across the set beside that face, as near by rounding as
+/// the one on it with the new point, and whose normal is 5e-4 rad off. Found by the randomized
+/// suite at 1000 times the cases, for two `Box3d`s, which have the separating axis test now: see
+/// `turned_boxes_part_where_they_do`.
 #[test]
-#[ignore = "backlog/ray-cast-near-miss.md"]
 fn ray_cast_parts_turned_boxes_where_they_do() {
     let (a, ta, b, tb, vel) = parting_boxes();
     let r = Crate(a.half_size)
         .at(&ta)
         .toi_and_exit(&Crate(b.half_size).at(&tb), vel);
     assert!(near_span(r, (0.0, 0.469_951)), "{r:?}");
+}
+
+/// The same stall, found among 20 million pairs of a box turned by a quarter turn, as above,
+/// and one turned any way, moving along an axis: 16.777, where they part at 15.942, 0.092
+/// further along the path.
+#[test]
+fn ray_cast_parts_a_box_turned_by_a_quarter_turn_where_they_do() {
+    let a = Crate(Vec3::new(1.594_218, 1.498_185_4, 0.549_445_8));
+    let ta = Transform3d {
+        translation: Vec3::new(0.044_409_275, -0.837_713_7, 0.261_143_2),
+        rotation: Quat::from_xyzw(-0.227_092_1, -0.737_215_16, 0.563_674_7, -0.295_320_03),
+        scale: 1.0,
+    };
+    let b = Crate(Vec3::new(1.268_111_5, 1.227_741_8, 0.299_092_17));
+    let tb = Transform3d {
+        translation: Vec3::new(-2.849_666, -1.039_823_8, -0.601_810_93),
+        rotation: Quat::from_xyzw(0.0, 0.0, 0.707_106_77, 0.707_106_77),
+        scale: 1.0,
+    };
+    let vel = Vec3::new(0.0, -0.109_715_46, 0.0);
+    let r = a.at(&ta).toi_and_exit(&b.at(&tb), vel);
+    assert!(near_span(r, (0.0, 15.942_11)), "{r:?}");
 }
 
 /// The boxes of [`ray_cast_parts_turned_boxes_where_they_do`], and how the first moves.
@@ -57,8 +81,6 @@ fn parting_boxes() -> (Box3d, Transform3d, Box3d, Transform3d, Vec3) {
     };
     (a, ta, b, tb, Vec3::new(-6.136_607_6, -0.0, 0.0))
 }
-
-// Fixed bugs.
 
 /// Two boxes turned different ways went through the GJK ray cast, which stalled short of the set
 /// and took what it reached for the exit: 0.4796, 0.06 further along the path than where they

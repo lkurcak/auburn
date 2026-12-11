@@ -183,7 +183,7 @@ fn first_along(
         }
     };
     // From `x` to the point of the simplex nearest to it.
-    let mut near = simplex.nearest(x);
+    let mut near = simplex.nearest(x, false);
     for _ in 0..RAY_CAST_MAX_ITERATIONS {
         let distance = near.length();
         // `x` is at most this far outside the rounded set, along `near`.
@@ -218,7 +218,12 @@ fn first_along(
         let known = simplex.points[..simplex.len].contains(&p.at);
         let previous = (simplex.len, simplex.points);
         simplex.push(p);
-        near = simplex.nearest(x);
+        // A new point found from the same `x` is nearer than the simplex along `near`, so
+        // without rounding, the part of the new simplex nearest to `x` has it as a corner.
+        // Rounding can make the simplex as it was as near, as when it reaches across the set
+        // close to a face that the ray runs nearly along: its way to the set is then off by
+        // more than the angle the ray meets the face at, and the steps along it go nowhere.
+        near = simplex.nearest(x, t == before.0 && !known);
         // Without rounding, each step either moves `x` or brings the simplex closer to it.
         // With it, a step can leave the simplex no closer with a new point in it, and the next
         // step, from there, gets on. One that adds a point it had, or leaves it as it was,
@@ -344,7 +349,7 @@ impl Simplex {
     /// far as rounding lets it tell: for a polytope, once the support point it finds is one it
     /// has.
     fn settle(&mut self, support: impl Fn(Vec3) -> Point, x: Vec3) -> Vec3 {
-        let mut near = self.nearest(x);
+        let mut near = self.nearest(x, false);
         for _ in 0..GJK_MAX_ITERATIONS {
             if near == Vec3::ZERO {
                 break;
@@ -357,7 +362,7 @@ impl Simplex {
             }
             self.push(p);
             let before = near.length_squared();
-            near = self.nearest(x);
+            near = self.nearest(x, false);
             if near.length_squared() >= before {
                 break;
             }
@@ -382,20 +387,25 @@ impl Simplex {
 
     /// The vector from `x` to the point of the simplex's hull nearest to it. Drops the points
     /// not needed to hold that point, unless the hull holds `x`, where it returns zero.
-    fn nearest(&mut self, x: Vec3) -> Vec3 {
+    ///
+    /// With `new`, the last point pushed is nearer than the simplex was, and the face across
+    /// from it, which the simplex was, isn't taken: only the parts of the faces that have it as a
+    /// corner, and the inside of a triangle.
+    fn nearest(&mut self, x: Vec3, new: bool) -> Vec3 {
         let q = self.points.map(|p| p - x);
         let (near, part) = match self.len {
             1 => return q[0],
             2 => self.nearest_on_edge(q, 0, 1),
-            3 => self.nearest_on_triangle(q, [0, 1, 2]),
+            3 => self.nearest_on_triangle(q, [0, 1, 2], new),
             _ => {
                 let tolerance = RELATIVE_TOLERANCE * self.size(x);
                 if contains_origin(q, tolerance.max(self.rounding(x, 0.0))) {
                     return Vec3::ZERO;
                 }
-                FACES
-                    .map(|[i, j, k, _]| self.nearest_on_triangle(q, [i, j, k]))
-                    .into_iter()
+                // The first face is the one across from the last corner.
+                FACES[usize::from(new)..]
+                    .iter()
+                    .map(|&[i, j, k, _]| self.nearest_on_triangle(q, [i, j, k], false))
                     .min_by(|a, b| a.0.length_squared().total_cmp(&b.0.length_squared()))
                     .expect("a tetrahedron has faces")
             }
@@ -405,8 +415,14 @@ impl Simplex {
     }
 
     /// The point nearest to the origin on the triangle of `q`'s points at `corners`, the
-    /// simplex's points seen from `x`, and the fewest of those points that hold it.
-    fn nearest_on_triangle(&self, q: [Vec3; 4], corners: [usize; 3]) -> (Vec3, Self) {
+    /// simplex's points seen from `x`, and the fewest of those points that hold it. With
+    /// `skip_first`, it leaves out the edge between the first two corners.
+    fn nearest_on_triangle(
+        &self,
+        q: [Vec3; 4],
+        corners: [usize; 3],
+        skip_first: bool,
+    ) -> (Vec3, Self) {
         let [i, j, k] = corners;
         let normal = (q[j] - q[i]).cross(q[k] - q[i]);
         let normal_squared = normal.length_squared();
@@ -420,9 +436,9 @@ impl Simplex {
             let near = normal * (normal.dot(q[i]) / normal_squared);
             return (near, self.of(&corners));
         }
-        [(i, j), (j, k), (k, i)]
-            .map(|(a, b)| self.nearest_on_edge(q, a, b))
-            .into_iter()
+        [(i, j), (j, k), (k, i)][usize::from(skip_first)..]
+            .iter()
+            .map(|&(a, b)| self.nearest_on_edge(q, a, b))
             .min_by(|a, b| a.0.length_squared().total_cmp(&b.0.length_squared()))
             .expect("a triangle has edges")
     }

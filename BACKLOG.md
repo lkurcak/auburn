@@ -52,9 +52,6 @@
   uneven bevy scale or a custom curved shape, in 2D and 3D: the normal comes from the ray
   cast's last separating line or plane, so at a curved contact it can be off by about the
   square root of the cast's tolerance. The randomized suites sample no such shape.
-- [3D ray cast stalls short of the set](backlog/ray-cast-near-miss.md): two boxes with only a
-  support function, turned different ways, part 0.06 late, as two `Box3d`s did at 1000 times
-  the cases before they had the separating axis test (#67).
 - `penetrates` through EPA, for a ball under an uneven scale or a curved shape of the game's
   own, is off on the curve by about the square root of EPA's tolerance: up to 3e-3 rad in 2D.
   A ball could go as its center and radius, as the casts do.
@@ -211,6 +208,7 @@
 
 ## Done
 
+- The GJK ray cast keeps the support point it finds from where it stands, as GJK has it: two boxes with only a support function, turned different ways, part where they do, where the cast stalled 6.5e-5 from a face it runs nearly along, and they parted 0.06 late (#154)
 - Released 0.7.18 on crates.io, which breaks nothing: a 2D capsule's casts take its formula inline, its `cast` against a box, a segment or a capsule 0.52 to 0.68 times its time at `Vec2` (#152) (#153)
 - A 2D capsule's casts take its formula inline, with its contact point, and `toi` whether the ball is in the rounded box by a select: at `Vec2`, a capsule's `cast` against a box, a segment or a capsule takes 0.52 to 0.68 times its time, and `toi` and `toi_and_exit` 0.74 to 0.97 (#152)
 - The platformer's one-way platforms, which the character jumps up through and lands on: a platform is an obstacle only once the character's bottom, by `bounding_box`, is no lower than its top, a filter of one line, and the base layer needs nothing more (#151)
@@ -220,4 +218,3 @@
 - Released 0.7.16 on crates.io, which breaks nothing: a polyhedron's cast puts its contact point on both shapes, where it was up to 0.81 outside them (#146) (#147)
 - A polyhedron's cast puts its contact point on both shapes where the faces, edges or corners that face each other along the normal miss each other by a rounding: at `b`'s point nearest `a`, by GJK. The three casts of 3D's suite at 100 times the cases that put it up to 0.81 outside them pass (#146)
 - The ninth review, of the API and the choices since #133: no public item since 0.7.11, and 0.8.0 not due; #134 to #141 hold, and on 0.7.15 the city's walker takes 0.21 times its time on the Highlands' slopes; a polyhedron's cast's contact point goes under Now (#145)
-- Released 0.7.15 on crates.io, which breaks nothing: a point or a ball against a 3D capsule, and two upright capsules, by a capsule's own formula, 0.61 to 0.89 times their time at `Vec3`, and a ball against a segment along an axis 0.74 to 0.84 (#141) (#142)

@@ -885,6 +885,24 @@ A 2D capsule's casts, inlined (agent, 10 Dec 2026, #152):
   moved, the casts of a capsule's pairs. `move_and_slide` takes the grown pair's `touch`, for its
   normal, and times as on `main`.
 
+The ray cast's new point (agent, 11 Dec 2026, #154):
+
+- A step of the GJK ray cast that leaves the ray's point where it was and finds a new support
+  point looks for the simplex's part nearest the point only among the faces that have the new
+  point as a corner, and the inside of a triangle: never the face across from it, which the
+  simplex was. That is GJK's own rule, which holds without rounding anyway, in 2D and 3D.
+- Two boxes with only a support function, turned different ways, parted 0.06 late: the ray runs
+  6.5e-5 from a face of their Minkowski difference, at 1.1e-3 rad to it, and the simplex went back
+  to a triangle that reaches across the set beside the face, as near by rounding, whose normal is
+  5e-4 rad off. Its steps along that went nowhere, and the stall's tolerance, 1e-3 of the set's
+  size, took what it had reached. The cast steps along the face's own normal now, and they part
+  within 8e-6 of where they do along the path.
+- Among 20 million pairs of such boxes, one turned by a quarter turn and moving along an axis, the
+  cast stalled on `main` on one more, which parted 0.092 late, and stalls on none now. On 80
+  million in all, in 2D and 3D, turned any way and moving any way too, no answer is off by more
+  than 1e-3 of the shapes' size, as on `main`, and two fewer differ from the separating axis
+  test's by a graze within the cast's rounding.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 
