@@ -223,6 +223,7 @@
 
 ## Done
 
+- Released 0.7.21 on crates.io, which breaks nothing: a capsule's cast against a polyhedron puts its normal and its point on both shapes, where 11 cases of 3D's randomized suite at 1000 times the cases had them off by about 1e-3 of their size (#159)
 - A capsule's cast against a polyhedron puts its normal and its point on both shapes, within about 1e-6 of their size, where 11 cases of 3D's randomized suite at 1000 times the cases had them off by about 1e-3 of it: where its side touches an edge it lies nearly along, rounding put the touch of its end or the edge's corner first, with a normal up to 1e-3 rad off; and a sliver's face's slab, widened by a rounding, reached past the sharp edge beside it, and took the point there
 - Released 0.7.20 on crates.io, which breaks nothing: a capsule at rest against a 3D box turned another way, its segment outside the box, touches it at the box's point nearest the segment, where the cast put the point 1.27 outside the capsule (#157)
 - A capsule at rest against a 3D box turned another way, its segment outside the box, touches it at the box's point nearest the segment, by GJK, where the cast put the point 1.27 outside the capsule: GJK's normal, 4e-5 rad off, took the box's edge that the segment crosses for its corner
@@ -232,4 +233,3 @@
 - Released 0.7.18 on crates.io, which breaks nothing: a 2D capsule's casts take its formula inline, its `cast` against a box, a segment or a capsule 0.52 to 0.68 times its time at `Vec2` (#152) (#153)
 - A 2D capsule's casts take its formula inline, with its contact point, and `toi` whether the ball is in the rounded box by a select: at `Vec2`, a capsule's `cast` against a box, a segment or a capsule takes 0.52 to 0.68 times its time, and `toi` and `toi_and_exit` 0.74 to 0.97 (#152)
 - The platformer's one-way platforms, which the character jumps up through and lands on: a platform is an obstacle only once the character's bottom, by `bounding_box`, is no lower than its top, a filter of one line, and the base layer needs nothing more (#151)
-- The platformer's character slides down a wall slower only while the wall is beside its lower half, as a jump off it needs: below the foot of a wall that hangs down, it falls as in the air, though it pushes against the wall with its upper half (#150)
