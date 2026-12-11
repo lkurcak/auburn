@@ -182,7 +182,7 @@ fn first_along(
         }
     };
     // From `x` to the point of the simplex nearest to it.
-    let mut near = simplex.nearest(x);
+    let mut near = simplex.nearest(x, false);
     for _ in 0..RAY_CAST_MAX_ITERATIONS {
         let distance = near.length();
         // `x` is at most this far outside the rounded set, along `near`.
@@ -217,7 +217,12 @@ fn first_along(
         let known = simplex.points[..simplex.len].contains(&p.at);
         let previous = (simplex.len, simplex.points);
         simplex.push(p);
-        near = simplex.nearest(x);
+        // A new point found from the same `x` is nearer than the simplex along `near`, so
+        // without rounding, the part of the new simplex nearest to `x` has it as a corner.
+        // Rounding can make the simplex as it was as near, as when it reaches across the set
+        // close to a side that the ray runs nearly along: its way to the set is then off by
+        // more than the angle the ray meets the side at, and the steps along it go nowhere.
+        near = simplex.nearest(x, t == before.0 && !known);
         // Without rounding, each step either moves `x` or brings the simplex closer to it.
         // With it, a step can leave the simplex no closer with a new point in it, and the next
         // step, from there, gets on. One that adds a point it had, or leaves it as it was,
@@ -295,7 +300,7 @@ impl Simplex {
     /// far as rounding lets it tell: for a polygon, once the support point it finds is one it
     /// has.
     fn settle(&mut self, support: impl Fn(Vec2) -> Point, x: Vec2) -> Vec2 {
-        let mut near = self.nearest(x);
+        let mut near = self.nearest(x, false);
         for _ in 0..GJK_MAX_ITERATIONS {
             if near == Vec2::ZERO {
                 break;
@@ -308,7 +313,7 @@ impl Simplex {
             }
             self.push(p);
             let before = near.length_squared();
-            near = self.nearest(x);
+            near = self.nearest(x, false);
             if near.length_squared() >= before {
                 break;
             }
@@ -333,7 +338,10 @@ impl Simplex {
 
     /// The vector from `x` to the point of the simplex's hull nearest to it. Drops the points
     /// not needed to hold that point, unless the hull holds `x`, where it returns zero.
-    fn nearest(&mut self, x: Vec2) -> Vec2 {
+    ///
+    /// With `new`, the last point pushed is nearer than the simplex was, and the edge across
+    /// from it, which the simplex was, isn't taken: only the edges that have it as a corner.
+    fn nearest(&mut self, x: Vec2, new: bool) -> Vec2 {
         let q = self.points.map(|p| p - x);
         match self.len {
             1 => q[0],
@@ -348,7 +356,8 @@ impl Simplex {
                 if inside {
                     return Vec2::ZERO;
                 }
-                let edges = [(0, 1), (1, 2), (2, 0)].map(|(i, j)| {
+                // The first edge is the one across from the last corner.
+                let edges = [(0, 1), (1, 2), (2, 0)][usize::from(new)..].iter().map(|&(i, j)| {
                     let mut edge = Simplex {
                         points: self.points,
                         on_b: self.on_b,
@@ -358,7 +367,6 @@ impl Simplex {
                     (near, edge)
                 });
                 let (near, edge) = edges
-                    .into_iter()
                     .min_by(|a, b| a.0.length_squared().total_cmp(&b.0.length_squared()))
                     .expect("a triangle has edges");
                 *self = edge;

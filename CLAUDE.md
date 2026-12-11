@@ -885,6 +885,29 @@ A 2D capsule's casts, inlined (agent, 10 Dec 2026, #152):
   moved, the casts of a capsule's pairs. `move_and_slide` takes the grown pair's `touch`, for its
   normal, and times as on `main`.
 
+The ray cast's new point (agent, 11 Dec 2026, #154):
+
+- A step of the GJK ray cast that leaves the ray's point where it was and finds a new support
+  point looks for the simplex's part nearest the point only among the faces that have the new
+  point as a corner, and the inside of a triangle: never the face across from it, which the
+  simplex was. That is GJK's own rule, which holds without rounding anyway, in 2D and 3D.
+- Two boxes with only a support function, turned different ways, parted 0.06 late: the ray runs
+  6.5e-5 from a face of their Minkowski difference, at 1.1e-3 rad to it, and the simplex went back
+  to a triangle that reaches across the set beside the face, as near by rounding, whose normal is
+  5e-4 rad off. Its steps along that went nowhere, and the stall's tolerance, 1e-3 of the set's
+  size, took what it had reached. The cast steps along the face's own normal now, and they part
+  within 8e-6 of where they do along the path.
+- Among 20 million pairs of such boxes, one turned by a quarter turn and moving along an axis, the
+  cast stalled on `main` on one more, which parted 0.092 late, and stalls on none now. On 80
+  million in all, in 2D and 3D, turned any way and moving any way too, no answer is off by more
+  than 1e-3 of the shapes' size, as on `main`, and two fewer differ from the separating axis
+  test's by a graze within the cast's rounding.
+- Every benchmark's pairs get `main`'s answers, and two rocks' casts take as many steps, but each
+  step looks at fewer faces: three of a tetrahedron's four, and two of a triangle's three edges.
+  So the 3D casts through support functions take 0.80 to 0.93 times `main`'s time, two rocks'
+  `toi` 1.48 µs at `Vec3`, from 1.86, and a capsule's against a box turned another way 1.21, from
+  1.48, and 2D's 0.95 to 0.99. Every benchmark's loop is `main`'s, and the basic pairs' callees.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 
