@@ -909,6 +909,23 @@ The ray cast's new point (agent, 11 Dec 2026, #154):
   `toi` 1.48 µs at `Vec3`, from 1.86, and a capsule's against a box turned another way 1.21, from
   1.48, and 2D's 0.95 to 0.99. Every benchmark's loop is `main`'s, and the basic pairs' callees.
 
+A capsule's contact point at rest against a turned box (agent, 11 Dec 2026, #157):
+
+- At rest, a capsule's cast against a box turned another way takes `collides`' way out: by the
+  separating axis test where the capsule's segment is in the box, and otherwise out from the box's
+  point nearest the segment, by GJK's distance. That point is where they touch once the capsule is
+  out, and the cast takes it as it is. By the faces, edges or corners that face each other along
+  the normal, as the casts that move find them, GJK's normal, 4e-5 rad off square on to the box's
+  edge that a segment 6 long crosses, took the edge for its corner, and the point was 1.27 outside
+  the capsule, in one case of 3D's suite at 1000 times the cases.
+- The cast at rest finds that point again, by GJK, after `way_out`, which stays `main`'s: with
+  the point in its answer, two turned capsules' `collides` and `penetrates`, which take it too,
+  took 1.08 times as long, as LLVM laid out `segments_way_out` otherwise around the larger answer.
+  Each caller of GJK there takes the supports by closures of its own, so that
+  `segment_cuboid_way_out` keeps its instance of `nearest_to_origin` inlined: shared, it was a
+  call. No loop moved, and a capsule's queries against a box, a segment, a capsule and a
+  polyhedron, and `move_and_slide`, take 0.98 to 1.01 times `main`'s time.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 

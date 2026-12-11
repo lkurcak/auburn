@@ -115,6 +115,56 @@ fn turned_boxes_that_overlap_part() {
     assert!(near_span(r, (0.0, 0.656_837)), "{r:?}");
 }
 
+/// A capsule at rest deep in a thin box, each turned another way, the capsule's segment outside
+/// the box: `cast` gave the right normal and depth, but its point was on the box's corner, and
+/// 1.27 outside the capsule once it had moved out. The normal, by GJK's distance, is 4e-5 rad off
+/// square on to the box's edge that the segment crosses, which took it for the corner. Found by
+/// the randomized suite at 1000 times the cases.
+#[cfg(feature = "bevy")]
+#[test]
+fn a_capsule_deep_in_a_turned_box_touches_it_on_both() {
+    use bevy::prelude::{Quat, Transform};
+    let a = Capsule::new(
+        Vec3::new(0.294_899_43, 1.281_479_8, -0.496_750_98),
+        Vec3::new(-0.776_298_9, -0.296_996_18, 0.361_523_54),
+        1.757_421_6,
+    );
+    let ta = Transform {
+        translation: Vec3::new(-2.929_540_9, -0.683_694_84, 2.117_876),
+        rotation: Quat::from_xyzw(-0.202_491_2, 0.235_371_7, 0.779_911_9, -0.543_447_2),
+        scale: Vec3::splat(2.990_559),
+    };
+    let b = Box3d::new(Vec3::new(0.379_200_13, 0.176_069_23, 1.717_523_5));
+    let tb = Transform {
+        translation: Vec3::new(1.762_939_5, -1.409_824_1, -0.079_091_55),
+        rotation: Quat::from_xyzw(-0.172_123_48, -0.638_802_35, -0.585_009, 0.469_115_8),
+        scale: Vec3::splat(2.438_571_2),
+    };
+    // How far `point` is outside each, in the world, once the capsule has moved by `shift`.
+    let outside = |point: Vec3, shift: Vec3| {
+        let (p, q) = (
+            ta.transform_point(a.a) + shift,
+            ta.transform_point(a.b) + shift,
+        );
+        let along = (point - p).dot(q - p) / (q - p).length_squared();
+        let from_segment = (point - p.lerp(q, along.clamp(0.0, 1.0))).length();
+        let local = tb.rotation.inverse() * (point - tb.translation) / tb.scale;
+        let from_box = (local.abs() - b.half_size).max(Vec3::ZERO).length() * tb.scale.x;
+        (from_segment - a.radius * ta.scale.x, from_box)
+    };
+    let (capsule, cuboid) = (a.at(&ta), b.at(&tb));
+    let out = capsule.penetrates(&cuboid).unwrap();
+    let hit = capsule.cast(&cuboid, Vec3::ZERO).unwrap();
+    let (outside_a, outside_b) = outside(hit.point, out);
+    let msg = format!("{hit:?}: {outside_a} outside a, {outside_b} outside b");
+    assert!(outside_a < 1e-3 && outside_b < 1e-3, "{msg}");
+    // The box, moved out of the capsule, touches it where the capsule, moved out, touched it.
+    let hit = cuboid.cast(&capsule, Vec3::ZERO).unwrap();
+    let (outside_a, outside_b) = outside(hit.point + out, out);
+    let msg = format!("{hit:?}: {outside_a} outside b, {outside_b} outside a");
+    assert!(outside_a < 1e-3 && outside_b < 1e-3, "{msg}");
+}
+
 /// 3D casts involving boxes used conservative advancement, which stopped at t = 1, stalled once
 /// the shapes' projections along the motion overlapped, stepped exit times by 0.01 and never
 /// went below 0. They are a GJK ray cast now.

@@ -648,19 +648,8 @@ fn segment_cuboid_way_out(a: &Segment, b: &Cuboid, radius: f32) -> Option<(Vec3,
         let (normal, depth) = segment_penetration(a, b);
         return Some((normal, depth + radius));
     }
-    // From the box's center, so that it is as precise far from the world's origin as near it.
-    let [p, q] = a.ends;
-    let from = a.origin - b.center;
-    let segment = |dir: Vec3| from + if (q - p).dot(dir) > 0.0 { q } else { p };
-    let axes = [Vec3::X, Vec3::Y, Vec3::Z].map(|axis| b.in_world(axis));
-    let cuboid = |dir: Vec3| {
-        let [x, y, z] = axes;
-        let half = b.half;
-        x * half.x.copysign(dir.dot(x))
-            + y * half.y.copysign(dir.dot(y))
-            + z * half.z.copysign(dir.dot(z))
-    };
-    let Some((near, _)) = nearest_to_origin(segment, cuboid) else {
+    let pair = SegmentFromBox::new(a, b);
+    let Some((near, _)) = nearest_to_origin(|dir| pair.segment(dir), |dir| pair.cuboid(dir)) else {
         // In it by rounding, where the separating axis test has them apart: touching.
         let (normal, _) = segment_penetration(a, b);
         return Some((normal, radius));
@@ -670,9 +659,51 @@ fn segment_cuboid_way_out(a: &Segment, b: &Cuboid, radius: f32) -> Option<(Vec3,
     (distance <= radius).then_some((normal, radius - distance))
 }
 
+/// A segment and a box, from the box's center, so that GJK between them is as precise far from
+/// the world's origin as near it: their support functions.
+///
+/// Each caller of GJK takes them by closures of its own, so that its instance of
+/// [`nearest_to_origin`] has one caller, and is inlined into it: shared, it was a call in
+/// [`segment_cuboid_way_out`].
+struct SegmentFromBox {
+    /// From the box's center to the segment's origin.
+    from: Vec3,
+    ends: [Vec3; 2],
+    /// The box's axes, in the world.
+    axes: [Vec3; 3],
+    half: Vec3,
+}
+
+impl SegmentFromBox {
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn new(a: &Segment, b: &Cuboid) -> Self {
+        Self {
+            from: a.origin - b.center,
+            ends: a.ends,
+            axes: [Vec3::X, Vec3::Y, Vec3::Z].map(|axis| b.in_world(axis)),
+            half: b.half,
+        }
+    }
+
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn segment(&self, dir: Vec3) -> Vec3 {
+        let [p, q] = self.ends;
+        self.from + if (q - p).dot(dir) > 0.0 { q } else { p }
+    }
+
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn cuboid(&self, dir: Vec3) -> Vec3 {
+        let ([x, y, z], half) = (self.axes, self.half);
+        x * half.x.copysign(dir.dot(x))
+            + y * half.y.copysign(dir.dot(y))
+            + z * half.z.copysign(dir.dot(z))
+    }
+}
+
 /// A point where `a`, moved by `shift`, touches `b`, a pair that [`way_out`] has a formula for,
 /// with `normal` the contact's normal: where their cores would touch, once `a` has moved towards
-/// `b`, along the normal, by their radii, and `b`'s radius out from there.
+/// `b`, along the normal, by their radii, and `b`'s radius out from there. `shift` is the way out
+/// that [`way_out`] gives, as the cast at rest takes it.
 fn contact_point(a: &Form, b: &Form, shift: Vec3, normal: Vec3) -> Vec3 {
     let (Some(core_a), Some(core_b)) = (Core::of(a), Core::of(b)) else {
         unreachable!("not a capsule, a box or a segment");
@@ -688,13 +719,31 @@ fn contact_point(a: &Form, b: &Form, shift: Vec3, normal: Vec3) -> Vec3 {
             let (_, u) = nearest_between(w, e, f);
             t.origin + t.ends[0] + f * u
         }
-        (CoreShape::Segment(s), CoreShape::Cuboid(c)) => segment_contact_point(s, c, shift, normal),
+        (CoreShape::Segment(s), CoreShape::Cuboid(c)) => segment_cuboid_point(s, c, shift, normal),
         // The segment, moved the other way, against the box where it is: so the box has moved
         // by `shift` where they touch.
         (CoreShape::Cuboid(c), CoreShape::Segment(s)) => {
-            segment_contact_point(s, c, -shift, -normal) + shift
+            segment_cuboid_point(s, c, -shift, -normal) + shift
         }
         (CoreShape::Cuboid(_), CoreShape::Cuboid(_)) => unreachable!("not a capsule's pair"),
     };
     point + normal * core_b.radius
+}
+
+/// [`segment_contact_point`], for segment `a` and box `b` as [`way_out`] parts them: where the
+/// segment is outside the box, the way out is along GJK's distance between them, and the box's
+/// point nearest the segment is where they touch once it is out. The normal is too rough there
+/// for [`segment_contact_point`] to tell which of the box's faces, edges or corners faces the
+/// segment: off by 4e-5 rad, it took a box's edge that a segment crosses for its corner, and put
+/// the point 1.27 outside a capsule. So this finds that point again, as only a cast at rest takes
+/// it, and [`way_out`] stays as `collides` and `penetrates` take it: with the point in its
+/// answer, two turned capsules' `penetrates` took 1.08 times as long.
+fn segment_cuboid_point(a: &Segment, b: &Cuboid, shift: Vec3, normal: Vec3) -> Vec3 {
+    let pair = SegmentFromBox::new(a, b);
+    if !segment_overlap(a, b)
+        && let Some((_, on_b)) = nearest_to_origin(|dir| pair.segment(dir), |dir| pair.cuboid(dir))
+    {
+        return b.center + on_b;
+    }
+    segment_contact_point(a, b, shift, normal)
 }
