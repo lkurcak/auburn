@@ -2,6 +2,8 @@
 
 ## Now
 
+1. [Tenth review](backlog/tenth-review.md): the API, and what the pull requests since #145 chose.
+
 ## Later
 
 ### Base layer and upkeep
@@ -208,6 +210,7 @@
 
 ## Done
 
+- Released 0.7.19 on crates.io, which breaks nothing: the GJK ray cast keeps the new point it finds from where it stands, so two boxes with only a support function, turned different ways, part where they do, and the casts through support functions take 0.80 to 0.99 times their time (#154) (#155)
 - The GJK ray cast keeps the support point it finds from where it stands, as GJK has it: two boxes with only a support function, turned different ways, part where they do, where the cast stalled 6.5e-5 from a face it runs nearly along, and they parted 0.06 late; and the casts through support functions take 0.80 to 0.99 times their time, as each step looks at fewer faces (#154)
 - Released 0.7.18 on crates.io, which breaks nothing: a 2D capsule's casts take its formula inline, its `cast` against a box, a segment or a capsule 0.52 to 0.68 times its time at `Vec2` (#152) (#153)
 - A 2D capsule's casts take its formula inline, with its contact point, and `toi` whether the ball is in the rounded box by a select: at `Vec2`, a capsule's `cast` against a box, a segment or a capsule takes 0.52 to 0.68 times its time, and `toi` and `toi_and_exit` 0.74 to 0.97 (#152)
@@ -217,4 +220,3 @@
 - Two polygons' cast puts its contact point on both where the sides or corners that face each other along the normal miss each other by more than a rounding: the middle of their nearest points, by GJK. `cast::transform2d_huge` passes at 1000 times the cases, where the point was 82 outside `a` (#148)
 - Released 0.7.16 on crates.io, which breaks nothing: a polyhedron's cast puts its contact point on both shapes, where it was up to 0.81 outside them (#146) (#147)
 - A polyhedron's cast puts its contact point on both shapes where the faces, edges or corners that face each other along the normal miss each other by a rounding: at `b`'s point nearest `a`, by GJK. The three casts of 3D's suite at 100 times the cases that put it up to 0.81 outside them pass (#146)
-- The ninth review, of the API and the choices since #133: no public item since 0.7.11, and 0.8.0 not due; #134 to #141 hold, and on 0.7.15 the city's walker takes 0.21 times its time on the Highlands' slopes; a polyhedron's cast's contact point goes under Now (#145)
