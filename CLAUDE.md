@@ -926,6 +926,33 @@ A capsule's contact point at rest against a turned box (agent, 11 Dec 2026, #157
   call. No loop moved, and a capsule's queries against a box, a segment, a capsule and a
   polyhedron, and `move_and_slide`, take 0.98 to 1.01 times `main`'s time.
 
+A capsule's cast against a polyhedron, beside an edge and at a sliver (agent, 11 Dec 2026, #159):
+
+- Where a capsule's side reaches an edge of a polyhedron that it lies nearly along, its nearest
+  point to the edge moves far along both for a little change in the gap, so the touch of its end,
+  or of the edge's corner, comes no more than a rounding later, with a normal turned by up to the
+  square root of that over the radius. Rounding put that touch first in six cases of 3D's suite at
+  1000 times the cases, with a normal 7e-4 to 1e-3 rad off, and the plane across it cut up to
+  4.8e-3 into shapes 3 to 10 across. So where the sides touch within a rounding of the first, the
+  cast takes whichever of the two normals has the shapes the further apart along it, by the
+  polyhedron's span: theirs has them touching, and any other cuts into them. Only a near tie
+  takes the spans.
+- Where the core, moved back across the slab it enters last, is within a rounding of that face's
+  plane, `meets` moves it onto the plane, and finds where it is over the face by the other slabs as
+  they are. Widened by the rounding instead, as since #134, the slab of a sliver's face reached
+  past the sharp edge between it and the face nearly opposite, by the rounding over the angle
+  between their planes, and in five cases the point was up to 3.9e-3 outside the polyhedron,
+  where the capsule touches that edge a little later, which the edges and corners find. A ball's
+  center, moved back, takes the same test.
+- In the 11 cases, the plane across the normal cuts no more than about 1e-6 of the shapes' size
+  into them, and the point is within that of both, where the suite allows 1e-3.
+- `meets` is inlined into the sweep's four calls of it. Called, it read the core back from the
+  stack with loads wider than the stores that wrote it, and with the face's normal to take too, a
+  ball's `toi_and_exit` against a ramp took 1.08 times `main`'s time. Inlined, a ball's and a
+  capsule's casts against a ramp or a rock take 0.99 to 1.02 times `main`'s time, and
+  `move_and_slide` on a slope of prisms a ball's 0.96 to 0.99 and a capsule's 1.02 to 1.04, each
+  the best of two runs in turn with `main`'s.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 
