@@ -2,7 +2,10 @@
 
 ## Now
 
-1. [Tenth review](backlog/tenth-review.md): the API, and what the pull requests since #145 chose.
+1. [A capsule at rest deep in a turned 3D box](backlog/capsule-box-rest-point.md): its cast puts the
+   contact point 1.27 outside it, in one case of 3D's suite at 1000 times the cases.
+1. [A capsule's cast against a polyhedron](backlog/capsule-poly-cast-contact.md): the normal or the
+   point off by about 1e-3 of the shapes' size, in 11 cases of 3D's suite at 1000 times the cases.
 
 ## Later
 
@@ -99,7 +102,13 @@
 - A capsule in a `Shape2d` or a game's enum takes the matches on the forms, as before #152, with
   its contact point a call: with a capsule's path in their casts, whose loops hold every pair's
   code, the basic pairs among them took 0.72 to 1.11 times their time. A copy of the cast out of
-  line for the other pairs of those shapes, as `collides_others`, could take it.
+  line for the other pairs of those shapes, as `collides_others`, could take it. At `Vec2`, a
+  capsule's pairs held in `Shape2d`s take 1.24 to 2.44 times their own types' time in the casts,
+  `cast` against a box 50.0 ns, to 23.6 and the formula's 13.6, 1.36 to 2.08 in `penetrates`, and
+  1.79 to 4.10 in `collides`, 17.6 ns against a box, to 4.3; turned another way, 0.99 to 1.09
+  (tenth review, in a benchmark of its own that held `segments2d`'s capsule pairs in `Shape2d`s).
+  The playground's platformer holds its capsule in a `Shape2d`, whose `wall_near` casts it
+  against each tile nearby, each way, on every step.
 - `ball_rect_touch` branches first on whether the ball is in the rounded box, for the normal,
   which about two pairs in five are: `toi` of a capsule's pairs takes it by a select since #152,
   0.81 to 0.86 times as long, where `cast`, 2D ball–box `toi` and `cast`, and `move_and_slide` of a
@@ -186,6 +195,10 @@
   of a polyhedron's faces, out of line, and box–rock `penetrates` took 340 ns, to 322, where the
   script's build had it inlined and found only a register moved. Read the loops from the
   benchmark's own binary, by `objdump -d`, or find which flag makes them differ.
+- `diff-loops.py` keeps a commit's assembly by the commit alone, and throws it out when rustc
+  changes: to tell whether a new nightly moved any loop, the ninth and tenth reviews copied the
+  old build aside and patched `assembly_at` to read it. Kept by the commit and rustc's own, it
+  could diff a commit with itself under two nightlies in one command.
 
 ### Above the base layer, once it's right
 
@@ -206,10 +219,16 @@
   the Highlands' slopes take 4.7 times their time on 0.7.15 (ninth review). Rising from a jump
   into a slope it could stand on, it ran up the hillside in the air, as `Slide::vel` turns the
   speed into the slope up it, so it keeps the lesser of its own `vel.y` and `Slide::vel`'s while
-  it rises: a controller of auburn's would need the same (eighth review).
+  it rises: a controller of auburn's would need the same (eighth review). The playground's
+  platformer is one in 2D (#150, #151): it tells the floor and a wall by the hits' normals, finds
+  a wall beside its lower half by a cast of that half each way, and takes a one-way platform as
+  an obstacle only once its bottom, by `bounding_box`, is no lower than the platform's top. Each
+  is a few lines, with the game's own thresholds, and needs nothing more of the base layer (tenth
+  review).
 
 ## Done
 
+- The tenth review: the API is 0.7.15's, and 0.8.0 isn't due; the nightly of 10 Dec moved no benchmark loop; GJK never runs on the benchmarks' pairs; 2D's randomized suite passes at 1000 times the cases, and 3D's finds no stalled cast but 12 with the normal or the point off, older than #146, which go under Now; `settle` keeps the face across from its new point, which is the nearer; and the platformer needs nothing more of the base layer
 - Released 0.7.19 on crates.io, which breaks nothing: the GJK ray cast keeps the new point it finds from where it stands, so two boxes with only a support function, turned different ways, part where they do, and the casts through support functions take 0.80 to 0.99 times their time (#154) (#155)
 - The GJK ray cast keeps the support point it finds from where it stands, as GJK has it: two boxes with only a support function, turned different ways, part where they do, where the cast stalled 6.5e-5 from a face it runs nearly along, and they parted 0.06 late; and the casts through support functions take 0.80 to 0.99 times their time, as each step looks at fewer faces (#154)
 - Released 0.7.18 on crates.io, which breaks nothing: a 2D capsule's casts take its formula inline, its `cast` against a box, a segment or a capsule 0.52 to 0.68 times its time at `Vec2` (#152) (#153)
@@ -218,5 +237,4 @@
 - The platformer's character slides down a wall slower only while the wall is beside its lower half, as a jump off it needs: below the foot of a wall that hangs down, it falls as in the air, though it pushes against the wall with its upper half (#150)
 - Released 0.7.17 on crates.io, which breaks nothing: two polygons' cast puts its contact point on both shapes, where it was 82 outside one (#148) (#149)
 - Two polygons' cast puts its contact point on both where the sides or corners that face each other along the normal miss each other by more than a rounding: the middle of their nearest points, by GJK. `cast::transform2d_huge` passes at 1000 times the cases, where the point was 82 outside `a` (#148)
-- Released 0.7.16 on crates.io, which breaks nothing: a polyhedron's cast puts its contact point on both shapes, where it was up to 0.81 outside them (#146) (#147)
 - A polyhedron's cast puts its contact point on both shapes where the faces, edges or corners that face each other along the normal miss each other by a rounding: at `b`'s point nearest `a`, by GJK. The three casts of 3D's suite at 100 times the cases that put it up to 0.81 outside them pass (#146)

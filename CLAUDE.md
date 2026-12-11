@@ -18,8 +18,9 @@ default branch, so it has to be true there.
   owner can do (a decision, a key, a setting on their account) starts with "Owner:".
 - Keep it current: move what you finished to Done in the same change, and put new ideas
   under Later instead of leaving them in the chat. Don't invent items.
-- Done is newest first, a line each, ending with the pull request's number where there is
-  one (`(#63)`). It keeps about the last ten; git has the rest.
+- Done is newest first, a line each. It keeps about the last ten; git has the rest. A line
+  needs no number for the pull request it goes in with (`git blame` finds that one), so don't
+  guess it; name others that exist already, like another repo's (`(forge#59)`).
 - Name an item by its words or its details file, not by its number: numbers shift when an
   item above it is done. Told a number, say the item's title back before you start.
 - On "go", read `BACKLOG.md` and continue with the first item under Now that you can do:
@@ -1202,6 +1203,47 @@ The ninth review (agent, 8 Dec 2026, #145):
   `toi` against a segment at `Vec3` has taken 25.0 ns since #141, to the formula's 22.6, where
   Later had 24.3, from #139.
 
+The tenth review (agent, 11 Dec 2026, #156):
+
+- Neither crate's public API changed from 0.7.15 to 0.7.19, item for item and signature for
+  signature, by rustdoc's JSON with every feature. 0.8.0 isn't due: no game of the owner's needs
+  what waits for it (eighth review), as the arena game is on auburn2d 0.3.3, the city pins
+  #125's auburn3d with the `bevy` feature, and the platformer's own repo has no code yet: the
+  playground's platformer is auburn's. glam 0.34.3 and bevy 0.20.1, on glam 0.33, are still the
+  latest.
+- The nightly of 10 Dec 2026 moved no benchmark loop: #145's code builds the same 1030 loops by it
+  and by the nightly of 6 Dec, and every function they call. From #145 to #155, each loop moved
+  where its pull request said: the 24 casts of a 2D capsule's pairs (#152), and no other loop but
+  by what it calls, `cast::nearest` (#148) and `Simplex::nearest` (#154).
+- #146 and #148 hold: GJK never runs on the benchmarks' pairs, as a print in each cold path
+  printed nothing over every benchmark's check of its 1024 pairs. 3D's randomized suite passes
+  at 100 times the cases, and 2D's, whole, at 1000.
+- 3D's suite at 1000 times the cases finds no cast that stalls (#154), but 12 casts of about 3
+  million put the normal or the point off: a capsule's against a polyhedron, each just past the
+  suite's slack, 1e-3 of the largest size a scene draws, and a capsule's at rest deep in a turned
+  box, whose point is 1.27 outside it. #145's code gives the same 12 answers, and 9 more, each a
+  point off the shapes by up to 0.64, that #146 fixed. They go under Now.
+- `settle`, the GJK distance, keeps the face across from its new point as #154 left it: in 3D's
+  suite at 20 times the cases, rounding takes it back to that face in 1 to 2% of its calls, each
+  time at the very distance it had, and it stops there. Of the new point's faces, the nearest is
+  up to 7.8e-4 further, its way 6.9e-4 rad off: where the ray cast has to get on from where it
+  stands, `settle` can stop, and that face is the better answer. Looking only at the new point's
+  faces took 0.94 to 0.99 times as long where it runs, which a copy of the simplex it had could
+  keep, with its answers (`backlog/performance.md`).
+- The platformer's collision code (#150, #151), the floor and a wall by the hits' normals, a cast
+  of its lower half for a wall beside it, and one-way platforms by a filter on `bounding_box`, is
+  a character controller's, with the game's own thresholds: nothing that the base layer owes it.
+- #152's `can_have_capsule` holds: a capsule's pairs held in `Shape2d`s, which take the matches,
+  take 1.24 to 2.44 times their own types' time in the casts at `Vec2`, and up to 4.10 in
+  `collides`, but no game of the owner's casts one in a loop: the playground's platformer casts its
+  capsule in `wall_near` alone, twice for each tile nearby a step. A copy out of line for the
+  other pairs of those shapes stays under Later, with the numbers.
+- Every timing these notes and the backlog's Later give holds, where it was taken: the loops are
+  the same, and those that moved time as their pull requests found. A 2D capsule's own types at
+  `Vec2` take #152's multiples of the formula's time, within 0.03, and a capsule's pairs turned
+  another way, in 2D and 3D, and a ball's and a capsule's `toi` against a polyhedron, #154's and
+  #134's times within 2.2%.
+
 ## Reviews
 
 - Every ten or so merged pull requests, and before a release that breaks the API, review: the
@@ -1211,6 +1253,11 @@ The ninth review (agent, 8 Dec 2026, #145):
   when the last one was.
 - A review is an item under Now, with a details file of what it is to look at. Its findings
   go into `BACKLOG.md`, and what it settles under Design. Put the next one in when it is due.
+- A review runs both randomized suites whole at 1000 times the cases, which a pull request's 20
+  times can't reach: `AUBURN_RANDOMIZED_SCALE=1000 cargo test --profile randomized
+  --all-features -p auburn3d --test randomized`, and `-p auburn2d`. 3D's takes 7.5 minutes on 32
+  threads, and 2D's 6.2. The tenth review's found 12 wrong casts of 3 million there, older
+  than #146, that 100 times had missed.
 
 ## Decisions
 
