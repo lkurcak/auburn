@@ -226,6 +226,7 @@
 
 ## Done
 
+- Released 0.7.20 on crates.io, which breaks nothing: a capsule at rest against a 3D box turned another way, its segment outside the box, touches it at the box's point nearest the segment, where the cast put the point 1.27 outside the capsule (#157)
 - A capsule at rest against a 3D box turned another way, its segment outside the box, touches it at the box's point nearest the segment, by GJK, where the cast put the point 1.27 outside the capsule: GJK's normal, 4e-5 rad off, took the box's edge that the segment crosses for its corner
 - The tenth review: the API is 0.7.15's, and 0.8.0 isn't due; the nightly of 10 Dec moved no benchmark loop; GJK never runs on the benchmarks' pairs; 2D's randomized suite passes at 1000 times the cases, and 3D's finds no stalled cast but 12 with the normal or the point off, older than #146, which go under Now; `settle` keeps the face across from its new point, which is the nearer; and the platformer needs nothing more of the base layer
 - Released 0.7.19 on crates.io, which breaks nothing: the GJK ray cast keeps the new point it finds from where it stands, so two boxes with only a support function, turned different ways, part where they do, and the casts through support functions take 0.80 to 0.99 times their time (#154) (#155)
@@ -235,4 +236,3 @@
 - The platformer's one-way platforms, which the character jumps up through and lands on: a platform is an obstacle only once the character's bottom, by `bounding_box`, is no lower than its top, a filter of one line, and the base layer needs nothing more (#151)
 - The platformer's character slides down a wall slower only while the wall is beside its lower half, as a jump off it needs: below the foot of a wall that hangs down, it falls as in the air, though it pushes against the wall with its upper half (#150)
 - Released 0.7.17 on crates.io, which breaks nothing: two polygons' cast puts its contact point on both shapes, where it was 82 outside one (#148) (#149)
-- Two polygons' cast puts its contact point on both where the sides or corners that face each other along the normal miss each other by more than a rounding: the middle of their nearest points, by GJK. `cast::transform2d_huge` passes at 1000 times the cases, where the point was 82 outside `a` (#148)
