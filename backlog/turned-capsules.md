@@ -4,7 +4,7 @@
 
 A capsule against a shape turned another way had no formula of its own (#77): `collides` and
 `penetrates` take GJK's distance where its segment is outside a box, and the casts went through
-support functions. Since #PRNUM, its casts against a box sweep its segment across the box's
+support functions. Since #161, its casts against a box sweep its segment across the box's
 faces, edges and corners (`interactions/turned_capsules.rs`, and `CLAUDE.md` under Design), and a
 face of the box that has the segment more than the radius beyond it answers `collides` and
 `penetrates` at once. What is left, in order, each timed in `segments3d` under `Transform3d` and

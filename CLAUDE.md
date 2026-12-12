@@ -250,7 +250,7 @@ Capsules in 3D (agent, 3 Dec 2026, #77):
   between their nearest points, by 1e-3 rad at 5e-4 apart, and `a.penetrates(b)` and
   `b.penetrates(a)` disagreed: the way out is the part of it square on to both segments, or to
   the one whose inside the nearest point is in. The casts go through support functions, but a
-  capsule's against a box, which sweep its segment since #PRNUM, and at rest take `collides`'
+  capsule's against a box, which sweep its segment since #161, and at rest take `collides`'
   answer.
 - Each query takes a capsule's pairs to functions of the colliders, which find the forms again:
   `collides` and `penetrates` still do, and the casts take them inline since #139.
@@ -955,7 +955,7 @@ A capsule's cast against a polyhedron, beside an edge and at a sliver (agent, 11
   `move_and_slide` on a slope of prisms a ball's 0.96 to 0.99 and a capsule's 1.02 to 1.04, each
   the best of two runs in turn with `main`'s.
 
-A 3D capsule's casts against a box turned another way (agent, 12 Dec 2026, #PRNUM):
+A 3D capsule's casts against a box turned another way (agent, 12 Dec 2026, #161):
 
 - A capsule is its segment rounded by its radius, so each cast sweeps the segment, in the box's
   frame, to where it first comes within the radius of the box, and what is nearest then is one of
