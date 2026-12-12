@@ -1431,7 +1431,7 @@ fn chord_times(p: Vec3, c: f32, radius: f32, vel: Vec3, speed_squared: f32) -> O
 /// `half`, from now on (touching counts): the time, 0 if it is in the box already, and the
 /// normal out of the face it enters through then. `None` if never.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn point_aabb_entry(p: Vec3, half: Vec3, vel: Vec3) -> Option<(f32, Vec3)> {
+pub(super) fn point_aabb_entry(p: Vec3, half: Vec3, vel: Vec3) -> Option<(f32, Vec3)> {
     let (near, far) = slab_times(p, half, vel);
     let entry = later(later(later(0.0, near.x), near.y), near.z);
     let exit = sooner(sooner(sooner(f32::MAX, far.x), far.y), far.z);
@@ -1701,7 +1701,7 @@ pub(super) fn ball_cuboid_entry_and_exit(
 /// Whether `q` is outside the box at the origin with half size `half` along two axes or all
 /// three: beside an edge, or a corner.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn beside_edge(q: Vec3, half: Vec3) -> bool {
+pub(super) fn beside_edge(q: Vec3, half: Vec3) -> bool {
     let outside = q.abs().cmpgt(half).bitmask();
     outside & outside.wrapping_sub(1) != 0
 }
@@ -1726,7 +1726,7 @@ fn beside_edge(q: Vec3, half: Vec3) -> bool {
 /// path comes beside an edge in one pair in five, take 0.94 to 0.99 times as long inlined, and
 /// through a `Shape3d` 0.97 to 1.03.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn rounded_edges_touch(p: Vec3, half: Vec3, radius: f32, vel: Vec3, q: Vec3) -> Option<f32> {
+pub(super) fn rounded_edges_touch(p: Vec3, half: Vec3, radius: f32, vel: Vec3, q: Vec3) -> Option<f32> {
     let outside = q.abs().cmpgt(half);
     let corner = half.copysign(q);
     let mut first: Option<f32> = None;

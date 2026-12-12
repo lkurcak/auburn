@@ -7,3 +7,4 @@ mod polyhedra;
 mod segments;
 mod separating_axes;
 pub(crate) mod slide;
+mod turned_capsules;

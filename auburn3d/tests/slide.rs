@@ -3,7 +3,7 @@
 //! up in. `move_and_collide`, and a character standing at the edge of a ledge by it.
 
 use auburn3d::prelude::*;
-use std::f32::consts::FRAC_PI_4;
+use std::f32::consts::{FRAC_PI_4, SQRT_2};
 
 /// How far a hit leaves a shape of `size` from what it hit: the skin, 1/256 of its size, and
 /// 1/16 of that more.
@@ -523,6 +523,79 @@ fn slides_down_a_polyhedron() {
     );
     let end = at.with_translation(at.translation + slide.moved);
     assert!(!CAPSULE.at(&end).collides(&slope[0]));
+}
+
+/// A capsule's casts against a box turned another way take the sweep of its segment, grown by
+/// the skin: an upright character lands on a slope and slides down it, as one turned with the
+/// slope does.
+#[test]
+fn an_upright_capsule_lands_on_a_slope_and_slides_down_it() {
+    let turn = Quat::from_rotation_z(30f32.to_radians());
+    let normal = turn * Vec3::Y;
+    let down = turn * Vec3::NEG_X;
+    let slope = Box3d::new(Vec3::new(50.0, 1.0, 50.0));
+    let slope_at = Transform3d::from_rotation(turn).with_translation(-normal);
+    let slope = [slope.at(&slope_at)];
+    let gravity = Vec3::new(0.0, -4.0, 0.0);
+    let along = gravity.dot(down) * down;
+    // Resting on it by its bottom end, whose center is its radius and what a hit leaves above
+    // the slope.
+    let at = normal * (0.3 + rest(0.3)) + Vec3::new(0.0, 0.6, 0.0);
+    let slide = CAPSULE.at(&at).move_and_slide(slope, gravity, 1.0);
+    assert!((slide.vel - along).length() < 1e-4, "{slide:?}");
+    assert!((slide.moved - along).length() < 1e-3, "{slide:?}");
+    assert!(
+        (slide.hits()[0].normal - normal).length() < 1e-4,
+        "{slide:?}"
+    );
+    assert!(!CAPSULE.at(&(at + slide.moved)).collides(&slope[0]));
+    // Falling from 5 above the slope's middle: its bottom end's center, at (0, y), is its radius
+    // and the skin above the slope once y cos 30° is that.
+    let skin = 0.3 / 256.0;
+    let fell = 4.4 - (0.3 + skin) / normal.y;
+    let start = Vec3::new(0.0, 5.0, 0.0);
+    let slide = CAPSULE.at(&start).move_and_slide(slope, gravity, 2.0);
+    let hit = slide.hits()[0];
+    assert!((hit.time - fell / 4.0).abs() < 1e-5, "{hit:?}");
+    assert!((hit.normal - normal).length() < 1e-4, "{hit:?}");
+    // Where its bottom end, then a skin above the slope, would touch it.
+    let touch = Vec3::new(0.0, 4.4 - fell, 0.0) - normal * (0.3 + skin);
+    assert!((hit.point - touch).length() < 1e-4, "{hit:?}");
+    assert!((slide.vel - along).length() < 1e-4, "{slide:?}");
+    assert!(!CAPSULE.at(&(start + slide.moved)).collides(&slope[0]));
+}
+
+/// A box grown by the skin is a box rounded by it, so a box's cast against a capsule turned
+/// another way is the capsule's against it, the other way round, with the skin on its radius.
+#[test]
+fn a_turned_crate_falls_onto_a_capsule() {
+    // A cube 1 wide, turned by 45° about z, falls by its bottom edge, 0.5 √2 below its center,
+    // onto the top of an upright capsule, at y = 0.9.
+    let crate_at = Transform3d::from_rotation(Quat::from_rotation_z(FRAC_PI_4))
+        .with_translation(Vec3::new(0.0, 5.0, 0.0));
+    let cube = Box3d::cube(0.5);
+    let slide = cube.at(&crate_at).move_and_slide(
+        [CAPSULE.at(&Vec3::ZERO)],
+        Vec3::new(0.0, -4.0, 0.0),
+        2.0,
+    );
+    let skin = 0.5 / 256.0;
+    let fell = 4.1 - 0.5 * SQRT_2 - skin;
+    assert!(
+        (slide.moved - Vec3::new(0.0, -fell + rest(0.5) - skin, 0.0)).length() < 1e-5,
+        "{slide:?}"
+    );
+    assert!(slide.vel.length() < 1e-5, "{slide:?}");
+    // The normal is up within a rounding, as the crate is turned, and what that leaves of the
+    // move may touch the capsule again.
+    let hit = slide.hits()[0];
+    assert!((hit.normal - Vec3::Y).length() < 1e-5, "{hit:?}");
+    assert!((hit.time - fell / 4.0).abs() < 1e-5, "{hit:?}");
+    // Where its bottom edge, then a skin above the capsule's top, would touch it.
+    assert!(
+        (hit.point - Vec3::new(0.0, 0.9, 0.0)).length() < 1e-5,
+        "{hit:?}"
+    );
 }
 
 #[test]

@@ -56,7 +56,8 @@ default branch, so it has to be true there.
   capsules in `segments2d` and `segments3d`, the basic pairs held in an enum of shapes in
   `enums2d` and `enums3d`, and a polyhedron's pairs, with no formula, in `polyhedra3d`, and
   `move_and_slide` alone, a character running on a floor of tiles, in `slide2d` and `slide3d`,
-  and on a slope of prisms in `slide3d` ([`benches/README.md`](benches/README.md)). For a change to a query's speed, or a move's, run
+  and on a slope of prisms and a ramp of turned boxes in `slide3d`
+  ([`benches/README.md`](benches/README.md)). For a change to a query's speed, or a move's, run
   the benchmarks it touches before and after it (`-- --save-baseline before`, then `-- --baseline
   before`) and put the numbers in the pull request.
 - Run them on a quiet machine: another busy process inflates every time. `cat /proc/loadavg`
@@ -248,8 +249,9 @@ Capsules in 3D (agent, 3 Dec 2026, #77):
   GJK's distance if not. Where two segments nearly cross, rounding turns the short vector
   between their nearest points, by 1e-3 rad at 5e-4 apart, and `a.penetrates(b)` and
   `b.penetrates(a)` disagreed: the way out is the part of it square on to both segments, or to
-  the one whose inside the nearest point is in. The casts go through support functions, and at
-  rest take `collides`' answer.
+  the one whose inside the nearest point is in. The casts go through support functions, but a
+  capsule's against a box, which sweep its segment since #161, and at rest take `collides`'
+  answer.
 - Each query takes a capsule's pairs to functions of the colliders, which find the forms again:
   `collides` and `penetrates` still do, and the casts take them inline since #139.
 - In those functions, the formulas' path takes nothing by reference. `way_out` did, out of line,
@@ -952,6 +954,67 @@ A capsule's cast against a polyhedron, beside an edge and at a sliver (agent, 11
   capsule's casts against a ramp or a rock take 0.99 to 1.02 times `main`'s time, and
   `move_and_slide` on a slope of prisms a ball's 0.96 to 0.99 and a capsule's 1.02 to 1.04, each
   the best of two runs in turn with `main`'s.
+
+A 3D capsule's casts against a box turned another way (agent, 12 Dec 2026, #161):
+
+- A capsule is its segment rounded by its radius, so each cast sweeps the segment, in the box's
+  frame, to where it first comes within the radius of the box, and what is nearest then is one of
+  three: an end and any of the box's points, the ball at that end against the box, by the basic
+  pairs' formula; a point between the ends and a corner, the corner into the cylinder around the
+  segment, a quadratic, for the eight corners; or a point between the ends and one between an
+  edge's, where the gap between their lines closes to the radius, a division, for the twelve
+  edges. The segment's side reaches a face no sooner than those: lying along it, an end is as
+  near, or it overhangs an edge. The first of the three is when they touch, picked by a select,
+  with no tolerance, as each is worked out only where it holds
+  (`interactions/turned_capsules.rs`).
+- Most of a game's hits are an end's on a face, as a character lands on a ramp or walks into a
+  wall: where the other end is no nearer that face's plane, the whole capsule is beyond the
+  plane then, and the corners and edges aren't looked at. The slabs across the box's faces, each
+  widened by the segment's reach and the radius, go first: of `segments3d`'s 1024 pairs, 316
+  paths miss them, and 143 of the 606 that go on to the search end at a face.
+- The search starts where the path enters those slabs, so that a cast from 1000 away is as
+  precise as one from nearby: its quadratics take the square of how far the segment is.
+- The corners and edges go four at a time, as glam's `Vec4`s, by its selects. As arrays of four
+  lanes, as a polyhedron's are of eight (#134), LLVM left each lane a branch, with a square root
+  and a division of its own, and `toi` took 1.28 times as long.
+- Each cast is inlined into `capsules`' function for the pair as far as the slabs, and the rest
+  is one call: as calls of their own, the pair and the sweep went from each to the next through
+  memory, read back by loads wider than the stores that wrote them, and `toi` took 1.09 times as
+  long.
+- Where rounding puts an end's or a corner's touch before the sides', within a tolerance, it
+  takes whichever normal has the shapes the further apart, as against a polyhedron (#159).
+  Where the normal is a face's, the point is the middle of where the segment, moved back by the
+  radius, lies in the face's plane and over the face, within a rounding of the capsule's size:
+  by one of the box's, an upright capsule's point on a slope 100 wide was 2.9e-4 up it.
+- Overlapping at the start, `cast` takes `penetrates`' way out and the box's point nearest the
+  segment (#157), as at rest: 43% of `segments3d`'s pairs, most of them by GJK twice, so `cast`
+  takes 468 ns to `toi`'s 128. That, with `collides` and `penetrates`, is next
+  (`backlog/turned-capsules.md`).
+- The way out of a box, which `collides`, `penetrates`, the casts at rest and a move's start
+  take, answers at once where a face of the box has the segment more than the radius beyond it,
+  as a polyhedron's axis does (#123), before GJK, which took as long to find them apart as to
+  find how near they are: the box a character stands on, by its skin, and most of those around
+  it. `collides` takes 259 ns, from 424, and `penetrates` 257, from 425, to parry's 383 and 3078.
+- `move_and_slide` and `move_and_collide` take the sweep with the skin on the radius, out of line,
+  in `grown_support_hit`, after an `if` on `turned_capsules::can_be_pair`, and so does each cast,
+  in `toi_by_cores` and its kin, so that rustc leaves it out of the code of every pair that
+  can't be a capsule and a box. On a ramp of 1, 4 and 16 turned boxes, new in `slide3d`, a
+  capsule's move takes 0.25, 0.84 and 2.41 µs, from 4.10, 10.7 and 25.1: 0.66, 1.79 and 5.28 by
+  the sweep alone, and the rest by the faces' answer at the start. A ball's takes 0.12, 0.29 and
+  0.77. Leaving the boxes whose slabs the path enters only later for a pass of their own, as a
+  path beside a box's edge has (#136), gained nothing: 5.36 µs on 16, to 5.28.
+- Under `Transform3d`, a capsule's `toi` against a box takes 128 ns, from 1470, `cast` 468, from
+  2442, and `toi_and_exit` 216, from 1475: 0.09 to 0.19 times their time, and 0.04 to 0.13 times
+  parry's, each the best of two runs in turn with `main`'s. An upright capsule's `toi` against a
+  box that doesn't turn takes 27. 3D's randomized suite passes at 1000 times the cases, as it did
+  through the support functions.
+- No benchmark loop moved: the basic pairs' are `main`'s, and so are the functions they call,
+  and 34 of `segments3d`'s, 50 of `enums3d`'s and 10 of `polyhedra3d`'s call functions that
+  changed, the sweep and the way out of a box, which only a capsule against a box takes. A
+  capsule's `toi` and `toi_and_exit` against a segment, a capsule and a polyhedron differ by
+  which slots of the stack hold `vel` in `toi_by_cores` and `toi_and_exit_by_cores`, and every
+  other query of a capsule's pairs, and `move_and_slide` on tiles and prisms, takes 0.95 to 1.02
+  times `main`'s time.
 
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:

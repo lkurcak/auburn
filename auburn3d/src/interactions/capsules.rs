@@ -21,13 +21,15 @@
 //! against a segment or a capsule, by where the two segments are nearest, and against a box, by
 //! the separating axis test, if the segment is in the box, as in [`separating_axes`], and
 //! otherwise by the distance between them, by GJK, which is exact for two polytopes up to
-//! rounding. The casts go through support functions, with a capsule as its segment rounded by
-//! its radius, but at rest, where they take `collides`' answer, so that the two agree. A capsule
-//! and a ball against a polyhedron go the same way, in [`polyhedra`], which each query takes
-//! first.
+//! rounding. The casts against a box sweep the segment across it, in [`turned_capsules`], and
+//! against a segment or a capsule go through support functions, with a capsule as its segment
+//! rounded by its radius. At rest, each takes `collides`' answer, so that the two agree. A
+//! capsule and a ball against a polyhedron go the same way, in [`polyhedra`], which each query
+//! takes first.
 //!
 //! [`separating_axes`]: super::separating_axes
 //! [`polyhedra`]: super::polyhedra
+//! [`turned_capsules`]: super::turned_capsules
 
 use crate::Vec3;
 use crate::algorithm::toi::{nearest_to_origin, rounded_shape_cast};
@@ -45,6 +47,7 @@ use crate::interactions::segments::{across, between, nearest_between};
 use crate::interactions::separating_axes::{
     segment_contact_point, segment_overlap, segment_penetration,
 };
+use crate::interactions::turned_capsules::{Turned, can_be_pair};
 use crate::shape::Shape;
 use crate::transformation::Transformation3d;
 
@@ -228,8 +231,13 @@ where
     }
 }
 
-/// [`toi`] for a pair that isn't a [`RoundedPair`], as [`span_by_cores`] has it, with `vel` as
-/// its three components.
+/// [`toi`] for a pair that isn't a [`RoundedPair`], with `vel` as its three components: a
+/// capsule's against a box turned another way by the sweep of its segment, in
+/// [`turned_capsules`](super::turned_capsules), and any other as [`span_by_cores`] has it.
+///
+/// The sweep goes after an `if` on whether the shapes can be a capsule and a box, by their
+/// types, so that rustc leaves it out of a capsule's casts against a segment, a capsule or a
+/// polyhedron, which are as they were.
 #[inline(never)]
 fn toi_by_cores<S1, S2, T1, T2>(
     a: Collider<'_, S1, T1>,
@@ -244,7 +252,14 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    from_span::toi(span_by_cores(&a, &b, Vec3::new(x, y, z)))
+    let vel = Vec3::new(x, y, z);
+    if const { can_be_pair::<S1, S2>() }
+        && !is_at_rest(vel)
+        && let Some(pair) = Turned::of(&Form::of(&a), &Form::of(&b))
+    {
+        return pair.toi(vel);
+    }
+    from_span::toi(span_by_cores(&a, &b, vel))
 }
 
 /// [`toi_and_exit`] for a pair that isn't a [`RoundedPair`], as [`toi_by_cores`] has it.
@@ -262,7 +277,14 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    from_span::toi_and_exit(span_by_cores(&a, &b, Vec3::new(x, y, z)))
+    let vel = Vec3::new(x, y, z);
+    if const { can_be_pair::<S1, S2>() }
+        && !is_at_rest(vel)
+        && let Some(pair) = Turned::of(&Form::of(&a), &Form::of(&b))
+    {
+        return pair.toi_and_exit(vel);
+    }
+    from_span::toi_and_exit(span_by_cores(&a, &b, vel))
 }
 
 /// When `a`, moving at `vel`, overlaps `b`, over all of time (touching counts), for a pair of
@@ -290,7 +312,7 @@ where
     rounded_shape_cast(x.core(a, origin), y.core(b, origin), radii(&x, &y), vel)
 }
 
-/// [`hit`] for a pair that isn't a [`RoundedPair`], as [`span_by_cores`] has it, so that the time
+/// [`hit`] for a pair that isn't a [`RoundedPair`], as [`toi_by_cores`] has it, so that the time
 /// is `toi`'s, with `vel` as its three components.
 #[inline(never)]
 fn hit_by_cores<S1, S2, T1, T2>(
@@ -318,6 +340,12 @@ where
             normal,
             point: contact_point(&x, &y, depth * normal, normal),
         });
+    }
+    if const { can_be_pair::<S1, S2>() }
+        && !is_at_rest(vel)
+        && let Some(pair) = Turned::of(&x, &y)
+    {
+        return pair.hit(vel);
     }
     let origin = y.origin(&b);
     let hit = cores_hit(x.core(&a, origin), y.core(&b, origin), radii(&x, &y), vel)?;
@@ -643,7 +671,20 @@ fn segments_way_out(a: &Segment, b: &Segment, radius: f32, vel: Vec3) -> Option<
 /// [`way_out`] for segment `a` and box `b`, rounded by `radius` together: the segment's way out
 /// of the box, by the separating axis test, and `radius` more, if it is in it, and otherwise out
 /// from the box's nearest point.
-fn segment_cuboid_way_out(a: &Segment, b: &Cuboid, radius: f32) -> Option<(Vec3, f32)> {
+///
+/// First, a face of the box that has the segment more than `radius` beyond it parts them at
+/// once, as an axis of a polyhedron's does, where GJK took as long to find them apart as to find
+/// how near they are. That is the box a character stands on, by its skin, and most of those
+/// around it: a capsule's move on a ramp of 16 turned boxes (`slide3d`), which takes the way out
+/// of each first, took 5.3 µs with GJK for each, and takes 2.4, and `collides` and `penetrates`
+/// take 0.61 and 0.60 times their time under a `Transform3d`.
+pub(super) fn segment_cuboid_way_out(a: &Segment, b: &Cuboid, radius: f32) -> Option<(Vec3, f32)> {
+    let [p, q] = a.ends;
+    let middle = b.local(a.origin + 0.5 * (p + q));
+    let reach = b.turned_in(0.5 * (q - p)).abs() + b.half;
+    if (middle.abs() - reach).max_element() > radius {
+        return None;
+    }
     if segment_overlap(a, b) {
         let (normal, depth) = segment_penetration(a, b);
         return Some((normal, depth + radius));
@@ -738,7 +779,7 @@ fn contact_point(a: &Form, b: &Form, shift: Vec3, normal: Vec3) -> Vec3 {
 /// the point 1.27 outside a capsule. So this finds that point again, as only a cast at rest takes
 /// it, and [`way_out`] stays as `collides` and `penetrates` take it: with the point in its
 /// answer, two turned capsules' `penetrates` took 1.08 times as long.
-fn segment_cuboid_point(a: &Segment, b: &Cuboid, shift: Vec3, normal: Vec3) -> Vec3 {
+pub(super) fn segment_cuboid_point(a: &Segment, b: &Cuboid, shift: Vec3, normal: Vec3) -> Vec3 {
     let pair = SegmentFromBox::new(a, b);
     if !segment_overlap(a, b)
         && let Some((_, on_b)) = nearest_to_origin(|dir| pair.segment(dir), |dir| pair.cuboid(dir))

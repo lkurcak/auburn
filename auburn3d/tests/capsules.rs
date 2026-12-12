@@ -351,6 +351,211 @@ fn a_capsule_against_a_turned_crate() {
     assert_near(hit.point, Vec3::new(0.0, SQRT_2, 0.0));
 }
 
+/// A cube 2 wide at the origin, turned by 45° about z: its top edge, along z, is at y = √2, and
+/// the face to the right of it is across `(1, 1, 0) / √2`, 1 from the origin.
+fn turned_crate() -> Transform3d {
+    Transform3d::from_translation(Vec3::ZERO).with_rotation(Quat::from_rotation_z(FRAC_PI_4))
+}
+
+#[test]
+fn a_character_lands_on_a_turned_crates_face() {
+    let (crate_box, turned) = (Box3d::cube(1.0), turned_crate());
+    let crate_box = crate_box.at(&turned);
+    // Falling from y = 5, 0.5 to the right of the top edge: its bottom end's center, at
+    // (0.5, y), is 0.4 from the face once 0.5 + y = 1.4 √2.
+    let body_at = Vec3::new(0.5, 5.0, 0.0);
+    let body = UPRIGHT.at(&body_at);
+    let out = Vec3::new(0.5, 0.5, 0.0) * SQRT_2;
+    let hit = body.cast(&crate_box, Vec3::NEG_Y).unwrap();
+    assert_close(hit.time, 4.9 - 1.4 * SQRT_2);
+    assert_near(hit.normal, out);
+    assert_near(
+        hit.point,
+        Vec3::new(0.5, 1.4 * SQRT_2 - 0.5, 0.0) - 0.4 * out,
+    );
+    assert_close(
+        body.toi(&crate_box, Vec3::NEG_Y).unwrap(),
+        4.9 - 1.4 * SQRT_2,
+    );
+    // It leaves the crate by the face below that one, as its top end's center, at (0.5, y), is
+    // 0.4 from it: 0.5 - y = 1.4 √2.
+    let (entry, exit) = body.toi_and_exit(&crate_box, Vec3::NEG_Y).unwrap();
+    assert_close(entry, 4.9 - 1.4 * SQRT_2);
+    assert_close(exit, 5.1 + 1.4 * SQRT_2);
+    // From a thousand up, as from nearby.
+    let far_at = Vec3::new(0.5, 1000.0, 0.0);
+    let hit = UPRIGHT.at(&far_at).cast(&crate_box, Vec3::NEG_Y).unwrap();
+    assert!((hit.time - (999.9 - 1.4 * SQRT_2)).abs() < 1e-3);
+    assert_near(hit.normal, out);
+    // The crate, moving up at it, hits it as soon, with the normal out of the character.
+    let hit = crate_box.cast(&body, Vec3::Y).unwrap();
+    assert_close(hit.time, 4.9 - 1.4 * SQRT_2);
+    assert_near(hit.normal, -out);
+    assert_near(hit.point, Vec3::new(0.5, 4.4, 0.0) - 0.4 * out);
+}
+
+#[test]
+fn a_capsule_lands_on_a_turned_crates_edge() {
+    let (crate_box, turned) = (Box3d::cube(1.0), turned_crate());
+    let crate_box = crate_box.at(&turned);
+    // Lying along x, across the top edge: its side reaches the edge with its segment 0.5 above
+    // it, where the two cross.
+    let lying_at = Vec3::new(0.3, 5.0, 0.2);
+    let lying = LYING.at(&lying_at);
+    let hit = lying.cast(&crate_box, Vec3::NEG_Y).unwrap();
+    assert_close(hit.time, 4.5 - SQRT_2);
+    assert_near(hit.normal, Vec3::Y);
+    assert_near(hit.point, Vec3::new(0.0, SQRT_2, 0.2));
+    // It leaves by the bottom edge, as far below it.
+    let (entry, exit) = lying.toi_and_exit(&crate_box, Vec3::NEG_Y).unwrap();
+    assert_close(entry, 4.5 - SQRT_2);
+    assert_close(exit, 5.5 + SQRT_2);
+    // Upright, 0.2 to the right of the edge: its bottom end's center is 0.4 from the edge once
+    // it is √0.12 above it, and the normal is from the edge to that center.
+    let body_at = Vec3::new(0.2, 5.0, 0.0);
+    let body = UPRIGHT.at(&body_at);
+    let up = 0.12f32.sqrt();
+    let hit = body.cast(&crate_box, Vec3::NEG_Y).unwrap();
+    assert_close(hit.time, 4.4 - SQRT_2 - up);
+    assert_near(hit.normal, Vec3::new(0.2, up, 0.0) / 0.4);
+    assert_near(hit.point, Vec3::new(0.0, SQRT_2, 0.0));
+    // The crate, falling onto the character from 5 up and 0.2 to the right, by its bottom edge:
+    // √0.12 above the top end's center, with the normal out of the character.
+    let above = Transform3d::from_translation(Vec3::new(0.2, 5.0, 0.0))
+        .with_rotation(Quat::from_rotation_z(FRAC_PI_4));
+    let falling = Box3d::cube(1.0);
+    let falling = falling.at(&above);
+    let standing = UPRIGHT.at(&Vec3::ZERO);
+    let hit = falling.cast(&standing, Vec3::NEG_Y).unwrap();
+    assert_close(hit.time, 5.0 - SQRT_2 - 0.6 - up);
+    assert_near(hit.normal, Vec3::new(0.2, up, 0.0) / 0.4);
+    assert_near(hit.point, Vec3::new(0.2, 0.6 + up, 0.0));
+    assert_close(
+        falling.toi(&standing, Vec3::NEG_Y).unwrap(),
+        4.4 - SQRT_2 - up,
+    );
+}
+
+#[test]
+fn a_capsule_passes_a_turned_crates_corner() {
+    let (crate_box, turned) = (Box3d::cube(1.0), turned_crate());
+    let crate_box = crate_box.at(&turned);
+    // Upright, moving along z, 1.8 to the right: the crate's edge on that side, at x = √2,
+    // ends in a corner at z = -1, which its side reaches at the height of its middle.
+    let body_at = Vec3::new(1.8, 0.0, -5.0);
+    let body = UPRIGHT.at(&body_at);
+    let across = 1.8 - SQRT_2;
+    let back = (0.16 - across * across).sqrt();
+    let hit = body.cast(&crate_box, Vec3::Z).unwrap();
+    assert_close(hit.time, 4.0 - back);
+    assert_near(hit.normal, Vec3::new(across, 0.0, -back) / 0.4);
+    assert_near(hit.point, Vec3::new(SQRT_2, 0.0, -1.0));
+    // And leaves the corner at the edge's other end as far past it.
+    let (entry, exit) = body.toi_and_exit(&crate_box, Vec3::Z).unwrap();
+    assert_close(entry, 4.0 - back);
+    assert_close(exit, 6.0 + back);
+    // 1.9 to the right, it is more than its radius from the edge all the way.
+    let past_at = Vec3::new(1.9, 0.0, -5.0);
+    let past = UPRIGHT.at(&past_at);
+    assert_eq!(past.cast(&crate_box, Vec3::Z), None);
+    assert_eq!(past.toi(&crate_box, Vec3::Z), None);
+    assert_eq!(past.toi_and_exit(&crate_box, Vec3::Z), None);
+    // A capsule across a cube's corner, coming at it along the cube's diagonal: the corner
+    // reaches the middle of its side.
+    let across = Capsule::new(Vec3::new(-1.0, 1.0, 0.0), Vec3::new(1.0, -1.0, 0.0), 0.5);
+    let cube = Box3d::cube(1.0);
+    let cube = cube.at(&Vec3::ZERO);
+    let diagonal = Vec3::ONE / 3.0f32.sqrt();
+    let across_at = Vec3::splat(3.0);
+    let hit = across.at(&across_at).cast(&cube, -Vec3::ONE).unwrap();
+    assert_close(hit.time, 2.0 - 0.5 / 3.0f32.sqrt());
+    assert_near(hit.normal, diagonal);
+    assert_near(hit.point, Vec3::ONE);
+}
+
+#[test]
+fn a_long_capsule_lands_flat_on_a_crate() {
+    // A capsule at 45° between x and z, longer than the crate is wide, falls flat onto its top:
+    // it is past the top's edges at both ends, so it touches them by its side, and the top all
+    // along between them, from (-0.5, 1, -1) to (1, 1, 0.5).
+    let long = Capsule::new(Vec3::new(-2.0, 0.0, -2.0), Vec3::new(2.0, 0.0, 2.0), 0.5);
+    let crate_box = Box3d::cube(1.0);
+    let crate_box = crate_box.at(&Vec3::ZERO);
+    let long_at = Vec3::new(0.5, 5.0, 0.0);
+    let long = long.at(&long_at);
+    let hit = long.cast(&crate_box, Vec3::NEG_Y).unwrap();
+    assert_close(hit.time, 3.5);
+    assert_near(hit.normal, Vec3::Y);
+    assert_near(hit.point, Vec3::new(0.25, 1.0, -0.25));
+    assert_eq!(long.toi_and_exit(&crate_box, Vec3::NEG_Y), Some((3.5, 6.5)));
+    // A short one, over the top at both ends, touches it all along.
+    let short = Capsule::new(Vec3::new(-0.5, 0.0, -0.5), Vec3::new(0.5, 0.0, 0.5), 0.5);
+    let short_at = Vec3::new(0.2, 5.0, 0.0);
+    let hit = short.at(&short_at).cast(&crate_box, Vec3::NEG_Y).unwrap();
+    assert_close(hit.time, 3.5);
+    assert_near(hit.normal, Vec3::Y);
+    assert_near(hit.point, Vec3::new(0.2, 1.0, 0.0));
+}
+
+#[test]
+fn a_capsule_in_a_turned_crate_parts_from_it_as_it_moves() {
+    let (crate_box, turned) = (Box3d::cube(1.0), turned_crate());
+    let crate_box = crate_box.at(&turned);
+    // Upright above the top edge, its bottom end's center 0.3 above it: 0.1 in.
+    let body_at = Vec3::new(0.0, SQRT_2 + 0.9, 0.0);
+    let body = UPRIGHT.at(&body_at);
+    for vel in [Vec3::NEG_Y, Vec3::Y, Vec3::X] {
+        let hit = body.cast(&crate_box, vel).unwrap();
+        assert_eq!(hit.time, 0.0);
+        assert_near(hit.normal, Vec3::Y);
+        assert_near(hit.point, Vec3::new(0.0, SQRT_2, 0.0));
+        assert_eq!(body.toi(&crate_box, vel), Some(0.0));
+    }
+    // Moving up, it is out of it after 0.1.
+    let (entry, exit) = body.toi_and_exit(&crate_box, Vec3::Y).unwrap();
+    assert_eq!(entry, 0.0);
+    assert_close(exit, 0.1);
+    // Lying through the crate, its ends outside it and more than its radius from every edge
+    // and corner, it is in it still.
+    let through = Capsule::new(Vec3::new(-3.0, 0.0, 0.0), Vec3::new(3.0, 0.0, 0.0), 0.1);
+    let through_at = Vec3::new(0.0, 0.2, 0.3);
+    let through = through.at(&through_at);
+    assert_eq!(through.toi(&crate_box, Vec3::Z), Some(0.0));
+    assert_eq!(through.cast(&crate_box, Vec3::Z).unwrap().time, 0.0);
+    // 0.5 above the edge, 0.1 apart, and moving away, it never touches it.
+    let apart_at = Vec3::new(0.0, SQRT_2 + 1.1, 0.0);
+    let apart = UPRIGHT.at(&apart_at);
+    assert_eq!(apart.toi(&crate_box, Vec3::Y), None);
+    assert_close(apart.toi(&crate_box, Vec3::NEG_Y).unwrap(), 0.1);
+}
+
+#[test]
+fn a_capsule_beyond_a_turned_crates_face_is_apart_from_it() {
+    let (crate_box, turned) = (Box3d::cube(1.0), turned_crate());
+    let crate_box = crate_box.at(&turned);
+    // Upright over the middle of the face to the right of the top edge, its bottom end's center
+    // `gap` from the face.
+    let out = Vec3::new(0.5, 0.5, 0.0) * SQRT_2;
+    let over = |gap: f32| out * (1.0 + gap) + Vec3::new(0.0, 0.6, 0.0);
+    // 0.41 from it, 0.01 more than its radius: the face parts them.
+    let apart_at = over(0.41);
+    let apart = UPRIGHT.at(&apart_at);
+    assert!(!apart.collides(&crate_box));
+    assert_eq!(apart.penetrates(&crate_box), None);
+    assert_eq!(crate_box.penetrates(&apart), None);
+    assert_eq!(apart.cast(&crate_box, Vec3::ZERO), None);
+    // 0.3 from it, 0.1 in: out along the face's normal.
+    let within_at = over(0.3);
+    let within = UPRIGHT.at(&within_at);
+    assert!(within.collides(&crate_box));
+    assert_near(within.penetrates(&crate_box).unwrap(), 0.1 * out);
+    assert_near(crate_box.penetrates(&within).unwrap(), -0.1 * out);
+    let hit = within.cast(&crate_box, Vec3::ZERO).unwrap();
+    assert_eq!(hit.time, 0.0);
+    assert_near(hit.normal, out);
+    assert_near(hit.point, out);
+}
+
 #[test]
 fn two_crossed_capsules_part_across_both() {
     // Two segments 2√2 long, crossed at right angles, 0.05 apart along z, each rounded by 0.1:

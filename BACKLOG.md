@@ -2,6 +2,15 @@
 
 ## Now
 
+1. A ball's cast against a `Poly3d` from far away misses it: from 1000 away, straight at a face
+   of a cube 2 wide, turned by 0.3 rad, it gives `None`, as from 1e5 and 1e6, where from 10 and
+   1e4 it hits. Its sweep (#134) takes the center as in the face's plane within a rounding of the
+   polyhedron's size, not of how far the path came: start it where the path enters the faces'
+   slabs, as a capsule's against a turned box does.
+1. [A 3D capsule against a box, a segment or a capsule turned another way](backlog/turned-capsules.md):
+   after its casts against a box, `collides` and `penetrates` against a box by the distance's
+   formula, then its casts against a segment and a capsule.
+
 ## Later
 
 ### Base layer and upkeep
@@ -162,13 +171,6 @@
   against 527 and 534 (#154). `collides` and `penetrates` take the separating axis test, 70 and 134 ns
   against a box (#85). A test of their own, as two turned boxes have (#72), could give them a
   formula.
-- A 3D capsule against a box, a segment or a capsule turned another way (#77): `collides` and
-  `penetrates` against a box take 409 and 405 ns, against parry's 333 and 2481, by GJK's
-  distance where the segment is outside the box, and the casts go through support functions:
-  against a box, `toi` takes 1208 ns and `cast` 2007, against parry's 3058 and 3089, against a
-  capsule 905 and 1344, against 5492 and 5450, and against a segment 669 and 794, against 1479
-  and 1449 (#85, #154). A test of their own, as two turned boxes have (#67), could give them a
-  formula.
 - A rounded pair's contact point, where the corners of its cores that face each other along the
   normal miss, is the middle of where they are nearest: at rest, the way out is off by up to the
   square root of a rounding, as the depth changes with its square, and the cores miss by that times
@@ -223,6 +225,7 @@
 
 ## Done
 
+- A 3D capsule's casts against a box turned another way sweep its segment across the box's faces, edges and corners, where they went through support functions: under `Transform3d`, `toi` takes 128 ns, from 1470, `cast` 468, from 2442, and `toi_and_exit` 216, from 1475; a face of the box that has the capsule beyond it answers `collides` and `penetrates` at once, 0.61 and 0.60 times their time; and a capsule's `move_and_slide` on a ramp of 16 turned boxes, new in `slide3d`, takes 2.4 µs, from 25.1
 - Released 0.7.21 on crates.io, which breaks nothing: a capsule's cast against a polyhedron puts its normal and its point on both shapes, where 11 cases of 3D's randomized suite at 1000 times the cases had them off by about 1e-3 of their size (#159)
 - A capsule's cast against a polyhedron puts its normal and its point on both shapes, within about 1e-6 of their size, where 11 cases of 3D's randomized suite at 1000 times the cases had them off by about 1e-3 of it: where its side touches an edge it lies nearly along, rounding put the touch of its end or the edge's corner first, with a normal up to 1e-3 rad off; and a sliver's face's slab, widened by a rounding, reached past the sharp edge beside it, and took the point there
 - Released 0.7.20 on crates.io, which breaks nothing: a capsule at rest against a 3D box turned another way, its segment outside the box, touches it at the box's point nearest the segment, where the cast put the point 1.27 outside the capsule (#157)
@@ -232,4 +235,3 @@
 - The GJK ray cast keeps the support point it finds from where it stands, as GJK has it: two boxes with only a support function, turned different ways, part where they do, where the cast stalled 6.5e-5 from a face it runs nearly along, and they parted 0.06 late; and the casts through support functions take 0.80 to 0.99 times their time, as each step looks at fewer faces (#154)
 - Released 0.7.18 on crates.io, which breaks nothing: a 2D capsule's casts take its formula inline, its `cast` against a box, a segment or a capsule 0.52 to 0.68 times its time at `Vec2` (#152) (#153)
 - A 2D capsule's casts take its formula inline, with its contact point, and `toi` whether the ball is in the rounded box by a select: at `Vec2`, a capsule's `cast` against a box, a segment or a capsule takes 0.52 to 0.68 times its time, and `toi` and `toi_and_exit` 0.74 to 0.97 (#152)
-- The platformer's one-way platforms, which the character jumps up through and lands on: a platform is an obstacle only once the character's bottom, by `bounding_box`, is no lower than its top, a filter of one line, and the base layer needs nothing more (#151)

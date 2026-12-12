@@ -1,5 +1,6 @@
 //! auburn3d's `move_and_slide`: a character running on a floor of tiles, under gravity, timed
-//! alone, as in `slide2d`, and on a slope of prisms, as on a game's land of heights.
+//! alone, as in `slide2d`, on a slope of prisms, as on a game's land of heights, and on a ramp of
+//! turned tiles.
 //!
 //! Each scene is a character standing on a square of tiles, cubes of side 1 side by side, at a
 //! place drawn on it, running across it at a velocity drawn up to 8 along x and z, with gravity's
@@ -12,12 +13,16 @@
 //! under each, as the city's Highlands are. A ball and an upright capsule run across it, pushed
 //! into it by a step of gravity's pull along its normal. Its id is
 //! `3d/move_and_slide/<character>-prisms/<prisms>/auburn`, with 2, 8 or 32 prisms.
+//!
+//! The ramp is the same slope, made of the floor's tiles, turned to lie along it: a game's ramp of
+//! turned boxes. Its id is `3d/move_and_slide/<character>-ramp/<tiles>/auburn`, with 1, 4 or 16
+//! tiles.
 
 #[allow(dead_code, unused_macros, unused_imports)] // What the queries' benchmarks compare by.
 mod common;
 
-use auburn3d::Vec3;
 use auburn3d::prelude::*;
+use auburn3d::{Quat, Vec3};
 use criterion::{Criterion, criterion_group, criterion_main};
 
 use common::{PAIRS, Rng};
@@ -148,38 +153,75 @@ fn prisms(side: usize) -> Vec<(Poly3d, Vec3)> {
         .collect()
 }
 
-/// The prisms as a game hands them to `move_and_slide`.
-#[inline(always)]
-fn prism_obstacles(
-    prisms: &[(Poly3d, Vec3)],
-) -> impl Iterator<Item = Collider<'_, Poly3d, Vec3>> + Clone {
-    prisms.iter().map(|(prism, at)| prism.at(at))
+/// The slope's point over `x` and `z`.
+fn on_slope(x: f32, z: f32) -> Vec3 {
+    Vec3::new(x, height(x, z), z)
 }
 
-/// Times `shape`'s `move_and_slide` on a slope of 2, 8 and 32 prisms, as [`slide`] on tiles. Each
-/// scene stands on the slope, where a move straight into it, `move_and_collide`, leaves it, and
-/// runs across it at up to 8 along x and z, along the slope, pushed into it by a step of gravity's
-/// pull, so that it hits the slope's top and runs on along it, whether up or down.
+/// The turn that lays the floor along the slope.
+fn ramp_turn() -> Quat {
+    Quat::from_rotation_arc(Vec3::Y, slope_normal())
+}
+
+/// A ramp of `side` by `side` tiles, the floor's, turned to lie along the slope, side by side from
+/// the origin, with their tops in its plane, as a game's ramp of turned boxes.
+fn ramp(side: usize) -> Vec<(Box3d, Transform3d)> {
+    let turn = ramp_turn();
+    (0..side)
+        .flat_map(|i| (0..side).map(move |j| Vec3::new(i as f32 + 0.5, -0.5, j as f32 + 0.5)))
+        .map(|at| {
+            (
+                TILE,
+                Transform3d::from_rotation(turn).with_translation(turn * at),
+            )
+        })
+        .collect()
+}
+
+/// The ramp's point `x` and `z` along it from the origin.
+fn on_ramp(x: f32, z: f32) -> Vec3 {
+    ramp_turn() * Vec3::new(x, 0.0, z)
+}
+
+/// The slope's pieces as a game hands them to `move_and_slide`.
+#[inline(always)]
+fn placed<O: Shape, T: Transformation3d>(
+    pieces: &[(O, T)],
+) -> impl Iterator<Item = Collider<'_, O, T>> + Clone {
+    pieces.iter().map(|(piece, at)| piece.at(at))
+}
+
+/// Times `shape`'s `move_and_slide` on a slope of the pieces that `ground` makes of a square of 1,
+/// 2 and 4 cells a side, 2, 8 and 32 prisms or 1, 4 and 16 turned tiles, as [`slide`] on tiles,
+/// where `on` is the slope's point at a place on that square. Each scene stands on the slope, where
+/// a move straight into it, `move_and_collide`, leaves it, and runs across it at up to 8 along x
+/// and z, along the slope, pushed into it by a step of gravity's pull, so that it hits the slope's
+/// top and runs on along it, whether up or down.
 ///
 /// The prisms' tops are in one plane, but each prism's are its own vertices, so a move that
 /// reaches the slope at a seam between two can hit the rounded edge of either, by rounding: a
 /// ball's normal was turned by 3e-4 rad, on one scene of 8 prisms, and it ran 1.9e-5 short of the
 /// whole step, and its velocity, of 8, came out 1.2e-3 from the slope's. Through the support
 /// functions, before #134, one was turned by 2e-3 on 2 prisms.
-fn slide_on_slope<S: Shape>(c: &mut Criterion, name: &str, shape: S) {
+fn slide_on_slope<S: Shape, O: Shape, T: Transformation3d>(
+    c: &mut Criterion,
+    name: &str,
+    shape: S,
+    ground: impl Fn(usize) -> Vec<(O, T)>,
+    on: impl Fn(f32, f32) -> Vec3,
+) {
     let normal = slope_normal();
     for side in [1, 2, 4] {
-        let prisms = &prisms(side);
+        let pieces = &ground(side);
         let mut rng = Rng::new(5);
         let width = side as f32;
         let scenes: Vec<_> = (0..PAIRS)
             .map(|_| {
                 let (x, z) = (rng.range(0.25, width - 0.25), rng.range(0.25, width - 0.25));
-                let above = Vec3::new(x, height(x, z), z) + 3.0 * normal;
-                let landed =
-                    shape
-                        .at(&above)
-                        .move_and_collide(prism_obstacles(prisms), -normal, 10.0);
+                let above = on(x, z) + 3.0 * normal;
+                let landed = shape
+                    .at(&above)
+                    .move_and_collide(placed(pieces), -normal, 10.0);
                 let run = Vec3::new(rng.range(-8.0, 8.0), 0.0, rng.range(-8.0, 8.0));
                 let along = run - normal * run.dot(normal);
                 Scene {
@@ -188,11 +230,11 @@ fn slide_on_slope<S: Shape>(c: &mut Criterion, name: &str, shape: S) {
                 }
             })
             .collect();
-        let id = format!("3d/move_and_slide/{name}-prisms/{}", prisms.len());
+        let id = format!("3d/move_and_slide/{name}/{}", pieces.len());
         for (i, scene) in scenes.iter().enumerate() {
             let slide = shape
                 .at(&scene.pos)
-                .move_and_slide(prism_obstacles(prisms), scene.vel, DT);
+                .move_and_slide(placed(pieces), scene.vel, DT);
             let run = scene.vel - normal * scene.vel.dot(normal);
             let ran = slide.moved - run * DT;
             let hits = slide.hits();
@@ -211,7 +253,7 @@ fn slide_on_slope<S: Shape>(c: &mut Criterion, name: &str, shape: S) {
                 let scene = &scenes[i];
                 shape
                     .at(&scene.pos)
-                    .move_and_slide(prism_obstacles(prisms), scene.vel, DT)
+                    .move_and_slide(placed(pieces), scene.vel, DT)
             }
         };
         let mut group = c.benchmark_group(id);
@@ -221,14 +263,16 @@ fn slide_on_slope<S: Shape>(c: &mut Criterion, name: &str, shape: S) {
 }
 
 /// A box, a ball and an upright capsule, each about as big as a character on a floor of tiles of
-/// side 1, and the ball and the capsule on a slope of prisms.
+/// side 1, and the ball and the capsule on a slope of prisms, and on a ramp of turned tiles.
 fn characters(c: &mut Criterion) {
     slide(c, "box", Box3d::new(Vec3::new(0.5, 1.0, 0.5)));
     slide(c, "ball", Ball::new(0.5));
     let capsule = Capsule::new(Vec3::new(0.0, -0.6, 0.0), Vec3::new(0.0, 0.6, 0.0), 0.3);
     slide(c, "capsule", capsule);
-    slide_on_slope(c, "ball", Ball::new(0.5));
-    slide_on_slope(c, "capsule", capsule);
+    slide_on_slope(c, "ball-prisms", Ball::new(0.5), prisms, on_slope);
+    slide_on_slope(c, "capsule-prisms", capsule, prisms, on_slope);
+    slide_on_slope(c, "ball-ramp", Ball::new(0.5), ramp, on_ramp);
+    slide_on_slope(c, "capsule-ramp", capsule, ramp, on_ramp);
 }
 
 criterion_group! {

@@ -11,7 +11,9 @@ use crate::sealed::Flag;
 ///
 /// Its ends are where they are in its frame, as a [`Segment`](crate::prelude::Segment)'s are.
 /// One along an axis of its frame, as an upright character's is, casts against boxes turned as
-/// it is, and against other such capsules, by the formula of a ball against a box.
+/// it is, and against other such capsules, by the formula of a ball against a box. Against a box
+/// turned another way, as a ramp is, a cast sweeps its segment across the box's faces, edges and
+/// corners.
 ///
 /// # Examples
 ///
