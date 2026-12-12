@@ -25,9 +25,9 @@ positions and turned by a `Transform2d`/`Transform3d`.
 - `slide2d` and `slide3d` time `move_and_slide`, as a game moves its player on every step: a
   box, a ball or an upright capsule running on a floor of 1, 4 or 16 tiles, under gravity, and in
   3D a ball and an upright capsule running on a slope of 2, 8 or 32 prisms, as a game's land of
-  heights is (#134). parry
-  has no such move, and a game's own would be a loop of casts, as auburn's is, so they time
-  auburn alone, for what a change to it gains.
+  heights is (#134), and on a ramp of 1, 4 or 16 turned boxes. parry has no such move, and a
+  game's own would be a loop of casts, as auburn's is, so they time auburn alone, for what a
+  change to it gains.
 
 ```sh
 cargo bench -p auburn-benches                     # all of them, about half an hour
@@ -39,9 +39,10 @@ cargo bench -p auburn-benches -- --baseline before        # each one's change si
 
 Each benchmark's id is `<2d|3d>/<query>/<moving shape>-<other shape>/<transformation>/<who>`,
 with `auburn`, `parry` or `formula` last. `move_and_slide`'s is
-`<2d|3d>/move_and_slide/<character>-tiles/<tiles>/auburn`, and on the slope
-`3d/move_and_slide/<character>-prisms/<prisms>/auburn`. The time criterion gives is for one
-query, or one move.
+`<2d|3d>/move_and_slide/<character>-tiles/<tiles>/auburn`, on the slope
+`3d/move_and_slide/<character>-prisms/<prisms>/auburn`, and on the ramp
+`3d/move_and_slide/<character>-ramp/<tiles>/auburn`. The time criterion gives is for one query,
+or one move.
 
 ## What they time
 
@@ -79,7 +80,10 @@ query, or one move.
   of side 1 a side, each two triangles, with a `Poly3d` prism under each, down to 1 below it, as
   the city's Highlands are. The character stands where a move straight into it leaves it, and
   runs along it at a speed drawn up to 8, pushed into it by one step of gravity's pull, so it
-  hits the slope and runs on along it, up or down.
+  hits the slope and runs on along it, up or down. The ramp is the same slope, made of the
+  floor's tiles, each turned to lie along it, with their tops in its plane, as a game's ramp of
+  turned boxes is: a ball takes each by the formula of a ball against a box, in the box's frame,
+  and a capsule, which the turn leaves upright, by the sweep of its segment.
 - **auburn** through its public API, as a game calls it: `a.at(&pos).collides(&b.at(&pos))`.
 - **parry** 0.31 through its public query functions: `intersection_test`, `contact`, and
   `cast_shapes` for `toi` and `cast`, or a point query and a ray cast for a point, as parry

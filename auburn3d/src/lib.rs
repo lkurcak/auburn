@@ -200,6 +200,12 @@ with_vectors! {
     #[cfg(not(feature = "bevy"))]
     use glam::{Mat3, Vec2, Vec3Swizzles};
 
+    // A capsule's sweep against a turned box takes the box's edges and corners four at a time.
+    #[cfg(feature = "bevy")]
+    use bevy::math::Vec4;
+    #[cfg(not(feature = "bevy"))]
+    use glam::Vec4;
+
     // A polyhedron's hull is found in f64.
     #[cfg(feature = "bevy")]
     use bevy::math::DVec3;
