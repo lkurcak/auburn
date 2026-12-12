@@ -1016,7 +1016,7 @@ A 3D capsule's casts against a box turned another way (agent, 12 Dec 2026, #161)
   other query of a capsule's pairs, and `move_and_slide` on tiles and prisms, takes 0.95 to 1.02
   times `main`'s time.
 
-A ball's and a capsule's casts against a polyhedron, from far away (agent, 12 Dec 2026, #PRNUM):
+A ball's and a capsule's casts against a polyhedron, from far away (agent, 12 Dec 2026, #162):
 
 - #134's sweep takes a hit on a face where the core, moved back by the radius across the slab it
   enters last, is in that face's plane, within a tolerance, and otherwise goes on to the edges
