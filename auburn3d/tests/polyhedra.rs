@@ -1,5 +1,6 @@
 //! A polyhedron against a ball and a capsule, worked out by hand, a box as a polyhedron against
-//! the box, and the randomized suite's casts whose contact point was off the shapes.
+//! the box, the randomized suite's casts whose contact point was off the shapes, and casts from
+//! far away.
 
 use auburn3d::prelude::*;
 use std::f32::consts::{FRAC_PI_2, SQRT_2};
@@ -544,4 +545,74 @@ fn a_capsule_comes_down_onto_a_sliver_s_sharp_edge() {
         .with_scale(2.6367881);
     let vel = Vec3::new(3.3886368, 7.445967, -9.869115);
     touches_across_its_normal(&a, at, &b, b_at, vel, 0.09787343);
+}
+
+/// A cube 2 wide, as a polyhedron.
+fn cube() -> Poly3d {
+    let corners: Vec<Vec3> = (0..8)
+        .map(|i| {
+            let side = |bit: usize| if i & bit == 0 { -1.0 } else { 1.0 };
+            Vec3::new(side(1), side(2), side(4))
+        })
+        .collect();
+    Poly3d::new(corners)
+}
+
+/// A ball's and a capsule's casts straight at a face hit it however far away they start: the
+/// path enters that face's slab last, where the center, moved back by the radius, is in the
+/// face's plane, within a rounding of how far it came. Within one of the cube's size alone, a
+/// ball from 1000 away never hit it.
+#[test]
+fn a_ball_and_a_capsule_hit_a_face_from_far_away() {
+    let turn = Quat::from_rotation_z(0.3);
+    let (cube, turned) = (cube(), Transform3d::from_rotation(turn));
+    let cube = cube.at(&turned);
+    let normal = turn * Vec3::Y;
+    // Over the face, off its middle.
+    let over = turn * Vec3::new(0.3, 0.0, 0.2);
+    // Upright, so that its lower end reaches the face first, 0.5 cos 0.3 below its center.
+    let upright = Capsule::new(Vec3::new(0.0, -0.5, 0.0), Vec3::new(0.0, 0.5, 0.0), 0.25);
+    let lower = 0.5 * 0.3f32.cos();
+    for far in [10.0f32, 100.0, 1e3, 1e4, 1e5] {
+        let from = normal * far + over;
+        // A rounding of where it starts.
+        let slack = 1e-5 + 8.0 * f32::EPSILON * far;
+        let ball = BALL.at(&from);
+        let hit = ball.cast(&cube, -normal).expect("the ball hits the face");
+        assert!((hit.time - (far - 1.25)).abs() <= slack, "{far}: {hit:?}");
+        assert!((hit.normal - normal).length() < 1e-5, "{far}: {hit:?}");
+        assert!(
+            (hit.point - (normal + over)).length() <= slack,
+            "{far}: {hit:?}"
+        );
+        assert_eq!(ball.toi(&cube, -normal), Some(hit.time));
+        // And leaves it by the face across from that one.
+        let (entry, exit) = ball.toi_and_exit(&cube, -normal).unwrap();
+        assert_eq!(entry, hit.time);
+        assert!((exit - (far + 1.25)).abs() <= slack, "{far}: {exit}");
+        // A capsule along the face touches it all along, about its middle.
+        let hit = ALONG_Z.at(&from).cast(&cube, -normal);
+        let hit = hit.expect("the capsule hits the face");
+        assert!((hit.time - (far - 1.25)).abs() <= slack, "{far}: {hit:?}");
+        assert!((hit.normal - normal).length() < 1e-5, "{far}: {hit:?}");
+        assert!(
+            (hit.point - (normal + over)).length() <= slack,
+            "{far}: {hit:?}"
+        );
+        // An upright one, by its lower end.
+        let body = upright.at(&from);
+        let hit = body.cast(&cube, -normal);
+        let hit = hit.expect("the upright capsule hits the face");
+        assert!(
+            (hit.time - (far - 1.25 - lower)).abs() <= slack,
+            "{far}: {hit:?}"
+        );
+        assert!((hit.normal - normal).length() < 1e-5, "{far}: {hit:?}");
+        let (entry, exit) = body.toi_and_exit(&cube, -normal).unwrap();
+        assert_eq!(entry, hit.time);
+        assert!(
+            (exit - (far + 1.25 + lower)).abs() <= slack,
+            "{far}: {exit}"
+        );
+    }
 }
