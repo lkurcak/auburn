@@ -1016,6 +1016,29 @@ A 3D capsule's casts against a box turned another way (agent, 12 Dec 2026, #161)
   other query of a capsule's pairs, and `move_and_slide` on tiles and prisms, takes 0.95 to 1.02
   times `main`'s time.
 
+A ball's and a capsule's casts against a polyhedron, from far away (agent, 12 Dec 2026, #162):
+
+- #134's sweep takes a hit on a face where the core, moved back by the radius across the slab it
+  enters last, is in that face's plane, within a tolerance, and otherwise goes on to the edges
+  and corners. Where the path enters the slab is worked out from where the core starts, so it is
+  good only to a rounding of how far it came. Cast straight at a face of a cube 2 wide from 1000
+  away, a ball's center came out 6.1e-5 off the plane, one rounding of 1000, to a tolerance of
+  2.2e-5, a rounding of the cube's size and the radius: it went on to the edges and corners, which
+  it never touches, and the cast gave `None`. Of 45 casts at five places on the face, from 10 to
+  1e5 away, a ball's missed 15, every one from 1000, 3e4 and 1e5, and a capsule's lying along the
+  face 9 of those, where an upright capsule's, whose segment crosses the plane wherever rounding
+  puts its end, hit each time. Found by casting #161's sweep from 1000 away, and this one beside
+  it.
+- So the tolerance takes 16 roundings of how far from the polyhedron's origin the core starts,
+  along the axis of its frame it is furthest along. The steps from there to the gap, the slab's
+  entry, the move to it and the plane's side of it, round by no more than about 8 of them
+  together, and a miss costs more than a point a little off: the part of a tilted capsule's
+  segment that counts as in the plane is longer by the tolerance over its slope, and its middle,
+  the point, further from its end by half that.
+- The randomized suites draw shapes within a few sizes of each other, wherever in the world, so
+  none of their casts starts far from what it hits, at any scale: `tests/polyhedra.rs` casts a
+  ball, a capsule along the face and an upright one from 10 to 1e5 away.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 

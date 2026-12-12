@@ -901,6 +901,10 @@ trait CoreIn<'a>: InFrame<'a> {
     /// The core moved by `shift`.
     fn moved(&self, shift: Vec3) -> Self;
 
+    /// How far from `b`'s origin it reaches, along the axis of `b`'s frame it reaches the
+    /// furthest along: what a rounding of where it is goes by.
+    fn far(&self) -> f32;
+
     /// How far it reaches along `axis`, times its length, as [`InFrame::span`] has it, for
     /// [`LANES`] at a time.
     fn reach(&self, axis: Vec3) -> (f32, f32);
@@ -927,6 +931,10 @@ trait CoreIn<'a>: InFrame<'a> {
 impl<'a> CoreIn<'a> for PointIn {
     fn moved(&self, shift: Vec3) -> Self {
         Self(self.0 + shift)
+    }
+
+    fn far(&self) -> f32 {
+        self.0.abs().max_element()
     }
 
     #[cfg_attr(not(debug_assertions), inline(always))]
@@ -970,6 +978,11 @@ impl<'a> CoreIn<'a> for PointIn {
 impl<'a> CoreIn<'a> for SegmentIn {
     fn moved(&self, shift: Vec3) -> Self {
         Self(self.0.map(|p| p + shift))
+    }
+
+    fn far(&self) -> f32 {
+        let [p, q] = self.0;
+        p.abs().max(q.abs()).max_element()
     }
 
     #[cfg_attr(not(debug_assertions), inline(always))]
@@ -1505,6 +1518,8 @@ struct RoundedCast<'a, A> {
     dir: Vec3,
     speed: f32,
     slabs: Slabs,
+    /// How far within a rounding of each other the core and the polyhedron count as touching.
+    tolerance: f32,
 }
 
 impl<'a, A: CoreIn<'a>> RoundedCast<'a, A> {
@@ -1514,6 +1529,12 @@ impl<'a, A: CoreIn<'a>> RoundedCast<'a, A> {
         let (core, vel) = (A::new(a, b), b.turned_in(vel));
         let slabs = rounded_slabs(&core, radius, b, vel).filter(|slabs| slabs.exit >= 0.0)?;
         let (dir, speed) = direction_and_speed(vel);
+        // A rounding of the shapes' sizes, and of where the core is, far from the polyhedron:
+        // where it enters a slab is worked out from there, and is good to a rounding of how far
+        // it came. Within one of the shapes' sizes alone, a ball cast straight at a face of a
+        // cube 2 wide from 1000 away wasn't in that face's plane as it entered its slab, by
+        // 6e-5, and went on to the edges and corners, which it never touches: it missed the cube.
+        let tolerance = b.tolerance() + TOLERANCE * radius + 16.0 * f32::EPSILON * core.far();
         Some(Self {
             core,
             radius,
@@ -1521,12 +1542,12 @@ impl<'a, A: CoreIn<'a>> RoundedCast<'a, A> {
             dir,
             speed,
             slabs,
+            tolerance,
         })
     }
 
-    /// How far within a rounding of each other the core and the polyhedron count as touching.
     fn tolerance(&self) -> f32 {
-        self.b.tolerance() + TOLERANCE * self.radius
+        self.tolerance
     }
 
     /// Whether the core, at `time`, touches the polyhedron across the slab of face `face`, whose
