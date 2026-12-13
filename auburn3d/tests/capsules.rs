@@ -557,6 +557,64 @@ fn a_capsule_beyond_a_turned_crates_face_is_apart_from_it() {
 }
 
 #[test]
+fn a_capsule_near_a_turned_crate_parts_from_its_nearest_point() {
+    let (crate_box, turned) = (Box3d::cube(1.0), turned_crate());
+    let crate_box = crate_box.at(&turned);
+    // Lying along x across the top edge, its segment 0.4 above it, and its ends 0.99 from the
+    // faces below them: up, by 0.1, from the edge.
+    let lying_at = Vec3::new(0.0, SQRT_2 + 0.4, 0.2);
+    let lying = LYING.at(&lying_at);
+    assert!(lying.collides(&crate_box));
+    assert_near(
+        lying.penetrates(&crate_box).unwrap(),
+        Vec3::new(0.0, 0.1, 0.0),
+    );
+    assert_near(
+        crate_box.penetrates(&lying).unwrap(),
+        Vec3::new(0.0, -0.1, 0.0),
+    );
+    let hit = lying.cast(&crate_box, Vec3::ZERO).unwrap();
+    assert_near(hit.normal, Vec3::Y);
+    assert_near(hit.point, Vec3::new(0.0, SQRT_2, 0.2));
+    // Upright beside the right edge, at x = √2, and past its corner at z = -1, 0.3 out along x
+    // and 0.2 along z: out from the corner, by 0.4 less √0.13.
+    let beside_at = Vec3::new(SQRT_2 + 0.3, 0.0, -1.2);
+    let beside = UPRIGHT.at(&beside_at);
+    let away = Vec3::new(0.3, 0.0, -0.2);
+    let out = away / away.length();
+    let depth = 0.4 - away.length();
+    assert!(beside.collides(&crate_box));
+    assert_near(beside.penetrates(&crate_box).unwrap(), out * depth);
+    assert_near(crate_box.penetrates(&beside).unwrap(), -out * depth);
+    let hit = beside.cast(&crate_box, Vec3::ZERO).unwrap();
+    assert_near(hit.normal, out);
+    assert_near(hit.point, Vec3::new(SQRT_2, 0.0, -1.0));
+    // 0.5 out along x, 0.3 apart: the face beside the corner doesn't part them, the corner does.
+    let past_at = Vec3::new(SQRT_2 + 0.5, 0.0, -1.2);
+    let past = UPRIGHT.at(&past_at);
+    assert!(!past.collides(&crate_box));
+    assert_eq!(past.penetrates(&crate_box), None);
+    // Lying along the face to the right of the top edge, 0.3 out from it, at 30° to its edges,
+    // and over them at both ends: out along the face's normal, by 0.2, where an end is over
+    // nothing of the face, and the segment crosses its edges.
+    let face = Vec3::new(0.5, 0.5, 0.0) * SQRT_2;
+    let along = Vec3::new(0.5, -0.5, 0.0) * SQRT_2 * 0.75f32.sqrt() + Vec3::Z * 0.5;
+    let long = Capsule::new(-2.0 * along, 2.0 * along, 0.5);
+    let long_at = face * 1.3;
+    let long = long.at(&long_at);
+    assert!(long.collides(&crate_box));
+    assert_near(long.penetrates(&crate_box).unwrap(), 0.2 * face);
+    assert_near(crate_box.penetrates(&long).unwrap(), -0.2 * face);
+    let hit = long.cast(&crate_box, Vec3::ZERO).unwrap();
+    assert_near(hit.normal, face);
+    // On the face, under the segment.
+    assert_close(hit.point.dot(face), 1.0);
+    let under = hit.point - face;
+    assert_near(under, along * under.dot(along));
+    assert!(under.dot(along).abs() <= 2.0);
+}
+
+#[test]
 fn two_crossed_capsules_part_across_both() {
     // Two segments 2√2 long, crossed at right angles, 0.05 apart along z, each rounded by 0.1:
     // `a` goes 0.15 down.

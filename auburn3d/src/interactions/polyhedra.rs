@@ -3,11 +3,10 @@
 //! shapes touch, as for two turned boxes and a segment against a box, in [`separating_axes`].
 //! Against a ball and a capsule, whether they overlap and the shortest move that parts them, by
 //! the test of the core, a ball's center or a capsule's segment, where it is in the polyhedron,
-//! and by GJK's distance where it isn't, as for a capsule against a turned box: see
-//! [`rounded_way_out`]. Their casts sweep the core across the slabs of the polyhedron's faces,
-//! each widened by the radius, and on to its edges and corners, rounded by it, where it doesn't
-//! touch a face as it enters the last slab: see [`RoundedCast`]. `move_and_slide` takes them too,
-//! by [`grown`], with the skin on the radius.
+//! and by GJK's distance where it isn't: see [`rounded_way_out`]. Their casts sweep the core
+//! across the slabs of the polyhedron's faces, each widened by the radius, and on to its edges
+//! and corners, rounded by it, where it doesn't touch a face as it enters the last slab: see
+//! [`RoundedCast`]. `move_and_slide` takes them too, by [`grown`], with the skin on the radius.
 //!
 //! The axes are the polyhedron's faces' normals, the other shape's, if it has faces, and the cross
 //! products of an edge of each, in the polyhedron's frame, or for two polyhedra in `b`'s: a

@@ -13,6 +13,17 @@ up.
 
 - Poly2d casts under a rotation or a scale collect the polygon's turned vertices into a `Vec`
   on every call. Under a translation alone they don't.
+- In a move, a box's casts against a segment turned another way go through the support
+  functions, though the sweep of a capsule's segment against a box takes the pair, rounded by the
+  skin (#163): its normal is the way between the nearest points, as long as the radius, here the
+  skin, 1/256 of the box's size, and rounding turned it by 4e-5 rad for a box falling onto a
+  segment's side, where GJK's is exact. An edge's normal along the cross product of the edge and
+  the segment, as the way out has it, would leave an end's and a corner's, which have no such
+  formula. No game of the owner's moves a box among turned segments.
+- A capsule's `move_and_slide` on one upright tile (`slide3d`) takes 1.04 to 1.07 times its time
+  before #163, by the start's branch to the way out of a turned box, which it never takes: about
+  5 ns a move, and nothing on 4 and 16 tiles. Computing the capsule's segment through the box's
+  rotation, so that nothing of the branch is the same for every obstacle, made it worse.
 - Through the ray cast, `toi` and `cast` still look for the exit, though Design has a query
   compute only what it answers: `sweep` casts from both sides, over all of time, as the casts
   before #49 needed, and `toi` drops the exit. A hit from outside needs the entry alone. The
