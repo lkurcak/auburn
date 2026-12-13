@@ -1,5 +1,7 @@
 //! A capsule against a box turned another way: its casts, by a sweep of its segment, in the box's
-//! frame, as a capsule's against a polyhedron are, in [`polyhedra`](super::polyhedra).
+//! frame, as a capsule's against a polyhedron are, in [`polyhedra`](super::polyhedra), and the way
+//! out of the box, by the distance between them, which `collides`, `penetrates`, the casts at rest
+//! and the start of a move take.
 //!
 //! A capsule is its segment rounded by its radius, so it touches the box where its segment comes
 //! within the radius of it, and where they are nearest then is one of three:
@@ -28,13 +30,16 @@
 //! paths that miss the box miss those, [`Slabs`], and the rest start where they enter them, so
 //! that a cast from far away is as precise as one from nearby.
 //!
-//! At rest, and overlapping now, the casts take `collides`' and `penetrates`' answers, in
-//! [`capsules`](super::capsules), as before.
+//! At rest, and overlapping now, the casts take `collides`' and `penetrates`' answers, the way
+//! out of the box, [`segment_cuboid_way_out`]. Where no face of the box has the segment beyond it
+//! by more than the radius, and the segment doesn't cross the box, that is out from the box's
+//! point nearest the segment, which is one of the same three at a moment, [`Core::nearest`].
 //!
 //! Through the support functions, by the GJK ray cast, a capsule's `toi` against a box turned
 //! another way took 1470 ns under a `Transform3d`, where it takes 128, and its `cast` 2442,
-//! where it takes 468: most of that is the way out of the 43% of `segments3d`'s pairs that
-//! overlap at the start.
+//! where it takes 195, as the 43% of `segments3d`'s pairs that overlap at the start took the way
+//! out by GJK's distance before #163, and its `collides` and `penetrates` 424 and 425, where they
+//! take 115 and 113.
 //!
 //! It is out of line, as only a capsule against a turned box needs it: the casts take it from
 //! [`capsules`](super::capsules)' functions for the pairs that aren't a
@@ -43,12 +48,13 @@
 
 use crate::{Vec3, Vec4};
 use crate::cast::{CastHit, direction_and_speed, unit};
-use crate::interactions::capsules::{segment_cuboid_point, segment_cuboid_way_out};
 use crate::interactions::cast::{
     Cuboid, Form, Segment, beside_edge, point_aabb_entry, rounded_edges_touch,
 };
-use crate::interactions::generic::outside_aabb;
-use crate::interactions::separating_axes::TOLERANCE;
+use crate::interactions::generic::{length_and_direction, outside_aabb};
+use crate::interactions::separating_axes::{
+    TOLERANCE, segment_contact_point, segment_overlap, segment_penetration,
+};
 use crate::shape::Shape;
 
 /// Whether shapes `S1` and `S2` can be a capsule and a box: whether one can be a box, by
@@ -100,8 +106,29 @@ impl Turned {
         }
     }
 
-    /// The capsule whose box of no width along its segment is `capsule`, rounded by `radius`,
-    /// against `cuboid`.
+    /// [`Turned::grown`], and a box grown by `skin` against a segment, whose segment touches it
+    /// at the skin, for the way out at a move's start.
+    ///
+    /// A box rounded by the skin is no capsule, whose box has no width but along its segment:
+    /// before #163, the way out of a capsule or a segment that a box's move starts in took it for
+    /// one, along its diagonal, and the box stayed in them. A box's casts against a segment take
+    /// the support functions still: the sweep's normal is the way between the nearest points, as
+    /// long as the radius, and the skin is 1/256 of the box's size, so rounding turned it by
+    /// 4e-5 rad, for a box falling onto a segment's side.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn grown_or_segment(a: &Form, b: &Form, skin: f32) -> Option<Self> {
+        match (a, b) {
+            (Form::Cuboid(c), Form::Segment(s)) => Some(Self {
+                segment: *s,
+                radius: skin,
+                cuboid: *c,
+                swapped: true,
+                out: skin,
+            }),
+            _ => Self::grown(a, b, skin),
+        }
+    }
+
     #[cfg_attr(not(debug_assertions), inline(always))]
     fn new(capsule: &Cuboid, radius: f32, cuboid: &Cuboid, swapped: bool, out: f32) -> Self {
         // Its segment, from its center to either end, as its box has it.
@@ -180,14 +207,8 @@ impl Sweep {
                 let point = sweep.point(time, &first);
                 (time, in_world(first.normal, point), time * vel)
             }
-            Touch::Now(normal, point) => match segment_cuboid_way_out(&pair.segment, b, pair.radius)
-            {
-                Some((normal, depth)) => {
-                    let shift = depth * normal;
-                    let core = shift - pair.radius * normal;
-                    let point = segment_cuboid_point(&pair.segment, b, core, normal);
-                    (0.0, (normal, point), shift)
-                }
+            Touch::Now(normal, point) => match way_out_and_point(pair) {
+                Some((normal, point, shift)) => (0.0, (normal, point), shift),
                 // Apart by a rounding, where the sweep has them touch.
                 None => (0.0, in_world(normal, point), Vec3::ZERO),
             },
@@ -220,6 +241,18 @@ struct Core {
 }
 
 impl Core {
+    /// Segment `a` in the frame of box `b`.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn of(a: &Segment, b: &Cuboid) -> Self {
+        let [p, q] = a.ends;
+        Self {
+            // From the box's center to the segment's origin first, so that it is as precise far
+            // from the world's origin as near it.
+            middle: b.turned_in(a.origin - b.center + 0.5 * (p + q)),
+            half: b.turned_in(0.5 * (q - p)),
+        }
+    }
+
     /// The segment moved by `shift`.
     fn moved(&self, shift: Vec3) -> Self {
         Self {
@@ -231,6 +264,61 @@ impl Core {
     /// Its ends.
     fn ends(&self) -> [Vec3; 2] {
         [self.middle - self.half, self.middle + self.half]
+    }
+
+    /// Where it is nearest the box of half size `half_b`, which it doesn't cross: the way from
+    /// the box's point to its own, and the box's point.
+    ///
+    /// The least of three distances, as [`Core::first_touch`] has the touches: an end's from the
+    /// box; a corner's from its side, where the corner is square on to it between its ends; and
+    /// its side's from an edge's, along the cross product of the two, where their lines are
+    /// nearest between the ends of both. The box's nearest point is inside a face only where the
+    /// segment lies along the face, and then an end is as near, or the segment overhangs one of
+    /// the face's edges, as near too.
+    ///
+    /// Where two of them are as near within a rounding, as an end and the side beside it, the
+    /// distance is flat across from one to the other, but the way isn't: it turns by the square
+    /// root of the rounding over the distance. So rounding picked the end, 2e-8 nearer in the
+    /// square of their distance, 0.49, where the side is nearest, and the way out was 7.8e-4 rad
+    /// off, in one case of 3D's randomized suite in 300,000. There, it takes whichever of them
+    /// has the shapes the further apart along its way, as the casts do (#159): along the nearest
+    /// one's, they are as far apart as it is, and along any other's, less.
+    fn nearest(&self, half_b: Vec3) -> (Vec3, Vec3) {
+        let [p, q] = self.ends();
+        let e = q - p;
+        let (out_p, out_q) = (outside_aabb(p, half_b), outside_aabb(q, half_b));
+        let (by_p, by_q) = (out_p.length_squared(), out_q.length_squared());
+        let (by_corner, corner) = corners_near_side(p, e, half_b);
+        let (by_side, edge) = side_near_edges(p, e, half_b);
+        let least = by_p.min(by_q).min(by_corner).min(by_side);
+        // A rounding of the square of the distance: of the distance times how far the shapes
+        // reach from the box's center, and the distance more.
+        let size = p.abs().max(q.abs()).max(half_b).max_element();
+        let distance = least.sqrt();
+        let close = least + 64.0 * f32::EPSILON * distance * (size + distance);
+        let ties = Vec4::new(by_p, by_q, by_corner, by_side).cmple(Vec4::splat(close));
+        let features = NearestFeatures {
+            p,
+            q,
+            e,
+            half_b,
+            out_p,
+            out_q,
+            corner,
+            edge,
+        };
+        if ties.bitmask().count_ones() > 1 {
+            return features.furthest_apart(ties.bitmask());
+        }
+        if least == by_p {
+            features.way(0)
+        } else if least == by_q {
+            features.way(1)
+        } else if least == by_corner {
+            features.way(2)
+        } else {
+            features.way(3)
+        }
     }
 
     /// Where it meets the box of half size `half_b`, if it does, the middle of where: in each of
@@ -423,6 +511,66 @@ const SIDES: [Vec4; 2] = [
 
 /// The corner `corner` of the box of half size `half_b`: the four on its lower side along z, by
 /// [`SIDES`], then the four on the other.
+/// What [`Core::nearest`] finds of the segment from `p` to `q`, along `e`, and the box of half size
+/// `half_b`: how far each end is outside the box, and the corner and the edge whose sides may be
+/// nearest.
+struct NearestFeatures {
+    p: Vec3,
+    q: Vec3,
+    e: Vec3,
+    half_b: Vec3,
+    out_p: Vec3,
+    out_q: Vec3,
+    corner: usize,
+    edge: Edge,
+}
+
+impl NearestFeatures {
+    /// The way from the box's point to the segment's, and the box's point, where they are
+    /// nearest if they are nearest by `feature`: `p`, the other end, the corner or the edge, in
+    /// that order.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn way(&self, feature: u32) -> (Vec3, Vec3) {
+        let (p, e, half_b) = (self.p, self.e, self.half_b);
+        match feature {
+            0 => (self.out_p, p - self.out_p),
+            1 => (self.out_q, self.q - self.out_q),
+            2 => {
+                let corner = corner_of(half_b, self.corner);
+                let inverse = 1.0 / e.length_squared();
+                let across = p - corner;
+                let across = across - e * (across.dot(e) * inverse);
+                // Again, so that what is left along the segment is a rounding of the way's own
+                // length, not of the corner's distance from its end.
+                (across - e * (across.dot(e) * inverse), corner)
+            }
+            _ => self.edge.way_to_side(half_b, p, e),
+        }
+    }
+
+    /// [`NearestFeatures::way`] of whichever of the features in the bitmask `ties` has the segment
+    /// and the box the further apart along its way, and of two that have them as far apart, as
+    /// the ends over a face do, the nearer.
+    #[cold]
+    #[inline(never)]
+    fn furthest_apart(&self, ties: u32) -> (Vec3, Vec3) {
+        let (p, q) = (self.p, self.q);
+        let apart = |way: Vec3| {
+            let n = way.normalize_or_zero();
+            p.dot(n).min(q.dot(n)) - self.half_b.dot(n.abs())
+        };
+        (0..4)
+            .filter(|feature| ties & (1 << feature) != 0)
+            .map(|feature| self.way(feature))
+            .max_by(|x, y| {
+                let by = |way: Vec3| (apart(way), -way.length_squared());
+                let ((x_apart, x_near), (y_apart, y_near)) = (by(x.0), by(y.0));
+                x_apart.total_cmp(&y_apart).then(x_near.total_cmp(&y_near))
+            })
+            .expect("the least is among the ties")
+    }
+}
+
 fn corner_of(half_b: Vec3, corner: usize) -> Vec3 {
     let side = if corner < 4 { -1.0 } else { 1.0 };
     half_b * Vec3::new(SIDES[0].to_array()[corner % 4], SIDES[1].to_array()[corner % 4], side)
@@ -454,6 +602,25 @@ impl Edge {
         let mut on_edge = middle;
         on_edge[i] = u;
         (p + e * v, on_edge)
+    }
+
+    /// The way from the edge's line to the line of the segment from `p` along `e`, for two that
+    /// aren't parallel, and the edge's point where they are nearest: along the cross product of
+    /// the two, so square on to both to the bit, where from the points themselves, rounding in
+    /// how far along each they are turns it, by 1e-3 rad for segments 6 long 5e-4 apart, as for
+    /// two segments in [`capsules`](super::capsules).
+    fn way_to_side(self, half_b: Vec3, p: Vec3, e: Vec3) -> (Vec3, Vec3) {
+        let (i, half) = (self.axis, half_b[self.axis]);
+        let (j, k) = ((i + 1) % 3, (i + 2) % 3);
+        let middle = self.middle(half_b);
+        let w = p - middle;
+        let mut m = Vec3::ZERO;
+        (m[j], m[k]) = (-e[k], e[j]);
+        let inverse = 1.0 / m.length_squared();
+        let v = -(w[j] * e[j] + w[k] * e[k]) * inverse;
+        let mut on_edge = middle;
+        on_edge[i] = (w[i] + v * e[i]).clamp(-half, half);
+        (m * (w.dot(m) * inverse), on_edge)
     }
 }
 
@@ -565,6 +732,58 @@ fn side_touches_edges(p: Vec3, e: Vec3, dir: Vec3, radius: f32, half_b: Vec3) ->
     (first.0, edge)
 }
 
+/// The least square of how far the corners of the box of half size `half_b` are from the
+/// segment from `p` along `e`, between its ends, and which: infinite if none is square on to it
+/// there. Four at a time, as [`corners_touch_side`] has them.
+fn corners_near_side(p: Vec3, e: Vec3, half_b: Vec3) -> (f32, usize) {
+    let inverse = 1.0 / e.length_squared();
+    let (x, y) = (SIDES[0] * half_b.x - p.x, SIDES[1] * half_b.y - p.y);
+    let mut first = (f32::INFINITY, 0, 0);
+    for (group, side) in [-1.0, 1.0].into_iter().enumerate() {
+        let z = Vec4::splat(side * half_b.z - p.z);
+        let at = (x * e.x + y * e.y + z * e.z) * inverse;
+        let (x, y, z) = (x - at * e.x, y - at * e.y, z - at * e.z);
+        let between = at.cmpge(Vec4::ZERO) & at.cmple(Vec4::ONE);
+        let squared = x * x + y * y + z * z;
+        first = least(first, Vec4::select(between, squared, Vec4::INFINITY), group);
+    }
+    (first.0, 4 * first.1 + first.2)
+}
+
+/// The least square of how far the side of the segment from `p` along `e` is from the side of
+/// one of the edges of the box of half size `half_b`, where their lines are nearest between the
+/// ends of both, and which: infinite if they are nowhere so. The four edges along an axis at a
+/// time, as [`side_touches_edges`] has them: along the cross product of the axis and the
+/// segment's vector, which leaves out the edges parallel to the segment, whose ends are the
+/// corners' and the segment's to be nearest.
+fn side_near_edges(p: Vec3, e: Vec3, half_b: Vec3) -> (f32, Edge) {
+    let (p, e, h) = (p.to_array(), e.to_array(), half_b.to_array());
+    let mut first = (f32::INFINITY, 0, 0);
+    for i in 0..3 {
+        let (j, k) = ((i + 1) % 3, (i + 2) % 3);
+        // The axis crossed with the segment's vector, and the reciprocal of its length squared:
+        // infinite along one parallel to the segment, where where they are nearest isn't a
+        // number.
+        let (mj, mk) = (-e[k], e[j]);
+        let inverse = 1.0 / (mj * mj + mk * mk);
+        // From each edge's line to the segment's first end, across the axis, and how far apart
+        // the lines are along the cross product, times its length.
+        let (wj, wk) = (p[j] - SIDES[0] * h[j], p[k] - SIDES[1] * h[k]);
+        let gap = wj * mj + wk * mk;
+        // Where they are nearest: how far along the segment, as a fraction of it, and along the
+        // edge, from its middle.
+        let v = (wj * e[j] + wk * e[k]) * -inverse;
+        let u = p[i] + v * e[i];
+        let between = u.abs().cmple(Vec4::splat(h[i])) & v.cmpge(Vec4::ZERO) & v.cmple(Vec4::ONE);
+        first = least(first, Vec4::select(between, gap * gap * inverse, Vec4::INFINITY), i);
+    }
+    let edge = Edge {
+        axis: first.1,
+        lane: first.2,
+    };
+    (first.0, edge)
+}
+
 /// When a capsule's segment, rounded by a radius and moving, is in every slab across a box's
 /// faces, each widened by how far the segment reaches across it and by the radius: from when to
 /// when, over all of time. With them, the axis and the side of the box of the slab that has them
@@ -665,13 +884,7 @@ impl Sweep {
     #[cfg_attr(not(debug_assertions), inline(always))]
     fn new(pair: &Turned, vel: Vec3) -> Option<Self> {
         let b = &pair.cuboid;
-        let [p, q] = pair.segment.ends;
-        // From the box's center to the segment's origin first, so that it is as precise far
-        // from the world's origin as near it.
-        let core = Core {
-            middle: b.turned_in(pair.segment.origin - b.center + 0.5 * (p + q)),
-            half: b.turned_in(0.5 * (q - p)),
-        };
+        let core = Core::of(&pair.segment, b);
         let vel = b.turned_in(vel);
         let slabs = Slabs::of(&core, pair.radius, b.half, vel).filter(|slabs| slabs.exit >= 0.0)?;
         let (dir, speed) = direction_and_speed(vel);
@@ -755,4 +968,129 @@ impl Sweep {
         (self.first_touch(exit, -self.dir))
             .map_or(entry, |first| (exit - first.along / self.speed).max(entry))
     }
+}
+
+/// Whether a face of box `b` has segment `a` more than `radius` beyond it, which parts them at
+/// once, as an axis of a polyhedron's does: the box a character stands on, by its skin, and most
+/// of those around it.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn beyond_a_face(a: &Segment, b: &Cuboid, radius: f32) -> bool {
+    let core = Core::of(a, b);
+    (core.middle.abs() - (core.half.abs() + b.half)).max_element() > radius
+}
+
+/// How a capsule's segment, `a`, rounded by `radius`, overlaps a box, `b`, as [`overlap`] finds
+/// it: each with the unit normal out of `b`, and how far to move `a` along it to part them.
+enum Overlap {
+    /// The segment crosses the box.
+    Crosses(Vec3, f32),
+    /// The segment is outside the box, within `radius` of it: with the box's point nearest it,
+    /// where they touch once `a` is out.
+    Near(Vec3, f32, Vec3),
+}
+
+/// How segment `a`, rounded by `radius`, overlaps box `b`, if it does (touching counts), all in
+/// the world, for a segment that no face of the box has beyond it by more than the radius: by the
+/// separating axis test, if the segment crosses the box, and otherwise by [`Core::nearest`].
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn overlap(a: &Segment, b: &Cuboid, radius: f32) -> Option<Overlap> {
+    if segment_overlap(a, b) {
+        let (normal, depth) = segment_penetration(a, b);
+        return Some(Overlap::Crosses(normal, depth + radius));
+    }
+    let (way, on_b) = Core::of(a, b).nearest(b.half);
+    let (distance, normal) = match length_and_direction(way) {
+        Some((distance, normal)) => (distance, b.in_world(normal)),
+        // On the box, where the separating axis test has them apart by a rounding: touching.
+        None => (0.0, segment_penetration(a, b).0),
+    };
+    (distance <= radius)
+        .then(|| Overlap::Near(normal, radius - distance, b.center + b.in_world(on_b)))
+}
+
+impl Turned {
+    /// How to part `a` from `b` by the shortest move, if they overlap (touching counts): the unit
+    /// normal out of `b`, and how far, as [`segment_cuboid_way_out`] has it.
+    ///
+    /// It is inlined into its caller as far as [`beyond_a_face`], which parts most pairs at once,
+    /// and the rest is one call, as for the casts. Behind [`capsules::way_out`], which takes the
+    /// forms by reference, the test read the capsule's center back with a load wider than the
+    /// stores that wrote it, as the call of its own read the segment: `collides` of a capsule
+    /// beside a ramp of turned boxes took 38 ns before #163, and 43 so, where it takes 32, and the
+    /// start of a move on 16 of them 662 ns, where it takes 206.
+    ///
+    /// [`capsules::way_out`]: super::capsules::way_out
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn way_out(&self) -> Option<(Vec3, f32)> {
+        if beyond_a_face(&self.segment, &self.cuboid, self.radius) {
+            return None;
+        }
+        let (normal, depth) = way_out_past_faces(&self.segment, &self.cuboid, self.radius)?;
+        Some(if self.swapped {
+            (-normal, depth)
+        } else {
+            (normal, depth)
+        })
+    }
+}
+
+/// [`segment_cuboid_way_out`], for a segment that no face of the box has beyond it by more than
+/// the radius.
+#[inline(never)]
+fn way_out_past_faces(a: &Segment, b: &Cuboid, radius: f32) -> Option<(Vec3, f32)> {
+    overlap(a, b, radius).map(|overlap| match overlap {
+        Overlap::Crosses(normal, depth) | Overlap::Near(normal, depth, _) => (normal, depth),
+    })
+}
+
+/// How `pair`'s capsule overlaps its box, if it does: the unit normal out of the box, the box's
+/// point where they touch once the capsule is out, and the move that takes it out.
+#[inline(never)]
+fn way_out_and_point(pair: &Turned) -> Option<(Vec3, Vec3, Vec3)> {
+    let b = &pair.cuboid;
+    if beyond_a_face(&pair.segment, b, pair.radius) {
+        return None;
+    }
+    Some(match overlap(&pair.segment, b, pair.radius)? {
+        Overlap::Crosses(normal, depth) => {
+            let shift = depth * normal;
+            let core = shift - pair.radius * normal;
+            let point = segment_contact_point(&pair.segment, b, core, normal);
+            (normal, point, shift)
+        }
+        Overlap::Near(normal, depth, point) => (normal, point, depth * normal),
+    })
+}
+
+/// How to part segment `a` from box `b`, rounded by `radius` together, by the shortest move, if
+/// they overlap (touching counts): the unit normal out of `b`, and how far. The segment's way out
+/// of the box, by the separating axis test, and `radius` more, if it is in it, and otherwise out
+/// from the box's point nearest it, by [`Core::nearest`]. First, a face of the box that has the
+/// segment more than `radius` beyond it parts them at once, by [`beyond_a_face`].
+///
+/// It stays out of line, as GJK's distance was before #163, so that
+/// [`capsules::way_out`](super::capsules::way_out), which two turned capsules' `collides` and
+/// `penetrates` take, is `main`'s code but for the callee's name.
+#[inline(never)]
+pub(super) fn segment_cuboid_way_out(a: &Segment, b: &Cuboid, radius: f32) -> Option<(Vec3, f32)> {
+    if beyond_a_face(a, b, radius) {
+        return None;
+    }
+    way_out_past_faces(a, b, radius)
+}
+
+/// A point where segment `a`, moved by `shift`, touches box `b`, with `normal` the contact's
+/// normal, as [`segment_cuboid_way_out`] parts them: where the segment crosses the box, as
+/// [`segment_contact_point`] has it, and otherwise the box's point nearest the segment, where they
+/// touch once it is out.
+///
+/// The normal is too rough there for [`segment_contact_point`] to tell which of the box's faces,
+/// edges or corners faces the segment: off by 4e-5 rad, as GJK found it, it took a box's edge
+/// that a segment crosses for its corner, and put the point 1.27 outside a capsule (#157).
+pub(super) fn segment_cuboid_point(a: &Segment, b: &Cuboid, shift: Vec3, normal: Vec3) -> Vec3 {
+    if segment_overlap(a, b) {
+        return segment_contact_point(a, b, shift, normal);
+    }
+    let (_, on_b) = Core::of(a, b).nearest(b.half);
+    b.center + b.in_world(on_b)
 }

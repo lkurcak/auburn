@@ -2,9 +2,8 @@
 
 ## Now
 
-1. [A 3D capsule against a box, a segment or a capsule turned another way](backlog/turned-capsules.md):
-   after its casts against a box, `collides` and `penetrates` against a box by the distance's
-   formula, then its casts against a segment and a capsule.
+1. [A 3D capsule's casts against a segment or a capsule turned another way](backlog/turned-capsules.md),
+   as its casts against a box sweep its segment.
 
 ## Later
 
@@ -225,6 +224,7 @@
 
 ## Done
 
+- A 3D capsule's `collides` and `penetrates` against a box turned another way take their distance by a formula, the least of an end's, a corner's and an edge's, where they took GJK's: under `Transform3d`, 115 and 113 ns, from 259 and 258, and `cast` 195, from 471; and a box that starts a move in a capsule or a segment turned another way comes out of it, where it stayed in it
 - A ball's and a capsule's casts against a polyhedron hit it from far away: cast straight at a face of a cube 2 wide from 1000 away, a ball's gave `None`, as its sweep took the center as in the face's plane within a rounding of the shapes' size, 2.2e-5, where the path's entry into the face's slab is good only to a rounding of how far it came, and was 6.1e-5 off; the tolerance takes that rounding too
 - A 3D capsule's casts against a box turned another way sweep its segment across the box's faces, edges and corners, where they went through support functions: under `Transform3d`, `toi` takes 128 ns, from 1470, `cast` 468, from 2442, and `toi_and_exit` 216, from 1475; a face of the box that has the capsule beyond it answers `collides` and `penetrates` at once, 0.61 and 0.60 times their time; and a capsule's `move_and_slide` on a ramp of 16 turned boxes, new in `slide3d`, takes 2.4 µs, from 25.1
 - Released 0.7.21 on crates.io, which breaks nothing: a capsule's cast against a polyhedron puts its normal and its point on both shapes, where 11 cases of 3D's randomized suite at 1000 times the cases had them off by about 1e-3 of their size (#159)
@@ -234,4 +234,3 @@
 - The tenth review: the API is 0.7.15's, and 0.8.0 isn't due; the nightly of 10 Dec moved no benchmark loop; GJK never runs on the benchmarks' pairs; 2D's randomized suite passes at 1000 times the cases, and 3D's finds no stalled cast but 12 with the normal or the point off, older than #146, which go under Now; `settle` keeps the face across from its new point, which is the nearer; and the platformer needs nothing more of the base layer
 - Released 0.7.19 on crates.io, which breaks nothing: the GJK ray cast keeps the new point it finds from where it stands, so two boxes with only a support function, turned different ways, part where they do, and the casts through support functions take 0.80 to 0.99 times their time (#154) (#155)
 - The GJK ray cast keeps the support point it finds from where it stands, as GJK has it: two boxes with only a support function, turned different ways, part where they do, where the cast stalled 6.5e-5 from a face it runs nearly along, and they parted 0.06 late; and the casts through support functions take 0.80 to 0.99 times their time, as each step looks at fewer faces (#154)
-- Released 0.7.18 on crates.io, which breaks nothing: a 2D capsule's casts take its formula inline, its `cast` against a box, a segment or a capsule 0.52 to 0.68 times its time at `Vec2` (#152) (#153)

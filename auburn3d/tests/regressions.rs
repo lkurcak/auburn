@@ -115,6 +115,36 @@ fn turned_boxes_that_overlap_part() {
     assert!(near_span(r, (0.0, 0.656_837)), "{r:?}");
 }
 
+/// A capsule in a box turned another way, its segment outside the box, and nearest an edge's
+/// side just short of its end: the end's distance from the box tied with the side's within a
+/// rounding, and won by 2e-8 in their squares, so the way out was from the edge to the end,
+/// 7.8e-4 rad off square on to the segment. Found by the randomized suite at 1000 times the cases.
+#[test]
+fn a_capsule_in_a_turned_box_beside_its_end_parts_square_on_to_it() {
+    let a = Box3d::new(Vec3::new(1.094_237_3, 1.120_739_1, 0.521_913_95));
+    let ta = Transform3d {
+        translation: Vec3::new(-1.961_427_6, 1.596_986_3, -0.248_493_2),
+        rotation: Quat::from_xyzw(0.821_851_55, 0.312_256_8, 0.083_113_76, -0.469_199_12),
+        scale: 1.0,
+    };
+    let b = Capsule::new(
+        Vec3::new(-0.857_697_5, 0.308_664_68, -0.702_651_14),
+        Vec3::new(2.013_292, 0.817_221_05, 0.285_929_35),
+        1.511_506_4,
+    );
+    let tb = Transform3d {
+        translation: Vec3::new(-2.393_990_5, 2.509_820_5, 1.508_242_1),
+        rotation: Quat::from_xyzw(-0.554_181_04, 0.354_859_26, -0.729_881_17, -0.185_018_23),
+        scale: 1.0,
+    };
+    let (cuboid, capsule) = (a.at(&ta), b.at(&tb));
+    let along = (tb.rotation * (b.b - b.a)).normalize();
+    let out = capsule.penetrates(&cuboid).unwrap();
+    assert!(out.normalize().dot(along).abs() < 1e-5, "{out}");
+    let hit = cuboid.cast(&capsule, Vec3::ZERO).unwrap();
+    assert!(hit.normal.dot(along).abs() < 1e-5, "{hit:?}");
+}
+
 /// A capsule at rest deep in a thin box, each turned another way, the capsule's segment outside
 /// the box: `cast` gave the right normal and depth, but its point was on the box's corner, and
 /// 1.27 outside the capsule once it had moved out. The normal, by GJK's distance, is 4e-5 rad off

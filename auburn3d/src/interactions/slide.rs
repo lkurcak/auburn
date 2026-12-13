@@ -10,8 +10,9 @@
 //! [`capsules`], which has exact casts where it is a [`RoundedPair`], as an upright capsule
 //! against boxes that don't turn is. A point, a ball or a capsule against a polyhedron takes the
 //! polyhedron's test of its core, with the skin on its radius, a capsule against a box turned
-//! another way the sweep of its segment, in [`turned_capsules`], and every other pair goes
-//! through the support functions, with the skin added to the moving shape's rounding.
+//! another way the sweep of its segment, in [`turned_capsules`], and the way out of it by their
+//! distance, as a box's out of a segment turned another way, and every other pair goes through
+//! the support functions, with the skin added to the moving shape's rounding.
 //!
 //! A cast of the grown pair stops the shape a skin away from what it hits, and moving it back
 //! along the normal by the skin, from there, makes it touch: [`contact_point`] finds where, for
@@ -799,6 +800,11 @@ where
     } else if let Some(x) = shifted(x, shift) {
         if let Some(pair) = RoundedPair::grown(&x, &y, skin) {
             return pair.overlaps().then(|| pair.penetration());
+        }
+        if const { turned_capsules::can_be_pair::<S1, S2>() }
+            && let Some(pair) = Turned::grown_or_segment(&x, &y, skin)
+        {
+            return pair.way_out();
         }
         if let Some((grown_a, grown_b)) = grown(&x, &y, skin)
             && let Some(way_out) = grown_overlap(&grown_a, &grown_b)

@@ -246,10 +246,10 @@ Capsules in 3D (agent, 3 Dec 2026, #77):
   its own: glam's `from_rotation_arc` takes a turn within 7e-4 rad of none as none.
 - Turned another way, `collides` and `penetrates` are exact: two segments by where they are
   nearest, and a segment against a box by the separating axis test if it is in the box, and by
-  GJK's distance if not. Where two segments nearly cross, rounding turns the short vector
-  between their nearest points, by 1e-3 rad at 5e-4 apart, and `a.penetrates(b)` and
-  `b.penetrates(a)` disagreed: the way out is the part of it square on to both segments, or to
-  the one whose inside the nearest point is in. The casts go through support functions, but a
+  their distance if not, GJK's until #163. Where two segments nearly cross, rounding turns the
+  short vector between their nearest points, by 1e-3 rad at 5e-4 apart, and `a.penetrates(b)`
+  and `b.penetrates(a)` disagreed: the way out is the part of it square on to both segments, or
+  to the one whose inside the nearest point is in. The casts go through support functions, but a
   capsule's against a box, which sweep its segment since #161, and at rest take `collides`'
   answer.
 - Each query takes a capsule's pairs to functions of the colliders, which find the forms again:
@@ -926,7 +926,8 @@ A capsule's contact point at rest against a turned box (agent, 11 Dec 2026, #157
   Each caller of GJK there takes the supports by closures of its own, so that
   `segment_cuboid_way_out` keeps its instance of `nearest_to_origin` inlined: shared, it was a
   call. No loop moved, and a capsule's queries against a box, a segment, a capsule and a
-  polyhedron, and `move_and_slide`, take 0.98 to 1.01 times `main`'s time.
+  polyhedron, and `move_and_slide`, take 0.98 to 1.01 times `main`'s time. Since #163, their
+  distance's formula gives the point with the way out.
 
 A capsule's cast against a polyhedron, beside an edge and at a sliver (agent, 11 Dec 2026, #159):
 
@@ -988,8 +989,7 @@ A 3D capsule's casts against a box turned another way (agent, 12 Dec 2026, #161)
   by one of the box's, an upright capsule's point on a slope 100 wide was 2.9e-4 up it.
 - Overlapping at the start, `cast` takes `penetrates`' way out and the box's point nearest the
   segment (#157), as at rest: 43% of `segments3d`'s pairs, most of them by GJK twice, so `cast`
-  takes 468 ns to `toi`'s 128. That, with `collides` and `penetrates`, is next
-  (`backlog/turned-capsules.md`).
+  took 468 ns to `toi`'s 128, and takes 195 since #163, by their distance's formula.
 - The way out of a box, which `collides`, `penetrates`, the casts at rest and a move's start
   take, answers at once where a face of the box has the segment more than the radius beyond it,
   as a polyhedron's axis does (#123), before GJK, which took as long to find them apart as to
@@ -1038,6 +1038,63 @@ A ball's and a capsule's casts against a polyhedron, from far away (agent, 12 De
 - The randomized suites draw shapes within a few sizes of each other, wherever in the world, so
   none of their casts starts far from what it hits, at any scale: `tests/polyhedra.rs` casts a
   ball, a capsule along the face and an upright one from 10 to 1e5 away.
+
+A 3D capsule's way out of a box turned another way, by their distance (agent, 13 Dec 2026, #163):
+
+- Where the capsule's segment doesn't cross the box, and no face of the box has it beyond by more
+  than the radius, the way out is from the box's point nearest the segment, and their distance is
+  the least of three, as where they touch in the sweep (#161): an end's from the box, by
+  `outside_aabb`; a corner's from the segment's side, where the corner is square on to it between
+  its ends; and the segment's side's from an edge's, where their lines are nearest between the
+  ends of both. A face is nearest only where the segment lies along it, and then an end or an
+  edge is as near. The corners and the edges go four at a time, as the sweep's do, and the least
+  is picked by comparisons that LLVM makes selects (`Core::nearest`). From an edge, the way is
+  along the cross product of the two, square on to both, as two segments' is where they cross
+  (#77).
+- Where two of them are as near within a rounding, as an end and the side beside it, the
+  distance is flat across from one to the other, but the way isn't: rounding picked the end, 2e-8
+  nearer in the square of their distance, 0.49, where the side is nearest, and the way out was
+  7.8e-4 rad off, in 5 cases of 3D's suite at 1000 times the cases, 1 in 300,000. So there it
+  takes whichever has the shapes the further apart along its way, as the casts do (#159), and of
+  two as far apart, as the ends over a face, the nearer, on a cold path that only such ties take:
+  it costs `collides`, `penetrates` and `cast` 0.7 to 1.3%. A rounding of the square of a
+  distance is the distance times the shapes' size: taken as the size squared, the tolerance tied
+  a capsule's ends 0.0057 and 0.0077 above a face, and 12 casts put the point up to 1.1e-2 off.
+- `collides`, `penetrates`, the casts at rest, `cast` overlapping at the start and a move's start
+  take it where they took GJK's distance, and `cast` takes the box's nearest point with it, where
+  it found it again by GJK (#157). Under `Transform3d`, `collides` takes 115 ns, from 259,
+  `penetrates` 113, from 258, and `cast` 195, from 471: 0.30, 0.037 and 0.052 times parry's 384,
+  3047 and 3748. `toi` and `toi_and_exit` take `main`'s time. 3D's randomized suite passes at 1000
+  times the cases.
+- The test of the box's faces, which parts most pairs at once, is inlined into the queries'
+  functions of the colliders and the move's `grown_way_out`, where the forms are in registers, by
+  `Turned::way_out`, and the rest is one call. Behind `capsules::way_out`, which takes the forms by
+  reference, the test read the capsule's center back with a load wider than the stores that wrote
+  it, as a call of its own read the segment: a capsule's `collides` against a turned box whose
+  face it is beyond took 38 ns on `main`, and 43 so, where it takes 32, and the start of a move on
+  `slide3d`'s ramp of 16 turned boxes 662 ns on `main`, where it takes 206. The capsule's move
+  there takes 1.97 µs, from 2.41, on 4 boxes 0.73, from 0.84, and on 1 0.23, from 0.25.
+- Each of `collides_by_cores` and `penetrates_by_cores` finds the forms for the capsule and the
+  box apart from those for the other pairs: found once for both, two turned capsules' `collides`
+  took 1.15 times as long. `capsules::way_out` calls the formula out of line, as it called GJK, so
+  that its code, which they take, is `main`'s but for the callee's name.
+- A box that starts a move in a capsule or a segment turned another way comes out of it: the way
+  out took the box, rounded by the skin, for a capsule, along its diagonal, which was apart from
+  them, and it stayed in them. Its casts against a segment take the support functions still: the
+  sweep's normal is the way between the nearest points, as long as the radius, and the skin is
+  1/256 of the box's size, so rounding turned it by 4e-5 rad, where GJK's is exact
+  (`backlog/performance.md`).
+- No benchmark loop moved: 34 of `segments3d`'s, 50 of `enums3d`'s and 10 of `polyhedra3d`'s call
+  functions that changed, and the capsule's other pairs, and `move_and_slide` on tiles and prisms,
+  take 0.98 to 1.02 times `main`'s time, each the best of two runs in turn with `main`'s, but two
+  turned capsules' `collides`, whose code is `main`'s, 1.02 to 1.03, and a capsule's move on one
+  upright tile, 1.04 to 1.07 in three builds, and on four 1.00 to 1.03, where on 16 it takes 0.98
+  to 1.00 times as long. That is the start's branch to the formula, which the move on tiles never
+  takes: without it, one tile took 114 ns, as on `main`, to 121, but the ramp's 16 boxes 2.44 µs,
+  to 1.97. A turned box nearby saves the move about 28 ns. The capsule's `move_and_slide` at
+  `Vec3` is 9.9 KB, from 12.2, as every capsule and box take the formula, and its copy of the way
+  out through GJK and EPA is gone. Computing the capsule's segment through the box's rotation, so
+  that nothing of the branch is the same for every obstacle, took the move on 16 tiles to 586 ns.
 
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:

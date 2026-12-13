@@ -378,6 +378,59 @@ fn moves_out_of_what_it_starts_in() {
     assert_near(slide.moved, Vec3::new(0.0, 0.1 + rest(0.3), 0.0));
 }
 
+/// A box that starts in a capsule or a segment turned another way comes out of it, the shortest
+/// way. The way out took the box, grown by the skin, for a capsule along its diagonal, which was
+/// apart from them, and the box stayed in them.
+#[test]
+fn a_box_moves_out_of_a_turned_capsule_and_a_turned_segment_it_starts_in() {
+    let cube = Box3d::cube(0.5);
+    let turn = Quat::from_rotation_z(0.5);
+    let beam = Capsule::new(Vec3::new(-2.0, 0.0, 0.0), Vec3::new(2.0, 0.0, 0.0), 0.3);
+    let wire = Segment::new(Vec3::new(-2.0, 0.0, 0.0), Vec3::new(2.0, 0.0, 0.0));
+    let at = |y: f32| Transform3d::from_rotation(turn).with_translation(Vec3::new(0.2, y, 0.0));
+    let (beam_at, wire_at) = (at(0.8), at(0.45));
+    let (beam, wire) = (beam.at(&beam_at), wire.at(&wire_at));
+    for (name, slide, way_out) in [
+        (
+            "capsule",
+            cube.at(&Vec3::ZERO).move_and_slide([beam], Vec3::ZERO, 1.0),
+            cube.at(&Vec3::ZERO).penetrates(&beam).unwrap(),
+        ),
+        (
+            "segment",
+            cube.at(&Vec3::ZERO).move_and_slide([wire], Vec3::ZERO, 1.0),
+            cube.at(&Vec3::ZERO).penetrates(&wire).unwrap(),
+        ),
+    ] {
+        let out = way_out.normalize();
+        let want = way_out + out * rest(0.5);
+        assert!(
+            (slide.moved - want).length() < 1e-5,
+            "{name}: {slide:?}, want {want}"
+        );
+    }
+    // Falling onto the segment, it stops by its bottom edge at x = 0.5, as far above it as a
+    // hit leaves it, along the normal square on to both.
+    let from = Vec3::new(0.0, 5.0, 0.0);
+    let cast = cube.at(&from).cast(&wire, Vec3::NEG_Y).unwrap();
+    let normal = Vec3::new(-0.5f32.sin(), 0.5f32.cos(), 0.0);
+    assert_near(cast.normal, normal);
+    let slide = cube
+        .at(&from)
+        .move_and_collide([wire], Vec3::new(0.0, -10.0, 0.0), 1.0);
+    let hit = slide.hits()[0];
+    assert_near(hit.normal, normal);
+    let fell = cast.time - rest(0.5) / normal.y;
+    assert_near(slide.moved, Vec3::new(0.0, -fell, 0.0));
+    // On the segment, beside the edge.
+    let along = hit.point - wire_at.translation;
+    assert!(along.dot(normal).abs() < 1e-5, "{hit:?}");
+    assert!(
+        (hit.point - cast.point).length() < 2e-3,
+        "{hit:?}, {cast:?}"
+    );
+}
+
 #[test]
 fn says_which_obstacle_it_hit() {
     let walls = [

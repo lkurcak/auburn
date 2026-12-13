@@ -20,8 +20,8 @@
 //! and the way out is the segment's, by the radius more, or out from the shape's nearest point:
 //! against a segment or a capsule, by where the two segments are nearest, and against a box, by
 //! the separating axis test, if the segment is in the box, as in [`separating_axes`], and
-//! otherwise by the distance between them, by GJK, which is exact for two polytopes up to
-//! rounding. The casts against a box sweep the segment across it, in [`turned_capsules`], and
+//! otherwise by the distance between them, the least of an end's, a corner's and an edge's, in
+//! [`turned_capsules`]. The casts against a box sweep the segment across it, there too, and
 //! against a segment or a capsule go through support functions, with a capsule as its segment
 //! rounded by its radius. At rest, each takes `collides`' answer, so that the two agree. A
 //! capsule and a ball against a polyhedron go the same way, in [`polyhedra`], which each query
@@ -32,7 +32,7 @@
 //! [`turned_capsules`]: super::turned_capsules
 
 use crate::Vec3;
-use crate::algorithm::toi::{nearest_to_origin, rounded_shape_cast};
+use crate::algorithm::toi::rounded_shape_cast;
 use crate::algorithm::{epa, gjk};
 use crate::cast::{CastHit, from_span, is_at_rest};
 use crate::collider::Collider;
@@ -44,10 +44,9 @@ use crate::interactions::generic::{
     ball_cuboid_penetration, in_rounded_aabb, length_and_direction,
 };
 use crate::interactions::segments::{across, between, nearest_between};
-use crate::interactions::separating_axes::{
-    segment_contact_point, segment_overlap, segment_penetration,
+use crate::interactions::turned_capsules::{
+    Turned, can_be_pair, segment_cuboid_point, segment_cuboid_way_out,
 };
-use crate::interactions::turned_capsules::{Turned, can_be_pair};
 use crate::shape::Shape;
 use crate::transformation::Transformation3d;
 
@@ -193,6 +192,13 @@ where
 
 /// [`collides`] for a pair that isn't a [`RoundedPair`]: by [`way_out`] if it has a formula,
 /// and otherwise by GJK.
+///
+/// A capsule against a box turned another way goes first, by [`Turned::way_out`], inlined as far
+/// as the test of the box's faces, after an `if` on whether the shapes can be a capsule and a box,
+/// by their types, so that rustc leaves it out of a capsule's pairs with a segment, a capsule or a
+/// polyhedron. Each finds the forms for itself: found once for both, they took a capsule's
+/// `collides` against a capsule turned another way to 1.15 times its time, as LLVM read them
+/// otherwise.
 #[inline(never)]
 fn collides_by_cores<S1, S2, T1, T2>(a: &Collider<'_, S1, T1>, b: &Collider<'_, S2, T2>) -> bool
 where
@@ -201,6 +207,11 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
+    if const { can_be_pair::<S1, S2>() }
+        && let Some(pair) = Turned::of(&Form::of(a), &Form::of(b))
+    {
+        return pair.way_out().is_some();
+    }
     match way_out(&Form::of(a), &Form::of(b), Vec3::ZERO) {
         Some(way_out) => way_out.is_some(),
         None => gjk(|dir| a.support(dir), |dir| b.support(dir)).is_some(),
@@ -208,7 +219,8 @@ where
 }
 
 /// [`penetrates`] for a pair that isn't a [`RoundedPair`]: by [`way_out`] if it has a formula,
-/// and otherwise by GJK and EPA.
+/// and otherwise by GJK and EPA, but a capsule against a turned box first, as in
+/// [`collides_by_cores`].
 #[inline(never)]
 fn penetrates_by_cores<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
@@ -220,6 +232,11 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
+    if const { can_be_pair::<S1, S2>() }
+        && let Some(pair) = Turned::of(&Form::of(a), &Form::of(b))
+    {
+        return pair.way_out().map(|(normal, depth)| normal * depth);
+    }
     match way_out(&Form::of(a), &Form::of(b), Vec3::ZERO) {
         Some(way_out) => way_out.map(|(normal, depth)| normal * depth),
         None => {
@@ -668,79 +685,6 @@ fn segments_way_out(a: &Segment, b: &Segment, radius: f32, vel: Vec3) -> Option<
     }
 }
 
-/// [`way_out`] for segment `a` and box `b`, rounded by `radius` together: the segment's way out
-/// of the box, by the separating axis test, and `radius` more, if it is in it, and otherwise out
-/// from the box's nearest point.
-///
-/// First, a face of the box that has the segment more than `radius` beyond it parts them at
-/// once, as an axis of a polyhedron's does, where GJK took as long to find them apart as to find
-/// how near they are. That is the box a character stands on, by its skin, and most of those
-/// around it: a capsule's move on a ramp of 16 turned boxes (`slide3d`), which takes the way out
-/// of each first, took 5.3 µs with GJK for each, and takes 2.4, and `collides` and `penetrates`
-/// take 0.61 and 0.60 times their time under a `Transform3d`.
-pub(super) fn segment_cuboid_way_out(a: &Segment, b: &Cuboid, radius: f32) -> Option<(Vec3, f32)> {
-    let [p, q] = a.ends;
-    let middle = b.local(a.origin + 0.5 * (p + q));
-    let reach = b.turned_in(0.5 * (q - p)).abs() + b.half;
-    if (middle.abs() - reach).max_element() > radius {
-        return None;
-    }
-    if segment_overlap(a, b) {
-        let (normal, depth) = segment_penetration(a, b);
-        return Some((normal, depth + radius));
-    }
-    let pair = SegmentFromBox::new(a, b);
-    let Some((near, _)) = nearest_to_origin(|dir| pair.segment(dir), |dir| pair.cuboid(dir)) else {
-        // In it by rounding, where the separating axis test has them apart: touching.
-        let (normal, _) = segment_penetration(a, b);
-        return Some((normal, radius));
-    };
-    // `near` is from the segment's nearest point to the box's.
-    let (distance, normal) = length_and_direction(-near)?;
-    (distance <= radius).then_some((normal, radius - distance))
-}
-
-/// A segment and a box, from the box's center, so that GJK between them is as precise far from
-/// the world's origin as near it: their support functions.
-///
-/// Each caller of GJK takes them by closures of its own, so that its instance of
-/// [`nearest_to_origin`] has one caller, and is inlined into it: shared, it was a call in
-/// [`segment_cuboid_way_out`].
-struct SegmentFromBox {
-    /// From the box's center to the segment's origin.
-    from: Vec3,
-    ends: [Vec3; 2],
-    /// The box's axes, in the world.
-    axes: [Vec3; 3],
-    half: Vec3,
-}
-
-impl SegmentFromBox {
-    #[cfg_attr(not(debug_assertions), inline(always))]
-    fn new(a: &Segment, b: &Cuboid) -> Self {
-        Self {
-            from: a.origin - b.center,
-            ends: a.ends,
-            axes: [Vec3::X, Vec3::Y, Vec3::Z].map(|axis| b.in_world(axis)),
-            half: b.half,
-        }
-    }
-
-    #[cfg_attr(not(debug_assertions), inline(always))]
-    fn segment(&self, dir: Vec3) -> Vec3 {
-        let [p, q] = self.ends;
-        self.from + if (q - p).dot(dir) > 0.0 { q } else { p }
-    }
-
-    #[cfg_attr(not(debug_assertions), inline(always))]
-    fn cuboid(&self, dir: Vec3) -> Vec3 {
-        let ([x, y, z], half) = (self.axes, self.half);
-        x * half.x.copysign(dir.dot(x))
-            + y * half.y.copysign(dir.dot(y))
-            + z * half.z.copysign(dir.dot(z))
-    }
-}
-
 /// A point where `a`, moved by `shift`, touches `b`, a pair that [`way_out`] has a formula for,
 /// with `normal` the contact's normal: where their cores would touch, once `a` has moved towards
 /// `b`, along the normal, by their radii, and `b`'s radius out from there. `shift` is the way out
@@ -769,22 +713,4 @@ fn contact_point(a: &Form, b: &Form, shift: Vec3, normal: Vec3) -> Vec3 {
         (CoreShape::Cuboid(_), CoreShape::Cuboid(_)) => unreachable!("not a capsule's pair"),
     };
     point + normal * core_b.radius
-}
-
-/// [`segment_contact_point`], for segment `a` and box `b` as [`way_out`] parts them: where the
-/// segment is outside the box, the way out is along GJK's distance between them, and the box's
-/// point nearest the segment is where they touch once it is out. The normal is too rough there
-/// for [`segment_contact_point`] to tell which of the box's faces, edges or corners faces the
-/// segment: off by 4e-5 rad, it took a box's edge that a segment crosses for its corner, and put
-/// the point 1.27 outside a capsule. So this finds that point again, as only a cast at rest takes
-/// it, and [`way_out`] stays as `collides` and `penetrates` take it: with the point in its
-/// answer, two turned capsules' `penetrates` took 1.08 times as long.
-pub(super) fn segment_cuboid_point(a: &Segment, b: &Cuboid, shift: Vec3, normal: Vec3) -> Vec3 {
-    let pair = SegmentFromBox::new(a, b);
-    if !segment_overlap(a, b)
-        && let Some((_, on_b)) = nearest_to_origin(|dir| pair.segment(dir), |dir| pair.cuboid(dir))
-    {
-        return b.center + on_b;
-    }
-    segment_contact_point(a, b, shift, normal)
 }
