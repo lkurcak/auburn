@@ -1,5 +1,6 @@
 //! The type of the hidden constants that pick a query's path: [`Shape::BASIC`], [`Shape::BOX`],
-//! [`Shape::SEGMENT`] and [`Shape::POLYHEDRON`], and [`Transformation3d::TURNS`].
+//! [`Shape::SEGMENT`], [`Shape::POLYHEDRON`] and [`Shape::CAPSULE`], and
+//! [`Transformation3d::TURNS`].
 //!
 //! [`Flag`] is public, as a public trait's constant has to be, but this module isn't, so a game
 //! can't name it: not in an `impl`, nor by inference, as `const BASIC: _` is an error (E0121).
@@ -85,6 +86,7 @@
 //! [`Shape::BOX`]: crate::shape::Shape::BOX
 //! [`Shape::SEGMENT`]: crate::shape::Shape::SEGMENT
 //! [`Shape::POLYHEDRON`]: crate::shape::Shape::POLYHEDRON
+//! [`Shape::CAPSULE`]: crate::shape::Shape::CAPSULE
 //! [`Transformation3d::TURNS`]: crate::transformation::Transformation3d::TURNS
 
 /// Whether a shape or a transformation takes a path, read as `S::BASIC.0` in a query's `if`,

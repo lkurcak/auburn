@@ -4,6 +4,7 @@ mod capsules;
 pub(crate) mod cast;
 pub mod generic;
 mod polyhedra;
+mod rounded_segments;
 mod segments;
 mod separating_axes;
 pub(crate) mod slide;

@@ -98,6 +98,20 @@ pub trait Shape {
     #[doc(hidden)]
     const POLYHEDRON: Flag = Flag(true);
 
+    /// Whether the shape can be a capsule: `false` for those that never are, as a [`Point`], a
+    /// [`Ball`], a [`Box3d`], a [`Segment`] and a [`Poly3d`]. Any other shape keeps `true`, as its
+    /// [`primitive`](Self::primitive) can be a [`Capsule`].
+    ///
+    /// A query sweeps a capsule's segment against a segment or another capsule's, turned another
+    /// way, only if one shape can be a capsule and the other a capsule or a segment, after an `if`
+    /// on this constant and [`SEGMENT`](Self::SEGMENT). So rustc leaves the sweep out of the other
+    /// pairs' code.
+    ///
+    /// Sealed: its type, `sealed::Flag`, is one a game can't name, so a game's own shapes keep
+    /// the default, which is always right.
+    #[doc(hidden)]
+    const CAPSULE: Flag = Flag(true);
+
     /// This shape where `transformation` puts it: a [`Collider`], which borrows both, and which
     /// every query takes. Each built-in shape has it as a method of its own too.
     fn at<'a, T: Transformation3d>(&'a self, transformation: &'a T) -> Collider<'a, Self, T>

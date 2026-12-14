@@ -422,6 +422,7 @@ impl Shape for Poly3d {
 
     const BOX: Flag = Flag(false);
     const SEGMENT: Flag = Flag(false);
+    const CAPSULE: Flag = Flag(false);
 }
 
 #[cfg(test)]

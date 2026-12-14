@@ -4,7 +4,7 @@
 
 The benchmarks (`cargo bench -p auburn-benches`) cover the basic pairs, since #85 the pairs a
 game has most of segments and capsules, whose casts against a shape turned another way go through
-support functions, but a 3D capsule's against a box ([turned capsules](turned-capsules.md)), and
+support functions, but a 3D capsule's against a box (#161), a segment or a capsule (#165), and
 since #120 a polyhedron's, which all did until its separating axis test
 (#121), and a ball's and a capsule's casts until a sweep of their own (#134), and two rocks still
 do. Time a change here to any

@@ -1014,6 +1014,10 @@ impl Form {
             "a shape that can't be a polyhedron is one"
         );
         debug_assert!(
+            S::CAPSULE.0 || !matches!(shape, Primitive::Capsule(_)),
+            "a shape that can't be a capsule is one"
+        );
+        debug_assert!(
             T::TURNS.0
                 || (c.transformation.rotation_and_scale())
                     .is_none_or(|(rot, _)| same_rotation(rot, Quat::IDENTITY)),
