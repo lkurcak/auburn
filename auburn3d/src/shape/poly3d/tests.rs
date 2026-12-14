@@ -167,6 +167,10 @@ fn points_on_a_sphere_are_all_vertices() {
     assert_eq!(poly.vertices(), points);
     let ball = 4.0 / 3.0 * std::f32::consts::PI;
     assert!(poly.volume() < ball && poly.volume() > 0.97 * ball, "{}", poly.volume());
+    // Each face a triangle, and none parallel to another, by a hash of their directions, as
+    // there are more than `FEW`: none is lost.
+    let f = check_features(&poly);
+    assert_eq!((f.faces.len(), f.edges.len()), (2 * 500 - 4, 3 * 500 - 6));
 }
 
 /// The hull of `p`, by brute force: the planes of every triangle of them that has them all on
@@ -377,5 +381,50 @@ fn a_turned_box_keeps_its_axes_within_a_rounding() {
         let poly = Poly3d::new(CUBE.map(|p| turn * (p * half)).to_vec());
         let f = check_features(&poly);
         assert!((3..=6).contains(&f.faces.len()) && (3..=12).contains(&f.edges.len()));
+    }
+}
+
+#[test]
+fn directions_are_found_alike_by_comparison_and_by_a_hash() {
+    let mut rng = Rng(0x0f1e_2d3c_4b5a_6978);
+    let mut pool: Vec<Vec3> = (0..4 * super::FEW).map(|_| rng.in_ball().normalize()).collect();
+    // 0 and -0 are one, as `==` has them.
+    pool.extend([Vec3::new(1.0, 0.0, 0.0), Vec3::new(1.0, -0.0, 0.0)]);
+    let mut directions = super::Directions::default();
+    let mut kept: Vec<Vec3> = Vec::new();
+    for _ in 0..20 * super::FEW {
+        let v = pool[((rng.unit() * pool.len() as f32) as usize).min(pool.len() - 1)];
+        let expected = kept.iter().position(|&k| k == v);
+        if expected.is_none() {
+            kept.push(v);
+        }
+        assert_eq!(directions.find_or_keep(v), expected, "{v}");
+    }
+    assert!(kept.len() > super::FEW);
+}
+
+#[test]
+fn bends_by_a_grid_are_those_pair_by_pair() {
+    let mut rng = Rng(0x7a5c_e1d0_b3f2_8496);
+    let face = |normal: Vec3| super::Face {
+        normal,
+        lo: 0.0,
+        hi: 0.0,
+        bend: 0.0,
+    };
+    // Past where the grid takes over, with some nearly parallel to others, either way round.
+    let mut faces: Vec<_> = (0..16 * super::FEW).map(|_| face(rng.in_ball().normalize())).collect();
+    for i in 0..2 * super::FEW {
+        let near = faces[i].normal + rng.in_ball() * 1e-3;
+        faces.push(face(if i % 2 == 0 { near } else { -near }.normalize()));
+    }
+    super::bends(&mut faces);
+    let wide = |v: Vec3| DVec3::new(v.x.into(), v.y.into(), v.z.into());
+    for (i, f) in faces.iter().enumerate() {
+        let n = wide(f.normal);
+        let most = (faces.iter().enumerate())
+            .filter(|&(k, _)| k != i)
+            .fold(super::NEAR.cos(), |most, (_, g)| most.max(n.dot(wide(g.normal)).abs()));
+        assert_eq!(f.bend, (1.0 - most).max(0.0) as f32, "{f:?}");
     }
 }

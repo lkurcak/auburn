@@ -2,10 +2,8 @@
 
 ## Now
 
-1. `Poly3d::new` of 100,000 points on a sphere takes 40 s, and of 10,000 0.46, where #117 had 0.55
-   and 0.036: `Features::of` looks for each face's normal among every face it kept before (#121),
-   which a set of their bits would find at once, as `bends` finds each face's nearest plane by a
-   grid.
+1. [Casts through the support functions from far away](backlog/far-support-casts.md): they come
+   early by up to 113 roundings of how far they came, where the formulas come within 7.
 
 ## Later
 
@@ -24,6 +22,12 @@
   iteration. Needs hooks in the algorithms.
 - Playground in 3D. Drawing a `Poly3d` takes its faces, which its hull finds and doesn't keep
   (seventh review).
+- `Poly3d::new` of 100,000 points on a sphere takes 14.5 s, and of 10,000 0.22, where #117 had
+  0.55 and 0.036: `Features::of` takes each face's least and greatest reach by `span`, over every
+  vertex, 8 at a time. Climbing the hull's edges from a vertex of the face, as a support function
+  of a mesh does, would take a few vertices each, but has to stay exact as computed where rounding
+  leaves vertices nearly tied, as on a face nearly in one plane with another: past the climb's
+  end, every vertex within a rounding of it.
 - Playground: polygons other than regular ones, with vertices to drag. Only convex ones:
   `Poly2d::new` panics on others in debug builds, until it takes any points, as below.
 - With the next release that breaks the API: `Poly2d` takes any points, as the hull of them, as
@@ -57,17 +61,6 @@
   uneven bevy scale or a custom curved shape, in 2D and 3D: the normal comes from the ray
   cast's last separating line or plane, so at a curved contact it can be off by about the
   square root of the cast's tolerance. The randomized suites sample no such shape.
-- Casts through the support functions come early from far away, by up to 16 roundings of how far
-  they came over the cosine of the angle the path meets the shape at: the GJK ray cast stops once
-  it is within `Simplex::rounding` of the set, a rounding of its points' and the ray's point's
-  distance from where the cast starts. In 2D a segment's cast against a capsule came 113 roundings
-  early, 1.35 from 1e5 away and 7.1e-3 from 1e3, and in 3D two polyhedra's 45, where the formulas
-  and the separating axis tests come within 7 (eleventh review). Starting the ray where the path
-  enters a ball around `b`, as #165's sweep does, would leave a rounding of the shapes' sizes.
-  The randomized suites' `far` tests hold those pairs to `Slack::SUPPORT`, 24 roundings and 2e-5 of
-  how far the shapes reach together, by the truth's depth, where at 1000 times the cases they come
-  within 18 roundings, 27 from 100 away and 81 from 10, and the others to `Slack::EXACT`, 8: a fix
-  moves them there.
 - `penetrates` through EPA, for a ball under an uneven scale or a curved shape of the game's
   own, is off on the curve by about the square root of EPA's tolerance: up to 3e-3 rad in 2D.
   A ball could go as its center and radius, as the casts do.
@@ -240,6 +233,7 @@
 
 ## Done
 
+- `Poly3d::new` finds each face's and edge's direction once by comparing it with those before while there are at most 64, and by a hash past that, and the faces' bends pair by pair up to 512 faces: 100,000 points on a sphere take 14.5 s, from 40, and 6 points 10.7 µs, from 21.3, as #168's grid of bends had doubled a small hull's time
 - `segments_way_out` stays forced inline: built at 0.7.24, a capsule's `cast` against a turned 3D box takes 194.8 ns forced and 194.4 not, where the eleventh review timed 229, and not forced, a capsule's `collides` and `penetrates` against a segment take 1.05 times as long
 - Released 0.7.24 on crates.io, which breaks nothing: a ball's and a capsule's casts against a polyhedron hit it from far away as from nearby, and beside two faces nearly in one plane or parallel, and two 2D segments' casts take their four crossings along one line (#168)
 - A ball's and a capsule's casts against a polyhedron hit it from far away as from nearby, where from 1e4 away a ball's came 0.21 late and from 1e5 a capsule's 0.26 early, and beside two faces nearly in one plane at any distance, where a capsule left a prism while still 0.049 into it; two 2D segments' casts take their four crossings along one line, where from 1e5 away they entered where they leave, or left where they enter, by up to 6.8, in up to 6 pairs of 20,000; and the randomized suites cast every pair through the other's middle from 10 to 1e5 away, by the truth's depth
@@ -249,4 +243,3 @@
 - Released 0.7.22 on crates.io, which breaks nothing: a 3D capsule's casts against a box turned another way sweep its segment, and its `collides` and `penetrates` take their distance by a formula, under `Transform3d` 0.08 to 0.27 times their time on 0.7.21 (#161, #163); a ball's and a capsule's casts against a polyhedron hit it from far away (#162); and a box that starts a move in a turned capsule or segment comes out of it (#163)
 - A 3D capsule's `collides` and `penetrates` against a box turned another way take their distance by a formula, the least of an end's, a corner's and an edge's, where they took GJK's: under `Transform3d`, 115 and 113 ns, from 259 and 258, and `cast` 195, from 471; and a box that starts a move in a capsule or a segment turned another way comes out of it, where it stayed in it
 - A ball's and a capsule's casts against a polyhedron hit it from far away: cast straight at a face of a cube 2 wide from 1000 away, a ball's gave `None`, as its sweep took the center as in the face's plane within a rounding of the shapes' size, 2.2e-5, where the path's entry into the face's slab is good only to a rounding of how far it came, and was 6.1e-5 off; the tolerance takes that rounding too
-- A 3D capsule's casts against a box turned another way sweep its segment across the box's faces, edges and corners, where they went through support functions: under `Transform3d`, `toi` takes 128 ns, from 1470, `cast` 468, from 2442, and `toi_and_exit` 216, from 1475; a face of the box that has the capsule beyond it answers `collides` and `penetrates` at once, 0.61 and 0.60 times their time; and a capsule's `move_and_slide` on a ramp of 16 turned boxes, new in `slide3d`, takes 2.4 µs, from 25.1

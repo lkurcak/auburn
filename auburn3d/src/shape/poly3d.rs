@@ -199,12 +199,67 @@ pub(crate) struct Face {
 /// The angle within which two faces' planes count as nearly parallel, for [`Face::bend`].
 const NEAR: f64 = 1.0 / 16.0;
 
-/// Each face's [`bend`](Face::bend), by a grid of the normals' directions, with cells as wide as
-/// [`NEAR`], so that a plane within that angle of a face's, either way round, is in a cell next to
-/// the cell of its normal, or of its opposite: by every pair, a hull of 100,000 points on a sphere
-/// took twice as long, as finding its faces already goes through every pair.
+/// How many faces or edges a polyhedron's features compare with each other, pair by pair, before
+/// they go by a hash, which costs more to build than it saves while they are few, as most
+/// polyhedra's are: by a hash alone, a hull of 6 points on a sphere took 1.07 times as long.
+const FEW: usize = 64;
+
+/// Directions, each once, by the bits of their components, but for -0, which is 0, as `==` has
+/// it: compared with each other while they are [`FEW`], and by a hash once there are more. By
+/// comparison alone, a hull of 100,000 points on a sphere took 40 s, where it takes 14.6.
+#[derive(Default)]
+struct Directions {
+    keys: Vec<[u32; 3]>,
+    /// Each key's place in `keys`, once there are more than [`FEW`].
+    index: HashMap<[u32; 3], usize>,
+}
+
+impl Directions {
+    /// Where `v` is among them, or `None`, and then it is kept, as the last of them.
+    fn find_or_keep(&mut self, v: Vec3) -> Option<usize> {
+        let key = v.to_array().map(|x| if x == 0.0 { 0 } else { x.to_bits() });
+        if self.keys.len() > FEW && self.index.is_empty() {
+            self.index = (self.keys.iter().enumerate()).map(|(i, &k)| (k, i)).collect();
+        }
+        let found = if self.index.is_empty() {
+            self.keys.iter().position(|&k| k == key)
+        } else {
+            self.index.get(&key).copied()
+        };
+        if found.is_none() {
+            if !self.index.is_empty() {
+                self.index.insert(key, self.keys.len());
+            }
+            self.keys.push(key);
+        }
+        found
+    }
+}
+
+/// Each face's [`bend`](Face::bend): pair by pair while they are few, and otherwise by a grid of
+/// the normals' directions, with cells as wide as [`NEAR`], so that a plane within that angle of a
+/// face's, either way round, is in a cell next to the cell of its normal, or of its opposite.
 fn bends(faces: &mut [Face]) {
     let wide = |v: Vec3| DVec3::new(v.x.into(), v.y.into(), v.z.into());
+    // Pair by pair while they are few: every plane within `NEAR` is among them, as in the grid,
+    // and any other is further than `NEAR`, so the bend is the same. A dot product costs less
+    // than a cell's lookup, of which each face takes 54: by the grid alone, a hull of 100 points
+    // on a sphere took 1.7 times as long, and of 6 points 2.1 times.
+    if faces.len() <= 8 * FEW {
+        let bends: Vec<f32> = (0..faces.len())
+            .map(|i| {
+                let n = wide(faces[i].normal);
+                let most = (0..faces.len())
+                    .filter(|&k| k != i)
+                    .fold(NEAR.cos(), |most, k| most.max(n.dot(wide(faces[k].normal)).abs()));
+                (1.0 - most).max(0.0) as f32
+            })
+            .collect();
+        for (face, bend) in faces.iter_mut().zip(bends) {
+            face.bend = bend;
+        }
+        return;
+    }
     let cell = |n: DVec3| {
         let c = (n / NEAR).floor();
         (c.x as i32, c.y as i32, c.z as i32)
@@ -293,16 +348,21 @@ impl Features {
             };
             if first < 0.0 { -v } else { v }
         };
+        let padded = vertices.len().next_multiple_of(LANES);
+        let coordinate = |k: usize| -> Box<[f32]> {
+            (0..padded)
+                .map(|i| vertices.get(i).unwrap_or(&vertices[0])[k])
+                .collect()
+        };
+        let (xs, ys, zs) = (coordinate(0), coordinate(1), coordinate(2));
         let mut faces: Vec<Face> = Vec::new();
+        let mut planes = Directions::default();
         for &n in &hull.normals {
             let normal = canonical(narrow(n).normalize());
-            if faces.iter().any(|face| face.normal == normal) {
+            if planes.find_or_keep(normal).is_some() {
                 continue;
             }
-            let (lo, hi) = (vertices.iter()).fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), v| {
-                let d = v.dot(normal);
-                (lo.min(d), hi.max(d))
-            });
+            let (lo, hi) = span(&xs, &ys, &zs, normal);
             faces.push(Face {
                 normal,
                 lo,
@@ -313,29 +373,24 @@ impl Features {
         bends(&mut faces);
         let ends: Vec<_> = (hull.edges.iter()).map(|&[p, q, ..]| [points[p], points[q]]).collect();
         let mut edges: Vec<Edge> = Vec::new();
+        let mut lines = Directions::default();
         for &[p, q, left, right] in &hull.edges {
             let wide = |v: Vec3| DVec3::new(v.x.into(), v.y.into(), v.z.into());
             let dir = canonical(narrow((wide(points[q]) - wide(points[p])).normalize()));
-            if let Some(edge) = edges.iter_mut().find(|edge| edge.dir == dir) {
-                edge.arc = [Vec3::ZERO; 2];
+            if let Some(i) = lines.find_or_keep(dir) {
+                edges[i].arc = [Vec3::ZERO; 2];
                 continue;
             }
             let arc = [left, right].map(|f| narrow(hull.normals[f]).normalize());
             edges.push(Edge { dir, arc });
         }
-        let padded = vertices.len().next_multiple_of(LANES);
-        let coordinate = |k: usize| -> Box<[f32]> {
-            (0..padded)
-                .map(|i| vertices.get(i).unwrap_or(&vertices[0])[k])
-                .collect()
-        };
         let (min, max) = (vertices.iter()).fold((vertices[0], vertices[0]), |(lo, hi), &v| {
             (lo.min(v), hi.max(v))
         });
         Some(Self {
-            xs: coordinate(0),
-            ys: coordinate(1),
-            zs: coordinate(2),
+            xs,
+            ys,
+            zs,
             count: vertices.len(),
             face_lanes: FaceLanes::of(&faces),
             faces: faces.into(),
