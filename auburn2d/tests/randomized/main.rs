@@ -19,11 +19,12 @@ mod sample;
 mod truth;
 
 use auburn2d::prelude::*;
-use check::{Hit, Kind, Report, cases};
+use check::{Hit, Kind, Report, Slack, cases};
 use sample::Config;
 
 const STATIC_CASES: usize = 1000;
 const CAST_CASES: usize = 300;
+const FAR_CASES: usize = 100;
 
 /// `static_test!(name: check @ T, config, [A-B, ...])` runs `check::check` on each pair,
 /// with both shapes placed by a `T`.
@@ -377,6 +378,65 @@ mod toi_and_exit {
 mod cast {
     use super::*;
     cast_tests!(Cast);
+}
+
+/// `far_test!(name @ T, config, slack, [A-B, ...])` runs `check::far` on each pair, with both
+/// shapes placed by a `T`, within `slack`.
+macro_rules! far_test {
+    (
+        $(#[$attr:meta])* $name:ident @ $T:ty, $cfg:expr, $slack:expr,
+        [$($A:ident-$B:ident),* $(,)?]
+    ) => {
+        $(#[$attr])*
+        #[test]
+        fn $name() {
+            let mut report = Report::default();
+            $( report.push(check::far::<$A, $B, $T>(&$cfg, cases(FAR_CASES), $slack)); )*
+            report.finish();
+        }
+    };
+}
+
+/// `far_exact_pairs!(test!(args,))` is `test!(args, [A-B, ...])` with every ordered pair that a
+/// formula, a separating axis test or a sweep takes, but a point and a segment, or two points,
+/// which meet only where one's path crosses the other, so that no path through goes deeper than a
+/// rounding.
+macro_rules! far_exact_pairs {
+    ($test:ident!($($args:tt)*)) => {
+        $test!($($args)* [
+            Point-Ball, Point-Box2d, Point-Poly2d, Point-Capsule, Point-Shape2d, Ball-Point,
+            Ball-Ball, Ball-Box2d, Ball-Segment, Ball-Capsule, Ball-Shape2d, Box2d-Point,
+            Box2d-Ball, Box2d-Box2d, Box2d-Poly2d, Box2d-Segment, Capsule-Point, Capsule-Ball,
+            Poly2d-Point, Poly2d-Box2d, Poly2d-Poly2d, Poly2d-Segment, Segment-Ball, Segment-Box2d,
+            Segment-Poly2d, Segment-Segment, Shape2d-Point, Shape2d-Ball
+        ]);
+    };
+}
+
+/// The pairs that may go through the support functions, which have no formula and no separating
+/// axis test: a ball's against a polygon, and a capsule's against a shape turned another way, or a
+/// polygon.
+macro_rules! far_support_pairs {
+    ($test:ident!($($args:tt)*)) => {
+        $test!($($args)* [
+            Ball-Poly2d, Box2d-Capsule, Box2d-Shape2d, Capsule-Box2d, Capsule-Poly2d,
+            Capsule-Segment, Capsule-Capsule, Capsule-Shape2d, Poly2d-Ball, Poly2d-Capsule,
+            Poly2d-Shape2d, Segment-Capsule, Segment-Shape2d, Shape2d-Box2d, Shape2d-Poly2d,
+            Shape2d-Segment, Shape2d-Capsule, Shape2d-Shape2d
+        ]);
+    };
+}
+
+mod far {
+    use super::*;
+    far_exact_pairs!(far_test!(vec2 @ Vec2, Config::BASE, Slack::EXACT,));
+    far_exact_pairs!(far_test!(transform2d @ Transform2d, Config::BASE, Slack::EXACT,));
+    far_support_pairs!(far_test!(
+        vec2_through_support_functions @ Vec2, Config::BASE, Slack::SUPPORT,
+    ));
+    far_support_pairs!(far_test!(
+        transform2d_through_support_functions @ Transform2d, Config::BASE, Slack::SUPPORT,
+    ));
 }
 
 /// `bounding_box_test!(name @ T, config)` checks the bounding box of every shape the checks

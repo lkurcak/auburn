@@ -1,6 +1,7 @@
 use crate::prelude::Box3d;
 use crate::{DVec3, Vec3};
 use crate::sealed::Flag;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::Shape;
@@ -132,6 +133,7 @@ impl FaceLanes {
             normal: Vec3::ZERO,
             lo: f32::NEG_INFINITY,
             hi: f32::INFINITY,
+            bend: 0.0,
         };
         let face = |i: usize| *faces.get(i).unwrap_or(&none);
         let lanes = |f: &dyn Fn(Face) -> f32| -> Box<[f32]> {
@@ -186,6 +188,56 @@ pub(crate) struct Face {
     pub(crate) normal: Vec3,
     pub(crate) lo: f32,
     pub(crate) hi: f32,
+    /// One less the cosine of the angle between its plane and the other face's plane nearest to
+    /// parallel to it, either way round, or of [`NEAR`] if none is that near: how far a ball, or
+    /// a capsule's segment, rounded by a radius and as far out from either, is from the other
+    /// plane past that radius, times it, where they meet. A ball's and a capsule's casts look
+    /// across the other only where that is within their tolerance (`touches_across_tied`).
+    pub(crate) bend: f32,
+}
+
+/// The angle within which two faces' planes count as nearly parallel, for [`Face::bend`].
+const NEAR: f64 = 1.0 / 16.0;
+
+/// Each face's [`bend`](Face::bend), by a grid of the normals' directions, with cells as wide as
+/// [`NEAR`], so that a plane within that angle of a face's, either way round, is in a cell next to
+/// the cell of its normal, or of its opposite: by every pair, a hull of 100,000 points on a sphere
+/// took twice as long, as finding its faces already goes through every pair.
+fn bends(faces: &mut [Face]) {
+    let wide = |v: Vec3| DVec3::new(v.x.into(), v.y.into(), v.z.into());
+    let cell = |n: DVec3| {
+        let c = (n / NEAR).floor();
+        (c.x as i32, c.y as i32, c.z as i32)
+    };
+    let mut grid: HashMap<(i32, i32, i32), Vec<usize>> = HashMap::new();
+    for (i, face) in faces.iter().enumerate() {
+        grid.entry(cell(wide(face.normal))).or_default().push(i);
+    }
+    // The cell and the 26 around it.
+    let around = |(x, y, z): (i32, i32, i32)| {
+        let step = [-1, 0, 1];
+        let row = move |i, j| step.map(|k| (x + i, y + j, z + k));
+        step.into_iter().flat_map(move |i| step.into_iter().flat_map(move |j| row(i, j)))
+    };
+    let bends: Vec<f32> = (faces.iter().enumerate())
+        .map(|(i, face)| {
+            let n = wide(face.normal);
+            let mut most = NEAR.cos();
+            for c in [cell(n), cell(-n)] {
+                for c in around(c) {
+                    for &k in grid.get(&c).into_iter().flatten() {
+                        if k != i {
+                            most = most.max(n.dot(wide(faces[k].normal)).abs());
+                        }
+                    }
+                }
+            }
+            (1.0 - most).max(0.0) as f32
+        })
+        .collect();
+    for (face, bend) in faces.iter_mut().zip(bends) {
+        face.bend = bend;
+    }
 }
 
 /// An edge's unit direction, either way round, and the unit normals of the faces on either side of
@@ -251,8 +303,14 @@ impl Features {
                 let d = v.dot(normal);
                 (lo.min(d), hi.max(d))
             });
-            faces.push(Face { normal, lo, hi });
+            faces.push(Face {
+                normal,
+                lo,
+                hi,
+                bend: 0.0,
+            });
         }
+        bends(&mut faces);
         let ends: Vec<_> = (hull.edges.iter()).map(|&[p, q, ..]| [points[p], points[q]]).collect();
         let mut edges: Vec<Edge> = Vec::new();
         for &[p, q, left, right] in &hull.edges {

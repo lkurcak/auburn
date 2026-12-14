@@ -225,6 +225,8 @@ pub trait Place: Transformation3d + Clone + Debug {
     /// Where the local point `p` ends up, computed in f64 from the fields, mirrored by a
     /// negative scale.
     fn world(&self, p: Vec3) -> DVec3;
+    /// The same, but that it puts the local origin at `translation`.
+    fn translated_to(&self, translation: Vec3) -> Self;
 }
 
 impl Place for Vec3 {
@@ -237,6 +239,9 @@ impl Place for Vec3 {
     }
     fn world(&self, p: Vec3) -> DVec3 {
         self.origin() + wide(p)
+    }
+    fn translated_to(&self, translation: Vec3) -> Self {
+        translation
     }
 }
 
@@ -254,6 +259,9 @@ impl Place for ScaleTranslate3d {
     }
     fn world(&self, p: Vec3) -> DVec3 {
         self.origin() + wide(p) * f64::from(self.scale)
+    }
+    fn translated_to(&self, translation: Vec3) -> Self {
+        self.with_translation(translation)
     }
 }
 
@@ -296,6 +304,9 @@ impl Place for Transform3d {
         let p = wide(p) * f64::from(self.scale);
         self.origin() + x * p.x + y * p.y + z * p.z
     }
+    fn translated_to(&self, translation: Vec3) -> Self {
+        self.with_translation(translation)
+    }
 }
 
 #[cfg(feature = "bevy")]
@@ -324,6 +335,9 @@ impl Place for bevy::prelude::Transform {
         let [x, y, z] = self.axes();
         let p = wide(p) * wide(self.scale);
         self.origin() + x * p.x + y * p.y + z * p.z
+    }
+    fn translated_to(&self, translation: Vec3) -> Self {
+        self.with_translation(translation)
     }
 }
 

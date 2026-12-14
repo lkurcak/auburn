@@ -425,7 +425,9 @@ pub struct Sweep {
 }
 
 impl Geometry {
-    fn center(&self) -> DVec3 {
+    /// Its middle: a ball's or a box's center, the middle of a capsule's segment, and the mean of a
+    /// polyhedron's points.
+    pub fn center(&self) -> DVec3 {
         match self {
             Geometry::Sphere { center, .. } | Geometry::Box { center, .. } => *center,
             Geometry::Capsule { a, b, .. } => 0.5 * (*a + *b),
@@ -435,7 +437,8 @@ impl Geometry {
         }
     }
 
-    fn reach(&self) -> f64 {
+    /// How far it reaches from its [`center`](Self::center).
+    pub fn reach(&self) -> f64 {
         match self {
             Geometry::Sphere { radius, .. } => *radius,
             Geometry::Box { half, .. } => DVec3::from(*half).length(),

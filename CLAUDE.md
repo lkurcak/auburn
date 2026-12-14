@@ -1157,6 +1157,80 @@ A 3D capsule's casts against a segment or a capsule turned another way (agent, 1
   to 28.4, whose loop and callees are `main`'s, and the capsule's move on 4 tiles, 191 to 186,
   whose code is `main`'s, 64 bytes further on.
 
+Casts from far away (agent, 14 Dec 2026, #168):
+
+- A cast that picks among slabs, or among crossings, by when the path enters them picks by
+  rounding where two are within a rounding of each other, and when the path enters each is good
+  only to a rounding of how far it came. Beside the eleventh review's two, the randomized suites'
+  new `far` tests found such picks going wrong in two 2D segments' casts and in a capsule's leaving
+  a prism, in up to 6 casts of 20,000.
+- #134's sweep takes a core that starts more than twice the shapes' size from where it enters the
+  slabs to that size short of there first, along the path, and works the slabs out again from
+  there, as #161's and #165's sweeps start their search where the path enters a bound of their
+  own. Its times go from then, and a touch at once, a graze that rounding put before it, is a touch
+  then. So #162's term for how far the core is stays in the tolerance, but is a rounding of the
+  shapes' sizes, or of a capsule's ends if it is far longer: from 1e5 away, it was 0.18, and took a
+  capsule's segment that far above the face whose slab it entered last as on it, as the part of it
+  that near the plane was over the face, and it hit 0.26 early along its path.
+- Where the core doesn't touch across the slab it crosses first, by rounding, the sweep tries the
+  other slabs it crosses then within the tolerance, by `meets` as #159 left it, before the edges
+  and corners (`touches_across_tied`, out of line, as only those paths take it). Rounding decides
+  which of two faces nearly in one plane, or parallel within a rounding, the core crosses the slab
+  of first, and in the plane of the one it didn't, it can be past the other's by a rounding, and
+  past their edge by that over the angle between them, over the other face: it touched neither,
+  and went on to the edges and corners. From 1e4 away, a ball beside a face 1.2e-3 rad from the
+  one it touches came 0.21 late along its path, and from 100 away, a capsule leaving a prism whose
+  two long sides are parallel within 1e-6 rad left the slab of the side it came in by first, whose
+  side there is only a corner, while still 0.049 into the prism. The other face's slab holds the
+  core only where it is on that face. Widened instead by the tolerance, on the side that faces the
+  way the crossed face does, the slab of a face 2.5e-3 rad from it held a ball's center past their
+  edge, and the contact took the crossed face's normal and point, 2.6e-3 from where they touch, in
+  22 of 3 million casts in 3D's suite at 1000 times the cases.
+- So only faces nearly in one plane, or parallel, can tie so: by convexity, a ball's center as far
+  out from two faces' planes as the radius, within the tolerance, is over either face only if the
+  radius times one less the cosine of the angle between them is within the tolerance too, and
+  otherwise it is beside their edge, where the edges and corners find it. Each face keeps that for
+  the plane nearest to parallel to its own, its `bend`, found with the hull by a grid of the
+  normals' directions, and the sweep scans the other slabs only where it is within the tolerance.
+  Scanned on every path that goes on to the edges and corners, a third of a ball's against a ramp,
+  they took its `toi` 1.04 times as long, and its `toi_and_exit` against a rock 1.11.
+- The start from nearby is out of line, and cold, and the slabs' work forced inline into both
+  starts: with two callers, LLVM left it a call, and a ball's `toi` against a ramp took 1.05 times
+  as long.
+- A ball's casts against a ramp or a rock take 1.00 to 1.03 times `main`'s time, for the test of
+  whether it starts far and of the face's bend, and its `move_and_slide` on a slope of prisms
+  1.03 to 1.07, about 5 ns a cast. A capsule's casts take 0.97 to 1.01 times as long, and its move
+  0.97 to 0.98, and every other query of `polyhedra3d`, every move of `slide3d`, the casts of
+  `segments3d`'s capsules and of `enums2d` and `enums3d` 0.97 to 1.03, each the best of two runs in
+  turn with `main`'s. The basic pairs' loops are `main`'s, in 2D and 3D. Eleven of `segments3d`'s,
+  a capsule's casts, moved by registers and the stack, though no code of theirs changed, as rustc
+  split the crate otherwise, and so did a capsule's `toi` in `polyhedra3d` and a point's `cast`
+  against a ball through a `Shape2d` at `Vec2`.
+- 2D's two segments take all four crossings of the parallelogram of the moves that put one on the
+  other from the same two numbers, `dir × offset` and `dir · offset`, each rounded once, so that
+  they are of one line within a rounding of the path: whether it is within a side, and when it
+  crosses it, as where it does along `dir`. Each crossing worked out from its end, a path that
+  enters near a corner could pass both sides there or neither, and it entered where it leaves, or
+  left where it enters, by up to 6.8 along its path, from 1e5 away, in 1 to 6 of 20,000 pairs; and
+  with the time by each side's cross product with `offset`, a path nearly along a side crossed it
+  a rounding over the sine of their angle from where it is within it, and entered 10 roundings
+  early from 1e4 away, in one pair of 100,000.
+- The `far` tests cast `a` straight through the middle of `b`'s points from 10 to 1e5 away, for
+  every pair, at positions and under a turn, and ask that it enter before the middles pass and
+  leave after, and that the shapes be no further into each other or apart, by the truth's depth,
+  at either time than the slack: a pair with a formula, a separating axis test or a sweep 8
+  roundings of how far it came, `f32::EPSILON` times that, and 2e-5 of how far they reach
+  together, the sweeps' tolerance in their ties, and one through the support functions 24
+  roundings, by the ray cast's tolerance, and the same of their size. At 1000 times the cases,
+  the first come within 5.5 roundings from 1000 away, and a capsule against a polyhedron within
+  61 from 10 away, its tolerance, and the second within 18, 27 from 100 away and 81 from 10
+  (Later). The
+  depth, not the time along a normal: near an edge, a polyhedron's cast against a point from 1e4
+  away took the face whose slab the point entered last by rounding, 14.5 roundings late along the
+  normal of the other, square on to it, where the shapes overlap by no more than the slack. A
+  path that goes no deeper into `b` than twice the slack, as through a sliver from far away, is
+  too close to call.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 

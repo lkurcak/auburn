@@ -616,3 +616,142 @@ fn a_ball_and_a_capsule_hit_a_face_from_far_away() {
         );
     }
 }
+
+/// Where `a`, at `at`, moving at `vel`, first touches `b`, as `cast` has it, and when: as from
+/// nearby, `ahead` later, on the same line, worked out in `f64`, within 8 roundings of how far it
+/// came, and along the same normal.
+#[track_caller]
+fn hits_as_from_nearby<S1: Shape, S2: Shape>(
+    a: &S1,
+    at: Transform3d,
+    b: &S2,
+    b_at: Transform3d,
+    vel: Vec3,
+    ahead: f64,
+) {
+    let wide = |v: Vec3| [v.x, v.y, v.z].map(f64::from);
+    let (from, v) = (wide(at.translation), wide(vel));
+    let near = Vec3::new(
+        (from[0] + v[0] * ahead) as f32,
+        (from[1] + v[1] * ahead) as f32,
+        (from[2] + v[2] * ahead) as f32,
+    );
+    let b = b.at(&b_at);
+    let far = a.at(&at).cast(&b, vel).expect("it hits from far away");
+    let near = (a.at(&at.with_translation(near)).cast(&b, vel)).expect("it hits from nearby");
+    let speed = f64::from(vel.length());
+    let off = (f64::from(far.time) - (ahead + f64::from(near.time))) * speed;
+    let came = f64::from(far.time) * speed;
+    let roundings = off / (came * f64::from(f32::EPSILON));
+    assert!(
+        roundings.abs() <= 8.0,
+        "{roundings:.1} roundings: {far:?}, {near:?}"
+    );
+    assert!(
+        (far.normal - near.normal).length() < 1e-2,
+        "{far:?}, {near:?}"
+    );
+}
+
+/// From 1e4 away, rounding has the ball's center enter last the slab of a face nearly in the plane
+/// of the one it is over, 1.2e-3 rad apart, and the center, moved back across that face by the
+/// radius, is past their edge, outside the other face's slab. So the cast went on to the edges and
+/// corners, and reached an edge 0.21 late, where the polyhedron was 0.17 deep in the ball.
+#[test]
+fn a_ball_hits_a_face_nearly_in_the_plane_of_another_from_far_away() {
+    let poly = Poly3d::new(vec![
+        Vec3::new(-0.021961411, 0.7342115, -0.7646482),
+        Vec3::new(0.839857, 0.18181959, 0.5519074),
+        Vec3::new(0.547395, 1.3249367, 0.03236945),
+        Vec3::new(-0.0029695302, -0.1385497, -0.8216438),
+        Vec3::new(-0.5193162, 0.95136595, -0.31434923),
+        Vec3::new(0.5225443, 0.39061874, 1.1304575),
+        Vec3::new(0.25844112, -1.001353, -0.3641922),
+        Vec3::new(-0.3, -0.0, -0.0),
+        Vec3::new(0.0, 0.0, 0.3),
+    ]);
+    let ball = Ball::new(0.33088297);
+    let ball_at = Transform3d::from_translation(Vec3::new(0.52339554, -1.8716097, 4.172843));
+    let from = Transform3d::from_translation(Vec3::new(-9875.501, -1571.3522, -25.488182));
+    let vel = Vec3::new(0.9876025, 0.15694806, 0.0029661027);
+    hits_as_from_nearby(&poly, from, &ball, ball_at, vel, 9996.0);
+}
+
+/// From 1e5 away, the core counted as on the face whose slab it enters last where, moved back by
+/// the radius, it was within 16 roundings of how far it came of the face's plane, 0.18: part of
+/// the capsule's tilted segment was that near the plane, and over the face, where the part in the
+/// plane is past the face's edge. The cast hit 0.26 early, before the capsule touches the edge.
+#[test]
+fn a_capsule_hits_an_edge_beside_a_face_from_far_away() {
+    let capsule = Capsule::new(
+        Vec3::new(-0.66467804, -1.173705, 0.3101484),
+        Vec3::new(0.66467804, 1.173705, -0.3101484),
+        0.11713828,
+    );
+    let capsule_at = Transform3d::from_rotation(Quat::from_xyzw(
+        0.036463637,
+        0.2714384,
+        -0.265838,
+        -0.9242953,
+    ))
+    .with_translation(Vec3::new(41425.18, -67754.92, 60763.664));
+    let poly = Poly3d::new(vec![
+        Vec3::new(0.40729913, -1.1366475, -0.43563965),
+        Vec3::new(0.32497782, -1.1500322, 0.7328317),
+        Vec3::new(-0.20805469, -0.6027753, 0.109635636),
+        Vec3::new(-0.37347046, -0.34807557, 0.49950862),
+        Vec3::new(0.7218006, 0.25010145, 0.56646466),
+        Vec3::new(0.6382551, -0.034009084, 0.15741235),
+        Vec3::new(-0.3, -0.0, -0.0),
+        Vec3::new(0.0, 0.3, 0.0),
+        Vec3::new(-0.0, -0.0, -0.3),
+    ]);
+    let poly_at = Transform3d::from_rotation(Quat::from_xyzw(
+        0.9355671, 0.13147952, 0.2237102, 0.23954374,
+    ))
+    .with_translation(Vec3::new(-3.7295735, 2.4390545, -2.9914384));
+    let vel = Vec3::new(-0.41428912, 0.67757356, -0.60766655);
+    hits_as_from_nearby(&capsule, capsule_at, &poly, poly_at, vel, 99996.0);
+}
+
+/// A prism whose two long sides are parallel within 1e-6 rad: each one's slab's far side is the
+/// other's face but for that, and there it is no face, only a corner. Leaving the slab of the side
+/// it came in by first, by rounding, a capsule's segment was 1.6e-6 past the face it leaves by, and
+/// left while still 0.049 into the prism, from 100 away. From nearby, rounding had it leave the
+/// face's slab first.
+#[test]
+fn a_capsule_leaves_a_prism_whose_sides_are_nearly_parallel() {
+    let prism = Poly3d::new(vec![
+        Vec3::new(-0.2021293, 1.8374608, -0.98165023),
+        Vec3::new(-0.2021293, 1.8374608, 1.0931269),
+        Vec3::new(1.0909659, 1.0440252, -0.98165023),
+        Vec3::new(1.0909659, 1.0440252, 1.0931269),
+        Vec3::new(-0.19540077, -2.312269, -0.98165023),
+        Vec3::new(-0.19540077, -2.312269, 1.0931269),
+        Vec3::new(1.0950629, -1.4842675, -0.98165023),
+        Vec3::new(1.0950629, -1.4842675, 1.0931269),
+    ]);
+    let capsule = Capsule::new(
+        Vec3::new(-2.0867016, -0.3821833, -0.49887374),
+        Vec3::new(1.6632905, 0.5111213, 0.24922189),
+        1.486185,
+    );
+    let capsule_at = Vec3::new(2.5132995, 0.70687914, -0.69997716);
+    let capsule = capsule.at(&capsule_at);
+    let vel = Vec3::new(-8.258198, -0.30015913, -2.153315);
+    let from = Vec3::new(98.55926, 4.515021, 24.335115);
+    // From nearby, it enters at 0.3248726 and leaves at 1.2954415.
+    let ahead = 10.9;
+    for (at, later) in [(from, 0.0), (from + vel * ahead, ahead)] {
+        let prism = prism.at(&at);
+        let (entry, exit) = prism.toi_and_exit(&capsule, vel).expect("it gets through");
+        let (back_entry, back_exit) = capsule.toi_and_exit(&prism, -vel).expect("it gets through");
+        for (got, want) in [(entry, 11.224873), (exit, 12.195441)] {
+            assert!(
+                (got + later - want).abs() < 1e-5,
+                "{got} + {later}, not {want}"
+            );
+        }
+        assert_eq!((entry, exit), (back_entry, back_exit));
+    }
+}
