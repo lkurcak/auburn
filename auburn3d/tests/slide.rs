@@ -431,6 +431,40 @@ fn a_box_moves_out_of_a_turned_capsule_and_a_turned_segment_it_starts_in() {
     );
 }
 
+/// A capsule falls onto a segment or a capsule turned another way, by the sweep of its segment,
+/// with the skin on its radius, and stands on it, as on a floor.
+#[test]
+fn a_capsule_lands_on_a_turned_beam_and_a_turned_pipe() {
+    // At 45° between x and z, under the capsule's bottom end, at (0.3, 2.4, 0.3).
+    let beam = Segment::new(Vec3::new(-2.0, 0.0, -2.0), Vec3::new(2.0, 0.0, 2.0));
+    let pipe = Capsule::new(beam.a, beam.b, 0.2);
+    let (beam, pipe) = (beam.at(&Vec3::ZERO), pipe.at(&Vec3::ZERO));
+    let from = Vec3::new(0.3, 3.0, 0.3);
+    let vel = Vec3::new(0.0, -10.0, 0.0);
+    for (name, slide, gap, top) in [
+        (
+            "beam",
+            CAPSULE.at(&from).move_and_slide([beam], vel, 1.0),
+            2.1,
+            0.0,
+        ),
+        (
+            "pipe",
+            CAPSULE.at(&from).move_and_slide([pipe], vel, 1.0),
+            1.9,
+            0.2,
+        ),
+    ] {
+        assert_near(slide.moved, Vec3::new(0.0, rest(0.3) - gap, 0.0));
+        assert_near(slide.vel, Vec3::ZERO);
+        let [hit] = slide.hits() else {
+            panic!("{name}: one hit: {slide:?}");
+        };
+        assert_near(hit.normal, Vec3::Y);
+        assert_near(hit.point, Vec3::new(0.3, top, 0.3));
+    }
+}
+
 #[test]
 fn says_which_obstacle_it_hit() {
     let walls = [

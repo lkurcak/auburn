@@ -267,8 +267,9 @@ fn a_character_lands_on_a_beam_and_on_a_slope() {
     assert_close(hit.time, 2.4 - rise);
     assert_near(hit.normal, Vec3::new(0.0, rise, 0.25) / 0.4);
     assert_near(hit.point, Vec3::new(1.0, 0.0, 0.0));
-    // A slope at 45°, through support functions: its rounded bottom meets it 0.4 out from the
-    // point of the slope at x = 0, which its bottom end's center falls onto.
+    // A slope at 45°, turned another way, by the sweep of the character's segment: its rounded
+    // bottom meets it 0.4 out from the point of the slope at x = 0, which its bottom end's center
+    // falls onto.
     let slope = Segment::new(Vec3::new(-5.0, -5.0, 0.0), Vec3::new(5.0, 5.0, 0.0));
     let body_at = Vec3::new(0.0, 3.0, 0.0);
     let body = UPRIGHT.at(&body_at);
@@ -637,6 +638,165 @@ fn two_crossed_capsules_part_across_both() {
         .penetrates(&along_y.at(&Vec3::ZERO))
         .unwrap();
     assert_near(out.abs(), Vec3::new(0.0, 0.0, 0.2));
+}
+
+/// A beam 10 long along x, at the origin.
+fn beam() -> Segment {
+    Segment::new(Vec3::new(-5.0, 0.0, 0.0), Vec3::new(5.0, 0.0, 0.0))
+}
+
+/// A rod at 45° between x and z, 0.5 wide: turned another way than a beam along x.
+const ROD: Capsule = Capsule::new(Vec3::new(-1.0, 0.0, -1.0), Vec3::new(1.0, 0.0, 1.0), 0.25);
+
+#[test]
+fn a_rod_falls_across_a_beam_side_on() {
+    let beam = beam();
+    let beam = beam.at(&Vec3::ZERO);
+    // Its segment is over the beam's at x = 0.1, where it is at z = 0: their sides meet there,
+    // once it is 0.25 above.
+    let rod_at = Vec3::new(0.2, 3.0, 0.1);
+    let rod = ROD.at(&rod_at);
+    let hit = rod.cast(&beam, Vec3::NEG_Y).unwrap();
+    assert_close(hit.time, 2.75);
+    assert_near(hit.normal, Vec3::Y);
+    assert_near(hit.point, Vec3::new(0.1, 0.0, 0.0));
+    assert_close(rod.toi(&beam, Vec3::NEG_Y).unwrap(), 2.75);
+    // It leaves the beam as far below it.
+    let (entry, exit) = rod.toi_and_exit(&beam, Vec3::NEG_Y).unwrap();
+    assert_close(entry, 2.75);
+    assert_close(exit, 3.25);
+    // From a thousand up, as from nearby.
+    let far_at = Vec3::new(0.2, 1000.0, 0.1);
+    let hit = ROD.at(&far_at).cast(&beam, Vec3::NEG_Y).unwrap();
+    assert!((hit.time - 999.75).abs() < 1e-3);
+    assert_near(hit.normal, Vec3::Y);
+    assert_near(hit.point, Vec3::new(0.1, 0.0, 0.0));
+    // The beam, rising at it, hits it as soon, with the normal out of the rod, on its side.
+    let hit = beam.cast(&rod, Vec3::Y).unwrap();
+    assert_close(hit.time, 2.75);
+    assert_near(hit.normal, Vec3::NEG_Y);
+    assert_near(hit.point, Vec3::new(0.1, 2.75, 0.0));
+    // Past the beam's end, it misses.
+    let past_at = Vec3::new(6.5, 3.0, 0.0);
+    assert_eq!(ROD.at(&past_at).toi(&beam, Vec3::NEG_Y), None);
+}
+
+#[test]
+fn a_character_lands_on_a_turned_beam_by_its_end() {
+    // A beam at 45° between x and z, through (0.5, 0, 0.5).
+    let beam = Segment::new(Vec3::new(-2.0, 0.0, -2.0), Vec3::new(2.0, 0.0, 2.0));
+    let beam = beam.at(&Vec3::ZERO);
+    // Over it, its bottom end's center is 2.4 above it, and comes within 0.4 of it.
+    let body_at = Vec3::new(0.5, 3.0, 0.5);
+    let body = UPRIGHT.at(&body_at);
+    let hit = body.cast(&beam, Vec3::NEG_Y).unwrap();
+    assert_close(hit.time, 2.0);
+    assert_near(hit.normal, Vec3::Y);
+    assert_near(hit.point, Vec3::new(0.5, 0.0, 0.5));
+    // 0.3 to the side of it, it comes within 0.4 of it √0.07 above it.
+    let side = Vec3::new(1.0, 0.0, -1.0) / SQRT_2;
+    let body_at = Vec3::new(0.5, 3.0, 0.5) + 0.3 * side;
+    let body = UPRIGHT.at(&body_at);
+    let up = 0.07f32.sqrt();
+    let hit = body.cast(&beam, Vec3::NEG_Y).unwrap();
+    assert_close(hit.time, 2.4 - up);
+    assert_near(hit.normal, (0.3 * side + Vec3::new(0.0, up, 0.0)) / 0.4);
+    assert_near(hit.point, Vec3::new(0.5, 0.0, 0.5));
+    // Walking into the beam's end, which a post holds up 1.4 above the floor, its side meets it.
+    let held = Segment::new(Vec3::new(-2.0, 0.0, -2.0), Vec3::new(0.0, 0.0, 0.0));
+    let held_at = Vec3::new(0.0, 1.4, 0.0);
+    let held = held.at(&held_at);
+    let body_at = Vec3::new(3.0, 1.0, 0.0);
+    let hit = UPRIGHT.at(&body_at).cast(&held, Vec3::NEG_X).unwrap();
+    assert_close(hit.time, 2.6);
+    assert_near(hit.normal, Vec3::X);
+    assert_near(hit.point, Vec3::new(0.0, 1.4, 0.0));
+}
+
+#[test]
+fn two_capsules_meet_end_to_end() {
+    // One at 45° in the xy plane, moving along its own line, and one along z from the point it
+    // moves at: their ends' balls meet, 0.2 apart, as the end meets the other's side.
+    let a = Capsule::new(Vec3::new(-1.0, -1.0, 0.0), Vec3::new(1.0, 1.0, 0.0), 0.1);
+    let b = Capsule::new(Vec3::new(1.0, 1.0, 0.0), Vec3::new(1.0, 1.0, 2.0), 0.1);
+    let a_at = Vec3::new(-5.0, -5.0, 0.0);
+    let (a, b) = (a.at(&a_at), b.at(&Vec3::ZERO));
+    let hit = a.cast(&b, Vec3::new(1.0, 1.0, 0.0)).unwrap();
+    let back = Vec3::new(-1.0, -1.0, 0.0) / SQRT_2;
+    assert_close(hit.time, 5.0 - 0.2 / SQRT_2);
+    assert_near(hit.normal, back);
+    assert_near(hit.point, Vec3::new(1.0, 1.0, 0.0) + 0.1 * back);
+    // Crossing under `b`'s end, 0.1 below it, its side meets the end's ball, as `b`'s line is
+    // √0.03 across from its own, out of the cylinder around `b`'s segment.
+    let across = 0.03f32.sqrt();
+    let under_at = Vec3::new(1.0, 1.0, -0.1) - (1.0 + across) * Vec3::new(1.0, 1.0, 0.0) / SQRT_2;
+    let under = Capsule::new(Vec3::new(-1.0, 1.0, 0.0), Vec3::new(1.0, -1.0, 0.0), 0.1);
+    let under = under.at(&under_at);
+    let hit = under.cast(&b, Vec3::new(1.0, 1.0, 0.0)).unwrap();
+    let normal = Vec3::new(-across / SQRT_2, -across / SQRT_2, -0.1) / 0.2;
+    assert_close(hit.time, 1.0 / SQRT_2);
+    assert_near(hit.normal, normal);
+    assert_near(hit.point, Vec3::new(1.0, 1.0, 0.0) + 0.1 * normal);
+}
+
+#[test]
+fn two_characters_facing_different_ways_run_into_each_other() {
+    // As in `two_characters_run_into_each_other`, but each turned about its own axis: their
+    // segments are parallel, and their sides meet along where both are straight, from y = -0.1
+    // to 0.6.
+    let a = Transform3d::from_translation(Vec3::ZERO).with_rotation(Quat::from_rotation_y(0.3));
+    let b = Transform3d::from_translation(Vec3::new(3.0, 0.5, 0.0))
+        .with_rotation(Quat::from_rotation_y(-1.1));
+    let (a, b) = (UPRIGHT.at(&a), UPRIGHT.at(&b));
+    let hit = a.cast(&b, Vec3::X).unwrap();
+    assert_close(hit.time, 2.2);
+    assert_near(hit.normal, Vec3::NEG_X);
+    assert_near(hit.point, Vec3::new(2.6, 0.25, 0.0));
+    let (entry, exit) = a.toi_and_exit(&b, Vec3::X).unwrap();
+    assert_close(entry, 2.2);
+    assert_close(exit, 3.8);
+    // The same against a post, its top 0.6 up, and the rod lying parallel on a beam along it.
+    let post = Segment::new(Vec3::new(3.0, -0.6, 0.0), Vec3::new(3.0, 0.6, 0.0));
+    let hit = a.cast(&post.at(&Vec3::ZERO), Vec3::X).unwrap();
+    assert_close(hit.time, 2.6);
+    assert_near(hit.normal, Vec3::NEG_X);
+    assert_near(hit.point, Vec3::new(3.0, 0.0, 0.0));
+    let beam = Segment::new(Vec3::new(1.0, 0.0, 1.0), Vec3::new(4.0, 0.0, 4.0));
+    let rod_at = Vec3::new(0.0, 2.0, 0.0);
+    let hit = ROD
+        .at(&rod_at)
+        .cast(&beam.at(&Vec3::ZERO), Vec3::NEG_Y)
+        .unwrap();
+    assert_close(hit.time, 1.75);
+    assert_near(hit.normal, Vec3::Y);
+    assert_near(hit.point, Vec3::new(1.0, 0.0, 1.0));
+}
+
+#[test]
+fn a_rod_across_a_beam_parts_from_it_as_it_moves() {
+    let beam = beam();
+    let beam = beam.at(&Vec3::ZERO);
+    // Over the beam's segment by 0.1, 0.15 in: out by the shortest move, up, whichever way it
+    // moves, as `penetrates` has it.
+    let rod_at = Vec3::new(0.2, 0.1, 0.1);
+    let rod = ROD.at(&rod_at);
+    assert_near(rod.penetrates(&beam).unwrap(), Vec3::new(0.0, 0.15, 0.0));
+    for vel in [Vec3::NEG_Y, Vec3::Y, Vec3::X, Vec3::new(0.3, -1.0, 2.0)] {
+        let hit = rod.cast(&beam, vel).unwrap();
+        assert_eq!(hit.time, 0.0);
+        assert_near(hit.normal, Vec3::Y);
+        assert_near(hit.point, Vec3::new(0.1, 0.0, 0.0));
+        assert_eq!(rod.toi(&beam, vel), Some(0.0));
+    }
+    // Moving up, it is out of it after 0.15.
+    let (entry, exit) = rod.toi_and_exit(&beam, Vec3::Y).unwrap();
+    assert_eq!(entry, 0.0);
+    assert_close(exit, 0.15);
+    // 0.3 above it, and moving away, it never touches it.
+    let apart_at = Vec3::new(0.2, 0.3, 0.1);
+    let apart = ROD.at(&apart_at);
+    assert_eq!(apart.toi(&beam, Vec3::Y), None);
+    assert_close(apart.toi(&beam, Vec3::NEG_Y).unwrap(), 0.05);
 }
 
 #[test]

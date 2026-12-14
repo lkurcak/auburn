@@ -2,8 +2,8 @@
 
 ## Now
 
-1. [A 3D capsule's casts against a segment or a capsule turned another way](backlog/turned-capsules.md),
-   as its casts against a box sweep its segment.
+1. [The eleventh review](backlog/eleventh-review.md): the API, and what the pull requests since
+   #156 chose.
 
 ## Later
 
@@ -224,6 +224,7 @@
 
 ## Done
 
+- A 3D capsule's casts against a segment or a capsule turned another way sweep its segment against the other's, where they went through support functions: under `Transform3d`, against a segment, `toi` takes 142 ns, from 790, `cast` 159, from 944, and `toi_and_exit` 158, from 792, and against a capsule 135, 172 and 181, from 1044, 1534 and 1051, 0.02 to 0.09 times parry's, and 3D's randomized suite passes at 1000 times the cases
 - Released 0.7.22 on crates.io, which breaks nothing: a 3D capsule's casts against a box turned another way sweep its segment, and its `collides` and `penetrates` take their distance by a formula, under `Transform3d` 0.08 to 0.27 times their time on 0.7.21 (#161, #163); a ball's and a capsule's casts against a polyhedron hit it from far away (#162); and a box that starts a move in a turned capsule or segment comes out of it (#163)
 - A 3D capsule's `collides` and `penetrates` against a box turned another way take their distance by a formula, the least of an end's, a corner's and an edge's, where they took GJK's: under `Transform3d`, 115 and 113 ns, from 259 and 258, and `cast` 195, from 471; and a box that starts a move in a capsule or a segment turned another way comes out of it, where it stayed in it
 - A ball's and a capsule's casts against a polyhedron hit it from far away: cast straight at a face of a cube 2 wide from 1000 away, a ball's gave `None`, as its sweep took the center as in the face's plane within a rounding of the shapes' size, 2.2e-5, where the path's entry into the face's slab is good only to a rounding of how far it came, and was 6.1e-5 off; the tolerance takes that rounding too
@@ -233,4 +234,3 @@
 - Released 0.7.20 on crates.io, which breaks nothing: a capsule at rest against a 3D box turned another way, its segment outside the box, touches it at the box's point nearest the segment, where the cast put the point 1.27 outside the capsule (#157)
 - A capsule at rest against a 3D box turned another way, its segment outside the box, touches it at the box's point nearest the segment, by GJK, where the cast put the point 1.27 outside the capsule: GJK's normal, 4e-5 rad off, took the box's edge that the segment crosses for its corner
 - The tenth review: the API is 0.7.15's, and 0.8.0 isn't due; the nightly of 10 Dec moved no benchmark loop; GJK never runs on the benchmarks' pairs; 2D's randomized suite passes at 1000 times the cases, and 3D's finds no stalled cast but 12 with the normal or the point off, older than #146, which go under Now; `settle` keeps the face across from its new point, which is the nearer; and the platformer needs nothing more of the base layer
-- Released 0.7.19 on crates.io, which breaks nothing: the GJK ray cast keeps the new point it finds from where it stands, so two boxes with only a support function, turned different ways, part where they do, and the casts through support functions take 0.80 to 0.99 times their time (#154) (#155)

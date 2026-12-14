@@ -249,9 +249,8 @@ Capsules in 3D (agent, 3 Dec 2026, #77):
   their distance if not, GJK's until #163. Where two segments nearly cross, rounding turns the
   short vector between their nearest points, by 1e-3 rad at 5e-4 apart, and `a.penetrates(b)`
   and `b.penetrates(a)` disagreed: the way out is the part of it square on to both segments, or
-  to the one whose inside the nearest point is in. The casts go through support functions, but a
-  capsule's against a box, which sweep its segment since #161, and at rest take `collides`'
-  answer.
+  to the one whose inside the nearest point is in. The casts sweep its segment, against a box
+  since #161 and against a segment or a capsule since #165, and at rest take `collides`' answer.
 - Each query takes a capsule's pairs to functions of the colliders, which find the forms again:
   `collides` and `penetrates` still do, and the casts take them inline since #139.
 - In those functions, the formulas' path takes nothing by reference. `way_out` did, out of line,
@@ -1095,6 +1094,62 @@ A 3D capsule's way out of a box turned another way, by their distance (agent, 13
   `Vec3` is 9.9 KB, from 12.2, as every capsule and box take the formula, and its copy of the way
   out through GJK and EPA is gone. Computing the capsule's segment through the box's rotation, so
   that nothing of the branch is the same for every obstacle, took the move on 16 tiles to 586 ns.
+
+A 3D capsule's casts against a segment or a capsule turned another way (agent, 14 Dec 2026, #165):
+
+- Two capsules touch where their segments come within the sum of their radii, and a capsule and a
+  segment where they come within the capsule's, so each cast sweeps `a`'s segment against `b`'s:
+  `a`'s less `b`'s is a parallelogram, rounded by the radius, and what touches first is one of
+  three: an end of one and the other's side, the end into the cylinder around it, a quadratic, for
+  the four ends; an end of each, a quadratic, for the four pairs; or the sides, where the gap
+  between their lines, along the cross product of the two, closes to the radius, a division. Each
+  is worked out only where it holds, four lanes at a time, so the first of them is when they
+  touch, picked by a select, with no tolerance (`interactions/rounded_segments.rs`), as against a
+  box (#161).
+- The cross product is worked out in `f64`, as in `f32` its direction is good only to a rounding
+  over the sine of the segments' angle, and the gap along it is how far apart the segments are
+  along it as computed, so that the shapes touch along the normal the cast gives, as #67's spans
+  are taken. Where rounding puts another touch within a tolerance of the first, the cast takes
+  whichever normal has the shapes the further apart, as against a box (#159, #161).
+- Two parallel segments touch all along where their spans overlap, and the point is the middle of
+  that, as two upright capsules turned the same way have it by the formula of a point against a
+  box: by the touch that comes first, an end's against the other's side, it would be an end of the
+  overlap, wherever rounding put it. Two upright characters that face different ways are such a
+  pair.
+- The test of whether the path enters the ball around `b`'s middle that holds every place `a`'s
+  middle touches from is inlined into the casts' functions of the colliders, and the rest is one
+  call. Most paths that miss the capsule miss that ball, and the rest start the search where they
+  enter it, so that a cast from 1000 away hits as from nearby. Overlapping at the start, `cast`
+  takes `penetrates`' way out, `segments_way_out`, and `b`'s point nearest `a`'s segment, as at
+  rest.
+- Each cast takes the sweep, and `move_and_slide` and `move_and_collide` with the skin on the
+  radius, in `grown_support_hit`, after an `if` on `rounded_segments::can_be_pair`, by a new hidden
+  constant, `Shape::CAPSULE`, sealed, that only a capsule and a game's own shapes leave true, so
+  that rustc leaves the sweep out of every other pair's code.
+- Under `Transform3d`, a capsule's `toi` against a segment takes 142 ns, from 790, `cast` 159, from
+  944, and `toi_and_exit` 158, from 792: 0.17 to 0.20 times their time, and 0.06 to 0.09 times
+  parry's 1797, 1781 and 2601. Against a capsule, they take 135, 172 and 181 ns, from 1044, 1534
+  and 1051: 0.11 to 0.17 times their time, and 0.02 to 0.03 times parry's 6420, 6401 and 8960. Each
+  is the best of two runs in turn with `main`'s. 3D's randomized suite passes at 1000 times the
+  cases.
+- `segments_way_out`, which the sweep takes at the start, is forced inline: once it had two
+  callers, LLVM left it a call in `capsules::way_out`, and two turned capsules' `collides` took
+  1.12 times as long in a run. Forced, every function that their `collides` and `penetrates`
+  reach is `main`'s code but for `way_out`'s stack slots and a register in `segments::across`,
+  but they still take 1.06 to 1.07 times `main`'s time, as each function starts elsewhere in a
+  cache line: with every function aligned to 64 bytes in both builds, by
+  `-C llvm-args=-align-all-functions=6`, they take 0.99 to 1.02 times as long, and `main`'s
+  `collides` took 106.4 ns so, to 101.3.
+- Every loop of `queries3d` is `main`'s, and so is every loop of `enums3d`, though 50 of them
+  call functions that changed. In `segments3d`, the casts of a capsule against a segment and a
+  capsule moved, and so did capsule–box's `toi` and `cast`, ball–capsule's `cast` at `Vec3`, and
+  two upright capsules' `cast` and `toi` at `Vec3`, by registers and the stack, and a jump more or
+  less, with the same calls. In `polyhedra3d`, a capsule's `toi` moved, by registers. A capsule's
+  other pairs, and `move_and_slide`, take 0.98 to 1.02 times `main`'s time, each the best of two
+  runs in turn with it, but for three that LLVM laid out otherwise, each 1.03 in two such runs:
+  two upright capsules' `cast` at `Vec3`, 42.7 ns to 41.4, ball–capsule's `toi` at `Vec3`, 29.2
+  to 28.4, whose loop and callees are `main`'s, and the capsule's move on 4 tiles, 191 to 186,
+  whose code is `main`'s, 64 bytes further on.
 
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:

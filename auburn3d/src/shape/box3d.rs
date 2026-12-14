@@ -54,4 +54,5 @@ impl Shape for Box3d {
     const BASIC: Flag = Flag(true);
     const SEGMENT: Flag = Flag(false);
     const POLYHEDRON: Flag = Flag(false);
+    const CAPSULE: Flag = Flag(false);
 }

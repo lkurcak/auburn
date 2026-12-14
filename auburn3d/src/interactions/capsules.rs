@@ -22,11 +22,11 @@
 //! the separating axis test, if the segment is in the box, as in [`separating_axes`], and
 //! otherwise by the distance between them, the least of an end's, a corner's and an edge's, in
 //! [`turned_capsules`]. The casts against a box sweep the segment across it, there too, and
-//! against a segment or a capsule go through support functions, with a capsule as its segment
-//! rounded by its radius. At rest, each takes `collides`' answer, so that the two agree. A
-//! capsule and a ball against a polyhedron go the same way, in [`polyhedra`], which each query
-//! takes first.
+//! against a segment or a capsule sweep it against the other's, in [`rounded_segments`]. At
+//! rest, each takes `collides`' answer, so that the two agree. A capsule and a ball against a
+//! polyhedron go the same way, in [`polyhedra`], which each query takes first.
 //!
+//! [`rounded_segments`]: super::rounded_segments
 //! [`separating_axes`]: super::separating_axes
 //! [`polyhedra`]: super::polyhedra
 //! [`turned_capsules`]: super::turned_capsules
@@ -43,6 +43,7 @@ use crate::interactions::cast::{
 use crate::interactions::generic::{
     ball_cuboid_penetration, in_rounded_aabb, length_and_direction,
 };
+use crate::interactions::rounded_segments::{self, Segments};
 use crate::interactions::segments::{across, between, nearest_between};
 use crate::interactions::turned_capsules::{
     Turned, can_be_pair, segment_cuboid_point, segment_cuboid_way_out,
@@ -250,11 +251,13 @@ where
 
 /// [`toi`] for a pair that isn't a [`RoundedPair`], with `vel` as its three components: a
 /// capsule's against a box turned another way by the sweep of its segment, in
-/// [`turned_capsules`](super::turned_capsules), and any other as [`span_by_cores`] has it.
+/// [`turned_capsules`](super::turned_capsules), against a segment or a capsule turned another way
+/// by the sweep of its segment against the other's, in [`rounded_segments`], and any other as
+/// [`span_by_cores`] has it.
 ///
-/// The sweep goes after an `if` on whether the shapes can be a capsule and a box, by their
-/// types, so that rustc leaves it out of a capsule's casts against a segment, a capsule or a
-/// polyhedron, which are as they were.
+/// Each sweep goes after an `if` on whether the shapes can be its pair, by their types, so that
+/// rustc leaves it out of every other pair's code: a capsule's casts against a polyhedron, which
+/// each query takes first, are as they were.
 #[inline(never)]
 fn toi_by_cores<S1, S2, T1, T2>(
     a: Collider<'_, S1, T1>,
@@ -273,6 +276,12 @@ where
     if const { can_be_pair::<S1, S2>() }
         && !is_at_rest(vel)
         && let Some(pair) = Turned::of(&Form::of(&a), &Form::of(&b))
+    {
+        return pair.toi(vel);
+    }
+    if const { rounded_segments::can_be_pair::<S1, S2>() }
+        && !is_at_rest(vel)
+        && let Some(pair) = Segments::of(&Form::of(&a), &Form::of(&b))
     {
         return pair.toi(vel);
     }
@@ -298,6 +307,12 @@ where
     if const { can_be_pair::<S1, S2>() }
         && !is_at_rest(vel)
         && let Some(pair) = Turned::of(&Form::of(&a), &Form::of(&b))
+    {
+        return pair.toi_and_exit(vel);
+    }
+    if const { rounded_segments::can_be_pair::<S1, S2>() }
+        && !is_at_rest(vel)
+        && let Some(pair) = Segments::of(&Form::of(&a), &Form::of(&b))
     {
         return pair.toi_and_exit(vel);
     }
@@ -361,6 +376,12 @@ where
     if const { can_be_pair::<S1, S2>() }
         && !is_at_rest(vel)
         && let Some(pair) = Turned::of(&x, &y)
+    {
+        return pair.hit(vel);
+    }
+    if const { rounded_segments::can_be_pair::<S1, S2>() }
+        && !is_at_rest(vel)
+        && let Some(pair) = Segments::of(&x, &y)
     {
         return pair.hit(vel);
     }
@@ -656,7 +677,17 @@ pub(super) fn way_out(a: &Form, b: &Form, vel: Vec3) -> Option<Option<(Vec3, f32
 
 /// [`way_out`] for segments `a` and `b`, rounded by `radius` together: out from where they are
 /// nearest, or where they cross, square on to both.
-fn segments_way_out(a: &Segment, b: &Segment, radius: f32, vel: Vec3) -> Option<(Vec3, f32)> {
+///
+/// Inlined into [`way_out`], as it was while that was its only caller: once the sweep of two
+/// segments took it too, at the start, LLVM left it a call there, and two turned capsules'
+/// `collides` took up to 1.12 times as long.
+#[cfg_attr(not(debug_assertions), inline(always))]
+pub(super) fn segments_way_out(
+    a: &Segment,
+    b: &Segment,
+    radius: f32,
+    vel: Vec3,
+) -> Option<(Vec3, f32)> {
     let (w, e, f) = between(a, b);
     let (s, u) = nearest_between(w, e, f);
     // From `b`'s nearest point to `a`'s. Near where they cross, it is short, and rounding in how

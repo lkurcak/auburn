@@ -11,8 +11,10 @@
 //! against boxes that don't turn is. A point, a ball or a capsule against a polyhedron takes the
 //! polyhedron's test of its core, with the skin on its radius, a capsule against a box turned
 //! another way the sweep of its segment, in [`turned_capsules`], and the way out of it by their
-//! distance, as a box's out of a segment turned another way, and every other pair goes through
-//! the support functions, with the skin added to the moving shape's rounding.
+//! distance, as a box's out of a segment turned another way, a capsule against a segment or a
+//! capsule turned another way the sweep of its segment against the other's, in
+//! [`rounded_segments`], and every other pair goes through the support functions, with the skin
+//! added to the moving shape's rounding.
 //!
 //! A cast of the grown pair stops the shape a skin away from what it hits, and moving it back
 //! along the normal by the skin, from there, makes it touch: [`contact_point`] finds where, for
@@ -21,8 +23,8 @@
 //! Each obstacle's cast, and the start's test of whether the shape is in it, is inlined into the
 //! move's loop, as in 2D: the basic pairs by their own formulas, by an `if` on [`Shape::BASIC`],
 //! and a capsule's pairs by the [`RoundedPair`] of the grown shapes. Only the casts through
-//! support functions, a polyhedron's, and a capsule's against a box turned another way, are out
-//! of line. See [`grown_hit`]. A path that a formula takes as a ball's, and that comes beside a
+//! support functions, a polyhedron's, and a capsule's against a box, a segment or a capsule
+//! turned another way, are out of line. See [`grown_hit`]. A path that a formula takes as a ball's, and that comes beside a
 //! box's edge or corner, is found only if nothing else is hit sooner, out of line: see
 //! [`beside_edges_hit`].
 
@@ -30,6 +32,7 @@ use super::capsules::{self, RoundedPair};
 use super::cast::{Form, Found, Touch, cores_hit, radii, touch, touch_by_faces, way_out};
 use super::generic::{length_and_direction, penetration};
 use super::polyhedra::{self, can_be_polyhedron};
+use super::rounded_segments::{self, Segments};
 use super::turned_capsules::{self, Turned};
 use crate::Vec3;
 use crate::algorithm::toi::{Radii, nearest_to_origin, sweep};
@@ -654,8 +657,9 @@ fn grown_touch(a: &Form, b: &Form, vel: Vec3, edges: Edges) -> Option<Option<Fou
 /// [`grown_hit`] through the support functions of the shapes' cores, out of line, or for a point,
 /// a ball or a capsule against a polyhedron, by the polyhedron's test of its core, after an `if` on
 /// [`Shape::POLYHEDRON`], so that rustc leaves it out of every other pair's code, or for a capsule
-/// against a box turned another way, by the sweep of its segment, with the skin on its radius,
-/// after an `if` on [`turned_capsules::can_be_pair`].
+/// against a box, a segment or a capsule turned another way, by the sweep of its segment, with the
+/// skin on its radius, after an `if` on [`turned_capsules::can_be_pair`] or
+/// [`rounded_segments::can_be_pair`].
 ///
 /// A capsule's move on a ramp of 16 turned boxes (`slide3d`) took 25.1 µs through the support
 /// functions, and 5.3 by the sweep, and takes 2.4 since the way out of each box, at the move's
@@ -695,6 +699,19 @@ where
         && !is_at_rest(vel)
         && let Some(x) = shifted(x, shift)
         && let Some(pair) = Turned::grown(&x, &y, skin)
+    {
+        let hit = pair.hit(vel)?;
+        return Some(GrownHit {
+            time: hit.time,
+            normal: hit.normal,
+            contact: Contact::At(hit.point),
+        });
+    }
+    // A capsule against a segment or a capsule turned another way, by the sweep of its segment.
+    if const { rounded_segments::can_be_pair::<S1, S2>() }
+        && !is_at_rest(vel)
+        && let Some(x) = shifted(x, shift)
+        && let Some(pair) = Segments::grown(&x, &y, skin)
     {
         let hit = pair.hit(vel)?;
         return Some(GrownHit {
