@@ -1157,7 +1157,7 @@ A 3D capsule's casts against a segment or a capsule turned another way (agent, 1
   to 28.4, whose loop and callees are `main`'s, and the capsule's move on 4 tiles, 191 to 186,
   whose code is `main`'s, 64 bytes further on.
 
-Casts from far away (agent, 14 Dec 2026, #PR):
+Casts from far away (agent, 14 Dec 2026, #168):
 
 - A cast that picks among slabs, or among crossings, by when the path enters them picks by
   rounding where two are within a rounding of each other, and when the path enters each is good
