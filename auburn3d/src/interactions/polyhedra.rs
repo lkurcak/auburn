@@ -279,9 +279,14 @@ impl<'a> Polyhedron<'a> {
         scaled(self.scale, lo, hi)
     }
 
+    /// Its size: how far it reaches along the axis of its frame it reaches the furthest along.
+    fn size(&self) -> f32 {
+        self.features.size * self.scale.abs()
+    }
+
     /// How far a rounding of it is, by its size.
     fn tolerance(&self) -> f32 {
-        TOLERANCE * self.features.size * self.scale.abs()
+        TOLERANCE * self.size()
     }
 
     /// Its vertex that reaches the furthest along `dir`, in its frame: its support function, for
@@ -900,6 +905,9 @@ trait CoreIn<'a>: InFrame<'a> {
     /// The core moved by `shift`.
     fn moved(&self, shift: Vec3) -> Self;
 
+    /// How long it is: 0 for a point, and a segment's length.
+    fn length(&self) -> f32;
+
     /// How far from `b`'s origin it reaches, along the axis of `b`'s frame it reaches the
     /// furthest along: what a rounding of where it is goes by.
     fn far(&self) -> f32;
@@ -930,6 +938,10 @@ trait CoreIn<'a>: InFrame<'a> {
 impl<'a> CoreIn<'a> for PointIn {
     fn moved(&self, shift: Vec3) -> Self {
         Self(self.0 + shift)
+    }
+
+    fn length(&self) -> f32 {
+        0.0
     }
 
     fn far(&self) -> f32 {
@@ -977,6 +989,11 @@ impl<'a> CoreIn<'a> for PointIn {
 impl<'a> CoreIn<'a> for SegmentIn {
     fn moved(&self, shift: Vec3) -> Self {
         Self(self.0.map(|p| p + shift))
+    }
+
+    fn length(&self) -> f32 {
+        let [p, q] = self.0;
+        (q - p).length()
     }
 
     fn far(&self) -> f32 {
@@ -1425,6 +1442,11 @@ struct Slabs {
 /// frame: `None` if it is never in all of them. They are worked out [`LANES`] at a time, with no
 /// branch, and which is the last to enter, the first to leave and the furthest apart is picked by
 /// a select.
+///
+/// Inlined into its two callers, the cast's start and its start again from nearby: with two,
+/// LLVM left it a call, whose slabs came back through memory, and a ball's `toi` against a ramp
+/// took 1.05 times as long.
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn rounded_slabs<'a, A: CoreIn<'a>>(
     core: &A,
     radius: f32,
@@ -1505,17 +1527,28 @@ fn rounded_slabs<'a, A: CoreIn<'a>>(
 /// the way out by [`rounded_way_out`], with GJK's distance, as the core may be nearest the edge
 /// of the face it is furthest from.
 ///
+/// A core that starts more than twice the shapes' size from where it enters the slabs goes on to
+/// that size from there first, and the slabs are worked out again from where it is then, so that
+/// a cast from far away is as precise as one from nearby. Where a path enters each slab is good
+/// only to a rounding of how far it came, so the tolerance takes 16 of those (#162): from 1e5
+/// away, that took a capsule's segment 0.18 above the face whose slab it entered last as on it, as
+/// the part of it that near the plane was over the face, and it hit 0.26 early along its path.
+///
 /// Through the support functions, by GJK and the ray cast, a ball's `toi` against a ramp took 791
 /// ns at `Vec3`, and an upright capsule's 1154, and they take 123 and 214. Against a rock, of 18
 /// vertices on average, they take 202 and 421, from 768 and 1274.
 struct RoundedCast<'a, A> {
-    /// In `b`'s frame.
+    /// In `b`'s frame, at `start`.
     core: A,
     radius: f32,
     b: Polyhedron<'a>,
     /// The velocity's direction, a unit vector in `b`'s frame, and how fast.
     dir: Vec3,
     speed: f32,
+    /// When the core is where `core` has it: now, or, from far away, a little before it enters
+    /// the slabs.
+    start: f32,
+    /// From `start`.
     slabs: Slabs,
     /// How far within a rounding of each other the core and the polyhedron count as touching.
     tolerance: f32,
@@ -1528,11 +1561,18 @@ impl<'a, A: CoreIn<'a>> RoundedCast<'a, A> {
         let (core, vel) = (A::new(a, b), b.turned_in(vel));
         let slabs = rounded_slabs(&core, radius, b, vel).filter(|slabs| slabs.exit >= 0.0)?;
         let (dir, speed) = direction_and_speed(vel);
-        // A rounding of the shapes' sizes, and of where the core is, far from the polyhedron:
-        // where it enters a slab is worked out from there, and is good to a rounding of how far
-        // it came. Within one of the shapes' sizes alone, a ball cast straight at a face of a
-        // cube 2 wide from 1000 away wasn't in that face's plane as it entered its slab, by
-        // 6e-5, and went on to the edges and corners, which it never touches: it missed the cube.
+        // The shapes' size short of where it enters the slabs, which is off by a rounding of how
+        // far it came over the cosine of the angle the path meets the face at: behind it, but
+        // for a path nearly along the face's plane, a graze, which rounding decides anyway.
+        let size = b.size() + core.length() + 2.0 * radius;
+        let ahead = slabs.entry * speed - size;
+        let (core, start, slabs) = if ahead > size {
+            Self::from_nearby(core, radius, b, vel, dir * ahead)?
+        } else {
+            (core, 0.0, slabs)
+        };
+        // A rounding of the shapes' sizes, and of where the core is, which is within a few of
+        // their sizes of the polyhedron now: of a capsule's ends, if it is far longer than that.
         let tolerance = b.tolerance() + TOLERANCE * radius + 16.0 * f32::EPSILON * core.far();
         Some(Self {
             core,
@@ -1540,9 +1580,27 @@ impl<'a, A: CoreIn<'a>> RoundedCast<'a, A> {
             b: *b,
             dir,
             speed,
+            start,
             slabs,
             tolerance,
         })
+    }
+
+    /// The core moved by `ahead`, from far away to near where it enters the slabs, when it gets
+    /// there, and the slabs worked out again from there: out of line, so that the casts that start
+    /// nearby, which a game makes most, keep one copy of the slabs' work.
+    #[cold]
+    #[inline(never)]
+    fn from_nearby(
+        core: A,
+        radius: f32,
+        b: &Polyhedron<'a>,
+        vel: Vec3,
+        ahead: Vec3,
+    ) -> Option<(A, f32, Slabs)> {
+        let core = core.moved(ahead);
+        let slabs = rounded_slabs(&core, radius, b, vel)?;
+        Some((core, ahead.length() / vel.length(), slabs))
     }
 
     fn tolerance(&self) -> f32 {
@@ -1557,14 +1615,126 @@ impl<'a, A: CoreIn<'a>> RoundedCast<'a, A> {
         self.core.moved(shift).meets(&self.b, self.tolerance(), Some(face))
     }
 
+    /// Whether the core, at `time`, touches the polyhedron across the slab of a face other than
+    /// `face` that it crosses then too, within the tolerance, as it enters the slabs if `entering`
+    /// and leaves them if not, and across which, and where, as
+    /// [`touches_across`](Self::touches_across) has it: where it doesn't across `face`, the slab
+    /// that it crosses at `time` by rounding.
+    ///
+    /// Rounding decides which of two faces nearly in one plane, or two parallel within a rounding,
+    /// the core crosses the slab of first, and in the plane of the one it didn't, it can be past
+    /// the other's by a rounding, and past the edge between them by that over the angle between
+    /// them. So it touched neither, and the cast went on to the edges and corners. From 1e4 away, a
+    /// ball's center entered last the slab of a face 1.2e-3 rad from the one it is over, and came
+    /// 0.21 late along its path. And where a prism's two long sides were parallel within 1e-6 rad,
+    /// a capsule left the slab of the side it came in by first, whose side there is no face, only a
+    /// corner, 1.6e-6 past the face it leaves by: it left while still 0.049 into the prism.
+    ///
+    /// The other face's slab, as it is, holds the core only where it is on that face: across two
+    /// faces further from one plane, the core, moved back across one by the radius, is outside
+    /// the other's slab, and the cast goes on to their edge, which is where they touch, as only
+    /// faces nearly in one plane or parallel can tie so (`may_tie`). Widened by the tolerance on
+    /// the side that faces the way the crossed face does, as #159 widened the crossed slab, the
+    /// slab of a face 2.5e-3 rad from that held a ball's center past their edge, and took the
+    /// crossed face's normal and the center's point in its plane for the contact: 2.6e-3 from
+    /// where they touch, in 22 of 3 million casts in 3D's randomized suite.
+    #[inline(never)]
+    fn touches_across_tied(
+        &self,
+        time: f32,
+        face: usize,
+        entering: bool,
+    ) -> Option<((Vec3, usize), Vec3)> {
+        for c in 0..self.b.faces().1.len() {
+            let mut tied = self.tied(time, face, entering, c);
+            while tied != 0 {
+                let i = c * LANES + tied.trailing_zeros() as usize;
+                tied &= tied - 1;
+                let n = self.b.features.faces[i].normal;
+                let below = (n.dot(self.dir) > 0.0) == entering;
+                let crossed = (if below { -n } else { n }, i);
+                if let Some(point) = self.touches_across(time, crossed) {
+                    return Some((crossed, point));
+                }
+            }
+        }
+        None
+    }
+
+    /// Whether the core can touch across another face's slab where it doesn't across face `face`'s,
+    /// by [`touches_across_tied`](Self::touches_across_tied): a point as far out from another
+    /// face's plane as from this one's, by the radius, within the tolerance, is over the other
+    /// face only if, by convexity, the radius times one less the cosine of the angle between
+    /// them, the face's [`bend`](crate::shape::poly3d::Face::bend), is within the tolerance too.
+    /// Otherwise it is beside their edge, which the edges and corners find. A capsule's segment
+    /// can touch the other face elsewhere along it, but at the very moment it crosses this one's
+    /// slab only by chance, as on `main`, where the faces aren't nearly in one plane or parallel.
+    /// With the slabs scanned on each path that goes on to the edges and corners, a third of a
+    /// ball's against a ramp, its `toi` took 1.04 times as long, and its `toi_and_exit` against a
+    /// rock 1.11.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn may_tie(&self, face: usize) -> bool {
+        self.radius * self.b.features.faces[face].bend <= 2.0 * self.tolerance
+    }
+
+    /// The slabs among the [`LANES`] of chunk `c` that the core crosses at `time` within the
+    /// tolerance, as it enters the slabs if `entering` and leaves them if not, but face `face`'s,
+    /// as a bitmask, with no branch, so that LLVM takes the lanes at once: not those it moves
+    /// along, which it never crosses, nor the padding's, of no normal.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn tied(&self, time: f32, face: usize, entering: bool, c: usize) -> u32 {
+        let at = self.core.moved(self.dir * (time * self.speed));
+        let ([nx, ny, nz], lo, hi) = self.b.faces();
+        let s = self.b.scale;
+        let mut tied = 0;
+        for k in 0..LANES {
+            let n = Vec3::new(nx[c][k], ny[c][k], nz[c][k]);
+            let along = n.dot(self.dir);
+            // How far past the side it crosses, moved out by the radius, it reaches: below if it
+            // enters moving up along `n`, or leaves moving down.
+            let (a_lo, a_hi) = at.reach(n);
+            let below = (along > 0.0) == entering;
+            let past = if below {
+                a_hi - (s * lo[c][k] - self.radius)
+            } else {
+                s * hi[c][k] + self.radius - a_lo
+            };
+            let crossed = (along != 0.0) & (c * LANES + k != face);
+            tied |= u32::from(crossed & (past.abs() <= self.tolerance)) << k;
+        }
+        tied
+    }
+
     /// When the core first touches the polyhedron from now on, and how: `None` if never.
     fn entry(&self) -> Option<RoundedTouch> {
+        let touch = self.entry_from_start()?;
+        if self.start == 0.0 {
+            return Some(touch);
+        }
+        // From far away, it enters the slabs after `start`, but for a graze, whose entry the
+        // rounding of how far it came can put before it: if it touches the polyhedron at
+        // `start` then, it does by about that rounding.
+        Some(match touch {
+            RoundedTouch::Now(normal, point) => RoundedTouch::At(self.start, normal, point),
+            RoundedTouch::At(time, normal, point) => {
+                RoundedTouch::At(self.start + time, normal, point)
+            }
+        })
+    }
+
+    /// When the core first touches the polyhedron from `start` on, and how, from `start`.
+    fn entry_from_start(&self) -> Option<RoundedTouch> {
         let Slabs {
             entry, entry_face, ..
         } = self.slabs;
         if entry > 0.0 {
             if let Some(point) = self.touches_across(entry, entry_face) {
                 return Some(RoundedTouch::At(entry, entry_face.0, point));
+            }
+            if self.may_tie(entry_face.1)
+                && let Some((face, point)) = self.touches_across_tied(entry, entry_face.1, true)
+            {
+                return Some(RoundedTouch::At(entry, face.0, point));
             }
             let at = self.core.moved(self.dir * (entry * self.speed));
             let (along, normal, point) = at.edges_touch(self.dir, self.radius, &self.b)?;
@@ -1604,13 +1774,17 @@ impl<'a, A: CoreIn<'a>> RoundedCast<'a, A> {
         let Slabs {
             exit, exit_face, ..
         } = self.slabs;
-        if !exit.is_finite() || self.touches_across(exit, exit_face).is_some() {
-            return exit;
+        if !exit.is_finite()
+            || self.touches_across(exit, exit_face).is_some()
+            || (self.may_tie(exit_face.1)
+                && self.touches_across_tied(exit, exit_face.1, false).is_some())
+        {
+            return self.start + exit;
         }
         let at = self.core.moved(self.dir * (exit * self.speed));
         // A graze, which it enters and leaves at once, that rounding has it miss on the way back.
         (at.edges_touch(-self.dir, self.radius, &self.b))
-            .map_or(entry, |(back, ..)| (exit - back / self.speed).max(entry))
+            .map_or(entry, |(back, ..)| (self.start + (exit - back / self.speed)).max(entry))
     }
 }
 

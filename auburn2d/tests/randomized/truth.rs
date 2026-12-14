@@ -14,6 +14,20 @@ pub struct Geometry {
     pub radius: f64,
 }
 
+impl Geometry {
+    /// Its middle: the mean of its points.
+    pub fn center(&self) -> DVec2 {
+        self.points.iter().sum::<DVec2>() / self.points.len() as f64
+    }
+
+    /// How far it reaches from its [`center`](Self::center).
+    pub fn reach(&self) -> f64 {
+        let center = self.center();
+        let points = self.points.iter().map(|p| (*p - center).length());
+        points.fold(0.0, f64::max) + self.radius
+    }
+}
+
 /// Two shapes, ready to answer depth and sweep questions about moving the first one.
 pub struct Truth {
     /// Counter-clockwise convex hull of the vertex differences `a - b`.

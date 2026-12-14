@@ -1802,44 +1802,72 @@ fn on_segment(w: Vec2, e: Vec2) -> bool {
     0.0 <= along && along <= e.dot(e)
 }
 
-/// When a point at `p`, moving at `vel`, crosses the segment from `a` to `b`, all from the
-/// segment's anchor, over all of time: the moment it crosses its line between its ends
-/// (touching counts), or `Some(None)` if it misses. The normal is the line's, against `vel`.
-/// `None` where that has no answer: at rest, moving along the segment's line, or against a
-/// segment whose ends are the same point.
+/// When a point at `offset + p`, moving at speed `speed` along the unit vector `dir`, crosses the
+/// segment from `a` to `b`, all from the segment's anchor, over all of time: the moment it crosses
+/// its line between its ends (touching counts), or `Some(None)` if it misses. The normal is the
+/// line's, against `dir`. `None` where that has no answer: moving along the segment's line, or
+/// against a segment whose ends are the same point.
+///
+/// `line` is the path's from `offset`, as [`segment_segment`] works it out once for every point on
+/// it: `dir × offset` and `dir · offset`, how far it passes from the anchor across `dir`, and how
+/// far along it.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn crossing(p: Vec2, [a, b]: [Vec2; 2], vel: Vec2) -> Option<Option<Span>> {
+fn crossing(
+    [across, along]: [f32; 2],
+    p: Vec2,
+    [a, b]: [Vec2; 2],
+    dir: Vec2,
+    speed: f32,
+) -> Option<Option<Span>> {
     let (w, e) = (p - a, b - a);
-    let cross = vel.perp_dot(e);
-    if cross == 0.0 || is_at_rest(vel) {
+    let cross = dir.perp_dot(e);
+    if cross == 0.0 {
         return None;
     }
-    // `vel t - e s = -w`: crossed with `e`, `t (vel × e) = e × w`, and with `vel`,
-    // `s (vel × e) = vel × w`.
-    let (t, s) = (e.perp_dot(w) / cross, vel.perp_dot(w) / cross);
+    // `dir u - e s = -(offset + w)`, `u` how far it goes: crossed with `dir`,
+    // `s (dir × e) = dir × offset + dir × w`, and `u` is where `e s` is along `dir`, from
+    // `offset + w`.
+    let s = (across + dir.perp_dot(w)) / cross;
+    let t = (s * e.dot(dir) - w.dot(dir) - along) / speed;
     Some((0.0..=1.0).contains(&s).then(|| Span {
         entry: t,
         exit: t,
-        // Out of the side `vel` comes from.
+        // Out of the side `dir` comes from.
         normal: e.perp() * cross.signum(),
     }))
 }
 
 /// When segment `a`, moving at `vel`, overlaps segment `b`, over all of time: from when an end
 /// of either first crosses the other to when one last does, or `Some(None)` if none does. `None`
-/// where a crossing has no answer, as [`crossing`] says.
+/// where a crossing has no answer, as [`crossing`] says, and at rest.
 ///
 /// The moves that put `a` onto `b` make a parallelogram, whose sides are the moves that put an
 /// end of one on the other, so the path through it enters and leaves through two of them: four
 /// times the formula of a point and a segment. Where the segments are parallel, it is a segment
 /// itself, which the polygons' test misses where rounding turns one of them, as it does a point
 /// and a segment.
+///
+/// Each crossing takes the path from `a`'s anchor to `b`'s, `offset`, by the same two numbers,
+/// `dir × offset` and `dir · offset`, each of which rounds once, so that the four are of one line
+/// within a rounding of the path, however far away it starts: whether it crosses within a side,
+/// and when, as where it does along `dir`. Worked out from each end apart, a path that enters near
+/// a corner could pass both sides there, or neither, and it entered where it leaves, or left where
+/// it enters, by up to 6.8 along its path, in up to 6 of 20,000 pairs cast through each other's
+/// middles from up to 1e5 away. With `dir × offset` alone shared, and each crossing's time by its
+/// side's own cross product with `offset`, a path nearly along a side crossed it a rounding over
+/// the sine of their angle from where it is within the side, and entered 10 roundings early from
+/// 1e4 away, in one pair of 100,000.
 #[inline]
 fn segment_segment(a: &Segment, b: &Segment, vel: Vec2) -> Option<Option<Span>> {
+    if is_at_rest(vel) {
+        return None;
+    }
+    let (dir, speed) = direction_and_speed(vel);
     let offset = a.origin - b.origin;
-    let [p, q] = a.ends.map(|end| crossing(offset + end, b.ends, vel));
-    // `b`'s ends, moving at `-vel`, cross `a`.
-    let [r, s] = b.ends.map(|end| crossing(end - offset, a.ends, -vel));
+    let line = [dir.perp_dot(offset), dir.dot(offset)];
+    let [p, q] = a.ends.map(|end| crossing(line, end, b.ends, dir, speed));
+    // `b`'s ends, moving the other way, cross `a`, from `-offset`, which that path passes alike.
+    let [r, s] = b.ends.map(|end| crossing(line, end, a.ends, -dir, speed));
     let crossings = [p?, q?, r?.map(Span::swapped), s?.map(Span::swapped)];
     let mut span: Option<Span> = None;
     for crossing in crossings.into_iter().flatten() {

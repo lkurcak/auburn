@@ -193,6 +193,8 @@ pub trait Place: Transformation2d + Clone + Debug {
     fn world(&self, p: Vec2) -> DVec2;
     /// The factor by which the transformation scales lengths.
     fn length_scale(&self) -> f64;
+    /// The same, but that it puts the local origin at `translation`.
+    fn translated_to(&self, translation: Vec2) -> Self;
 }
 
 impl Place for Vec2 {
@@ -205,6 +207,9 @@ impl Place for Vec2 {
     }
     fn length_scale(&self) -> f64 {
         1.0
+    }
+    fn translated_to(&self, translation: Vec2) -> Self {
+        translation
     }
 }
 
@@ -219,6 +224,9 @@ impl Place for ScaleTranslate2d {
     }
     fn length_scale(&self) -> f64 {
         f64::from(self.scale.abs())
+    }
+    fn translated_to(&self, translation: Vec2) -> Self {
+        self.with_translation(translation)
     }
 }
 
@@ -250,6 +258,9 @@ impl Place for Transform2d {
     }
     fn length_scale(&self) -> f64 {
         f64::from(self.scale.abs())
+    }
+    fn translated_to(&self, translation: Vec2) -> Self {
+        self.with_translation(translation)
     }
 }
 
@@ -284,6 +295,9 @@ impl Place for bevy::prelude::Transform {
     }
     fn length_scale(&self) -> f64 {
         f64::from(self.scale.x.abs())
+    }
+    fn translated_to(&self, translation: Vec2) -> Self {
+        self.with_translation(translation.extend(self.translation.z))
     }
 }
 

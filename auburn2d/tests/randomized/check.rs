@@ -408,6 +408,109 @@ pub fn cast_at_rest<A: Sample, B: Sample, TA: Place, TB: Place>(
     out
 }
 
+/// How far off [`far`] lets a cast from far away be: `roundings` of how far it came, and
+/// `of_size` of how far the two shapes reach together.
+#[derive(Clone, Copy)]
+pub struct Slack {
+    roundings: f64,
+    of_size: f64,
+}
+
+impl Slack {
+    /// A formula's, a separating axis test's or a sweep's, which are exact but for rounding, and
+    /// for the sweeps' tolerance in their ties, 1e-5 of the shapes' size, which can be up to twice
+    /// as far as they reach together.
+    pub const EXACT: Self = Self {
+        roundings: 8.0,
+        of_size: 2e-5,
+    };
+    /// The support functions', whose ray cast stops within 16 roundings of how far it came, or
+    /// within 1e-5 of the size of the set of the moves that put one shape onto the other, which
+    /// is up to twice as large as the two reach together.
+    pub const SUPPORT: Self = Self {
+        roundings: 24.0,
+        of_size: 2e-5,
+    };
+}
+
+/// How far away [`far`] casts from: from `b`'s middle to `a`'s.
+const FAR: [f64; 5] = [10.0, 100.0, 1e3, 1e4, 1e5];
+
+/// From far away, a cast hits as it should: `a`, cast straight through `b`'s middle from each of
+/// [`FAR`] away, enters `b`, by `toi_and_exit`, before its middle passes `b`'s, and leaves it
+/// after, and the shapes are no further into each other or apart, by the truth, at either time,
+/// than `slack`; `cast` hits as `toi_and_exit` enters. A path through `b` that goes no deeper
+/// into it than twice that, as through a sliver from far away, is too close to call. Both
+/// shapes are placed by a `T`.
+///
+/// By the depth, the shapes are as far into each other as the time is late along the normal of
+/// where they touch, and near an edge, along the normal of either face: in 3D, a polyhedron's cast
+/// against a point from 1e4 away took the face whose slab the point entered last, by rounding,
+/// 0.017 late along the normal of the other, square on to it, where the shapes overlap by no
+/// more than the slack.
+///
+/// The other checks draw shapes within a few sizes of each other, so none of their casts starts
+/// far from what it hits: from 1e5 away, two segments' cast entered where they leave, 0.27 late,
+/// and in 3D, a ball's cast against a polyhedron missed it from 1000 away (#162).
+pub fn far<A: Sample, B: Sample, T: Place>(cfg: &Config, n: usize, slack: Slack) -> Outcome {
+    let label = label::<A, B, T, T>("far", cfg);
+    let mut rng = Rng::from_label(&label);
+    let mut out = Outcome::new(label, n);
+    let narrow = |p: DVec2| Vec2::new(p.x as f32, p.y as f32);
+    for _ in 0..n {
+        let s = Scene::<A, B, T, T>::sample(&mut rng, cfg);
+        let vel = rng.direction() * rng.range(0.2, 1.0) * cfg.max_speed;
+        let (v, b) = (wide(vel), s.b.at(&s.tb));
+        let (ga, gb) = (s.a.geometry(&s.ta), s.b.geometry(&s.tb));
+        // Where `a`'s origin is as its middle passes `b`'s, and the truth of `a` there, which
+        // takes `a` anywhere else by an offset, worked out in `f64`.
+        let through = gb.center() - (ga.center() - s.ta.world(Vec2::ZERO));
+        let middle = s.ta.translated_to(narrow(through));
+        let truth = Truth::new(&s.a.geometry(&middle), &gb);
+        let size = slack.of_size * (ga.reach() + gb.reach());
+        let mut cases = 0;
+        for far in FAR
+            .into_iter()
+            .filter(|&far| far > 2.0 * (ga.reach() + gb.reach()))
+        {
+            let allowed = slack.roundings * f64::from(f32::EPSILON) * far + size;
+            let from = s.ta.translated_to(narrow(through - v.normalize() * far));
+            let start = from.world(Vec2::ZERO) - middle.world(Vec2::ZERO);
+            // When `a`'s middle passes `b`'s, and how deep it is in `b` then.
+            let passes = -start.dot(v) / v.length_squared();
+            if truth.depth(start + v * passes) <= 2.0 * allowed {
+                continue;
+            }
+            cases += 1;
+            let a = s.a.at(&from);
+            let (got, hit) = (a.toi_and_exit(&b, vel), a.cast(&b, vel));
+            let depth = |t: f32| truth.depth(start + v * f64::from(t));
+            let depths = got.map(|(entry, exit)| (depth(entry), depth(exit)));
+            let ok = got.is_some_and(|(entry, exit)| {
+                f64::from(entry) <= passes && passes <= f64::from(exit)
+            }) && depths.is_some_and(|(e, x)| e.abs() <= allowed && x.abs() <= allowed)
+                && hit.map(|hit| hit.time) == got.map(|(entry, _)| entry);
+            if !ok {
+                out.fail(format!(
+                    "{} from {:?}, vel = {vel:?}, {far} away: got {got:?}, cast {hit:?}, \
+                     the shapes {} into each other, of {allowed:.2e}, the middles \
+                     passing at {passes}",
+                    s.describe(),
+                    from.world(Vec2::ZERO),
+                    depths.map_or("none".into(), |(e, x)| format!("({e:.2e}, {x:.2e})")),
+                ));
+                break;
+            }
+        }
+        if cases == 0 {
+            out.skipped += 1;
+        } else {
+            out.cases += 1;
+        }
+    }
+    out
+}
+
 /// `bounding_box` reaches as far as the shape does along each way of each axis: no less, so that
 /// it holds the shape, and no more, within a few roundings of where the shape is and of its size,
 /// far tighter than the queries' tolerance.
