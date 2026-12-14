@@ -1231,7 +1231,7 @@ Casts from far away (agent, 14 Dec 2026, #168):
   path that goes no deeper into `b` than twice the slack, as through a sliver from far away, is
   too close to call.
 
-A hull's features, few and many (agent, 14 Dec 2026, #PR):
+A hull's features, few and many (agent, 14 Dec 2026, #171):
 
 - `Features::of` finds each face's and each edge's direction once by comparing it with those it
   kept before while there are at most 64, `FEW`, and by a hash of their bits past that, and the
