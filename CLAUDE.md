@@ -1619,7 +1619,10 @@ The eleventh review (agent, 14 Dec 2026, #167):
   229.4 ns, to 194.5 on #163, where #165 had a capsule's other pairs within 0.98 to 1.02 of
   `main`'s time: not forced, it takes 194.4, and two turned capsules' `collides` 114.6 and a
   capsule's against a segment 115.9. Under Now. `move_and_slide` of a capsule on tiles, prisms and
-  the ramp takes 0.97 to 1.05 times #163's time.
+  the ramp takes 0.97 to 1.05 times #163's time. Built at 0.7.24, that `cast` takes 194.8 ns
+  forced and 194.4 not, where LLVM lays the binary out otherwise, and not forced, a capsule's
+  `collides` and `penetrates` against a segment, and two turned capsules' `penetrates`, take 1.05
+  times as long, each the best of two runs in turn: it stays forced.
 - This server, a Zen 2 Threadripper PRO 3975WX, timed #157 to #165, and Later's 3D timings from
   #138 to #141 come from another machine: with the same loops, the formula's capsule–box `cast` at
   `Vec3` takes 38.5 ns here, to Later's 30.6, and the queries' ratios to the formula move by up to
