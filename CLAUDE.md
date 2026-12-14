@@ -61,7 +61,10 @@ default branch, so it has to be true there.
   the benchmarks it touches before and after it (`-- --save-baseline before`, then `-- --baseline
   before`) and put the numbers in the pull request.
 - Run them on a quiet machine: another busy process inflates every time. `cat /proc/loadavg`
-  first.
+  first. Compare times taken on one machine, ratios to the formula too: with the same loops, the
+  formula's capsule–box `cast` at `Vec3` took 30.6 ns where #139 was timed and takes 38.5 on the
+  server's Zen 2, and ball–box `toi_and_exit` at `Vec3` 1.11 times the formula's time there and
+  1.18 here (eleventh review). `llvm-mca -mcpu=znver2` is the server's.
 - Times of a few nanoseconds move by up to one when unrelated code changes, the formula's too,
   as the code lands elsewhere in the benchmark: rerun before reading a change that small, and
   diff the loop's assembly with the baseline's. If it is the same, the change is where it
@@ -96,11 +99,14 @@ default branch, so it has to be true there.
   to the code the benchmarks share, `common.rs` and `pairs2d.rs`, still moves them: #85's
   `compare` moved 22 of the basic pairs' loops, by registers, and 3D box–box `cast` under
   `Transform3d` took 227 ns instead of 219, and its `toi_and_exit` 137 instead of 141. Diff the
-  loops after such a change too. The script's build emits assembly, and can differ from the
-  binary the benchmark runs: in #123, the binary called a closure's shim out of line for each of
-  a polyhedron's faces, where the script's build had it inlined. Where a loop times otherwise
-  than its diff says, look for its calls in `objdump -d` of the binary in
-  `target/release/deps`.
+  loops after such a change too. So does the crates' version, which goes into every symbol's
+  hash: #156's code built at 0.7.19 and at 0.7.23 differs in four of `enums2d`'s loops, by stack
+  slots and a spill, so diff a change against its parent, not across a release's bump (eleventh
+  review). The script's build emits assembly, and can differ from the binary the benchmark runs:
+  in #123, the binary called a closure's shim out of line for each of a polyhedron's faces, where
+  the script's build had it inlined. Where a loop times otherwise than its diff says, look for its
+  calls in `objdump -d` of the binary, whose path `cargo bench --no-run` prints:
+  `target/release/build/auburn-benches/<hash>/out/`, as cargo 1.100 lays it out.
 - To see why a query is slower than the formula, read the loop that times it: the script
   writes each one to `target/loops/head/<id>.s`, by benchmark id, followed by the functions it
   calls. `llvm-mca -mcpu=znver4` on a loop's body estimates its cycles. A call left in it hides
@@ -1485,6 +1491,75 @@ The tenth review (agent, 11 Dec 2026, #156):
   `Vec2` take #152's multiples of the formula's time, within 0.03, and a capsule's pairs turned
   another way, in 2D and 3D, and a ball's and a capsule's `toi` against a polyhedron, #154's and
   #134's times within 2.2%.
+
+The eleventh review (agent, 14 Dec 2026, #PRNUM):
+
+- Neither crate's public API changed from 0.7.19 to 0.7.23, item for item and signature for
+  signature, by rustdoc's JSON with every feature, but for `Capsule`'s docs in 3D, and with its
+  hidden items, `Shape::CAPSULE`, sealed as the others are (#165). 0.8.0 isn't due: no game of the
+  owner's needs what waits for it (eighth review), as the city pins #125's auburn3d with the
+  `bevy` feature, the arena game is on auburn2d 0.3.3, and no other repo of the owner's takes
+  auburn. glam 0.34.3 and bevy 0.20.1, on glam 0.33, are still the latest.
+- Every pair hits from far away. Cast straight through the other's middle from 10 to 1e5 away,
+  4000 times a pair, turned and not, in 2D and 3D, against the cast on the same line from 3 away,
+  none misses, and every pair by a formula or a separating axis test, #161's and #165's sweeps
+  included, comes within 7 roundings of how far it came, `f32::EPSILON` times the distance, late
+  or early. A ball's and a capsule's casts against a polyhedron, #134's sweep, don't: from 1e4
+  away a ball's came 0.21 late, as rounding had it enter last the slab of a face nearly in the
+  plane of the one it is over, and from 1e5 a capsule's 0.27 early, as #162's tolerance, 16
+  roundings of how far the core starts, took a tilted segment 0.18 above the face as on it. They
+  go under Now, with a test of far casts for every pair: the suites draw shapes within a few sizes
+  of each other, so none of their casts starts far from what it hits, and the probe found these
+  in seconds, as it would have #162. The casts through the support functions come early, by up to
+  45 roundings in 3D and 113 in 2D, by the ray cast's tolerance (Later).
+- #159's, #161's and #165's ties, and #162's far tolerance, could be one tolerance. The box's and
+  the segments' sweeps take one, a rounding of the shapes' sizes and of how far the core starts,
+  in their ties alone, where a wider one can't make the answer worse: `furthest_apart` takes the
+  way that has the shapes the furthest apart, and along any way they are at most their distance
+  apart, which only the right normal reaches. The polyhedron's sweep takes the sizes' rounding
+  alone in its ties, and the far term in whether the core is on a face, which is what brought the
+  capsule's hit early: the Now item's fix leaves it the ties' alone too.
+- #157's and #163's ties hold beyond the cases #163 tuned them on: 3D's suite, cut to a capsule's
+  pairs with a box, a segment and a capsule, passes at 5000 times the cases. At 200 times, the
+  way out of a turned box takes the cold path of ties in 0.69% of its calls, 37,684 of 5.4
+  million, where 1 case in 300,000 needed it: 14% of them the ends of a segment level over a face,
+  and the rest two of an end, a corner and an edge nearest at about one point. The sweep against a
+  box takes its ties in 299 calls of 3.6 million, and #165's in 0.57%.
+- The three sweeps share their method, not their code, and should: what they could share is
+  small. The quadratic of a point entering a ball or a cylinder, four lanes at a time, `entries`,
+  is the one piece alike in two, the box's corners' with one velocity and the segments' ends' with
+  one for each lane: one could call the other with the velocity splatted, at five vector
+  operations more a call. The polyhedron's goes eight lanes at a time as arrays, which LLVM keeps
+  in vectors where four as arrays branched on each (#161). Each starts its search where the path
+  enters a bound of its own, the box's widened slabs, the ball around the segment's middle and the
+  polyhedron's faces' slabs, and weighs its ties by its own shape's span.
+- 2D's capsule against a shape turned another way can take the same sweep once a game turns one:
+  two segments in a plane are nearest at an end of one, so it is the ends' balls against the
+  shape, and the shape's corners against the capsule's side, with no term for the sides. No game
+  of the owner's turns a capsule in 2D, and it stays under Later.
+- #163's and #165's inlining hold for `collides` and `penetrates`, each the best of two runs in
+  turn with #163's: under `Transform3d`, a capsule's against a turned box take 115.5 and 114.0 ns,
+  to #163's 115.4 and 113.4, against a segment 112.0 and 113.3, and two turned capsules' 107.9 and
+  104.2, 1.05 and 1.06 times #163's, as #165 found. But #165's forced inlining of
+  `segments_way_out` costs a capsule's `cast` against a turned box, whose pair never takes it,
+  229.4 ns, to 194.5 on #163, where #165 had a capsule's other pairs within 0.98 to 1.02 of
+  `main`'s time: not forced, it takes 194.4, and two turned capsules' `collides` 114.6 and a
+  capsule's against a segment 115.9. Under Now. `move_and_slide` of a capsule on tiles, prisms and
+  the ramp takes 0.97 to 1.05 times #163's time.
+- This server, a Zen 2 Threadripper PRO 3975WX, timed #157 to #165, and Later's 3D timings from
+  #138 to #141 come from another machine: with the same loops, the formula's capsule–box `cast` at
+  `Vec3` takes 38.5 ns here, to Later's 30.6, and the queries' ratios to the formula move by up to
+  0.1 either way, ball–box `toi_and_exit` at `Vec3` 1.18, to 1.11, and `cast` under `Transform3d`
+  0.96, to 1.05 (Benchmarks).
+- From #156 to `main`, each loop moved where its pull request said: #161 and #163 none, and #165
+  the casts of a capsule against a box, a segment and a capsule, ball–capsule `cast` at `Vec3` and
+  a capsule's `toi` against a polyhedron, by registers and the stack. The other loops of
+  `segments3d`, `enums3d` and `polyhedra3d` that call the sweeps and the way out are the same
+  themselves. Four of `enums2d`'s casts through `Shape2d` at `Vec2` moved, by stack slots and a
+  spill, though no code of 2D changed: #156's code built at 0.7.23, `main`'s version, has every
+  2D loop `main` has (Benchmarks).
+- Both suites pass whole at 1000 times the cases: 3D's 109 tests, 2D's 106. CI's test jobs take
+  2.1 to 4.9 minutes on `main`.
 
 ## Reviews
 

@@ -2,8 +2,12 @@
 
 ## Now
 
-1. [The eleventh review](backlog/eleventh-review.md): the API, and what the pull requests since
-   #156 chose.
+1. [A ball's and a capsule's casts against a polyhedron from far away](backlog/far-polyhedron-casts.md):
+   a ball's 0.21 late from 1e4 away, a capsule's 0.27 early from 1e5, and a test of far casts for
+   every pair.
+1. A capsule's `cast` against a turned 3D box takes 229 ns under `Transform3d`, from 194 before #165
+   forced `segments_way_out` inline: not forced, it takes 194, and two turned capsules' `collides`
+   115, to 108 (eleventh review).
 
 ## Later
 
@@ -55,6 +59,13 @@
   uneven bevy scale or a custom curved shape, in 2D and 3D: the normal comes from the ray
   cast's last separating line or plane, so at a curved contact it can be off by about the
   square root of the cast's tolerance. The randomized suites sample no such shape.
+- Casts through the support functions come early from far away, by up to 16 roundings of how far
+  they came over the cosine of the angle the path meets the shape at: the GJK ray cast stops once
+  it is within `Simplex::rounding` of the set, a rounding of its points' and the ray's point's
+  distance from where the cast starts. In 2D a segment's cast against a capsule came 113 roundings
+  early, 1.35 from 1e5 away and 7.1e-3 from 1e3, and in 3D two polyhedra's 45, where the formulas
+  and the separating axis tests come within 7 (eleventh review). Starting the ray where the path
+  enters a ball around `b`, as #165's sweep does, would leave a rounding of the shapes' sizes.
 - `penetrates` through EPA, for a ball under an uneven scale or a curved shape of the game's
   own, is off on the curve by about the square root of EPA's tolerance: up to 3e-3 rad in 2D.
   A ball could go as its center and radius, as the casts do.
@@ -163,8 +174,11 @@
   functions (#76): against a box, `toi` takes 319 ns and `cast` 604, against parry's 652 and
   654, against a capsule 302 and 532, against 973 and 944, and against a segment 299 and 461,
   against 527 and 534 (#154). `collides` and `penetrates` take the separating axis test, 70 and 134 ns
-  against a box (#85). A test of their own, as two turned boxes have (#72), could give them a
-  formula.
+  against a box (#85). A sweep of the capsule's segment, as 3D's casts against a box (#161) and a
+  segment or a capsule (#165) take, would give the casts one: in 2D, two segments are nearest at
+  an end of one, so it is the ends' balls against the shape and the shape's corners against the
+  capsule's side, with no term for the sides. No game of the owner's turns a capsule in 2D: the
+  playground's platformer stands its capsule upright, on tiles that don't turn (eleventh review).
 - A capsule's cast onto a polyhedron's face takes the point as the middle of the part of its
   segment within a rounding of the polyhedron's size of the face's plane (#134, #159): an upright
   capsule landing on a prism 100 wide, sloped at 30°, has its point 2.9e-4 up the slope from the
@@ -224,6 +238,7 @@
 
 ## Done
 
+- The eleventh review: the API, unchanged since 0.7.19 but for the hidden `Shape::CAPSULE`, and what #157 to #165 chose; it found a ball's and a capsule's casts against a polyhedron from far away up to 0.21 late and 0.27 early, which go under Now
 - Released 0.7.23 on crates.io, which breaks nothing: a 3D capsule's casts against a segment or a capsule turned another way sweep its segment against the other's, 0.11 to 0.20 times their time on 0.7.22 under `Transform3d`
 - A 3D capsule's casts against a segment or a capsule turned another way sweep its segment against the other's, where they went through support functions: under `Transform3d`, against a segment, `toi` takes 142 ns, from 790, `cast` 159, from 944, and `toi_and_exit` 158, from 792, and against a capsule 135, 172 and 181, from 1044, 1534 and 1051, 0.02 to 0.09 times parry's, and 3D's randomized suite passes at 1000 times the cases
 - Released 0.7.22 on crates.io, which breaks nothing: a 3D capsule's casts against a box turned another way sweep its segment, and its `collides` and `penetrates` take their distance by a formula, under `Transform3d` 0.08 to 0.27 times their time on 0.7.21 (#161, #163); a ball's and a capsule's casts against a polyhedron hit it from far away (#162); and a box that starts a move in a turned capsule or segment comes out of it (#163)
@@ -233,4 +248,3 @@
 - Released 0.7.21 on crates.io, which breaks nothing: a capsule's cast against a polyhedron puts its normal and its point on both shapes, where 11 cases of 3D's randomized suite at 1000 times the cases had them off by about 1e-3 of their size (#159)
 - A capsule's cast against a polyhedron puts its normal and its point on both shapes, within about 1e-6 of their size, where 11 cases of 3D's randomized suite at 1000 times the cases had them off by about 1e-3 of it: where its side touches an edge it lies nearly along, rounding put the touch of its end or the edge's corner first, with a normal up to 1e-3 rad off; and a sliver's face's slab, widened by a rounding, reached past the sharp edge beside it, and took the point there
 - Released 0.7.20 on crates.io, which breaks nothing: a capsule at rest against a 3D box turned another way, its segment outside the box, touches it at the box's point nearest the segment, where the cast put the point 1.27 outside the capsule (#157)
-- A capsule at rest against a 3D box turned another way, its segment outside the box, touches it at the box's point nearest the segment, by GJK, where the cast put the point 1.27 outside the capsule: GJK's normal, 4e-5 rad off, took the box's edge that the segment crosses for its corner
