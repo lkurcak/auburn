@@ -51,90 +51,68 @@ default branch, so it has to be true there.
 
 ## Benchmarks
 
-- `cargo bench -p auburn-benches` times the queries next to parry and the hand-written formula:
-  the basic pairs in `queries2d` and `queries3d`, the pairs a game has most of segments and
-  capsules in `segments2d` and `segments3d`, the basic pairs held in an enum of shapes in
-  `enums2d` and `enums3d`, and a polyhedron's pairs, with no formula, in `polyhedra3d`, and
-  `move_and_slide` alone, a character running on a floor of tiles, in `slide2d` and `slide3d`,
-  and on a slope of prisms and a ramp of turned boxes in `slide3d`
-  ([`benches/README.md`](benches/README.md)). For a change to a query's speed, or a move's, run
-  the benchmarks it touches before and after it (`-- --save-baseline before`, then `-- --baseline
-  before`) and put the numbers in the pull request.
-- Run them on a quiet machine: another busy process inflates every time. `cat /proc/loadavg`
-  first. Compare times taken on one machine, ratios to the formula too: with the same loops, the
-  formula's capsule–box `cast` at `Vec3` took 30.6 ns where #139 was timed and takes 38.5 on the
-  server's Zen 2, and ball–box `toi_and_exit` at `Vec3` 1.11 times the formula's time there and
-  1.18 here (eleventh review). `llvm-mca -mcpu=znver2` is the server's.
-- Times of a few nanoseconds move by up to one when unrelated code changes, the formula's too,
-  as the code lands elsewhere in the benchmark: rerun before reading a change that small, and
-  diff the loop's assembly with the baseline's. If it is the same, the change is where it
-  landed.
+- `cargo bench -p auburn-benches` times the queries next to parry and the hand-written formula, and
+  `move_and_slide` alone, in the groups [`benches/README.md`](benches/README.md) lists. For a change
+  to a query's speed, or a move's, run the benchmarks it touches before and after it
+  (`-- --save-baseline before`, then `-- --baseline before`) and put the numbers in the pull
+  request.
+- Run them on a quiet machine, `cat /proc/loadavg` first: another busy process inflates every time.
+  Compare times taken on one machine, ratios to the formula too, as both move from one machine to
+  another (eleventh review). The server is a Zen 2, `llvm-mca -mcpu=znver2`.
+- Times of a few nanoseconds move by up to one when unrelated code changes, the formula's too, as
+  the code lands elsewhere in the benchmark: rerun before reading a change that small, and diff the
+  loop's assembly with the baseline's. If it is the same, the change is where it landed: built with
+  every function aligned to 64 bytes, by `-C llvm-args=-align-all-functions=6`, both take the same
+  time (#165).
 - The pairs come in an order drawn as the loop goes, which never comes round again (`Order` in
-  `benches/common.rs`). Taken in turn, the branch predictor learned which pairs hit, as far as
-  where the loop landed let it: 3D box–box `penetrates` at `Vec3` took 1.5 ns before #67 and
-  6.4 since, with the loop the same to the byte, and 15.9 at random, until #71 took out the
-  branches the formula doesn't have. A branch on the pairs costs what it would in a game: the
-  formula's `penetrates` takes 8.6 ns there to its `collides`' 1.4, though it branches only on
-  whether the boxes overlap, one pair in four, and on the face. So a query slower than the
-  formula branches where the formula doesn't: count the conditional jumps in their loops.
-  Times taken before #70, as in some of the code's comments, had the pairs in turn.
-- A query that the loop calls out of line hands its answer back through memory, and a load
-  wider than the callee's stores, as `black_box` makes for an `Option`, stalls for about
-  5 ns, whatever the query. The benchmarks' own closures and wrappers, and the formulas, are
-  `#[inline(always)]` (`benches/common.rs`), so that only auburn and parry decide what of
-  theirs is inlined: keep new ones so. A formula goes in as `formula!(f)`, a closure: passed as
-  itself, a function goes through the shim that makes it a `Fn`, which LLVM left out of line
-  for the larger ones, though the function is `#[inline(always)]`. So within a formula: a helper
-  of 3D's rounded box that took the query of an edge as a closure and `f32::min` as a `fn` called
-  both out of line, where a loop of its own for each is inline (#138). `rg 'callq.*formula'` in
-  the loops' assembly finds any that are called.
-- After a change to the basic pairs' code, `python3 benches/diff-loops.py` lists the benchmark
-  loops it moved, against `main` or another commit, and how: the instructions that came or
-  went, the jumps and the calls, and the functions they call that changed, auburn's out-of-line
-  ones included ([`benches/README.md`](benches/README.md)). Put what it says in the pull
-  request. The other pairs' code never reaches those loops: see the pairs by their shapes'
-  types, under Design. Nor does the segments' and capsules' benchmarks' code, as the basic
-  pairs' are binaries of their own: rustc splits a crate into units of code generation by their
-  sizes, and what LLVM makes of a loop depends on which of its callees share its unit. A change
-  to the code the benchmarks share, `common.rs` and `pairs2d.rs`, still moves them: #85's
-  `compare` moved 22 of the basic pairs' loops, by registers, and 3D box–box `cast` under
-  `Transform3d` took 227 ns instead of 219, and its `toi_and_exit` 137 instead of 141. Diff the
-  loops after such a change too. So does the crates' version, which goes into every symbol's
-  hash: #156's code built at 0.7.19 and at 0.7.23 differs in four of `enums2d`'s loops, by stack
-  slots and a spill, so diff a change against its parent, not across a release's bump (eleventh
-  review). The script's build emits assembly, and can differ from the binary the benchmark runs:
-  in #123, the binary called a closure's shim out of line for each of a polyhedron's faces, where
-  the script's build had it inlined. Where a loop times otherwise than its diff says, look for its
-  calls in `objdump -d` of the binary, whose path `cargo bench --no-run` prints:
-  `target/release/build/auburn-benches/<hash>/out/`, as cargo 1.100 lays it out.
-- To see why a query is slower than the formula, read the loop that times it: the script
-  writes each one to `target/loops/head/<id>.s`, by benchmark id, followed by the functions it
-  calls. `llvm-mca -mcpu=znver4` on a loop's body estimates its cycles. A call left in it hides
-  which pair it is, so every other pair's code stays, and a branch on a sign mispredicts on
-  random inputs. Each loop is a `Bencher::iter`, which LLVM merges with any other that is the
-  same to the byte, as parry's loops of a pair at `Vec2` and under `Transform2d` are: the
-  script finds each benchmark's from its pair's `queries`, through the calls and vtables.
-- A rare path kept as a call, `#[cold]` or not, slows the loop though it is never taken: 2D
-  ball–ball `toi` took 10.1 ns with `point_ball_times_scaled` a `#[cold]` call, and 7.8 with
-  it inlined (#71). So does one that takes what it needs by value: #86's path along a
-  segment's line takes two vectors, and kept a cold call, it costs a ray's casts 0.2 to 0.4 ns
-  (fourth review). A path that needs the forms in memory, as the polygons' test takes them by
-  reference, is the exception: inlined, LLVM builds and stores them on every pass of a loop that
-  never takes it, and a box's `toi` against a segment took 14.2 ns, where it takes 5.4 with that
-  path a call that takes the colliders (#87).
+  `benches/common.rs`), so that a branch on them costs what it would in a game: taken in turn, the
+  branch predictor learned which pairs hit (#70, #71). So a query slower than the formula branches
+  where the formula doesn't: count the conditional jumps in their loops. Times taken before #70, as
+  in some of the code's comments, had the pairs in turn.
+- A query that the loop calls out of line hands its answer back through memory, and a load wider
+  than the callee's stores, as `black_box` makes for an `Option`, stalls for about 5 ns. So the
+  benchmarks' closures and wrappers, and the formulas, are `#[inline(always)]`
+  (`benches/common.rs`), so that only auburn and parry decide what of theirs is inlined: keep new
+  ones so. A formula goes in as `formula!(f)`, a closure, as a function goes through the shim that
+  makes it a `Fn`, which LLVM left out of line; and within a formula, a helper takes no closure or
+  `fn`, which it called out of line too, but a loop of its own for each (#138).
+  `rg 'callq.*formula'` in the loops' assembly finds any that are called.
+- After a change to the basic pairs' code, `python3 benches/diff-loops.py` lists the benchmark loops
+  it moved, against `main` or another commit, and how ([`benches/README.md`](benches/README.md)):
+  put what it says in the pull request, and time the loops it moved before keeping code to hold
+  them where they were: #177 kept a wrapper that does nothing, as without it ten of the basic
+  pairs' loops moved, and moved, two of them took 0.39 times as long (twelfth review). The other
+  pairs' code never reaches those loops (the pairs by their shapes' types, under Design), nor does
+  the other benchmarks' code, as each is a binary of its own: rustc splits a crate into units of
+  code generation by their sizes, and what LLVM makes of a loop depends on which of its callees
+  share its unit. So a change to the code they share, `common.rs` and `pairs2d.rs`, still moves
+  them (#85), and so does the crates' version, which goes into every symbol's hash: diff a change
+  against its parent, not across a release's bump (eleventh review).
+- The script's build emits assembly, and can differ from the binary the benchmark runs (#123):
+  where a loop times otherwise than its diff says, look for its calls in `objdump -d` of the binary,
+  whose path `cargo bench --no-run` prints, `target/release/build/auburn-benches/<hash>/out/` as
+  cargo 1.100 lays it out.
+- To see why a query is slower than the formula, read the loop that times it: the script writes
+  each one to `target/loops/head/<id>.s`, by benchmark id, followed by the functions it calls, and
+  `llvm-mca` on its body estimates its cycles. A call left in it hides which pair it is, so every
+  other pair's code stays. Each loop is a `Bencher::iter`, which LLVM merges with any other that is
+  the same to the byte, as parry's of a pair at `Vec2` and under `Transform2d`: the script finds
+  each benchmark's from its pair's `queries`, through the calls and vtables.
+- A rare path kept as a call, `#[cold]` or not, slows the loop though it is never taken (#71), and
+  so does one that takes what it needs by value (fourth review). A path that needs the forms in
+  memory, as the polygons' test takes them by reference, is the exception: inlined, LLVM builds and
+  stores them on every pass of a loop that never takes it, so it is a call that takes the colliders
+  (#87).
 - Branch where most pairs go one way, and answer there, as a game's formula does: a path from
   outside that misses a ball. Where they split about evenly, as which face of a box a point is
   nearest, whether a path that meets a ball is ahead, or whether two balls overlap, pick by
-  `std::hint::select_unpredictable` between 1 and 0, and weigh by it: LLVM makes a select
-  between two vectors a branch, splits `all()` and `&&` into a branch for each part, tested in
-  the order their inputs are ready, puts alike comparisons into one vector comparison and
-  branches on each lane of it, and `f32::min` adds a fixup for NaN. Count the loop's jumps
-  after each change. So 2D box–box `penetrates` takes 8.3 ns, where the formula's, which
-  branches on the face, takes 10.0, and 2D ball–ball `toi` 8.1, where it took 14.4 with a
-  branch on whether the balls overlap.
-- To time `main` beside a branch, give a worktree of `main` a target dir of its own. In this
-  one's, cargo took the build of one checkout as fresh for the other, as it hashes a
-  workspace's crates by their path within it, and both runs timed `main`.
+  `std::hint::select_unpredictable` between 1 and 0, and weigh by it (#71): LLVM makes a select
+  between two vectors a branch, splits `all()` and `&&` into a branch for each part, tested in the
+  order their inputs are ready, puts alike comparisons into one vector comparison and branches on
+  each lane of it, and `f32::min` adds a fixup for NaN. Count the loop's jumps after each change.
+- To time `main` beside a branch, give a worktree of `main` a target dir of its own: cargo hashes a
+  workspace's crates by their path within it, and took the build of one checkout as fresh for the
+  other's, so that both runs timed `main`.
 
 ## Design
 
@@ -223,7 +201,9 @@ Casts from far away (#162, #168, #174):
   of the shapes' sizes, not of how far it starts: #162's term for that took a capsule 0.18 above a
   face as on it, from 1e5 away. The support functions' `Sweep` takes its times from the middle of
   the set's slab across the path, with no term for the support points' own rounding, as the ray
-  cast stops on the hull of the points it found.
+  cast stops on the hull of the points it found: a game's own ball and capsule, curved through
+  their support functions, come from far away within the `far` tests' slack in 2D, and in 3D miss
+  it only by their size, from 10 away, as a sliver's normal goes (twelfth review).
 - 2D's two segments take all four crossings from the same two numbers, `dir × offset` and
   `dir · offset`, each rounded once: from each end, a path near a corner passed both sides or none.
 - The suites' `far` tests cast `a` through `b`'s middle from 10 to 1e5 away, every pair, and hold
@@ -241,8 +221,9 @@ The ray cast and the casts through the support functions (#154, #177):
   `toi_and_exit` and the way out the exit. The three take the same entry, so their times agree to
   the bit.
 - 3D's `grown_cores_hit`, `span_by_cores` and `toi_of_cores` stay out of line: inlined, they moved
-  the sweeps beside them. 2D's `toi_and_exit` keeps `from_span::toi_and_exit` around the span:
-  without it, ten of the basic pairs' loops moved.
+  the sweeps beside them. 2D's `toi_and_exit` keeps `from_span::toi_and_exit` around the span,
+  which needs no cut, as ten of the basic pairs' loops moved without it (#177): moved, point–box's
+  and box–box's take 0.39 times as long at `Vec2`, a branch fewer (twelfth review, under Now).
 
 Ties (#159, #161, #163, #165, eleventh review):
 
@@ -336,6 +317,9 @@ A capsule's casts, inlined (#139, #141, #152):
 - 2D's `hit` keeps its path through support functions written out: as a function, it moved three
   of the basic pairs' loops. 2D's `collides` and `penetrates` stay in the matches: taken first, or
   forced inline, they took as long, and forced all the way, moved ten.
+- 2D's `Form::of` tests whether a capsule is one point by `==` on its vector, a branch for each
+  component: by one bitmask with whether it lies along an axis, as 3D does, two capsules' `toi`
+  took 1.10 times as long (#152).
 - A `RoundedPair` whose box has width along one axis alone takes a capsule's own formula, with that
   axis's part picked by `Vec3::select`, as an index goes through memory unless it is a constant.
   Each arm of `RoundedPair`'s match says whether it is one, and only two capsules turned the same
@@ -357,7 +341,9 @@ A 3D capsule against a box, a segment or a capsule turned another way (#157, #16
   features facing along the normal, a box's edge was taken for its corner, 1.27 outside.
 - A move takes the sweeps out of line, in `grown_support_hit`, after an `if` on
   `turned_capsules::can_be_pair` and `rounded_segments::can_be_pair`, as each cast does in
-  `toi_by_cores` and its kin.
+  `toi_by_cores` and its kin. Its start branches to the formula for a turned box, which a move on
+  upright tiles never takes: the capsule's segment taken through every box's rotation, with no
+  branch, slowed the move on 16 tiles (#163).
 - `segments_way_out` is forced inline, as with two callers LLVM left it a call: not forced, a
   capsule's `collides` and `penetrates` against a segment took 1.05 times as long (#170).
 
@@ -372,7 +358,8 @@ A 3D capsule against a box, a segment or a capsule turned another way (#157, #16
   others, the ray cast's tolerance, isn't a vertex, each checked against its neighbors' hull one at
   a time: at 8 ulps, a turned grid kept its edges' points.
 - `Features::of` compares directions while there are at most 64, `FEW`, and hashes past that: for
-  the few dozen faces of most of a game's polyhedra, a hash costs more than it saves.
+  the few dozen faces of most of a game's polyhedra, a hash costs more than it saves, and any limit
+  from 16 to 128 takes as long (twelfth review).
 - `Shape3d` has no polyhedron, as `Shape2d` has no polygon: its vertices are an `Arc`. 3D has no
   `regular`, as there are only five regular polyhedra.
 
@@ -510,7 +497,8 @@ The fourth review (#89):
   `CAPSULE`, and `TURNS`, are sealed, `sealed::Flag(pub(crate) bool)`, read as `S::BASIC.0`: they
   say which path auburn takes, not what a game means, and have to be free to change. A game keeps
   the defaults, which are always right. `sealed.rs`' doctests check that a game can't set or read
-  one.
+  one: on stable, rustdoc doesn't check a `compile_fail`'s error code, so each tries one line in an
+  example that compiles without it (#91).
 - A game with shapes of several kinds, polygons too, makes an enum that hands out each one's
   `primitive`, two arms each in `support` and `primitive`, as `Shape2d`'s docs show (#128).
 
@@ -545,9 +533,10 @@ The fifth to eleventh reviews (#99, #109, #124, #133, #145, #156, #167):
   timings it checked, which its pull request keeps. Put the next one in when it is due.
 - A review runs both randomized suites whole at 1000 times the cases, which a pull request's 20
   times can't reach: `AUBURN_RANDOMIZED_SCALE=1000 cargo test --profile randomized
-  --all-features -p auburn3d --test randomized`, and `-p auburn2d`. 3D's takes 7.5 minutes on 32
-  threads, and 2D's 6.2. The tenth review's found 12 wrong casts of 3 million there, older
-  than #146, that 100 times had missed.
+  --all-features -p auburn3d --test randomized`, and `-p auburn2d`. 3D's takes 3.3 hours of CPU,
+  and 2D's 2.7: on the 16 CPUs of the runner's container, 28 minutes side by side (twelfth
+  review). The tenth review's found 12 wrong casts of 3 million there, older than #146, that 100
+  times had missed.
 
 ## Decisions
 

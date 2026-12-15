@@ -2,8 +2,14 @@
 
 ## Now
 
-1. [The twelfth review](backlog/twelfth-review.md): the API, and what the pull requests since #167
-   chose.
+1. 2D's `toi_and_exit` without `from_span::toi_and_exit` around the support functions' span,
+   which is from now on and needs no cut: point–box and box–box take 0.39 times as long at
+   `Vec2`, 3.3 ns to the formula's 8.7 and 9.5, and 0.58 and 0.67 under `Transform2d`, where
+   ball–ball and point–ball take 1.02 to 1.05 (twelfth review).
+1. [3D's ray cast takes a sliver's normal from its long edges](backlog/sliver-faces.md): a game's
+   own ball against a segment, or capsule against a point, by their support functions, enters up
+   to 1e-4 early, twice the slack, in 1 cast of 2000, where its face's normal from a short edge
+   is good to a rounding. And a game's own curved shapes into both randomized suites.
 
 ## Later
 
@@ -44,6 +50,12 @@
   of a mesh does, would take a few vertices each, but has to stay exact as computed where rounding
   leaves vertices nearly tied, as on a face nearly in one plane with another: past the climb's
   end, every vertex within a rounding of it.
+- `Poly3d::new` finds the faces' bends pair by pair up to 512 faces, `8 * FEW`, and by a grid past
+  that, where pair by pair stays faster up to about 1200: at 260 to 400 points on a sphere, a switch
+  at 1024 faces took 0.76 to 0.89 times the hull's time, and at 1000 points the grid takes 0.78
+  times pair by pair's (twelfth review, at a load of 2 to 6). `FEW` fits: from 16 to 128, every hull
+  of 6 to 400 points takes as long, within 5%, and at 256, those past 100 points 1.05 to 1.13 times
+  as long.
 - Playground: polygons other than regular ones, with vertices to drag. Only convex ones:
   `Poly2d::new` panics on others in debug builds, until it takes any points, as below.
 - With the next release that breaks the API: `Poly2d` takes any points, as the hull of them, as
@@ -73,51 +85,52 @@
   `slide3d`'s slope of prisms, all of whose tops are in one plane, a ball's hit at the seam of a
   cell's two triangles came from the rounded edge of either, with its normal turned by 3e-4 rad,
   on 1 scene of 1024 on 8 prisms, and through the support functions, before #134, by 2e-3 on 2.
-- Cast hits through support functions alone, with no ball to round by, as for a ball under an
-  uneven bevy scale or a custom curved shape, in 2D and 3D: the normal comes from the ray
-  cast's last separating line or plane, so at a curved contact it can be off by about the
-  square root of the cast's tolerance. The randomized suites sample no such shape.
+- Cast hits through support functions alone, with no ball to round by, as for a ball under an uneven
+  bevy scale or a custom curved shape, in 2D and 3D: the normal comes from the ray cast's last
+  separating line or plane, so at a curved contact it can be off by about the square root of the
+  cast's tolerance. The randomized suites sample no such shape, until
+  [the sliver faces](backlog/sliver-faces.md) put a game's own ball and capsule in them.
 - `penetrates` through EPA, for a ball under an uneven scale or a curved shape of the game's
   own, is off on the curve by about the square root of EPA's tolerance: up to 3e-3 rad in 2D.
   A ball could go as its center and radius, as the casts do.
-- A point or a ball against a turned box takes up to 1.3 times the formula's time (#70).
-  `toi` of a point takes 1.2 times in 2D, 4.9 ns against 4.1, and 1.3 in 3D, 11.3 against 8.8,
-  where it also checks whether the box turns and whether the velocity is at rest, and
-  `toi_and_exit` 1.25 times in 3D, 14.2 against 11.4 (#78). `penetrates` of a ball takes 1.24
-  times in 3D, 14.9 against 12.0: the center goes into the box's frame twice, for the overlap
-  test and for the way out, as LLVM doesn't share a value computed behind `local`'s branch on
-  whether the box turns. `collides` of two balls takes 1.23 times under `Transform2d`, 1.22 ns
-  against 0.99, and under `Transform3d`, 1.52 against 1.24 (#78). Taking the sign of the
-  velocity rather than its reciprocal in the slab test (#66) made 2D point–box `toi` under
-  `Transform2d` 0.35 ns slower, with the pairs in turn, and four other casts against turned
-  boxes as much faster.
-- `cast` of a point or a ball against a ball branches first on whether the point is in the
-  ball, for the normal it gives then, where `toi` picks its time by a select (#71): 2D
-  ball–ball `cast` takes 15.0 ns at `Vec2` and 15.8 under `Transform2d`, against the formula's
-  14.7 and 14.8, where `toi` takes 7.9 and 9.3.
-- 2D ball–box `cast` takes 1.1 times the formula's time, 18.9 ns against 17.2 at `Vec2` and
-  23.3 against 21.2 under `Transform2d`, and 2D ball–ball `penetrates` under `Transform2d` 1.13
-  times, 7.8 against 6.9 (#71).
-- 3D ball–box `toi_and_exit` takes 1.11 times the formula's time at `Vec3`, 36.8 ns against
-  33.1, and 1.18 under `Transform3d`, 45.5 against 38.6, and `cast` 1.05 under `Transform3d`,
-  39.0 against 37.2, where `toi` takes 0.89 and 0.96 times and `cast` 0.85 at `Vec3`, with the
-  capsules around the edges inline, as the formula has them (#139). An upright capsule's
-  `toi_and_exit` against a box takes the same path, 1.24 times the formula's, 40.1 against 32.3.
-- An upright 3D capsule's `toi` and `cast` against a box take 1.09 and 1.11 times the formula's
-  time at `Vec3`, 25.0 ns against 22.9 and 33.8 against 30.6 (#139), and against a segment 1.11
-  and 1.15, 25.0 against 22.6 and 29.6 against 25.8 (#141). Finding its form takes about 0.5 ns of
-  that: with no test of whether it is one point or lies along an axis, `toi` against a box took
-  24.8, to 25.3. Not the test of whether the path starts in the rounded box, which the formula
-  doesn't have: without it, `toi` took 30.7. Nor a capsule's own formula against a segment along
-  its axis, as a third of a level's segments lie: by it, the casts took 1.10 to 1.16 times as
-  long, as the branch on which splits the pairs by chance (ninth review).
-- A 2D capsule at `Vec2` is still slower than the formula (#152): `collides` takes 2.3 to 4.2
-  times the formula's time, 4.3 ns against a box, to 1.4, `penetrates` 1.2 to 1.8, `cast` 1.33 to 1.74,
-  `toi` against a box and a segment 1.32 and 1.38, and `toi_and_exit` 1.10 to 1.26. Inlined,
-  `collides` took as long: its time is the capsule's form, the tests of whether it is one point
-  and lies along an axis, and a box whose turn LLVM doesn't know after them. `llvm-mca` puts its
-  loop at 11.4 cycles a pass, to the formula's 5.7, where they take 22 and 7, which a machine with
-  branch counters could explain. A capsule's `toi` against a segment took 0.97 times its time,
+- A point or a ball against a turned box takes up to 1.4 times the formula's time (#70). `toi` of a
+  point takes 1.24 times in 2D, 5.9 ns against 4.8, and 1.41 in 3D, 14.6 against 10.3, where it also
+  checks whether the box turns and whether the velocity is at rest, and `toi_and_exit` 1.26 times in
+  3D, 17.2 against 13.6 (#78). `penetrates` of a ball takes 1.23 times in 3D, 17.4 against 14.2: the
+  center goes into the box's frame twice, for the overlap test and for the way out, as LLVM doesn't
+  share a value computed behind `local`'s branch on whether the box turns. `collides` of two balls
+  takes 1.19 times under `Transform2d`, 1.76 ns against 1.48, and 1.27 under `Transform3d`, 2.10
+  against 1.65 (#78, twelfth review). Taking the sign of the velocity rather than its reciprocal in
+  the slab test (#66) made 2D point–box `toi` under `Transform2d` 0.35 ns slower, with the pairs in
+  turn, and four other casts against turned boxes as much faster.
+- 2D ball–box `cast` under `Transform2d` takes 1.11 times the formula's time, 25.2 ns against 22.7,
+  where at `Vec2` it takes 1.03, and 2D ball–ball `penetrates` under `Transform2d` 1.13 times, 9.4
+  against 8.3 (#71, twelfth review).
+- 3D ball–box `toi_and_exit` takes 1.20 times the formula's time, at `Vec3`, 41.8 ns against 35.0,
+  and under `Transform3d`, 51.2 against 42.8, where `toi` takes 0.95 and 0.96 times and `cast` 0.82
+  and 0.97, with the capsules around the edges inline, as the formula has them (#139). An upright
+  capsule's `toi_and_exit` against a box takes the same path, 1.30 times the formula's, 44.5 against
+  34.2 (twelfth review).
+- An upright 3D capsule's `toi` against a box takes 1.15 times the formula's time at `Vec3`, 27.5 ns
+  against 24.0, where its `cast` takes 1.01, and against a segment its `toi` and `cast` take 1.22
+  and 1.11, 29.1 against 23.9 and 34.4 against 30.8 (#139, #141, twelfth review). Finding its form
+  took about 0.5 ns of that: with no test of whether it is one point or lies along an axis, `toi`
+  against a box took 24.8, to 25.3. Not the test of whether the path starts in the rounded box,
+  which the formula doesn't have: without it, `toi` took 30.7. Nor a capsule's own formula against a
+  segment along its axis, as a third of a level's segments lie: by it, the casts took 1.10 to 1.16
+  times as long, as the branch on which splits the pairs by chance (ninth review).
+- An upright 3D capsule's `collides` and `penetrates` at `Vec3` take 1.5 to 3.7 times the formula's
+  time, `collides` 6.8 ns against a box, to 2.7, and `penetrates` 20.9 against a segment, to 5.7,
+  and a ball's against an upright capsule 1.61 and 1.25: each pair goes to `capsules::collides` and
+  `penetrates`, out of line, which find the forms again, where the casts take a capsule's pairs
+  inline since #139 (twelfth review).
+- A 2D capsule at `Vec2` is still slower than the formula (#152): `collides` takes 3.3 to 4.5 times
+  the formula's time, 5.7 ns against a box, to 1.75, `penetrates` 1.18 to 1.88, `cast` 1.32 to 1.62,
+  `toi` against a box and a segment 1.35 and 1.40, and `toi_and_exit` 1.09 to 1.36 (twelfth review).
+  Inlined, `collides` took as long: its time is the capsule's form, the tests of whether it is one
+  point and lies along an axis, and a box whose turn LLVM doesn't know after them. `llvm-mca` puts
+  its loop at 11.4 cycles a pass, to the formula's 5.7, where they take 22 and 7, which a machine
+  with branch counters could explain. A capsule's `toi` against a segment took 0.97 times its time,
   where against a box 0.74.
 - A capsule in a `Shape2d` or a game's enum takes the matches on the forms, as before #152, with
   its contact point a call: with a capsule's path in their casts, whose loops hold every pair's
@@ -135,61 +148,63 @@
   ball or a capsule against a box, as it takes the grown pair's `touch`, still branch. Time
   `queries2d` before a change to the basic pairs' path.
 - Through `Shape2d`, `Shape3d` or a game's enum, the basic pairs' `collides` is a call, which LLVM
-  leaves out of line: it takes 2.1 to 2.5 ns at `Vec2`, to their own types' 1.0 to 1.2, and 2.3
-  to 2.8 at `Vec3`, to 1.2 to 1.4, where LLVM picks the pair by jump tables (#115). So is 2D's
-  `penetrates`, which hands back its `Option<Vec2>` through memory, read across the stores: a
-  point's takes 6.1 ns against a ball, to 3.1. Inlined for those shapes alone, by an `if const` in
+  leaves out of line: it takes 3.3 to 3.6 ns at `Vec2`, to their own types' 1.2 to 1.7, and 3.2 to
+  4.1 at `Vec3`, to 1.4 to 2.5, where LLVM picks the pair by jump tables (#115, twelfth review). So
+  is 2D's `penetrates`, which hands back its `Option<Vec2>` through memory, read across the stores:
+  a point's takes 5.7 ns against a ball, to 3.9. Inlined for those shapes alone, by an `if const` in
   `Collider::collides`, they took 0.2 to 0.4 ns less, and it moved ten of the basic pairs' loops
   (#94).
-- Through `Shape2d`, 2D box–box `cast` under `Transform2d` takes 45.1 ns, to its own types' 34.7,
-  and point–box and box–box `toi` at `Vec2` 3.2, to 1.8 and 2.2; through `Shape3d`, 3D's casts of
-  a point take 1.2 to 1.5 times their own types' time, a call each (#94). 2D's casts have the
-  other pairs of `Shape2d`s inline, where 3D's hand them out of line: with them inline, a
-  `Shape3d`'s point–ball `toi` at `Vec3` took 7.5 ns, to 6.4 (#115).
-- A ball's `collides` against a 2D segment along an axis takes 2.2 ns at `Vec2`, to the formula's
-  1.3, where its other queries take less than the formula's: LLVM leaves it a call, with a copy
-  of the formula for each of the segment's boxes, and the segment's form is two ends about an
-  origin, as for a ray. Inlined, with the box known not to turn and no test of whether it lies
-  along an axis, it took 1.9. Under a `Transform2d`, turned, `collides` takes 8.5 to 2.4,
-  `penetrates` 14.6 to 8.9, and the casts up to 1.2 times the formula's time, `cast` 28.9 to
-  24.6 (#88).
-- A ray against a 2D segment is still slower than the formula in `toi`, 3.8 ns to 2.5 at `Vec2`
-  and 5.8 to 3.2 under `Transform2d`, and turned in `collides` and `penetrates`, 2.5 to 1.4: a
-  segment's form is two ends about an origin, where the formula's is a half vector about a
-  center, and under a turn, both ends turn, after a test of whether the turn is none. The test
-  of whether a cast is at rest costs 0.5 ns of `toi` (#86). Inlined, the cold path along the
-  segment's line, which takes its arguments in registers, took `toi` at `Vec2` to 3.64 ns, from
+- Through `Shape2d`, 2D box–box `cast` under `Transform2d` takes 52.4 ns, to its own types' 42.2,
+  and point–box and box–box `toi` at `Vec2` 4.4 and 4.3, to 2.4 and 2.7; through `Shape3d`, 3D's
+  casts of a point at `Vec3` take 1.28 to 1.47 times their own types' time, a call each (#94,
+  twelfth review). 2D's casts have the other pairs of `Shape2d`s inline, where 3D's hand them out of
+  line: with them inline, a `Shape3d`'s point–ball `toi` at `Vec3` took 7.5 ns, to 6.4 (#115).
+- A ball's `collides` against a 2D segment along an axis takes 2.9 ns at `Vec2`, to the formula's
+  1.8, where its other queries take 0.89 to 1.02 times the formula's time: LLVM leaves it a call,
+  with a copy of the formula for each of the segment's boxes, and the segment's form is two ends
+  about an origin, as for a ray. Inlined, with the box known not to turn and no test of whether it
+  lies along an axis, it took 1.9, to 2.2. Under a `Transform2d`, turned, `collides` takes 11.0 to
+  2.9, `penetrates` 17.9 to 9.6, and the casts 1.25 to 1.35 times the formula's time, `toi_and_exit`
+  35.5 to 26.4 (#88, twelfth review).
+- A ray against a 2D segment is still slower than the formula in `toi`, 4.9 ns to 3.1 at `Vec2` and
+  7.5 to 3.9 under `Transform2d`, and turned in the others, `collides` 3.6 to 2.3 and `cast` 18.8 to
+  15.0 (twelfth review): a segment's form is two ends about an origin, where the formula's is a half
+  vector about a center, and under a turn, both ends turn, after a test of whether the turn is none.
+  The test of whether a cast is at rest costs 0.5 ns of `toi` (#86). Inlined, the cold path along
+  the segment's line, which takes its arguments in registers, took `toi` at `Vec2` to 3.64 ns, from
   3.87, `toi_and_exit` to 3.64, from 4.07, and `cast` to 9.35, from 9.93 (fourth review).
-- A ball against a turned 3D segment takes 2.6 to 4.9 times the formula's time, `collides` 38.3 ns
-  to 7.8 (#85) and `toi` 59.4 to 22.6, where along an axis at `Vec3` it takes 4.7 and 15.8, to 3.7
-  and 18.0 (#141): a segment along none of its frame's axes is a box turned by a quaternion of its
-  own (#77).
-- A ball's casts against a turned 3D capsule take 1.29 to 1.38 times the formula's time under
-  `Transform3d`, `toi` 38.7 ns to 30.0, where at `Vec3`, upright, they take 1.01 to 1.13, and two
-  upright capsules' `toi_and_exit` 1.34 at `Vec3`, 41.9 to 31.2, where their `toi` and `cast` take
-  1.11 to 1.16 (#141). Their loop holds the box's rounded edges, which two upright capsules never
-  reach: with `rounded_edges_touch` and `rounded_edges_exit` out of line, their `toi_and_exit` took
-  39.5 ns, to 42.0, and `toi` 28.0, to 29.4, but a ball's casts against a box up to 1.07 times as
-  long (ninth review).
+- A ball against a turned 3D segment takes 2.4 to 5.4 times the formula's time, `collides` 52.1 ns
+  to 9.7 and `toi` 67.2 to 26.9, where along an axis at `Vec3` it takes 6.2 and 17.5, to 4.3 and
+  19.7 (#85, #141, twelfth review): a segment along none of its frame's axes is a box turned by a
+  quaternion of its own (#77).
+- A ball's casts against a turned 3D capsule take 1.23 to 1.35 times the formula's time under
+  `Transform3d`, `toi` 43.8 ns to 35.5, where at `Vec3`, upright, they take 0.96 to 1.11, and two
+  upright capsules' `toi_and_exit` 1.27 at `Vec3`, 43.6 to 34.3, where their `toi` and `cast` take
+  1.10 and 1.11 (#141, twelfth review). Their loop holds the box's rounded edges, which two upright
+  capsules never reach: with `rounded_edges_touch` and `rounded_edges_exit` out of line, their
+  `toi_and_exit` took 39.5 ns, to 42.0, and `toi` 28.0, to 29.4, but a ball's casts against a box up
+  to 1.07 times as long (ninth review).
 - A box against a segment along an axis is still slower than the formula at positions, in
-  `collides`, 2.0 ns to 1.1 in 2D and 2.9 to 1.4 in 3D, and `toi`, 5.4 to 2.1 and 6.1 to 3.4, and
-  3D's `penetrates`, 4.8 to 3.3, where `cast` and `toi_and_exit` take no longer than the formula:
-  the formula takes a box's center and half size, where the queries find them from the segment's
-  ends, and test whether it lies along an axis and whether the box turns (#87).
-- A box against a segment along no axis, or turned, takes the polygons' separating axis test, out
-  of line: under `Transform2d`, `collides` takes 30.7 ns and `toi` 84.7, and under `Transform3d`
-  34.9 and 78.0, against 2.0 and 5.4, and 2.9 and 6.1, along an axis at positions. In 2D they
-  take up to 1.3 ns longer than before #87, for its test. A test of their own, as two turned
+  `collides`, 3.0 ns to 1.3 in 2D and 3.8 to 2.1 in 3D, and `toi`, 6.9 to 2.8 and 7.5 to 3.9, and
+  3D's `penetrates`, 6.3 to 4.4, and in 3D's `cast` and `toi_and_exit`, 1.15 and 1.16 times the
+  formula's time, where 2D's take 0.86 and 0.73 (twelfth review): the formula takes a box's center
+  and half size, where the queries find them from the segment's ends, and test whether it lies along
+  an axis and whether the box turns (#87).
+- A box against a segment along no axis, or turned, takes the polygons' separating axis test, out of
+  line: under `Transform2d`, `collides` takes 35.0 ns and `toi` 94.9, and under `Transform3d` 40.3
+  and 89.4, against 3.0 and 6.9, and 3.8 and 7.5, along an axis at positions (twelfth review). In 2D
+  they take up to 1.3 ns longer than before #87, for its test. A test of their own, as two turned
   boxes have (#72, #67), could give them a formula.
-- A 2D capsule against a shape turned another way, or a polygon, casts through support
-  functions (#76): against a box, `toi` takes 319 ns and `cast` 604, against parry's 652 and
-  654, against a capsule 302 and 532, against 973 and 944, and against a segment 299 and 461,
-  against 527 and 534 (#154). `collides` and `penetrates` take the separating axis test, 70 and 134 ns
-  against a box (#85). A sweep of the capsule's segment, as 3D's casts against a box (#161) and a
-  segment or a capsule (#165) take, would give the casts one: in 2D, two segments are nearest at
-  an end of one, so it is the ends' balls against the shape and the shape's corners against the
-  capsule's side, with no term for the sides. No game of the owner's turns a capsule in 2D: the
-  playground's platformer stands its capsule upright, on tiles that don't turn (eleventh review).
+- A 2D capsule against a shape turned another way, or a polygon, casts through support functions
+  (#76): against a box, `toi` takes 149 ns, `cast` 425 and `toi_and_exit` 269, against parry's 800,
+  802 and 1287, against a capsule 136, 373 and 251, against 1189, 1200 and 1910, and against a
+  segment 160, 319 and 250, against 670, 672 and 1097 (#177). `collides` and `penetrates` take the
+  separating axis test, 75 and 166 ns against a box (twelfth review). A sweep of the capsule's
+  segment, as 3D's casts against a box (#161) and a segment or a capsule (#165) take, would give the
+  casts one: in 2D, two segments are nearest at an end of one, so it is the ends' balls against the
+  shape and the shape's corners against the capsule's side, with no term for the sides. No game of
+  the owner's turns a capsule in 2D: the playground's platformer stands its capsule upright, on
+  tiles that don't turn (eleventh review).
 - A capsule's cast onto a polyhedron's face takes the point as the middle of the part of its
   segment within a rounding of the polyhedron's size of the face's plane (#134, #159): an upright
   capsule landing on a prism 100 wide, sloped at 30°, has its point 2.9e-4 up the slope from the
@@ -204,10 +219,11 @@
 - Two 3D segments that are parallel, or that move in the plane of both, cast through support
   functions (#75): as rods end to end, or a plank that falls flat onto a floor, they hit within
   1e-5 of the time. A point along a segment's line has a formula of its own.
-- A 3D box's `move_and_slide` on one tile takes 86 ns, to 81 before #136, as it still does (ninth
-  review), as LLVM laid out the move's loop otherwise, though a box's path hardly ever comes beside a tile's edge: on 16 tiles it
-  takes 0.98 times its time. The other ways of keeping the obstacles beside edges that #136 tried
-  took the capsule's loop back to 520 ns on 16 tiles, to 320.
+- A 3D box's `move_and_slide` on one tile took 86 ns, to 81 before #136 (ninth review), as LLVM laid
+  out the move's loop otherwise, though a box's path hardly ever comes beside a tile's edge: on 16
+  tiles it took 0.98 times its time. On the server's Zen 2 it takes 95 ns, and 317 on 16 tiles
+  (twelfth review). The other ways of keeping the obstacles beside edges that #136 tried took the
+  capsule's loop back to 520 ns on 16 tiles, to 320, where it takes 399 on the server.
 - A box's `move_and_slide` against a polyhedron goes through the support functions, as a box grown
   by the skin is rounded, where its queries take the separating axis test (#121), and a point's,
   a ball's and a capsule's the polyhedron's test of their cores (#134).
@@ -249,6 +265,7 @@
 
 ## Done
 
+- The twelfth review, of the API and what #168 to #179 chose: nothing a game sees changed since 0.7.23, and 0.8.0 isn't due; both randomized suites pass whole at 1000 times the cases; a game's own curved shapes need no term for their support points' rounding from far away, but in 3D a sliver's normal brings a few in 2000 casts early by twice the slack, and 2D's `toi_and_exit` without the wrapper #177 kept takes point–box and box–box 0.39 times as long, both under Now; `CLAUDE.md`'s Benchmarks notes are cut to rules, four rules #179 had dropped are back, and Later's timings are taken again on the server
 - `CLAUDE.md` down to the rules: its Design notes, 127 KB of the 140 that every session read whole before it started, are 26 KB, each cut to what it leaves a change, what to keep and what not to try again, with its pull request for the numbers, and the file is 39 KB
 - Released 0.7.27 on crates.io, which breaks nothing: `toi`, `cast` and `toi_and_exit` through the support functions cast the entry from now on, from one side, and two rocks' take 0.42, 0.49 to 0.50 and 0.65 to 0.66 times their time on 0.7.26, and a 2D capsule's against a shape turned another way 0.37 to 0.42, 0.55 to 0.60 and 0.65 to 0.70 (#177)
 - `toi`, `cast` and `toi_and_exit` through the support functions cast the entry from now on, from one side, which hits at once where the shapes overlap, and work out the contact only for `cast`: two rocks' `toi` takes 0.42 times its time, `cast` 0.49 to 0.50 and `toi_and_exit` 0.65 to 0.66, and a 2D capsule's against a shape turned another way 0.37 to 0.42, 0.55 to 0.59 and 0.65 to 0.70
@@ -258,4 +275,3 @@
 - Released 0.7.25 on crates.io, which breaks nothing: `Poly3d::new` takes 10.7 µs for 6 points, from 21.3 on 0.7.24, and 14.5 s for 100,000, from 40 (#171)
 - `Poly3d::new` finds each face's and edge's direction once by comparing it with those before while there are at most 64, and by a hash past that, and the faces' bends pair by pair up to 512 faces: 100,000 points on a sphere take 14.5 s, from 40, and 6 points 10.7 µs, from 21.3, as #168's grid of bends had doubled a small hull's time
 - `segments_way_out` stays forced inline: built at 0.7.24, a capsule's `cast` against a turned 3D box takes 194.8 ns forced and 194.4 not, where the eleventh review timed 229, and not forced, a capsule's `collides` and `penetrates` against a segment take 1.05 times as long
-- Released 0.7.24 on crates.io, which breaks nothing: a ball's and a capsule's casts against a polyhedron hit it from far away as from nearby, and beside two faces nearly in one plane or parallel, and two 2D segments' casts take their four crossings along one line (#168)
