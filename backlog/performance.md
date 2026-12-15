@@ -24,15 +24,6 @@ up.
   before #163, by the start's branch to the way out of a turned box, which it never takes: about
   5 ns a move, and nothing on 4 and 16 tiles. Computing the capsule's segment through the box's
   rotation, so that nothing of the branch is the same for every obstacle, made it worse.
-- Through the ray cast, `toi` and `cast` still look for the exit, though Design has a query
-  compute only what it answers: `sweep` casts from both sides, over all of time, as the casts
-  before #49 needed, and `toi` drops the exit. A hit from outside needs the entry alone. The
-  exit, or an overlap test, is needed only when the entry is in the past, to tell shapes that
-  overlap now from shapes left behind. That is a 2D ball against a polygon, and any shape
-  without a formula, as a ball under an uneven scale or a shape of the game's own (API review,
-  #57). In `polyhedra3d` (#120), two rocks' `toi` takes as long as their `toi_and_exit`, 1.48 µs
-  at `Vec3` (#154), 3.0 times parry's 0.50: since #121, the other flat shapes' pairs with a polyhedron
-  take the separating axis test, but for two of more than about 7 vertices each.
 - Two polyhedra of more than about 7 vertices each, as two rocks, go through the support
   functions: the separating axis test takes every pair of an edge direction of each, about 2200
   for two rocks, tests whether their arcs cross on the sphere of directions, as about 80 do, and

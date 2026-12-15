@@ -397,46 +397,29 @@ macro_rules! far_test {
     };
 }
 
-/// `far_exact_pairs!(test!(args,))` is `test!(args, [A-B, ...])` with every ordered pair that a
-/// formula, a separating axis test or a sweep takes, but a point and a segment, or two points,
-/// which meet only where one's path crosses the other, so that no path through goes deeper than a
-/// rounding.
-macro_rules! far_exact_pairs {
+/// `far_pairs!(test!(args,))` is `test!(args, [A-B, ...])` with every ordered pair but a point
+/// and a segment, or two points, which meet only where one's path crosses the other, so that no
+/// path through goes deeper than a rounding.
+macro_rules! far_pairs {
     ($test:ident!($($args:tt)*)) => {
         $test!($($args)* [
             Point-Ball, Point-Box2d, Point-Poly2d, Point-Capsule, Point-Shape2d, Ball-Point,
-            Ball-Ball, Ball-Box2d, Ball-Segment, Ball-Capsule, Ball-Shape2d, Box2d-Point,
-            Box2d-Ball, Box2d-Box2d, Box2d-Poly2d, Box2d-Segment, Capsule-Point, Capsule-Ball,
-            Poly2d-Point, Poly2d-Box2d, Poly2d-Poly2d, Poly2d-Segment, Segment-Ball, Segment-Box2d,
-            Segment-Poly2d, Segment-Segment, Shape2d-Point, Shape2d-Ball
-        ]);
-    };
-}
-
-/// The pairs that may go through the support functions, which have no formula and no separating
-/// axis test: a ball's against a polygon, and a capsule's against a shape turned another way, or a
-/// polygon.
-macro_rules! far_support_pairs {
-    ($test:ident!($($args:tt)*)) => {
-        $test!($($args)* [
-            Ball-Poly2d, Box2d-Capsule, Box2d-Shape2d, Capsule-Box2d, Capsule-Poly2d,
-            Capsule-Segment, Capsule-Capsule, Capsule-Shape2d, Poly2d-Ball, Poly2d-Capsule,
-            Poly2d-Shape2d, Segment-Capsule, Segment-Shape2d, Shape2d-Box2d, Shape2d-Poly2d,
-            Shape2d-Segment, Shape2d-Capsule, Shape2d-Shape2d
+            Ball-Ball, Ball-Box2d, Ball-Poly2d, Ball-Segment, Ball-Capsule, Ball-Shape2d,
+            Box2d-Point, Box2d-Ball, Box2d-Box2d, Box2d-Poly2d, Box2d-Segment, Box2d-Capsule,
+            Box2d-Shape2d, Poly2d-Point, Poly2d-Ball, Poly2d-Box2d, Poly2d-Poly2d, Poly2d-Segment,
+            Poly2d-Capsule, Poly2d-Shape2d, Segment-Ball, Segment-Box2d, Segment-Poly2d,
+            Segment-Segment, Segment-Capsule, Segment-Shape2d, Capsule-Point, Capsule-Ball,
+            Capsule-Box2d, Capsule-Poly2d, Capsule-Segment, Capsule-Capsule, Capsule-Shape2d,
+            Shape2d-Point, Shape2d-Ball, Shape2d-Box2d, Shape2d-Poly2d, Shape2d-Segment,
+            Shape2d-Capsule, Shape2d-Shape2d
         ]);
     };
 }
 
 mod far {
     use super::*;
-    far_exact_pairs!(far_test!(vec2 @ Vec2, Config::BASE, Slack::EXACT,));
-    far_exact_pairs!(far_test!(transform2d @ Transform2d, Config::BASE, Slack::EXACT,));
-    far_support_pairs!(far_test!(
-        vec2_through_support_functions @ Vec2, Config::BASE, Slack::SUPPORT,
-    ));
-    far_support_pairs!(far_test!(
-        transform2d_through_support_functions @ Transform2d, Config::BASE, Slack::SUPPORT,
-    ));
+    far_pairs!(far_test!(vec2 @ Vec2, Config::BASE, Slack::EXACT,));
+    far_pairs!(far_test!(transform2d @ Transform2d, Config::BASE, Slack::EXACT,));
 }
 
 /// `bounding_box_test!(name @ T, config)` checks the bounding box of every shape the checks

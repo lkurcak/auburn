@@ -405,18 +405,12 @@ pub struct Slack {
 }
 
 impl Slack {
-    /// A formula's, a separating axis test's or a sweep's, which are exact but for rounding, and
-    /// for the sweeps' tolerance in their ties, 1e-5 of the shapes' size, which can be up to twice
-    /// as far as they reach together.
+    /// Every pair's, as each is exact but for rounding, and for a tolerance of 1e-5 of a size: a
+    /// sweep's in its ties, of the shapes', and the ray cast's through the support functions, of
+    /// the set of the moves that put one shape onto the other, which can be up to twice as far as
+    /// the two reach together.
     pub const EXACT: Self = Self {
         roundings: 8.0,
-        of_size: 2e-5,
-    };
-    /// The support functions', whose ray cast stops within 16 roundings of how far it came, or
-    /// within 1e-5 of the size of the set of the moves that put one shape onto the other, which
-    /// is up to twice as large as the two reach together.
-    pub const SUPPORT: Self = Self {
-        roundings: 24.0,
         of_size: 2e-5,
     };
 }
