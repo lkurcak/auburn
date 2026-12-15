@@ -128,7 +128,7 @@ where
     };
     match entry_and_exit {
         Some(entry_and_exit) => entry_and_exit,
-        None => from_span::toi_and_exit(support_span(a, b, &x, &y, vel)),
+        None => support_span(a, b, &x, &y, vel),
     }
 }
 
@@ -149,7 +149,7 @@ where
     let (x, y) = (Form::of(&a), Form::of(&b));
     match entry_and_exit(&x, &y, vel) {
         Some(entry_and_exit) => entry_and_exit,
-        None => from_span::toi_and_exit(support_span(&a, &b, &x, &y, vel)),
+        None => support_span(&a, &b, &x, &y, vel),
     }
 }
 
