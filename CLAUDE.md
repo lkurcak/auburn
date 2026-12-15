@@ -1295,6 +1295,11 @@ Casts through the support functions, from now on (agent, 15 Dec 2026):
 - 3D's `grown_support_hit` calls the move's cast through the support functions out of line,
   `grown_cores_hit`: inlined, LLVM made the polyhedra's sweep beside it otherwise, and a ball's
   move on 8 and 32 prisms took 1.02 and 1.03 times `main`'s time, where it takes 0.99 to 1.00.
+- 3D's `span_by_cores` and `toi_of_cores`, a capsule's casts through the support functions, are
+  out of line: with one caller each, LLVM inlined them into `toi_and_exit_by_cores` and
+  `toi_by_cores`, and the sweeps beside them, against a turned box, segment or capsule, took up
+  to 1.06 times as long. They take 0.98 to 1.01, and a capsule's `cast` against a turned segment
+  165 ns, to 207 on `main`, as #165 timed it.
 - 2D's `toi_and_exit` keeps `from_span::toi_and_exit` around the span, though the span needs no
   cut: without it, ten of `queries2d`'s basic pairs' loops moved. `toi`'s own path, `support_toi`,
   moved box–box's and ball–box's under `Transform2d`, by a jump and an order, which time as

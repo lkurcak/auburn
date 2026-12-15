@@ -323,6 +323,11 @@ where
 /// [`is_pair`] that isn't a [`RoundedPair`]: through the support functions of the colliders'
 /// cores, but at rest, where it takes `collides`' answer, if the pair has a formula for it. From
 /// when to when, or `None` if never.
+///
+/// Out of line, as [`toi_of_cores`] is: with one caller each, LLVM inlined them, and the sweeps
+/// beside them in [`toi_and_exit_by_cores`] and [`toi_by_cores`] took up to 1.06 times as long,
+/// though they never reach them.
+#[inline(never)]
 fn span_by_cores<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
     b: &Collider<'_, S2, T2>,
@@ -346,6 +351,7 @@ where
 
 /// [`span_by_cores`]' entry, with no exit: when `a`, moving at `vel`, first touches `b` from now
 /// on.
+#[inline(never)]
 fn toi_of_cores<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
     b: &Collider<'_, S2, T2>,
