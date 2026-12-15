@@ -355,43 +355,26 @@ macro_rules! far_test {
     };
 }
 
-/// `far_exact_pairs!(test!(args,))` is `test!(args, [A-B, ...])` with every ordered pair that a
-/// formula, a separating axis test or a sweep takes, but a point and a segment, or two of either,
-/// which meet only where one's path crosses the other, so that no path through goes deeper than a
-/// rounding.
-macro_rules! far_exact_pairs {
+/// `far_pairs!(test!(args,))` is `test!(args, [A-B, ...])` with every ordered pair but a point
+/// and a segment, or two of either, which meet only where one's path crosses the other, so that no
+/// path through goes deeper than a rounding.
+macro_rules! far_pairs {
     ($test:ident!($($args:tt)*)) => {
         $test!($($args)* [
-            Point-Ball, Point-Box3d, Point-Capsule, Point-Poly3d, Ball-Point, Ball-Ball,
-            Ball-Box3d, Ball-Segment, Ball-Capsule, Ball-Poly3d, Box3d-Point, Box3d-Ball,
-            Box3d-Box3d, Box3d-Segment, Box3d-Capsule, Box3d-Poly3d, Segment-Ball, Segment-Box3d,
+            Point-Ball, Point-Box3d, Point-Capsule, Point-Poly3d, Ball-Point, Ball-Ball, Ball-Box3d,
+            Ball-Segment, Ball-Capsule, Ball-Poly3d, Box3d-Point, Box3d-Ball, Box3d-Box3d,
+            Box3d-Segment, Box3d-Capsule, Box3d-Poly3d, Segment-Ball, Segment-Box3d,
             Segment-Capsule, Segment-Poly3d, Capsule-Point, Capsule-Ball, Capsule-Box3d,
             Capsule-Segment, Capsule-Capsule, Capsule-Poly3d, Poly3d-Point, Poly3d-Ball,
-            Poly3d-Box3d, Poly3d-Segment, Poly3d-Capsule
-        ]);
-    };
-}
-
-/// The pairs that may go through the support functions, which have no formula and no separating
-/// axis test: two polyhedra with more pairs of edges than the test takes.
-macro_rules! far_support_pairs {
-    ($test:ident!($($args:tt)*)) => {
-        $test!($($args)* [
-            Poly3d-Poly3d
+            Poly3d-Box3d, Poly3d-Segment, Poly3d-Capsule, Poly3d-Poly3d
         ]);
     };
 }
 
 mod far {
     use super::*;
-    far_exact_pairs!(far_test!(vec3 @ Vec3, Config::BASE, Slack::EXACT,));
-    far_exact_pairs!(far_test!(transform3d @ Transform3d, Config::BASE, Slack::EXACT,));
-    far_support_pairs!(far_test!(
-        vec3_through_support_functions @ Vec3, Config::BASE, Slack::SUPPORT,
-    ));
-    far_support_pairs!(far_test!(
-        transform3d_through_support_functions @ Transform3d, Config::BASE, Slack::SUPPORT,
-    ));
+    far_pairs!(far_test!(vec3 @ Vec3, Config::BASE, Slack::EXACT,));
+    far_pairs!(far_test!(transform3d @ Transform3d, Config::BASE, Slack::EXACT,));
 }
 
 /// `bounding_box_test!(name @ T, config)` checks the bounding box of every shape the checks

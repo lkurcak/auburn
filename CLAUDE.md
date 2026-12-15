@@ -1241,6 +1241,39 @@ A hull's features, few and many (agent, 14 Dec 2026, #171):
   10.7, and by comparison alone, one of 100,000 took 40 s, where it takes 14.5. What is left is
   each face's reach, by `span` over every vertex (Later).
 
+Casts through the support functions from far away (agent, 15 Dec 2026):
+
+- `sweep` measures the set of the moves that put `a` onto `b` from the middle of where the path's
+  line is in the set's slab across it, which the two support points it takes for the slab give,
+  and takes its times from there. The cores are measured from `b`'s origin, so the set's points
+  and the ray's were about as far from there as the shape started, and the ray cast stops once
+  it is within 16 roundings of its coordinates of the set: up to that, over the cosine of the
+  angle the path meets the set at, early. From 1e5 away, a 2D segment's cast against a capsule
+  came 1.35 early, 113 roundings (eleventh review). A point less the middle rounds by a rounding
+  of the difference, about the set's size, so each is as precise as the support function gave it.
+- The randomized suites' `far` tests hold every pair to one slack, 8 roundings of how far it came
+  and 2e-5 of how far the shapes reach together, and `Slack::SUPPORT`, 24 roundings, went. Past
+  that size's term, at 1000 times the cases, the pairs through the support functions come within
+  3.3 roundings in 2D and 4.3 in 3D, where on `main` they came within 17.7 and 16.0 at 100 times,
+  and the other pairs within 3.4 and 5.5.
+- The middle of the slab, not where the path enters a ball around `b`, as the backlog had it: the
+  slab's two support points are there already, and only a path that comes near the set needs the
+  precision, whose coordinates are then about the set's size from the slab's middle.
+- The tolerance has no term for the support points' own rounding where the cores are, of about
+  how far the shape started: a curved shape's support function, as an ellipsoid's, gives a new
+  point, rounded there, for each direction, but the ray cast stops on the hull of the points it
+  has found, which their rounding doesn't change. Of 12,000 slanted casts of a point at an
+  ellipsoid from 1e3 to 1e6 away, none missed, and each came within 2.5 roundings along its path,
+  to `main`'s 20.5. With 4 roundings of how far as such a term, a ball's slanted casts at a cube's
+  edges and corners came within 4.7 roundings in depth, and come within 1.6 without, to `main`'s
+  16.3.
+- Each ray cast starts from the support point that the sweep found for the slab, where it found
+  it again. So two rocks' casts in `polyhedra3d` take 0.92 to 0.95 times `main`'s time, each the
+  best of two runs in turn with `main`'s, where measured from the middle and found again they took
+  1.01 to 1.04 times, for a subtraction more a support point. `segments2d`'s capsules turned
+  another way take 0.98 to 1.01 times as long, and `segments3d`'s, whose sweeps take no ray cast,
+  0.99 to 1.01.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 

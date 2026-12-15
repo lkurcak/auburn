@@ -23,8 +23,9 @@ const RAY_CAST_MAX_ITERATIONS: usize = 64;
 /// A ray cast hits once it is no further from the entry than this fraction of the set's size,
 /// as far as it can tell from the distance to the set and the angle the ray meets it at.
 const RELATIVE_TOLERANCE: f32 = 1e-5;
-/// Far from the origin, rounding in the support points' coordinates outweighs that, so a ray
-/// cast also hits within this many units of f32 precision of those coordinates.
+/// Rounding in the coordinates of the set's points and the ray's can outweigh that, so a ray cast
+/// also hits within this many units of f32 precision of them. [`sweep`] measures them from near
+/// the set, so that they are about its size, however far the shape starts.
 const ROUNDING_TOLERANCE: f32 = 16.0 * f32::EPSILON;
 /// A ray cast that rounding keeps from getting any closer hits if it is this close, as a
 /// fraction of the set's size.
@@ -99,18 +100,34 @@ where
 {
     let support = |dir: Vec2| Point::of(&support_a, &support_b, dir);
     let radius = radii.sum();
-    // Along `dir`, the set spans [lo, hi], so the line can only be in it there.
-    let lo = support(-dir).at.dot(dir) - radius;
-    let hi = support(dir).at.dot(dir) + radius;
-    let cast = |dir, from, to| first_along(support, radii, dir, from, to, hi - lo);
-    let entry = cast(dir, lo, hi)?;
+    let (back, front) = (support(-dir), support(dir));
+    // The ray casts measure the set from `start`, the middle of where the line along `dir` is in
+    // the set's slab across it, and take their times from there, so that their coordinates are
+    // about the set's size, however far the shape starts. Measured from the shape, as they were,
+    // they were about how far, and the ray cast stopped once within 16 roundings of them of the
+    // set, that over the cosine of the angle the path meets it at along the path: from 1e5 away,
+    // a segment's cast against a capsule came 1.35 early, in 2D. A point less `start` rounds by a
+    // rounding of the difference, so each is as precise as the support function gave it.
+    let middle = 0.5 * (back.at.dot(dir) + front.at.dot(dir));
+    let start = middle * dir;
+    let support = |dir: Vec2| support(dir).from(start);
+    let (back, front) = (back.from(start), front.from(start));
+    // Along `dir`, the set spans [lo, hi] from `start`, so the line can only be in it there.
+    let lo = back.at.dot(dir) - radius;
+    let hi = front.at.dot(dir) + radius;
+    let cast = |dir, first, from, to| first_along(support, first, radii, dir, from, to, hi - lo);
+    let entry = cast(dir, back, lo, hi)?;
     // Rounding can make the other side miss a graze, which enters and exits at once.
-    let exit = cast(-dir, -hi, -lo).map_or(entry, |hit| RayHit { t: -hit.t, ..hit });
+    let exit = cast(-dir, front, -hi, -lo).map_or(entry, |hit| RayHit { t: -hit.t, ..hit });
     let exit = RayHit {
         t: exit.t.max(entry.t),
         ..exit
     };
-    Some((entry, exit))
+    let along = |hit: RayHit| RayHit {
+        t: middle + hit.t,
+        ..hit
+    };
+    Some((along(entry), along(exit)))
 }
 
 /// The point of the cores' Minkowski difference `b - a` nearest to the origin, as a point of
@@ -136,6 +153,14 @@ struct Point {
 }
 
 impl Point {
+    /// The point measured from `start`.
+    fn from(self, start: Vec2) -> Self {
+        Self {
+            at: self.at - start,
+            ..self
+        }
+    }
+
     /// The difference's support point along `dir`.
     fn of(support_a: impl Fn(Vec2) -> Vec2, support_b: impl Fn(Vec2) -> Vec2, dir: Vec2) -> Self {
         let on_b = support_b(dir);
@@ -149,9 +174,11 @@ impl Point {
 /// Where the ray `t * dir` first comes within `radius` of the convex set that `support`
 /// describes, for `t` in [`from`, `to`], or `None` if it doesn't. `dir` is a unit vector, and
 /// the rounded set lies beyond `from` along it: `from` is at most the least `p.dot(dir)` of a
-/// point `p` in it. `extent` is the rounded set's length along `dir`.
+/// point `p` in it. `extent` is the rounded set's length along `dir`, and `first` the set's
+/// support point along `-dir`.
 fn first_along(
     support: impl Fn(Vec2) -> Point,
+    first: Point,
     radii: Radii,
     dir: Vec2,
     from: f32,
@@ -161,7 +188,7 @@ fn first_along(
     let radius = radii.sum();
     let mut t = from;
     let mut x = t * dir;
-    let mut simplex = Simplex::new(support(-dir));
+    let mut simplex = Simplex::new(first);
     // Without rounding, the last line found to separate `x` from the set holds `x` once the
     // ray reaches it, so its normal is the set's there. At first, it is the line across `dir`
     // at `from`. With rounding, the normal is out from the set's nearest point: the ray stops
@@ -464,6 +491,51 @@ mod tests {
         let got = shape_cast(a, b, Vec2::new(2.0, 0.0));
         let s = 0.75f32.sqrt();
         assert!(near(got, ((2.0 - s) / 2.0, (4.0 + s) / 2.0)), "{got:?}");
+    }
+
+    /// From far away, a ball meets a square's rounded corner (far + 2, o) as it does nearby, in
+    /// [`ball_meets_corner`], within a few roundings of how far it came. The ray cast measured
+    /// the set from where the path starts, so its coordinates were about how far, and it stopped
+    /// as soon as it was within 16 roundings of them of the rounded corner, which it nears step
+    /// by step: up to 4.6 times this slack early, over the cosine of the angle it meets it at.
+    #[test]
+    fn ball_meets_corner_from_far_away() {
+        for far in [10.0f32, 1e3, 1e4, 1e5] {
+            for o in [0.25f32, 0.5, 0.625, 0.6875] {
+                let b = square(Vec2::new(far + 3.0, o + 1.0), 1.0);
+                let radii = Radii { a: 1.0, b: 0.0 };
+                let (entry, exit) = rounded_shape_cast(|_| Vec2::ZERO, b, radii, Vec2::X).unwrap();
+                let (far, o) = (f64::from(far), f64::from(o));
+                let s = (1.0 - o * o).sqrt();
+                let slack = 1e-4 + 4.0 * f64::from(f32::EPSILON) * far;
+                let off = |got: f32, want: f64| (f64::from(got) - want).abs() / slack;
+                let (entry_off, exit_off) = (off(entry, far + 2.0 - s), off(exit, far + 4.0 + s));
+                assert!(
+                    entry_off <= 1.0 && exit_off <= 1.0,
+                    "{far}, {o}: ({entry}, {exit}), off by {entry_off} and {exit_off} of the slack"
+                );
+            }
+        }
+    }
+
+    /// A curved shape, through its support function alone, hits from far away as well, though
+    /// each of its support points is a new one, rounded where it is: the ray cast stops on the hull
+    /// of those it has found.
+    #[test]
+    fn balls_meet_from_far_away() {
+        let s = 3.75f64.sqrt();
+        for far in [10.0f32, 1e3, 1e5] {
+            let (a, b) = (ball(Vec2::ZERO, 1.0), ball(Vec2::new(far, 0.5), 1.0));
+            let (entry, exit) = shape_cast(a, b, Vec2::X).unwrap();
+            let far = f64::from(far);
+            let slack = 1e-4 + 4.0 * f64::from(f32::EPSILON) * far;
+            let off = |got: f32, want: f64| (f64::from(got) - want).abs() / slack;
+            let (entry_off, exit_off) = (off(entry, far - s), off(exit, far + s));
+            assert!(
+                entry_off <= 1.0 && exit_off <= 1.0,
+                "{far}: ({entry}, {exit}), off by {entry_off} and {exit_off} of the slack"
+            );
+        }
     }
 
     #[test]
