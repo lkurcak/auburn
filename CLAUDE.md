@@ -210,7 +210,7 @@ Casts from far away (#162, #168, #174):
   each to one slack, 8 roundings of how far it came and 2e-5 of the shapes' reach, by the truth's
   depth, not the time along a normal. A path no deeper than twice the slack is too close to call.
 
-The ray cast and the casts through the support functions (#154, #177, #PR):
+The ray cast and the casts through the support functions (#154, #177, #183):
 
 - A step of the GJK ray cast that finds a new support point looks for the nearest part only among
   the faces with that point as a corner, and the inside of a triangle, never the face across from
@@ -219,7 +219,7 @@ The ray cast and the casts through the support functions (#154, #177, #PR):
 - A face's normal is taken at the corner across from its longest edge, by `face_normal`, so that
   it crosses the shortest: GJK's support points pile up near the touch, and on a capsule's side
   come from both of its ends, so the simplex has slivers, whose normal across their two long edges
-  put the ray's point on the wrong side of a face, and a cast 1.1e-4 early from 10 away (#PR).
+  put the ray's point on the wrong side of a face, and a cast 1.1e-4 early from 10 away (#183).
 - Each cast takes one ray, for the entry, forward from where the path enters the set's slab, or
   from now. Only `cast` works out the normal and the point from where it reached the set, and only
   `toi_and_exit` and the way out the exit. The three take the same entry, so their times agree to
@@ -455,7 +455,7 @@ The randomized suites' truth (#117, #126):
 - They sample a game's own ball and capsule, `Round` and `Pill`, by their support functions alone,
   as `a` against every shape, the casts under fewer transformations than the other pairs, as the
   support functions' cast is the same for every pair: no other check sampled a curved shape with
-  no radius to round by (#PR).
+  no radius to round by (#183).
 
 Neither glam nor bevy (#111):
 
