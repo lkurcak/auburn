@@ -82,6 +82,67 @@ fn parting_boxes() -> (Box3d, Transform3d, Box3d, Transform3d, Vec3) {
     (a, ta, b, tb, Vec3::new(-6.136_607_6, -0.0, 0.0))
 }
 
+/// A capsule of a game's own, with only a support function, so that its casts go through the
+/// support functions.
+struct Pill(Capsule);
+
+impl Shape for Pill {
+    fn support(&self, dir: Vec3) -> Vec3 {
+        let c = self.0;
+        let end = if dir.dot(c.b - c.a) >= 0.0 { c.b } else { c.a };
+        end + dir.normalize_or_zero() * c.radius
+    }
+}
+
+/// How far along `vel` a `Pill` of `capsule`, at `at`, enters `point` before the capsule's own
+/// formula has it.
+fn pill_early(capsule: Capsule, at: Vec3, point: Vec3, vel: Vec3) -> f32 {
+    let (b, toi) = (Point.at(&point), |t: Option<f32>| t.expect("they meet"));
+    let pill = toi(Pill(capsule).at(&at).toi(&b, vel));
+    (toi(capsule.at(&at).toi(&b, vel)) - pill) * vel.length()
+}
+
+/// GJK's support points pile up near the touch, and on a capsule's side come from both of its
+/// ends, so the ray cast's simplex had slivers, two points 0.02 apart and one 2 away: by the
+/// normal of a face at its far corner, across its two long edges, `f32` put the ray's point
+/// 1.5e-4 inside the face, where it was 2.3e-4 outside, and the cast entered 1.1e-4 early, from
+/// 10 away. Found by the randomized suites' `far` tests at 1000 times the cases, in a few casts
+/// of 2000, a game's own ball against a segment, or capsule against a point: the normal is now
+/// at the corner across from the longest edge.
+#[test]
+fn ray_cast_takes_a_slivers_normal_from_its_short_edge() {
+    let capsule = Capsule::new(
+        Vec3::new(-1.439_361_3, -0.407_367_3, -1.327_239_6),
+        Vec3::new(0.587_532, 1.349_674_5, 0.736_598_6),
+        1.613_835_1,
+    );
+    let early = pill_early(
+        capsule,
+        Vec3::new(-3.779_544_6, 4.211_438_7, 8.644_733),
+        Vec3::new(0.820_599_1, 1.068_251_6, 0.496_052_27),
+        Vec3::new(3.890_352_5, -2.797_631_3, -6.078_788),
+    );
+    assert!(early.abs() < 4e-5, "{early}");
+}
+
+/// The same, where the ray's point, 1.6e-4 from a sliver's plane, was 1.9e-5 from it by the
+/// normal at its far corner, within the ray cast's tolerance: it entered 8.2e-5 early.
+#[test]
+fn ray_cast_takes_a_slivers_distance_from_its_short_edge() {
+    let capsule = Capsule::new(
+        Vec3::new(-0.651_375_8, 0.185_630_89, -1.477_441_3),
+        Vec3::new(0.286_776_45, -0.832_335_23, 1.040_487),
+        0.747_825_86,
+    );
+    let early = pill_early(
+        capsule,
+        Vec3::new(-1.437_407_6, 12.691_003, -1.789_911_9),
+        Vec3::new(0.537_770_03, 2.609_394_6, -1.659_498_5),
+        Vec3::new(1.335_635_7, -6.041_072, 0.215_988_68),
+    );
+    assert!(early.abs() < 4e-5, "{early}");
+}
+
 /// Two boxes turned different ways went through the GJK ray cast, which stalled short of the set
 /// and took what it reached for the exit: 0.4796, 0.06 further along the path than where they
 /// part. They have the separating axis test now.

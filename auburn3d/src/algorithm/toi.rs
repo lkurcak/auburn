@@ -510,7 +510,7 @@ impl Simplex {
     fn on_triangle(&self, x: Vec3, corners: [usize; 3]) -> (f32, Vec3) {
         let [i, j, k] = corners;
         let [a, b, c] = corners.map(|i| self.points[i] - x);
-        let normal = (b - a).cross(c - a);
+        let normal = face_normal(a, b, c);
         let normal_squared = normal.length_squared();
         if normal_squared > 0.0 {
             // Seen along the normal, each corner's weight is the area of the triangle that `x`
@@ -609,7 +609,7 @@ impl Simplex {
         skip_first: bool,
     ) -> (Vec3, Self) {
         let [i, j, k] = corners;
-        let normal = (q[j] - q[i]).cross(q[k] - q[i]);
+        let normal = face_normal(q[i], q[j], q[k]);
         let normal_squared = normal.length_squared();
         // Seen along the normal, the origin is inside if it is on the inner side of every edge.
         let inside = normal_squared > 0.0
@@ -653,12 +653,30 @@ impl Simplex {
 /// `tolerance` of a face anyway, so its faces decide.
 fn contains_origin(q: [Vec3; 4], tolerance: f32) -> bool {
     FACES.iter().all(|&[i, j, k, l]| {
-        let normal = (q[j] - q[i]).cross(q[k] - q[i]);
+        let normal = face_normal(q[i], q[j], q[k]);
         let corner = normal.dot(q[l] - q[i]);
         let origin = normal.dot(-q[i]);
         corner.abs() > tolerance * normal.length()
             && (origin == 0.0 || (origin > 0.0) == (corner > 0.0))
     })
+}
+
+/// The normal of the triangle `a`, `b`, `c`, `(b - a) × (c - a)`, taken at the corner across
+/// from its longest edge, so that it crosses the two shorter: of a sliver, the short edge and a
+/// long one, and good to a rounding of the triangle's size. GJK's support points pile up near
+/// the touch, and on a capsule's side come from both of its ends, so the simplex has slivers, of
+/// two points 0.02 apart and one 2 away: taken at the far corner, across its two long edges,
+/// nearly parallel, `f32` put the ray's point 1.5e-4 inside a face that it was 2.3e-4 outside of.
+fn face_normal(a: Vec3, b: Vec3, c: Vec3) -> Vec3 {
+    let (ab, bc, ca) = (b - a, c - b, a - c);
+    let [across_c, across_a, across_b] = [ab, bc, ca].map(Vec3::length_squared);
+    if across_a >= across_b && across_a >= across_c {
+        ca.cross(ab)
+    } else if across_b >= across_c {
+        ab.cross(bc)
+    } else {
+        bc.cross(ca)
+    }
 }
 
 #[cfg(test)]
