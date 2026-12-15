@@ -3,9 +3,10 @@
 //! A shape `a` moving at `vel` overlaps a shape `b` at time `t` when `t * vel` is in the
 //! Minkowski difference `b - a`: the offsets by which `a` would have to move to touch `b`.
 //! That set is convex, so the times form one interval, where the line through the origin along
-//! `vel` crosses it. [`rounded_shape_cast`] finds both ends of it with a GJK ray cast
-//! (G. van den Bergen, "Ray Casting against General Convex Objects with Application to
-//! Continuous Collision Detection", 2004), one from each side.
+//! `vel` crosses it. [`Sweep`] finds its ends with a GJK ray cast (G. van den Bergen, "Ray
+//! Casting against General Convex Objects with Application to Continuous Collision Detection",
+//! 2004), one from each side: the entry from now on, which a ray cast from inside the set finds
+//! at once, and the exit only for a query that answers it.
 //!
 //! The pairs with a ball cast it as its center and its radius. The set is then the other
 //! shape's, rounded by that radius: the cast resolves a polytope exactly and steps onto the
@@ -25,7 +26,7 @@ const RAY_CAST_MAX_ITERATIONS: usize = 64;
 /// as far as it can tell from the distance to the set and the angle the ray meets it at.
 const RELATIVE_TOLERANCE: f32 = 1e-5;
 /// Rounding in the coordinates of the set's points and the ray's can outweigh that, so a ray cast
-/// also hits within this many units of f32 precision of them. [`sweep`] measures them from near
+/// also hits within this many units of f32 precision of them. [`Sweep`] measures them from near
 /// the set, so that they are about its size, however far the shape starts.
 const ROUNDING_TOLERANCE: f32 = 16.0 * f32::EPSILON;
 /// A ray cast that rounding keeps from getting any closer hits if it is this close, as a
@@ -47,12 +48,12 @@ impl Radii {
     }
 }
 
-/// When shape `a`, moving at `vel`, overlaps shape `b`, over all of time (touching counts):
-/// from when to when, or `None` if never.
+/// When shape `a`, moving at `vel`, overlaps shape `b` from now on (touching counts): from when
+/// to when, from 0 if they overlap now, or `None` if they don't from now on.
 ///
 /// Each shape is a core rounded by its radius in `radii`. `support_a` and `support_b` are the
 /// cores' support functions at time 0, in the same frame as `vel`. At rest, shapes that
-/// overlap do so for all of time, from −∞ to ∞.
+/// overlap now do so for ever, from 0 to ∞.
 pub(crate) fn rounded_shape_cast<F1, F2>(
     support_a: F1,
     support_b: F2,
@@ -64,17 +65,71 @@ where
     F2: Fn(Vec3) -> Vec3,
 {
     if is_at_rest(vel) {
-        let radius = radii.sum();
-        let rounded_b = |dir: Vec3| support_b(dir) + radius * dir.normalize_or_zero();
-        let overlap = gjk(&support_a, rounded_b);
-        return overlap.map(|_| (f32::NEG_INFINITY, f32::INFINITY));
+        return overlaps_now(support_a, support_b, radii).then_some((0.0, f32::INFINITY));
     }
     let (dir, speed) = direction_and_speed(vel);
-    let (entry, exit) = sweep(support_a, support_b, radii, dir)?;
-    Some((entry.t / speed, exit.t / speed))
+    let sweep = Sweep::new(support_a, support_b, radii, dir);
+    let entry = sweep.entry_distance()?;
+    // Rounding can make the other side miss a graze, which enters and exits at once.
+    let exit = sweep.exit_distance().map_or(entry, |exit| exit.max(entry));
+    Some((entry / speed, exit / speed))
 }
 
-/// Where a ray reaches the Minkowski difference of a cast: see [`sweep`].
+/// When shape `a`, moving at `vel`, first touches shape `b` from now on, as
+/// [`rounded_shape_cast`] has it, with no exit: 0 if they overlap now, or `None` if they don't
+/// from now on.
+pub(crate) fn rounded_shape_toi<F1, F2>(
+    support_a: F1,
+    support_b: F2,
+    radii: Radii,
+    vel: Vec3,
+) -> Option<f32>
+where
+    F1: Fn(Vec3) -> Vec3,
+    F2: Fn(Vec3) -> Vec3,
+{
+    if is_at_rest(vel) {
+        return overlaps_now(support_a, support_b, radii).then_some(0.0);
+    }
+    let (dir, speed) = direction_and_speed(vel);
+    let entry = Sweep::new(support_a, support_b, radii, dir).entry_distance()?;
+    Some(entry / speed)
+}
+
+/// Whether shapes `a` and `b` overlap now, touching counts. `support_a` and `support_b` are as
+/// for [`rounded_shape_cast`].
+pub(crate) fn overlaps_now<F1, F2>(support_a: F1, support_b: F2, radii: Radii) -> bool
+where
+    F1: Fn(Vec3) -> Vec3,
+    F2: Fn(Vec3) -> Vec3,
+{
+    let radius = radii.sum();
+    let rounded_b = |dir: Vec3| support_b(dir) + radius * dir.normalize_or_zero();
+    gjk(&support_a, rounded_b).is_some()
+}
+
+/// Where shape `a`, moving along the unit vector `dir`, stops overlapping shape `b`, which it
+/// overlaps now, in units of distance along `dir`: the exit alone, as the depth and the point
+/// of a way out take it. `None` only if the line misses the set, by rounding.
+///
+/// `support_a` and `support_b` are as for [`rounded_shape_cast`].
+pub(crate) fn exit_along<F1, F2>(
+    support_a: F1,
+    support_b: F2,
+    radii: Radii,
+    dir: Vec3,
+) -> Option<RayHit>
+where
+    F1: Fn(Vec3) -> Vec3,
+    F2: Fn(Vec3) -> Vec3,
+{
+    let sweep = Sweep::new(support_a, support_b, radii, dir);
+    // Rounding can make the ray cast miss a graze, which enters and exits at once, and where
+    // the shapes overlap now, that is now.
+    sweep.exit().or_else(|| sweep.entry())
+}
+
+/// Where a ray reaches the Minkowski difference of a cast: see [`Sweep`].
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RayHit {
     /// How far along the ray.
@@ -85,50 +140,122 @@ pub(crate) struct RayHit {
     pub point: Vec3,
 }
 
-/// Where shape `a`, moving along the unit vector `dir`, starts and stops overlapping shape
-/// `b`, over all of time, in units of distance along `dir`: `None` if never.
+/// The line that shape `a`, moving along the unit vector `dir`, takes through the cores'
+/// Minkowski difference `b - a`, the set of the moves that put it onto shape `b`: a ray cast
+/// along it from either side finds where `a` starts and stops overlapping `b`, in units of
+/// distance along `dir` from where it is now.
 ///
 /// `support_a` and `support_b` are as for [`rounded_shape_cast`].
-pub(crate) fn sweep<F1, F2>(
+pub(crate) struct Sweep<F1, F2> {
     support_a: F1,
     support_b: F2,
     radii: Radii,
     dir: Vec3,
-) -> Option<(RayHit, RayHit)>
+    /// Where the ray casts measure the set from, `middle` along `dir`.
+    start: Vec3,
+    middle: f32,
+    /// The set's support points along `-dir` and `dir`, from `start`.
+    back: Point,
+    front: Point,
+    /// Along `dir`, the rounded set spans [`lo`, `hi`] from `start`, so the line can only be in it
+    /// there.
+    lo: f32,
+    hi: f32,
+}
+
+impl<F1, F2> Sweep<F1, F2>
 where
     F1: Fn(Vec3) -> Vec3,
     F2: Fn(Vec3) -> Vec3,
 {
-    let support = |dir: Vec3| Point::of(&support_a, &support_b, dir);
-    let radius = radii.sum();
-    let (back, front) = (support(-dir), support(dir));
-    // The ray casts measure the set from `start`, the middle of where the line along `dir` is in
-    // the set's slab across it, and take their times from there, so that their coordinates are
-    // about the set's size, however far the shape starts. Measured from the shape, as they were,
-    // they were about how far, and the ray cast stopped once within 16 roundings of them of the
-    // set, that over the cosine of the angle the path meets it at along the path: from 1e5 away,
-    // a segment's cast against a capsule came 1.35 early, in 2D. A point less `start` rounds by a
-    // rounding of the difference, so each is as precise as the support function gave it.
-    let middle = 0.5 * (back.at.dot(dir) + front.at.dot(dir));
-    let start = middle * dir;
-    let support = |dir: Vec3| support(dir).from(start);
-    let (back, front) = (back.from(start), front.from(start));
-    // Along `dir`, the set spans [lo, hi] from `start`, so the line can only be in it there.
-    let lo = back.at.dot(dir) - radius;
-    let hi = front.at.dot(dir) + radius;
-    let cast = |dir, first, from, to| first_along(support, first, radii, dir, from, to, hi - lo);
-    let entry = cast(dir, back, lo, hi)?;
-    // Rounding can make the other side miss a graze, which enters and exits at once.
-    let exit = cast(-dir, front, -hi, -lo).map_or(entry, |hit| RayHit { t: -hit.t, ..hit });
-    let exit = RayHit {
-        t: exit.t.max(entry.t),
-        ..exit
-    };
-    let along = |hit: RayHit| RayHit {
-        t: middle + hit.t,
-        ..hit
-    };
-    Some((along(entry), along(exit)))
+    pub(crate) fn new(support_a: F1, support_b: F2, radii: Radii, dir: Vec3) -> Self {
+        let back = Point::of(&support_a, &support_b, -dir);
+        let front = Point::of(&support_a, &support_b, dir);
+        // The ray casts measure the set from `start`, the middle of where the line along `dir` is
+        // in the set's slab across it, and take their times from there, so that their coordinates
+        // are about the set's size, however far the shape starts. Measured from the shape, as they
+        // were, they were about how far, and the ray cast stopped once within 16 roundings of them
+        // of the set, that over the cosine of the angle the path meets it at along the path: from
+        // 1e5 away, a segment's cast against a capsule came 1.35 early, in 2D. A point less
+        // `start` rounds by a rounding of the difference, so each is as precise as the support
+        // function gave it.
+        let middle = 0.5 * (back.at.dot(dir) + front.at.dot(dir));
+        let start = middle * dir;
+        let (back, front) = (back.from(start), front.from(start));
+        let radius = radii.sum();
+        Self {
+            support_a,
+            support_b,
+            radii,
+            dir,
+            start,
+            middle,
+            back,
+            front,
+            lo: back.at.dot(dir) - radius,
+            hi: front.at.dot(dir) + radius,
+        }
+    }
+
+    /// Where `a` first overlaps `b` from now on, touching counts: where it is now, at 0, if they
+    /// overlap now, and `None` if they don't from now on.
+    ///
+    /// The ray starts where the line enters the set's slab, or now, if that is behind: from inside
+    /// the set, it hits at once. So a hit from outside casts from one side, and shapes that
+    /// overlap now, or that `a` has left behind, need no exit to tell them apart. Cast from where
+    /// the line enters the slab, behind, `toi` took as long as `toi_and_exit`.
+    pub(crate) fn entry(&self) -> Option<RayHit> {
+        let hit = self.reach_entry()?.hit(|dir| self.support(dir), self.radii, self.dir);
+        Some(self.along(hit))
+    }
+
+    /// [`entry`](Self::entry)'s distance alone, with no contact.
+    pub(crate) fn entry_distance(&self) -> Option<f32> {
+        Some(self.middle + self.reach_entry()?.t)
+    }
+
+    /// Where `a` stops overlapping `b`, over all of time: `None` if never, or if rounding makes
+    /// the ray cast miss a graze.
+    pub(crate) fn exit(&self) -> Option<RayHit> {
+        let hit = self.reach_exit()?.hit(|dir| self.support(dir), self.radii, -self.dir);
+        Some(self.along(RayHit { t: -hit.t, ..hit }))
+    }
+
+    /// [`exit`](Self::exit)'s distance alone, with no contact.
+    pub(crate) fn exit_distance(&self) -> Option<f32> {
+        Some(self.middle - self.reach_exit()?.t)
+    }
+
+    /// Where the ray of [`entry`](Self::entry) reaches the set, from `start`.
+    fn reach_entry(&self) -> Option<Reached> {
+        let from = self.lo.max(-self.middle);
+        if from > self.hi {
+            return None;
+        }
+        let support = |dir: Vec3| self.support(dir);
+        let extent = self.hi - self.lo;
+        first_along(support, self.back, self.radii, self.dir, from, self.hi, extent)
+    }
+
+    /// Where the ray of [`exit`](Self::exit), along `-dir`, reaches the set, from `start`.
+    fn reach_exit(&self) -> Option<Reached> {
+        let support = |dir: Vec3| self.support(dir);
+        let (dir, extent) = (-self.dir, self.hi - self.lo);
+        first_along(support, self.front, self.radii, dir, -self.hi, -self.lo, extent)
+    }
+
+    /// The set's support point along `dir`, from `start`.
+    fn support(&self, dir: Vec3) -> Point {
+        Point::of(&self.support_a, &self.support_b, dir).from(self.start)
+    }
+
+    /// `hit`, which is from `start`, from where `a` is now.
+    fn along(&self, hit: RayHit) -> RayHit {
+        RayHit {
+            t: self.middle + hit.t,
+            ..hit
+        }
+    }
 }
 
 /// The point of the cores' Minkowski difference `b - a` nearest to the origin, as a point of
@@ -173,10 +300,15 @@ impl Point {
 }
 
 /// Where the ray `t * dir` first comes within `radius` of the convex set that `support`
-/// describes, for `t` in [`from`, `to`], or `None` if it doesn't. `dir` is a unit vector, and
-/// the rounded set lies beyond `from` along it: `from` is at most the least `p.dot(dir)` of a
-/// point `p` in it. `extent` is the rounded set's length along `dir`, and `first` the set's
-/// support point along `-dir`.
+/// describes, for `t` in [`from`, `to`], or `None` if it doesn't: how far along it, and what it
+/// knows of the set there, from which [`Reached::hit`] finds how the shapes touch. `dir` is a unit vector.
+/// `extent` is the rounded set's length along `dir`, and `first` the set's support point along
+/// `-dir`.
+///
+/// Where `from` is at most the least `p.dot(dir)` of a point `p` in the rounded set, the plane
+/// across `dir` there keeps the ray's point from the set, and is the hit's normal if the ray hits
+/// it there. From further on, the set can hold the ray's point at `from`: the ray hits there at
+/// once, with no normal to speak of, as the shapes overlap.
 fn first_along(
     support: impl Fn(Vec3) -> Point,
     first: Point,
@@ -185,29 +317,18 @@ fn first_along(
     from: f32,
     to: f32,
     extent: f32,
-) -> Option<RayHit> {
+) -> Option<Reached> {
     let radius = radii.sum();
     let mut t = from;
     let mut x = t * dir;
     let mut simplex = Simplex::new(first);
-    // Without rounding, the last plane found to separate `x` from the set holds `x` once the
-    // ray reaches it, so its normal is the set's there. At first, it is the plane across `dir`
-    // at `from`. With rounding, the normal is out from the set's nearest point: the ray stops
-    // as soon as it is close enough to the set, which it can be with that point far along a
-    // face from where it should be, so the simplex settles on it first.
+    // At first, the plane across `dir` at `from`: see [`Reached::normal`].
     let mut normal = -dir;
-    let hit = |mut simplex: Simplex, t: f32, x: Vec3, normal: Vec3| {
-        let normal = if radius > 0.0 {
-            -simplex.settle(&support, x)
-        } else {
-            normal
-        };
-        let normal = unit(normal).unwrap_or(-dir);
-        RayHit {
-            t,
-            normal,
-            point: simplex.witness(x) + normal * radii.b,
-        }
+    let hit = |simplex: Simplex, t: f32, x: Vec3, normal: Vec3| Reached {
+        t,
+        x,
+        simplex,
+        normal,
     };
     // From `x` to the point of the simplex nearest to it.
     let mut near = simplex.nearest(x, false);
@@ -264,6 +385,43 @@ fn first_along(
     let excess = near.length() - radius;
     let scale = simplex.size(x).max(extent);
     (excess <= STALL_TOLERANCE * scale).then(|| hit(simplex, t, x, normal))
+}
+
+/// Where a ray cast reached the set, as [`first_along`] gives it.
+struct Reached {
+    /// How far along the ray.
+    t: f32,
+    /// The ray's point there.
+    x: Vec3,
+    /// The ray cast's simplex there.
+    simplex: Simplex,
+    /// Without rounding, the last plane found to separate the ray's point from the set holds it
+    /// once the ray reaches it, so its normal is the set's there: the plane across the ray at
+    /// its start, if it found none.
+    normal: Vec3,
+}
+
+impl Reached {
+    /// Where the ray reached the set, with the set's normal there and the point where the
+    /// shapes touch, for a query that answers them: `toi` and `toi_and_exit` take `t` alone.
+    /// `support`, `radii` and `dir` are the ray cast's.
+    ///
+    /// With rounding, the normal is out from the set's nearest point: the ray stops as soon as
+    /// it is close enough to the set, which it can be with that point far along a face from
+    /// where it should be, so the simplex settles on it first.
+    fn hit(mut self, support: impl Fn(Vec3) -> Point, radii: Radii, dir: Vec3) -> RayHit {
+        let normal = if radii.sum() > 0.0 {
+            -self.simplex.settle(&support, self.x)
+        } else {
+            self.normal
+        };
+        let normal = unit(normal).unwrap_or(-dir);
+        RayHit {
+            t: self.t,
+            normal,
+            point: self.simplex.witness(self.x) + normal * radii.b,
+        }
+    }
 }
 
 /// Up to four points of a convex set, the fewest whose hull holds the point of it nearest to
@@ -556,12 +714,56 @@ mod tests {
         assert_eq!(shape_cast(a, b, Vec3::X), None);
     }
 
+    /// The entry, which was 1.5 ago, is now, and the exit still to come.
     #[test]
     fn overlap_now_started_in_the_past() {
         let a = ball(Vec3::ZERO, 1.0);
         let b = ball(Vec3::new(0.5, 0.0, 0.0), 1.0);
-        let got = shape_cast(a, b, Vec3::X);
-        assert!(near(got, (-1.5, 2.5)), "{got:?}");
+        let got = shape_cast(&a, &b, Vec3::X);
+        assert!(near(got, (0.0, 2.5)), "{got:?}");
+        assert_eq!(got.map(|(entry, _)| entry), Some(0.0));
+        let toi = rounded_shape_toi(a, b, Radii { a: 0.0, b: 0.0 }, Vec3::X);
+        assert_eq!(toi, Some(0.0));
+    }
+
+    fn segment(p: Vec3, q: Vec3) -> impl Fn(Vec3) -> Vec3 {
+        move |dir: Vec3| if dir.dot(q - p) > 0.0 { q } else { p }
+    }
+
+    /// A ball moving along x, against a segment at 45° to its path, which its path crosses at
+    /// `x`: the segment reaches back past where the ball is now, so the ray of the entry starts
+    /// now, in the set's slab, and not where the line enters the slab.
+    fn slanted(x: f32) -> (Option<(f32, f32)>, Option<f32>) {
+        let segment = segment(Vec3::new(x - 8.0, 8.0, 0.0), Vec3::new(x + 2.0, -2.0, 0.0));
+        let radii = Radii { a: 1.0, b: 0.0 };
+        let span = rounded_shape_cast(|_| Vec3::ZERO, &segment, radii, Vec3::X);
+        let toi = rounded_shape_toi(|_| Vec3::ZERO, &segment, radii, Vec3::X);
+        assert_eq!(span.map(|(entry, _)| entry), toi, "{span:?}");
+        (span, toi)
+    }
+
+    /// Ahead, the ball enters where its center comes within 1 of the segment's line, √2 short of
+    /// where it crosses it.
+    #[test]
+    fn enters_from_within_its_slab() {
+        let s = 2.0f32.sqrt();
+        let (span, _) = slanted(3.0);
+        assert!(near(span, (3.0 - s, 3.0 + s)), "{span:?}");
+    }
+
+    /// A shape that has gone past another never touches it again, though it is still in the
+    /// set's slab, which the line enters 11 ago and leaves 1 ahead.
+    #[test]
+    fn left_behind() {
+        let (a, b) = (ball(Vec3::ZERO, 1.0), ball(Vec3::new(-3.0, 0.0, 0.0), 1.0));
+        assert_eq!(shape_cast(&a, &b, Vec3::X), None);
+        let none = Radii { a: 0.0, b: 0.0 };
+        assert_eq!(rounded_shape_toi(&a, &b, none, Vec3::X), None);
+        assert_eq!(slanted(-2.0), (None, None));
+        // Overlapping now, in the middle of the segment's slab.
+        let (span, toi) = slanted(0.5);
+        assert_eq!(toi, Some(0.0));
+        assert!(near(span, (0.0, 0.5 + 2.0f32.sqrt())), "{span:?}");
     }
 
     #[test]
@@ -658,9 +860,12 @@ mod tests {
         let a = ball(Vec3::ZERO, 1.0);
         let b = ball(Vec3::new(1.5, 0.0, 0.0), 1.0);
         let c = ball(Vec3::new(3.0, 0.0, 0.0), 1.0);
-        let all_time = Some((f32::NEG_INFINITY, f32::INFINITY));
-        assert_eq!(shape_cast(&a, b, Vec3::ZERO), all_time);
-        assert_eq!(shape_cast(&a, c, Vec3::ZERO), None);
+        let for_ever = Some((0.0, f32::INFINITY));
+        assert_eq!(shape_cast(&a, &b, Vec3::ZERO), for_ever);
+        assert_eq!(shape_cast(&a, &c, Vec3::ZERO), None);
+        let none = Radii { a: 0.0, b: 0.0 };
+        assert_eq!(rounded_shape_toi(&a, b, none, Vec3::ZERO), Some(0.0));
+        assert_eq!(rounded_shape_toi(&a, c, none, Vec3::ZERO), None);
     }
 
     // The cases below came up in the randomized tests (`tests/randomized`) at 200 times the

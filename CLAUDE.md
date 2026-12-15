@@ -1279,6 +1279,34 @@ Casts through the support functions from far away (agent, 15 Dec 2026, #174):
   `segments2d`'s, `segments3d`'s, `enums2d`'s, `enums3d`'s and `polyhedra3d`'s call functions that
   changed.
 
+Casts through the support functions, from now on (agent, 15 Dec 2026, #177):
+
+- Each casts one ray for the entry, forward from where the path's line enters the set's slab, or
+  from now where that is past: from inside the set, the ray hits at once, and the shapes overlap
+  now. A set the path has left behind has no entry, and no ray. `sweep` cast the entry and the
+  exit over all of time, and `from_span` cut them to now on, so `toi` took the exit too.
+- The ray cast hands back where it reached the set, `Reached`, and only `cast` works out the hit's
+  normal and point from it. The exit goes only into `toi_and_exit`, and into the way out of a
+  `cast` or a move that starts overlapping, by `exit_along`. The three take the same entry, so
+  their times agree to the bit, as the randomized suites check.
+- Two rocks' `toi` takes 0.42 times its time, `cast` 0.49 to 0.50 and `toi_and_exit` 0.65 to
+  0.66, and a 2D capsule's against a box, a segment or a capsule turned another way 0.37 to 0.42,
+  0.55 to 0.60 and 0.65 to 0.70, each the best of two runs in turn with `main`'s.
+- 3D's `grown_support_hit` calls the move's cast through the support functions out of line,
+  `grown_cores_hit`: inlined, LLVM made the polyhedra's sweep beside it otherwise, and a ball's
+  move on 8 and 32 prisms took 1.02 and 1.03 times `main`'s time, where it takes 0.99 to 1.00.
+- 3D's `span_by_cores` and `toi_of_cores`, a capsule's casts through the support functions, are
+  out of line: with one caller each, LLVM inlined them into `toi_and_exit_by_cores` and
+  `toi_by_cores`, and the sweeps beside them, against a turned box, segment or capsule, took up
+  to 1.06 times as long. They take 0.98 to 1.01, and a capsule's `cast` against a turned segment
+  165 ns, to 207 on `main`, as #165 timed it.
+- 2D's `toi_and_exit` keeps `from_span::toi_and_exit` around the span, though the span needs no
+  cut: without it, ten of `queries2d`'s basic pairs' loops moved. `toi`'s own path, `support_toi`,
+  moved box–box's and ball–box's under `Transform2d`, by a jump and an order, which time as
+  `main`'s. An upright capsule's `toi` against a box at `Vec2`, whose loop holds that path, takes
+  15.0 ns, to 14.5, and two upright capsules' 1.02 to 1.04 times as long: with it out of line for
+  a capsule's pairs, by `toi_by_cores`, they took as long.
+
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
 

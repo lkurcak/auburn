@@ -32,9 +32,9 @@
 //! [`turned_capsules`]: super::turned_capsules
 
 use crate::Vec3;
-use crate::algorithm::toi::rounded_shape_cast;
+use crate::algorithm::toi::{rounded_shape_cast, rounded_shape_toi};
 use crate::algorithm::{epa, gjk};
-use crate::cast::{CastHit, from_span, is_at_rest};
+use crate::cast::{CastHit, is_at_rest};
 use crate::collider::Collider;
 use crate::interactions::cast::{
     Cuboid, Form, Found, Segment, Touch, ball_capsule_entry_and_exit, ball_capsule_touch,
@@ -253,7 +253,7 @@ where
 /// capsule's against a box turned another way by the sweep of its segment, in
 /// [`turned_capsules`](super::turned_capsules), against a segment or a capsule turned another way
 /// by the sweep of its segment against the other's, in [`rounded_segments`], and any other as
-/// [`span_by_cores`] has it.
+/// [`toi_of_cores`] has it.
 ///
 /// Each sweep goes after an `if` on whether the shapes can be its pair, by their types, so that
 /// rustc leaves it out of every other pair's code: a capsule's casts against a polyhedron, which
@@ -285,7 +285,7 @@ where
     {
         return pair.toi(vel);
     }
-    from_span::toi(span_by_cores(&a, &b, vel))
+    toi_of_cores(&a, &b, vel)
 }
 
 /// [`toi_and_exit`] for a pair that isn't a [`RoundedPair`], as [`toi_by_cores`] has it.
@@ -316,13 +316,18 @@ where
     {
         return pair.toi_and_exit(vel);
     }
-    from_span::toi_and_exit(span_by_cores(&a, &b, vel))
+    span_by_cores(&a, &b, vel)
 }
 
-/// When `a`, moving at `vel`, overlaps `b`, over all of time (touching counts), for a pair of
+/// When `a`, moving at `vel`, overlaps `b` from now on (touching counts), for a pair of
 /// [`is_pair`] that isn't a [`RoundedPair`]: through the support functions of the colliders'
 /// cores, but at rest, where it takes `collides`' answer, if the pair has a formula for it. From
 /// when to when, or `None` if never.
+///
+/// Out of line, as [`toi_of_cores`] is: with one caller each, LLVM inlined them, and the sweeps
+/// beside them in [`toi_and_exit_by_cores`] and [`toi_by_cores`] took up to 1.06 times as long,
+/// though they never reach them.
+#[inline(never)]
 fn span_by_cores<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
     b: &Collider<'_, S2, T2>,
@@ -338,10 +343,34 @@ where
     if is_at_rest(vel)
         && let Some(way_out) = way_out(&x, &y, vel)
     {
-        return way_out.map(|_| (f32::NEG_INFINITY, f32::INFINITY));
+        return way_out.map(|_| (0.0, f32::INFINITY));
     }
     let origin = y.origin(b);
     rounded_shape_cast(x.core(a, origin), y.core(b, origin), radii(&x, &y), vel)
+}
+
+/// [`span_by_cores`]' entry, with no exit: when `a`, moving at `vel`, first touches `b` from now
+/// on.
+#[inline(never)]
+fn toi_of_cores<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+    vel: Vec3,
+) -> Option<f32>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    let (x, y) = (Form::of(a), Form::of(b));
+    if is_at_rest(vel)
+        && let Some(way_out) = way_out(&x, &y, vel)
+    {
+        return way_out.map(|_| 0.0);
+    }
+    let origin = y.origin(b);
+    rounded_shape_toi(x.core(a, origin), y.core(b, origin), radii(&x, &y), vel)
 }
 
 /// [`hit`] for a pair that isn't a [`RoundedPair`], as [`toi_by_cores`] has it, so that the time

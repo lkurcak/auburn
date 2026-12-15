@@ -40,7 +40,9 @@
 //! shapes hands out, by [`Shape::primitive`], each cast hands to itself first, with colliders of
 //! their own types, by [`by_types!`].
 
-use crate::algorithm::toi::{Radii, nearest_to_origin, rounded_shape_cast, sweep};
+use crate::algorithm::toi::{
+    Radii, Sweep, exit_along, nearest_to_origin, overlaps_now, rounded_shape_cast, rounded_shape_toi,
+};
 use crate::algorithm::{epa, gjk};
 use crate::cast::{CastHit, against, direction_and_speed, from_span, is_at_rest, unit};
 use crate::collider::Collider;
@@ -235,13 +237,13 @@ where
     if S1::BASIC.0 && S2::BASIC.0 {
         return match entry(&x, &y, vel) {
             Some(entry) => entry,
-            None => from_span::toi(basic_out_of_line_span(a, b, vel)),
+            None => basic_out_of_line_toi(a, b, vel),
         };
     }
     match entry(&x, &y, vel) {
         Some(entry) => entry,
         None if capsules::is_pair(&x, &y) => capsules::toi(a, b, &x, &y, vel),
-        None => from_span::toi(out_of_line_span(a, b, vel)),
+        None => out_of_line_toi(a, b, vel),
     }
 }
 
@@ -492,11 +494,12 @@ where
     hit_of_shapes(&a, &b, Vec3::new(x, y, z))
 }
 
-/// When `a`, moving at `vel`, overlaps `b`, over all of time (touching counts), for a pair that
-/// the matches on the forms leave out, but for two boxes turned different ways, which the casts
-/// take first, and a capsule's pairs, which they take to [`capsules`]: a segment's pairs by their
-/// formulas, and any other pair through the support functions of the colliders' cores, a ball's
-/// being its center, rounded by its radius. From when to when, or `None` if never.
+/// When `a`, moving at `vel`, overlaps `b` (touching counts), for a pair that the matches on the
+/// forms leave out, but for two boxes turned different ways, which the casts take first, and a
+/// capsule's pairs, which they take to [`capsules`]: a segment's pairs by their formulas, over all
+/// of time, and any other pair through the support functions of the colliders' cores, a ball's
+/// being its center, rounded by its radius, from now on, which [`from_span`] leaves as it is.
+/// From when to when, or `None` if never.
 ///
 /// It finds the forms again, rather than taking the caller's: out of line, it wouldn't know
 /// them, and every pair would have the code of all three casts, which made GJK slower.
@@ -520,6 +523,28 @@ where
     basic_out_of_line_span(a, b, vel)
 }
 
+/// [`out_of_line_span`]'s entry, from now on, as [`Collider::toi`] takes it: through the support
+/// functions, with no exit.
+fn out_of_line_toi<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+    vel: Vec3,
+) -> Option<f32>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    let (x, y) = (Form::of(a), Form::of(b));
+    if segments::is_pair(&x, &y)
+        && let Some(span) = segments::span(&x, &y, vel)
+    {
+        return from_span::toi(span);
+    }
+    basic_out_of_line_toi(a, b, vel)
+}
+
 /// [`out_of_line_span`] for a pair of points, balls and boxes, and for any pair without a
 /// formula: through support functions.
 fn basic_out_of_line_span<S1, S2, T1, T2>(
@@ -536,6 +561,23 @@ where
     let (x, y) = (Form::of(a), Form::of(b));
     let origin = y.origin(b);
     rounded_shape_cast(x.core(a, origin), y.core(b, origin), radii(&x, &y), vel)
+}
+
+/// [`basic_out_of_line_span`]'s entry, as [`out_of_line_toi`] has it.
+fn basic_out_of_line_toi<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+    vel: Vec3,
+) -> Option<f32>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    let (x, y) = (Form::of(a), Form::of(b));
+    let origin = y.origin(b);
+    rounded_shape_toi(x.core(a, origin), y.core(b, origin), radii(&x, &y), vel)
 }
 
 /// [`Collider::cast`]: when and how `a`, moving at `vel`, first touches `b` from now on.
@@ -788,28 +830,29 @@ where
     F2: Fn(Vec3) -> Vec3 + Copy,
 {
     if is_at_rest(vel) {
-        // At rest, only shapes that overlap give a span.
-        rounded_shape_cast(core_a, core_b, radii, vel)?;
-    } else {
-        // As `rounded_shape_cast` has it, so that the time is `toi`'s.
-        let (dir, speed) = direction_and_speed(vel);
-        let (entry, exit) = sweep(core_a, core_b, radii, dir)?;
-        let (entry_time, exit_time) = (entry.t / speed, exit.t / speed);
-        if exit_time < 0.0 {
+        // At rest, only shapes that overlap touch.
+        if !overlaps_now(core_a, core_b, radii) {
             return None;
         }
-        if entry_time >= 0.0 {
+    } else {
+        // As `rounded_shape_toi` has it, so that the time is `toi`'s: from now on, by one ray
+        // cast, which hits at once where they overlap now.
+        let (dir, speed) = direction_and_speed(vel);
+        let entry = Sweep::new(core_a, core_b, radii, dir).entry()?;
+        let time = entry.t / speed;
+        if time > 0.0 {
             return Some(CastHit {
-                time: entry_time.max(0.0),
+                time,
                 normal: entry.normal,
                 point: entry.point,
             });
         }
     }
+    // They overlap now, touching counts: out by the shortest move.
     let normal = way_out(core_a, core_b, radii).unwrap_or_else(|| against(vel));
     // Where `a`, moving out along `normal`, stops overlapping `b`.
-    let point = sweep(core_a, core_b, radii, normal)
-        .map_or_else(|| core_b(normal) + normal * radii.b, |(_, exit)| exit.point);
+    let point = exit_along(core_a, core_b, radii, normal)
+        .map_or_else(|| core_b(normal) + normal * radii.b, |exit| exit.point);
     Some(CastHit {
         time: 0.0,
         normal,
@@ -857,8 +900,7 @@ where
         sides.iter().map(|&dir| support(dir)).sum::<Vec3>() / 6.0
     };
     let dir = unit(middle(&core_a) - middle(&core_b))?;
-    let (_, exit) = sweep(core_a, core_b, radii, dir)?;
-    Some(exit.normal)
+    Some(exit_along(core_a, core_b, radii, dir)?.normal)
 }
 
 /// How `a`, moving at `vel`, first touches `b` from now on: when, and the contact's normal

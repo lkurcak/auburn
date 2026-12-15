@@ -2,16 +2,14 @@
 
 ## Now
 
-1. [`toi` and `cast` through the ray cast look for the exit](backlog/ray-cast-exit.md), where a
-   hit from outside needs the entry alone: two rocks' `toi` takes as long as their `toi_and_exit`.
+1. [`CLAUDE.md` down to the rules](backlog/claude-md.md): it is 139 KB, which every session here
+   reads whole before it starts, 126 KB of it Design's 55 notes, each with all its pull request
+   measured. Cut each to the rule it leaves a change, with its pull request for the numbers.
 
 ## Later
 
 ### Base layer and upkeep
 
-- [`CLAUDE.md` down to the rules](backlog/claude-md.md): it is 137 KB, which every session here
-  reads whole before it starts, 125 KB of it Design's 54 notes, each with all its pull request
-  measured. Cut each to the rule it leaves a change, with its pull request for the numbers.
 - auburn2d's `bevy-integration` example never calls a query: its entities have no `Transform`, so
   `collide_among_characters` finds none, and the app runs its systems once and exits, printing two
   names. Give them overlapping `Transform`s, and run it until they part, printing where they are.
@@ -252,6 +250,7 @@
 
 ## Done
 
+- `toi`, `cast` and `toi_and_exit` through the support functions cast the entry from now on, from one side, which hits at once where the shapes overlap, and work out the contact only for `cast`: two rocks' `toi` takes 0.42 times its time, `cast` 0.49 to 0.50 and `toi_and_exit` 0.65 to 0.66, and a 2D capsule's against a shape turned another way 0.37 to 0.42, 0.55 to 0.59 and 0.65 to 0.70
 - A review of auburn, of its dependencies, code, docs, tests and repo, beside the API reviews: it left five findings, under Later
 - Released 0.7.26 on crates.io, which breaks nothing: casts through the support functions hit from far away as the formulas do, within a few roundings of how far they came, where from 1e5 away a 2D segment's against a capsule came 1.35 early, and two rocks' casts take 0.92 to 0.95 times their time on 0.7.25 (#174)
 - Casts through the support functions measure the set of the moves that put one shape onto the other from near it, so that from far away they hit as the formulas do: from 1e5 away, a 2D segment's against a capsule came 1.35 early, and the randomized suites' `far` tests hold every pair to 8 roundings of how far it came, where at 1000 times the cases the pairs through the support functions come within 3.3 in 2D and 4.3 in 3D, from about 17 and 16

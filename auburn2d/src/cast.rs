@@ -186,13 +186,10 @@ pub(crate) fn against(vel: Vec2) -> Vec2 {
 }
 
 /// The casts' answers from `span`, the times between which the shapes overlap over all of time,
-/// as if `a` had always moved at `vel` (`None` if never).
+/// as if `a` had always moved at `vel` (`None` if never). A span from now on, as the ray cast
+/// gives, is its own answer. 2D's formulas give `toi` by a touch of their own, and the ray cast by
+/// [`rounded_shape_toi`](crate::algorithm::toi::rounded_shape_toi).
 pub(crate) mod from_span {
-    #[inline]
-    pub fn toi(span: Option<(f32, f32)>) -> Option<f32> {
-        toi_and_exit(span).map(|(entry, _)| entry)
-    }
-
     #[inline]
     pub fn toi_and_exit(span: Option<(f32, f32)>) -> Option<(f32, f32)> {
         span.filter(|&(_, exit)| exit >= 0.0)
