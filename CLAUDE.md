@@ -1241,7 +1241,7 @@ A hull's features, few and many (agent, 14 Dec 2026, #171):
   10.7, and by comparison alone, one of 100,000 took 40 s, where it takes 14.5. What is left is
   each face's reach, by `span` over every vertex (Later).
 
-Casts through the support functions from far away (agent, 15 Dec 2026):
+Casts through the support functions from far away (agent, 15 Dec 2026, #174):
 
 - `sweep` measures the set of the moves that put `a` onto `b` from the middle of where the path's
   line is in the set's slab across it, which the two support points it takes for the slab give,
