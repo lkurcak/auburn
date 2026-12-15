@@ -250,6 +250,7 @@
 
 ## Done
 
+- Released 0.7.27 on crates.io, which breaks nothing: `toi`, `cast` and `toi_and_exit` through the support functions cast the entry from now on, from one side, and two rocks' take 0.42, 0.49 to 0.50 and 0.65 to 0.66 times their time on 0.7.26, and a 2D capsule's against a shape turned another way 0.37 to 0.42, 0.55 to 0.60 and 0.65 to 0.70 (#177)
 - `toi`, `cast` and `toi_and_exit` through the support functions cast the entry from now on, from one side, which hits at once where the shapes overlap, and work out the contact only for `cast`: two rocks' `toi` takes 0.42 times its time, `cast` 0.49 to 0.50 and `toi_and_exit` 0.65 to 0.66, and a 2D capsule's against a shape turned another way 0.37 to 0.42, 0.55 to 0.59 and 0.65 to 0.70
 - A review of auburn, of its dependencies, code, docs, tests and repo, beside the API reviews: it left five findings, under Later
 - Released 0.7.26 on crates.io, which breaks nothing: casts through the support functions hit from far away as the formulas do, within a few roundings of how far they came, where from 1e5 away a 2D segment's against a capsule came 1.35 early, and two rocks' casts take 0.92 to 0.95 times their time on 0.7.25 (#174)
@@ -260,4 +261,3 @@
 - Released 0.7.24 on crates.io, which breaks nothing: a ball's and a capsule's casts against a polyhedron hit it from far away as from nearby, and beside two faces nearly in one plane or parallel, and two 2D segments' casts take their four crossings along one line (#168)
 - A ball's and a capsule's casts against a polyhedron hit it from far away as from nearby, where from 1e4 away a ball's came 0.21 late and from 1e5 a capsule's 0.26 early, and beside two faces nearly in one plane at any distance, where a capsule left a prism while still 0.049 into it; two 2D segments' casts take their four crossings along one line, where from 1e5 away they entered where they leave, or left where they enter, by up to 6.8, in up to 6 pairs of 20,000; and the randomized suites cast every pair through the other's middle from 10 to 1e5 away, by the truth's depth
 - The eleventh review: the API, unchanged since 0.7.19 but for the hidden `Shape::CAPSULE`, and what #157 to #165 chose; it found a ball's and a capsule's casts against a polyhedron from far away up to 0.21 late and 0.27 early, which go under Now
-- Released 0.7.23 on crates.io, which breaks nothing: a 3D capsule's casts against a segment or a capsule turned another way sweep its segment against the other's, 0.11 to 0.20 times their time on 0.7.22 under `Transform3d`
