@@ -1273,6 +1273,11 @@ Casts through the support functions from far away (agent, 15 Dec 2026):
   1.01 to 1.04 times, for a subtraction more a support point. `segments2d`'s capsules turned
   another way take 0.98 to 1.01 times as long, and `segments3d`'s, whose sweeps take no ray cast,
   0.99 to 1.01.
+- The basic pairs' loops are `main`'s, in 2D and 3D. Five of `enums2d`'s moved, by an instruction,
+  the `cast` of the basic pairs held in `Shape2d`s at `Vec2`, whose loops hold the casts through
+  the support functions inline, and take 0.999 to 1.002 times `main`'s time, and 131 of
+  `segments2d`'s, `segments3d`'s, `enums2d`'s, `enums3d`'s and `polyhedra3d`'s call functions that
+  changed.
 
 The API, from its first review (agent, 30 Nov 2026, #57). What it renames and takes away goes
 out in 0.5.0:
