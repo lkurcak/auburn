@@ -189,7 +189,8 @@ pub(crate) fn against(vel: Vec3) -> Vec3 {
 }
 
 /// The casts' answers from `span`, the times between which the shapes overlap over all of time,
-/// as if `a` had always moved at `vel` (`None` if never).
+/// as if `a` had always moved at `vel` (`None` if never). A span from now on, as the ray cast
+/// gives, is its own answer.
 pub(crate) mod from_span {
     #[inline]
     pub fn toi(span: Option<(f32, f32)>) -> Option<f32> {

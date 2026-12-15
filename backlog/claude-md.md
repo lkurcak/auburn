@@ -2,8 +2,8 @@
 
 # `CLAUDE.md` down to the rules
 
-`CLAUDE.md` is 137 KB, some 35,000 tokens, and every session in auburn reads it whole before it
-starts, the runner's too, paced by the week's use. 125 KB of it is Design: 54 notes, one for each
+`CLAUDE.md` is 139 KB, some 35,000 tokens, and every session in auburn reads it whole before it
+starts, the runner's too, paced by the week's use. 126 KB of it is Design: 55 notes, one for each
 pull request or review that chose something, each with all it measured. It was 13 KB on 2 Dec, 40
 on 4 Dec, 76 on 6 Dec and 134 on 14 Dec, as each pull request adds its note: about 10 KB a day.
 

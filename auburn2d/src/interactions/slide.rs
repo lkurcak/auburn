@@ -28,7 +28,7 @@ use super::generic::{
     basic_overlaps, basic_penetration, length_and_direction, overlaps, penetration,
 };
 use crate::Vec2;
-use crate::algorithm::toi::{Radii, nearest_to_origin, sweep};
+use crate::algorithm::toi::{Radii, exit_along, nearest_to_origin};
 use crate::cast::{is_at_rest, unit};
 use crate::collider::Collider;
 use crate::shape::Shape;
@@ -608,7 +608,7 @@ where
         return (depth >= 0.0).then_some((normal, depth));
     }
     let normal = way_out(core_a, core_b, radii)?;
-    let (_, exit) = sweep(core_a, core_b, radii, normal)?;
+    let exit = exit_along(core_a, core_b, radii, normal)?;
     Some((normal, exit.t))
 }
 

@@ -28,7 +28,8 @@ up.
   functions: the separating axis test takes every pair of an edge direction of each, about 2200
   for two rocks, tests whether their arcs cross on the sphere of directions, as about 80 do, and
   takes each of those across every vertex, and two rocks took 1.2 to 6.6 µs in it, to the support
-  functions' 0.17 to 2.4 (#121). The pairs whose arcs cross could be found without testing every
+  functions' 0.17 to 2.4 (#121), whose casts take 0.42 to 0.66 of that since they cast the entry
+  from now on, from one side. The pairs whose arcs cross could be found without testing every
   one, as by walking the arcs of one shape's edges across the other's faces' regions.
 - A capsule's `collides` against a rock takes 215 ns at `Vec3`, where GJK's test of whether they
   overlap took 170 before #123: it takes the separating axis test of the capsule's segment, which

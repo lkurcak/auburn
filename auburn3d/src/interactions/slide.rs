@@ -35,7 +35,7 @@ use super::polyhedra::{self, can_be_polyhedron};
 use super::rounded_segments::{self, Segments};
 use super::turned_capsules::{self, Turned};
 use crate::Vec3;
-use crate::algorithm::toi::{Radii, nearest_to_origin, sweep};
+use crate::algorithm::toi::{Radii, exit_along, nearest_to_origin};
 use crate::cast::{is_at_rest, unit};
 use crate::collider::Collider;
 use crate::shape::Shape;
@@ -720,6 +720,26 @@ where
             contact: Contact::At(hit.point),
         });
     }
+    grown_cores_hit(a, x, shift, b, skin, vel)
+}
+
+/// [`grown_support_hit`] through the support functions of the shapes' cores.
+#[inline(never)]
+fn grown_cores_hit<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    x: &Form,
+    shift: Vec3,
+    b: &Collider<'_, S2, T2>,
+    skin: f32,
+    vel: Vec3,
+) -> Option<GrownHit>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    let y = Form::of(b);
     let origin = y.origin(b);
     let core = x.core(a, origin);
     let core_a = move |dir| core(dir) + shift;
@@ -867,7 +887,7 @@ where
         return (depth >= 0.0).then_some((normal, depth));
     }
     let normal = way_out(core_a, core_b, radii)?;
-    let (_, exit) = sweep(core_a, core_b, radii, normal)?;
+    let exit = exit_along(core_a, core_b, radii, normal)?;
     Some((normal, exit.t))
 }
 
