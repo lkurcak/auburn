@@ -1279,7 +1279,7 @@ Casts through the support functions from far away (agent, 15 Dec 2026, #174):
   `segments2d`'s, `segments3d`'s, `enums2d`'s, `enums3d`'s and `polyhedra3d`'s call functions that
   changed.
 
-Casts through the support functions, from now on (agent, 15 Dec 2026):
+Casts through the support functions, from now on (agent, 15 Dec 2026, #177):
 
 - Each casts one ray for the entry, forward from where the path's line enters the set's slab, or
   from now where that is past: from inside the set, the ray hits at once, and the shapes overlap
