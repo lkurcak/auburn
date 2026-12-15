@@ -9,6 +9,25 @@
 
 ### Base layer and upkeep
 
+- [`CLAUDE.md` down to the rules](backlog/claude-md.md): it is 137 KB, which every session here
+  reads whole before it starts, 125 KB of it Design's 54 notes, each with all its pull request
+  measured. Cut each to the rule it leaves a change, with its pull request for the numbers.
+- auburn2d's `bevy-integration` example never calls a query: its entities have no `Transform`, so
+  `collide_among_characters` finds none, and the app runs its systems once and exits, printing two
+  names. Give them overlapping `Transform`s, and run it until they part, printing where they are.
+- Tests' dependencies out of what a game builds: glam's `approx` feature, which brings `approx` and
+  `num-traits` to every game on glam, serves only ten `assert_relative_eq!`s in `rotation2d.rs`'s
+  tests, and `test-log` wraps twelve tests with nothing to log; auburn3d declares both and uses
+  neither. Compare by glam's `abs_diff_eq`, as `Poly3d`'s tests do, and drop `approx`, `bevy_math`'s
+  `approx` and `test-log`. Cargo's `unused_dependencies` lint warns of glam here, not of these
+  dev-dependencies: a check that does (cargo-shear) would be forge's.
+- Playground: a segment and a capsule among the shapes to drag and copy as a test, beside a point,
+  a ball, a box and a polygon (`Form` in `scene.rs`): most of auburn2d's work since #74 went into
+  them, and only the platformer has a capsule.
+- Two docs that no longer say what the code does: the root README's list has the benchmarks time
+  the basic queries, where they time segments, capsules, enums of shapes, polyhedra and
+  `move_and_slide` too, and 2D's `ball_ball_collides_2` (`tests/basic.rs`) allows for GJK and EPA,
+  which balls haven't taken since they had a formula.
 - [Performance](backlog/performance.md): GJK, EPA and the casts that have no formula.
 - A game's debug build builds auburn with debug assertions, so without its forced inlining, which
   goes by them (`CLAUDE.md`, Tests): with the game's crate at opt-level 1 and its dependencies at
@@ -233,6 +252,7 @@
 
 ## Done
 
+- A review of auburn, of its dependencies, code, docs, tests and repo, beside the API reviews: it left five findings, under Later
 - Released 0.7.26 on crates.io, which breaks nothing: casts through the support functions hit from far away as the formulas do, within a few roundings of how far they came, where from 1e5 away a 2D segment's against a capsule came 1.35 early, and two rocks' casts take 0.92 to 0.95 times their time on 0.7.25 (#174)
 - Casts through the support functions measure the set of the moves that put one shape onto the other from near it, so that from far away they hit as the formulas do: from 1e5 away, a 2D segment's against a capsule came 1.35 early, and the randomized suites' `far` tests hold every pair to 8 roundings of how far it came, where at 1000 times the cases the pairs through the support functions come within 3.3 in 2D and 4.3 in 3D, from about 17 and 16
 - Released 0.7.25 on crates.io, which breaks nothing: `Poly3d::new` takes 10.7 µs for 6 points, from 21.3 on 0.7.24, and 14.5 s for 100,000, from 40 (#171)
@@ -242,4 +262,3 @@
 - A ball's and a capsule's casts against a polyhedron hit it from far away as from nearby, where from 1e4 away a ball's came 0.21 late and from 1e5 a capsule's 0.26 early, and beside two faces nearly in one plane at any distance, where a capsule left a prism while still 0.049 into it; two 2D segments' casts take their four crossings along one line, where from 1e5 away they entered where they leave, or left where they enter, by up to 6.8, in up to 6 pairs of 20,000; and the randomized suites cast every pair through the other's middle from 10 to 1e5 away, by the truth's depth
 - The eleventh review: the API, unchanged since 0.7.19 but for the hidden `Shape::CAPSULE`, and what #157 to #165 chose; it found a ball's and a capsule's casts against a polyhedron from far away up to 0.21 late and 0.27 early, which go under Now
 - Released 0.7.23 on crates.io, which breaks nothing: a 3D capsule's casts against a segment or a capsule turned another way sweep its segment against the other's, 0.11 to 0.20 times their time on 0.7.22 under `Transform3d`
-- A 3D capsule's casts against a segment or a capsule turned another way sweep its segment against the other's, where they went through support functions: under `Transform3d`, against a segment, `toi` takes 142 ns, from 790, `cast` 159, from 944, and `toi_and_exit` 158, from 792, and against a capsule 135, 172 and 181, from 1044, 1534 and 1051, 0.02 to 0.09 times parry's, and 3D's randomized suite passes at 1000 times the cases
