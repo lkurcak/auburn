@@ -434,6 +434,50 @@ impl Sample for Capsule {
     }
 }
 
+/// A ball of a game's own, by its support function alone, as a game's curved shapes are: its
+/// pairs go through the support functions, with no radius of their own to round by, and the set of
+/// the moves that put it onto a segment or a point is a capsule's, curved, with no radius either.
+#[derive(Debug)]
+pub struct Round(f32);
+
+impl Shape for Round {
+    fn support(&self, dir: Vec2) -> Vec2 {
+        dir.normalize_or_zero() * self.0
+    }
+}
+
+impl Sample for Round {
+    const NAME: &'static str = "Round";
+    fn sample(rng: &mut Rng, cfg: &Config) -> Self {
+        Self(Ball::sample(rng, cfg).radius)
+    }
+    fn geometry(&self, place: &impl Place) -> Geometry {
+        Ball::new(self.0).geometry(place)
+    }
+}
+
+/// A capsule of a game's own, by its support function alone, as [`Round`] is a ball.
+#[derive(Debug)]
+pub struct Pill(Capsule);
+
+impl Shape for Pill {
+    fn support(&self, dir: Vec2) -> Vec2 {
+        let c = self.0;
+        let end = if dir.dot(c.b - c.a) >= 0.0 { c.b } else { c.a };
+        end + dir.normalize_or_zero() * c.radius
+    }
+}
+
+impl Sample for Pill {
+    const NAME: &'static str = "Pill";
+    fn sample(rng: &mut Rng, cfg: &Config) -> Self {
+        Self(Capsule::sample(rng, cfg))
+    }
+    fn geometry(&self, place: &impl Place) -> Geometry {
+        self.0.geometry(place)
+    }
+}
+
 impl Sample for Shape2d {
     const NAME: &'static str = "Shape2d";
     fn sample(rng: &mut Rng, cfg: &Config) -> Self {

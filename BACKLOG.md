@@ -2,10 +2,10 @@
 
 ## Now
 
-1. [3D's ray cast takes a sliver's normal from its long edges](backlog/sliver-faces.md): a game's
-   own ball against a segment, or capsule against a point, by their support functions, enters up
-   to 1e-4 early, twice the slack, in 1 cast of 2000, where its face's normal from a short edge
-   is good to a rounding. And a game's own curved shapes into both randomized suites.
+1. [Contacts at a curve, through the support functions](backlog/curved-contacts.md): a game's own
+   ball's `cast` puts the point up to 7.5e-3 along the curve from where the shapes touch, where
+   the randomized suites allow 2e-3, in up to 13% of its casts, by the ray cast's last separating
+   plane, and where they overlap now, by EPA's way out.
 
 ## Later
 
@@ -81,14 +81,6 @@
   `slide3d`'s slope of prisms, all of whose tops are in one plane, a ball's hit at the seam of a
   cell's two triangles came from the rounded edge of either, with its normal turned by 3e-4 rad,
   on 1 scene of 1024 on 8 prisms, and through the support functions, before #134, by 2e-3 on 2.
-- Cast hits through support functions alone, with no ball to round by, as for a ball under an uneven
-  bevy scale or a custom curved shape, in 2D and 3D: the normal comes from the ray cast's last
-  separating line or plane, so at a curved contact it can be off by about the square root of the
-  cast's tolerance. The randomized suites sample no such shape, until
-  [the sliver faces](backlog/sliver-faces.md) put a game's own ball and capsule in them.
-- `penetrates` through EPA, for a ball under an uneven scale or a curved shape of the game's
-  own, is off on the curve by about the square root of EPA's tolerance: up to 3e-3 rad in 2D.
-  A ball could go as its center and radius, as the casts do.
 - A point or a ball against a turned box takes up to 1.4 times the formula's time (#70). `toi` of a
   point takes 1.24 times in 2D, 5.9 ns against 4.8, and 1.41 in 3D, 14.6 against 10.3, where it also
   checks whether the box turns and whether the velocity is at rest, and `toi_and_exit` 1.26 times in
@@ -261,6 +253,7 @@
 
 ## Done
 
+- 3D's ray cast takes a face's normal at the corner across from its longest edge, so that a sliver's is good to a rounding: a game's own capsule against a point, or ball against a segment, by their support functions, entered up to 1.1e-4 early from 10 away, twice the `far` tests' slack; both randomized suites sample a game's own ball and capsule, whose `cast` at a curve is under Now; two rocks' casts take 1.00 to 1.04 times as long
 - Released 0.7.28 on crates.io, which breaks nothing: 2D's `toi_and_exit` of a point or a box against a box takes 0.39 times its time on 0.7.27 at `Vec2`, and 0.58 and 0.67 under `Transform2d`, where a ball's against a ball or a point takes 1.02 to 1.05 (#181)
 - 2D's `toi_and_exit` hands the support functions' span on as it is, from now on, with no cut: point–box and box–box take 0.39 times as long at `Vec2`, 3.3 and 3.5 ns to the formula's 8.8 and 9.5, 0.58 and 0.67 under `Transform2d`, and 0.65 to 0.74 in a `Shape2d` but for box–box under `Transform2d`, where ball–ball and point–ball take 1.02 to 1.05 times as long, as their answer goes through integer registers
 - The twelfth review, of the API and what #168 to #179 chose: nothing a game sees changed since 0.7.23, and 0.8.0 isn't due; both randomized suites pass whole at 1000 times the cases; a game's own curved shapes need no term for their support points' rounding from far away, but in 3D a sliver's normal brings a few in 2000 casts early by twice the slack, and 2D's `toi_and_exit` without the wrapper #177 kept takes point–box and box–box 0.39 times as long, both under Now; `CLAUDE.md`'s Benchmarks notes are cut to rules, four rules #179 had dropped are back, and Later's timings are taken again on the server
@@ -270,4 +263,3 @@
 - A review of auburn, of its dependencies, code, docs, tests and repo, beside the API reviews: it left five findings, under Later
 - Released 0.7.26 on crates.io, which breaks nothing: casts through the support functions hit from far away as the formulas do, within a few roundings of how far they came, where from 1e5 away a 2D segment's against a capsule came 1.35 early, and two rocks' casts take 0.92 to 0.95 times their time on 0.7.25 (#174)
 - Casts through the support functions measure the set of the moves that put one shape onto the other from near it, so that from far away they hit as the formulas do: from 1e5 away, a 2D segment's against a capsule came 1.35 early, and the randomized suites' `far` tests hold every pair to 8 roundings of how far it came, where at 1000 times the cases the pairs through the support functions come within 3.3 in 2D and 4.3 in 3D, from about 17 and 16
-- Released 0.7.25 on crates.io, which breaks nothing: `Poly3d::new` takes 10.7 µs for 6 points, from 21.3 on 0.7.24, and 14.5 s for 100,000, from 40 (#171)

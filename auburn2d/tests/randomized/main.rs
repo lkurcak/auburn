@@ -20,7 +20,7 @@ mod truth;
 
 use auburn2d::prelude::*;
 use check::{Hit, Kind, Report, Slack, cases};
-use sample::Config;
+use sample::{Config, Pill, Round};
 
 const STATIC_CASES: usize = 1000;
 const CAST_CASES: usize = 300;
@@ -153,8 +153,63 @@ macro_rules! cast_tests {
     };
 }
 
+/// `own_pairs!(test!(args,))` is `test!(args, [A-B, ...])` with a game's own ball and capsule,
+/// [`Round`] and [`Pill`], as `a`, against every shape the checks sample and each other: their
+/// pairs go through the support functions alone, curved, with no radius to round by.
+macro_rules! own_pairs {
+    ($test:ident!($($args:tt)*)) => {
+        $test!($($args)* [
+            Round-Point, Round-Ball, Round-Box2d, Round-Poly2d, Round-Segment, Round-Capsule,
+            Round-Shape2d, Round-Round, Round-Pill, Pill-Point, Pill-Ball, Pill-Box2d, Pill-Poly2d,
+            Pill-Segment, Pill-Capsule, Pill-Shape2d, Pill-Round, Pill-Pill
+        ]);
+    };
+}
+
+/// `own_contact_pairs!` and `curved_contact_pairs!` split [`own_pairs`] for `cast`, by whether
+/// its contact passes at 100 times the cases: at a curve, the ray cast's last separating plane,
+/// and EPA's way out where the shapes overlap now, are good only to about the square root of their
+/// tolerances, and the point slides along the curve by that. The truth checks the point only where
+/// a point or a ball touches, so a `Pill` passes more often than a `Round`.
+macro_rules! own_contact_pairs {
+    ($test:ident!($($args:tt)*)) => {
+        $test!($($args)* [
+            Round-Point, Round-Round, Pill-Point, Pill-Box2d, Pill-Poly2d, Pill-Segment,
+            Pill-Capsule, Pill-Shape2d, Pill-Pill
+        ]);
+    };
+}
+
+macro_rules! curved_contact_pairs {
+    ($test:ident!($($args:tt)*)) => {
+        $test!($($args)* [
+            Round-Ball, Round-Box2d, Round-Poly2d, Round-Segment, Round-Capsule, Round-Shape2d,
+            Round-Pill, Pill-Ball, Pill-Round
+        ]);
+    };
+}
+
+/// `own_cast_tests!(Kind, pairs)` checks the cast `Kind` on the pairs that `pairs!` lists, of
+/// [`own_pairs`], under fewer transformations than [`cast_tests`]: the support functions' cast is
+/// the same for every pair, and the other pairs' tests take it under the rest.
+macro_rules! own_cast_tests {
+    ($kind:ident, $pairs:ident $(, #[$attr:meta])*) => {
+        $pairs!(cast_test!($(#[$attr])* own_vec2: $kind @ Vec2, Config::BASE,));
+        $pairs!(cast_test!($(#[$attr])* own_transform2d: $kind @ Transform2d, Config::BASE,));
+        $pairs!(cast_test!($(#[$attr])* own_transform2d_tiny: $kind @ Transform2d, Config::TINY,));
+        $pairs!(cast_test!($(#[$attr])* own_transform2d_huge: $kind @ Transform2d, Config::HUGE,));
+        $pairs!(cast_test!($(#[$attr])* own_transform2d_far: $kind @ Transform2d, Config::FAR,));
+        $pairs!(cast_test!($(#[$attr])* own_vec2_at_rest: $kind at rest @ Vec2, Config::BASE,));
+        $pairs!(cast_test!(
+            $(#[$attr])* own_transform2d_at_rest: $kind at rest @ Transform2d, Config::RIGID,
+        ));
+    };
+}
+
 mod collides {
     use super::*;
+    own_pairs!(static_test!(own_vec2: collides @ Vec2, Config::BASE,));
+    own_pairs!(static_test!(own_transform2d: collides @ Transform2d, Config::BASE,));
     static_test!(
         vec2: collides @ Vec2, Config::BASE,
         [
@@ -261,6 +316,8 @@ mod collides {
 
 mod penetrates {
     use super::*;
+    own_pairs!(static_test!(own_vec2: penetrates @ Vec2, Config::BASE,));
+    own_pairs!(static_test!(own_transform2d: penetrates @ Transform2d, Config::BASE,));
     static_test!(
         vec2: penetrates @ Vec2, Config::BASE,
         [
@@ -368,16 +425,24 @@ mod penetrates {
 mod toi {
     use super::*;
     cast_tests!(Toi);
+    own_cast_tests!(Toi, own_pairs);
 }
 
 mod toi_and_exit {
     use super::*;
     cast_tests!(ToiAndExit);
+    own_cast_tests!(ToiAndExit, own_pairs);
 }
 
 mod cast {
     use super::*;
     cast_tests!(Cast);
+    own_cast_tests!(Cast, own_contact_pairs);
+
+    mod curved_contact {
+        use super::*;
+        own_cast_tests!(Cast, curved_contact_pairs, #[ignore = "backlog/curved-contacts.md"]);
+    }
 }
 
 /// `far_test!(name @ T, config, slack, [A-B, ...])` runs `check::far` on each pair, with both
@@ -420,6 +485,8 @@ mod far {
     use super::*;
     far_pairs!(far_test!(vec2 @ Vec2, Config::BASE, Slack::EXACT,));
     far_pairs!(far_test!(transform2d @ Transform2d, Config::BASE, Slack::EXACT,));
+    own_pairs!(far_test!(own_vec2 @ Vec2, Config::BASE, Slack::EXACT,));
+    own_pairs!(far_test!(own_transform2d @ Transform2d, Config::BASE, Slack::EXACT,));
 }
 
 /// `bounding_box_test!(name @ T, config)` checks the bounding box of every shape the checks
