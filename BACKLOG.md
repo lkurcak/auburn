@@ -2,10 +2,6 @@
 
 ## Now
 
-1. 2D's `toi_and_exit` without `from_span::toi_and_exit` around the support functions' span,
-   which is from now on and needs no cut: point–box and box–box take 0.39 times as long at
-   `Vec2`, 3.3 ns to the formula's 8.7 and 9.5, and 0.58 and 0.67 under `Transform2d`, where
-   ball–ball and point–ball take 1.02 to 1.05 (twelfth review).
 1. [3D's ray cast takes a sliver's normal from its long edges](backlog/sliver-faces.md): a game's
    own ball against a segment, or capsule against a point, by their support functions, enters up
    to 1e-4 early, twice the slack, in 1 cast of 2000, where its face's normal from a short edge
@@ -265,6 +261,7 @@
 
 ## Done
 
+- 2D's `toi_and_exit` hands the support functions' span on as it is, from now on, with no cut: point–box and box–box take 0.39 times as long at `Vec2`, 3.3 and 3.5 ns to the formula's 8.8 and 9.5, 0.58 and 0.67 under `Transform2d`, and 0.65 to 0.74 in a `Shape2d` but for box–box under `Transform2d`, where ball–ball and point–ball take 1.02 to 1.05 times as long, as their answer goes through integer registers
 - The twelfth review, of the API and what #168 to #179 chose: nothing a game sees changed since 0.7.23, and 0.8.0 isn't due; both randomized suites pass whole at 1000 times the cases; a game's own curved shapes need no term for their support points' rounding from far away, but in 3D a sliver's normal brings a few in 2000 casts early by twice the slack, and 2D's `toi_and_exit` without the wrapper #177 kept takes point–box and box–box 0.39 times as long, both under Now; `CLAUDE.md`'s Benchmarks notes are cut to rules, four rules #179 had dropped are back, and Later's timings are taken again on the server
 - `CLAUDE.md` down to the rules: its Design notes, 127 KB of the 140 that every session read whole before it started, are 26 KB, each cut to what it leaves a change, what to keep and what not to try again, with its pull request for the numbers, and the file is 39 KB
 - Released 0.7.27 on crates.io, which breaks nothing: `toi`, `cast` and `toi_and_exit` through the support functions cast the entry from now on, from one side, and two rocks' take 0.42, 0.49 to 0.50 and 0.65 to 0.66 times their time on 0.7.26, and a 2D capsule's against a shape turned another way 0.37 to 0.42, 0.55 to 0.60 and 0.65 to 0.70 (#177)
@@ -274,4 +271,3 @@
 - Casts through the support functions measure the set of the moves that put one shape onto the other from near it, so that from far away they hit as the formulas do: from 1e5 away, a 2D segment's against a capsule came 1.35 early, and the randomized suites' `far` tests hold every pair to 8 roundings of how far it came, where at 1000 times the cases the pairs through the support functions come within 3.3 in 2D and 4.3 in 3D, from about 17 and 16
 - Released 0.7.25 on crates.io, which breaks nothing: `Poly3d::new` takes 10.7 µs for 6 points, from 21.3 on 0.7.24, and 14.5 s for 100,000, from 40 (#171)
 - `Poly3d::new` finds each face's and edge's direction once by comparing it with those before while there are at most 64, and by a hash past that, and the faces' bends pair by pair up to 512 faces: 100,000 points on a sphere take 14.5 s, from 40, and 6 points 10.7 µs, from 21.3, as #168's grid of bends had doubled a small hull's time
-- `segments_way_out` stays forced inline: built at 0.7.24, a capsule's `cast` against a turned 3D box takes 194.8 ns forced and 194.4 not, where the eleventh review timed 229, and not forced, a capsule's `collides` and `penetrates` against a segment take 1.05 times as long

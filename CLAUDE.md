@@ -221,9 +221,10 @@ The ray cast and the casts through the support functions (#154, #177):
   `toi_and_exit` and the way out the exit. The three take the same entry, so their times agree to
   the bit.
 - 3D's `grown_cores_hit`, `span_by_cores` and `toi_of_cores` stay out of line: inlined, they moved
-  the sweeps beside them. 2D's `toi_and_exit` keeps `from_span::toi_and_exit` around the span,
-  which needs no cut, as ten of the basic pairs' loops moved without it (#177): moved, point–box's
-  and box–box's take 0.39 times as long at `Vec2`, a branch fewer (twelfth review, under Now).
+  the sweeps beside them. 2D's `toi_and_exit` hands the span on as it is, from now on, with no
+  cut: #177 kept `from_span::toi_and_exit` around it to hold ten of the basic pairs' loops where
+  they were, and moved, point–box's and box–box's take 0.39 times as long at `Vec2`, their answer
+  picked by a `cmov` where it was a branch on whether the path hits (PR_NUMBER).
 
 Ties (#159, #161, #163, #165, eleventh review):
 
