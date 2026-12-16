@@ -1,63 +1,40 @@
 [← Backlog](../BACKLOG.md)
 
-# Contacts at a curve, through the support functions
+# Contacts at a curve, by where the support points are
 
 Where a shape that goes through its support function alone is curved, as a game's own ball or
-capsule is, or a ball under an uneven bevy scale, `cast` puts the point where the shapes touch
-along the curve from where it is, and turns the normal by as much over the curve's radius. Both
-randomized suites sample a game's own ball and capsule, `Round` and `Pill`, by their support
-functions and nothing else, since 3D's ray cast takes a sliver's normal from its short edge:
-their `toi`, `toi_and_exit`, `collides`, `penetrates` and `far` tests pass at 20 times the cases,
-and 3D's at 100, but `cast` passes at 100 times only for a `Pill` against a point, a segment or a
-polyhedron, in 3D, and a `Round` against a point or a `Round`, or a `Pill` against anything but a
-ball or a `Round`, in 2D. The rest are in the ignored `cast::curved_contact` tests.
+capsule is, or a ball under an uneven bevy scale, `cast` finds the normal by distances: GJK's
+nearest point from 1e-2 of the set's size outside where the ray reached it, and where the shapes
+overlap now, EPA's way out, taken on to the normal where `a` leaves along it. At a curve, a
+distance changes by the radius times half the square of how far the normal is off, so a rounding
+of the support points leaves the normal off by the square root of twice that over the radius,
+and the point along the curve by that times the radius (`CLAUDE.md`, Contacts at a curve).
 
 ## What the suites find
 
-At 20 times the cases, 6000 casts each:
+At 100 times the cases, 30,000 casts of each pair under each transformation:
 
-- **3D**: a `Round` against a box, 800 wrong under `Transform3d` and 346 at `Vec3`, a polyhedron
-  664 and 314, a `Pill` 253 and 95, and a segment 149 and 22, and a `Pill` against a `Round` 275
-  and 107; a `Round` against a capsule up to 12, and against a ball, a `Round`, and a `Pill`
-  against a ball, a capsule or a `Pill`, 1 or 2. At rest, a `Round` against a box 219 to 232,
-  against a polyhedron 209 to 235.
-- **2D**: a `Round` against a box 741 under `Transform2d` and 436 at `Vec2`, a polygon 584 and
-  298, a `Pill` 380 and 194, a segment 324 and 136, and a `Shape2d` 222 and 120, and a `Pill`
-  against a `Round` 423 and 184; at rest, 81 to 291 of each.
+- **From 1e4 away** (`far`), where the support points are rounded to 1e-3: the point is 3e-2 to
+  5e-2 along the curve from where the shapes touch, where the check allows about 1.6e-2. 3D: a
+  `Round` against a polyhedron 54, a box 13, a capsule 12, a segment 4, a `Pill` 1, and a `Pill`
+  against a `Round` 5. 2D: 32 to 85 of each `Round` pair, and 46 of a `Pill` against a `Round`.
+- **Nearby**: up to 3e-3 off where the check allows 2e-3, 1 to 10 of each 3D pair in the ignored
+  `cast::curved_contact` tests, the most for a `Pill` against a ball, 17, and a `Round` against a
+  capsule, 17, and 2 of a 2D `Round` against a capsule. A `Pill` against a ball has a radius to
+  settle by, from the ray's point, and its side stalls GJK, whose points come from both ends.
+- **Huge**, where the shapes are 1e3 across and overlap deep: a few with the point 5e-2 of their
+  size from where they touch, and the plane across the normal cutting 2e-4 into them.
 
-At 100 times, 30,000 casts each, 3D's `Round` against a point fails 1 or 2, and a `Pill` against a
-box 1, where the shapes overlap now: a point 2.3 deep in a `Round` of radius 2.6 goes out along a
-normal whose plane cuts 2.3e-3 into them. 2D's `Round` and `Pill` against a ball fail 1 or 2,
-moving, 1e4 from the origin, with the point 2.9e-2 to 3.4e-2 along the curve from where they
-touch, where the check allows 2.9e-2.
+## What to try
 
-At sizes about 1, where the check allows 2e-3, the point is on both shapes to 1e-5, and the plane
-across the normal cuts into them by no more, but the point is 2.1e-3 to 7.5e-3 from where they
-touch. A ball meets a face within 1e-5 over a patch of about √(2 · 1e-5 · R) across, 4.5e-3 for a
-radius of 1. The truth checks the point only where a point or a ball touches, so a `Pill`'s end
-against a box passes the check by that, not by being right.
-
-## Why
-
-- **Moving**: with no radius to round the set by, `Reached::hit` takes the normal of the ray cast's
-  last separating plane, and the point from its simplex where the ray stopped, within the ray
-  cast's tolerance of the set, 1e-5 of its size. At a curve, a plane that close is off by about
-  the square root of that over the radius. A set with a radius settles on the core's nearest point
-  first, which is exact where the core is a polytope, and as good as the plane where it is curved:
-  a `Pill`'s point against a capsule came 7e-3 outside the `Pill` and as far inside the capsule.
-- **Overlapping now**: `cast` takes EPA's way out, which stops once the penetration it has found is
-  within 1e-5 of the polytope's size of the closest face: on a curve, the face's normal is off by
-  the square root of that, as `penetrates`' is, up to 3e-3 rad in 2D, within its check's slack.
-
-## What to do
-
-- Stop where the support point along the normal is within the tolerance of the point found, in
-  position, not where the distance is: on a curve, a normal off by θ moves the support point by
-  the radius times θ. For `cast` alone, as `toi` and `toi_and_exit` answer only the time, which is
-  good already; and for EPA's way out in `cast` and `penetrates`.
-- `penetrates` of a pair without a formula takes the whole support functions to GJK and EPA, a
-  built-in ball's curve too, where `cast`'s way out takes its center and its radius: it could go
-  so too.
-- Time `cast` of the two rocks in `polyhedra3d`, and of a 2D capsule against a turned box in
-  `segments2d`, whose cores are polytopes, where the test should stop at once.
-- Un-ignore what passes, and move the pairs into `own_contact_pairs`.
+- Newton's method on where the support points are, which a rounding leaves off by itself over
+  the radius rather than its square root: a step turns the normal by how far the face along it
+  misses the point over how fast the face moves across the normal, less the depth, which two
+  support points tilted either way measure. Tried and worse: the face, found again by each point
+  of the simplex along the normal tilted toward its own support direction or toward where it
+  lies, collapsed to one end of a capsule's side or one corner of a polyhedron's face wherever the
+  tilt was less than how far the normal was off along the flat way. The face has to come from
+  GJK's points along the flat ways, and Newton's step only across them.
+- The support point of each shape apart: where one of them is strictly convex, its point is its
+  support point along the normal, with no combination of stale ones.
+- Un-ignore what passes at 100 times, and move the pairs into `own_contact_pairs`.

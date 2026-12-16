@@ -15,6 +15,12 @@
 //! settles on the core's nearest point, so the normal and the point where the shapes touch are
 //! exact too.
 //!
+//! A core that is curved, as a game's own ball is, has no radius to round it by, and no face for
+//! the last separating plane to lie on: the normal is the one at the set's point nearest to a
+//! point just outside where the ray reached it, by GJK, and the way out of shapes that overlap
+//! is taken on to the normal where it leaves the set, as EPA's is good only to the square root
+//! of its tolerance over the radius of curvature.
+//!
 //! Its tolerances are relative to the shapes, so it works the same for tiny and huge ones.
 
 use super::gjk::{GJK_MAX_ITERATIONS, gjk};
@@ -32,6 +38,25 @@ const ROUNDING_TOLERANCE: f32 = 16.0 * f32::EPSILON;
 /// A ray cast that rounding keeps from getting any closer hits if it is this close, as a
 /// fraction of the set's size.
 const STALL_TOLERANCE: f32 = 1e-3;
+/// How far out from where a ray reached a curved set with no radius [`Reached::hit`] settles on
+/// its nearest point, as a fraction of the set's size: far enough out for the way from there to
+/// the set to have a direction, near enough that the nearest point is close to where the ray
+/// reached it. Of 1e-3, 3e-3, 1e-2 and 1e-1, 1e-2 left the fewest of 3D's contacts wrong.
+const STEP_OUT: f32 = 1e-2;
+/// The most times [`out_along`] takes a curved set's way out on to the normal where it leaves:
+/// each takes the normal's error by the depth over the radius of curvature, or with the secant,
+/// by its square.
+const OUT_STEPS: usize = 4;
+/// How far, in radians, [`Simplex::refresh`] first tilts the normal toward a point it finds
+/// again, and the furthest it does.
+const TILT: f32 = 1e-4;
+const MAX_TILT: f32 = 4e-4;
+/// How far, in radians, the normal where `a` leaves can turn from the way out along which it
+/// does, for [`out_along`] to stop: a few roundings of a unit vector.
+const OUT_TOLERANCE: f32 = 4.0 * f32::EPSILON;
+/// The most turns [`out_along`]'s secant steps, where the turn shrinks slowly, as `a` deep in a
+/// ball moves out by less than the ball's radius times the turn.
+const OUT_SECANT: f32 = 16.0;
 
 /// How far shapes `a` and `b` are rounded: each is a core, which its support function
 /// describes, and the points within its radius of that. A ball is a point rounded by its
@@ -40,6 +65,9 @@ const STALL_TOLERANCE: f32 = 1e-3;
 pub(crate) struct Radii {
     pub a: f32,
     pub b: f32,
+    /// Whether either core can be curved, as a game's own shape can be, rather than a polytope,
+    /// which [`Reached::hit`] and [`out_along`] then find the normal of by GJK's distance.
+    pub curved: bool,
 }
 
 impl Radii {
@@ -109,8 +137,8 @@ where
 }
 
 /// Where shape `a`, moving along the unit vector `dir`, stops overlapping shape `b`, which it
-/// overlaps now, in units of distance along `dir`: the exit alone, as the depth and the point
-/// of a way out take it. `None` only if the line misses the set, by rounding.
+/// overlaps now, in units of distance along `dir`: the exit alone, as the normal of shapes that
+/// only touch takes it. `None` only if the line misses the set, by rounding.
 ///
 /// `support_a` and `support_b` are as for [`rounded_shape_cast`].
 pub(crate) fn exit_along<F1, F2>(
@@ -127,6 +155,82 @@ where
     // Rounding can make the ray cast miss a graze, which enters and exits at once, and where
     // the shapes overlap now, that is now.
     sweep.exit().or_else(|| sweep.entry())
+}
+
+/// [`exit_along`]'s distance alone, as the depth of a way out takes it.
+pub(crate) fn exit_distance_along<F1, F2>(
+    support_a: F1,
+    support_b: F2,
+    radii: Radii,
+    dir: Vec3,
+) -> Option<f32>
+where
+    F1: Fn(Vec3) -> Vec3,
+    F2: Fn(Vec3) -> Vec3,
+{
+    let sweep = Sweep::new(support_a, support_b, radii, dir);
+    sweep.exit_distance().or_else(|| sweep.entry_distance())
+}
+
+/// How shape `a`, which overlaps shape `b` now, touches it once it has moved out along the unit
+/// vector `dir`, the shortest way out as GJK or EPA found it: the normal, and the point. `None`
+/// only if the line misses the set, by rounding.
+///
+/// The normal is `dir` itself unless a core is curved. EPA stops once the depth it has found is
+/// within its tolerance, which on a curve leaves its normal off by the square root of that over
+/// the radius of curvature, and the point where `a` leaves along it off by the depth times that.
+/// The shortest way out is the one along which `a` leaves where the set's normal is the way
+/// out, so the way out is taken on to the normal where it leaves, which takes its error by the
+/// depth over the radius of curvature each time, up to [`OUT_STEPS`] times. The normal is the
+/// one where it leaves, so that the plane across it cuts nothing.
+///
+/// `support_a` and `support_b` are as for [`rounded_shape_cast`].
+pub(crate) fn out_along<F1, F2>(
+    support_a: F1,
+    support_b: F2,
+    radii: Radii,
+    dir: Vec3,
+) -> Option<RayHit>
+where
+    F1: Fn(Vec3) -> Vec3 + Copy,
+    F2: Fn(Vec3) -> Vec3 + Copy,
+{
+    let out = |dir| exit_along(support_a, support_b, radii, dir);
+    let (mut dir, mut hit) = (dir, out(dir)?);
+    let steps = if radii.curved { OUT_STEPS } else { 0 };
+    // The way out whose normal where `a` leaves turned least from it, and by how much: past a
+    // few steps, the turn is the rounding of that normal, which no step takes any further.
+    let mut best = (f32::INFINITY, dir, hit);
+    // The last step, and the turn before it.
+    let mut last: Option<(Vec3, Vec3)> = None;
+    for i in 0..=steps {
+        let turn = hit.normal - dir;
+        let turned = turn.length_squared();
+        if turned < best.0 {
+            best = (turned, dir, hit);
+        }
+        if i == steps || turned <= OUT_TOLERANCE * OUT_TOLERANCE {
+            break;
+        }
+        // The turn shrinks by about the same part each step, so where it did along the last
+        // step, by a secant along it, the way out is where it would be none: as far as
+        // [`OUT_SECANT`] turns, where a turn is not the rounding of the normal.
+        let step = last.map_or(turn, |(step, before): (Vec3, Vec3)| {
+            let slope = (turn - before).dot(step) / step.length_squared();
+            let along = turn.dot(before) >= 0.5 * (turned * before.length_squared()).sqrt();
+            if along && slope * -OUT_SECANT >= 1.0 { turn / -slope } else { turn }
+        });
+        last = Some((step, turn));
+        let Some(next) = unit(dir + step).and_then(|next| Some((next, out(next)?))) else {
+            break;
+        };
+        (dir, hit) = next;
+    }
+    let (_, dir, hit) = best;
+    Some(RayHit {
+        normal: dir,
+        ..hit
+    })
 }
 
 /// Where a ray reaches the Minkowski difference of a cast: see [`Sweep`].
@@ -327,6 +431,7 @@ fn first_along(
     let hit = |simplex: Simplex, t: f32, x: Vec3, normal: Vec3| Reached {
         t,
         x,
+        extent,
         simplex,
         normal,
     };
@@ -393,6 +498,8 @@ struct Reached {
     t: f32,
     /// The ray's point there.
     x: Vec3,
+    /// The set's length along the ray.
+    extent: f32,
     /// The ray cast's simplex there.
     simplex: Simplex,
     /// Without rounding, the last plane found to separate the ray's point from the set holds it
@@ -402,20 +509,38 @@ struct Reached {
 }
 
 impl Reached {
+    /// The set's size, as the ray cast measures it.
+    fn size(&self) -> f32 {
+        self.simplex.size(self.x).max(self.extent)
+    }
+
     /// Where the ray reached the set, with the set's normal there and the point where the
     /// shapes touch, for a query that answers them: `toi` and `toi_and_exit` take `t` alone.
     /// `support`, `radii` and `dir` are the ray cast's.
     ///
     /// With rounding, the normal is out from the set's nearest point: the ray stops as soon as
     /// it is close enough to the set, which it can be with that point far along a face from
-    /// where it should be, so the simplex settles on it first.
+    /// where it should be, so the simplex settles on it first. A set with no radius is no
+    /// distance from the ray's point, so a polytope keeps the last separating plane's normal,
+    /// its face's, while a curved set has no face for the plane to lie on, and settles from
+    /// [`STEP_OUT`] of its size out along it: from there, the nearest point is near where the
+    /// ray reached the set, and the normal square on to any direction in which the set is flat.
+    /// The point where the shapes touch is the one the ray reached.
     fn hit(mut self, support: impl Fn(Vec3) -> Point, radii: Radii, dir: Vec3) -> RayHit {
         let normal = if radii.sum() > 0.0 {
             -self.simplex.settle(&support, self.x)
+        } else if radii.curved {
+            let normal = unit(self.normal).unwrap_or(-dir);
+            let out = self.x + normal * (STEP_OUT * self.size());
+            let near = self.simplex.settle(&support, out);
+            if near == Vec3::ZERO { normal } else { -near }
         } else {
             self.normal
         };
         let normal = unit(normal).unwrap_or(-dir);
+        if radii.curved {
+            self.simplex.refresh(&support, normal, self.x);
+        }
         RayHit {
             t: self.t,
             normal,
@@ -426,6 +551,7 @@ impl Reached {
 
 /// Up to four points of a convex set, the fewest whose hull holds the point of it nearest to
 /// the ray's current point, and the points of `b` they come from.
+#[derive(Clone, Copy)]
 struct Simplex {
     points: [Vec3; 4],
     on_b: [Vec3; 4],
@@ -477,18 +603,59 @@ impl Simplex {
     /// own combination could be far off: two of its points can come from one point of `b` and
     /// lie almost on top of each other.
     fn witness(&self, x: Vec3) -> Vec3 {
+        self.gap_and_witness(x).1
+    }
+
+    /// [`witness`](Self::witness), after the square of how far its point is from `x`.
+    fn gap_and_witness(&self, x: Vec3) -> (f32, Vec3) {
         match self.len {
-            1 => self.on_b[0],
-            2 => self.on_edge(x, 0, 1).1,
-            3 => self.on_triangle(x, [0, 1, 2]).1,
+            1 => ((self.points[0] - x).length_squared(), self.on_b[0]),
+            2 => self.on_edge(x, 0, 1),
+            3 => self.on_triangle(x, [0, 1, 2]),
             _ => {
                 FACES
                     .map(|[i, j, k, _]| self.on_triangle(x, [i, j, k]))
                     .into_iter()
                     .min_by(|a, b| a.0.total_cmp(&b.0))
                     .expect("a tetrahedron has faces")
-                    .1
             }
+        }
+    }
+
+    /// Finds every point again, along `normal` tilted toward where it lies across it from `x`,
+    /// so that the simplex is of the set's face along `normal`, if it then holds `x` as well as
+    /// it did, within a rounding: by [`TILT`] first, and four times as far each time it doesn't,
+    /// up to [`MAX_TILT`].
+    ///
+    /// On a curve, GJK keeps points it found along other normals, each off the face by the
+    /// radius times how far its normal was off, while below the face's plane only by that times
+    /// the angle, within a rounding. Where the shapes touch is a combination of them along any
+    /// way in which the set is flat, which those offsets slant: a ball against an edge 18 long,
+    /// with points found along normals 1e-3 rad along it, touched 3.4e-3 along the edge from
+    /// where it should. Tilted toward where it lies, a point comes back at its own end of the
+    /// edge, or corner of the face, so long as the tilt is more than the normal is off along
+    /// the flat way, by a rounding of the face's corners, which at 1e4 from the origin is 2e-4.
+    /// Tilted further, the points from a curve are the radius times the tilt apart, and where
+    /// the shapes touch was off by as much: up to 1e-2, 7893 contacts of 546,000 were wrong in
+    /// the suites, where by 4e-4 at most, 23 were.
+    fn refresh(&mut self, support: impl Fn(Vec3) -> Point, normal: Vec3, x: Vec3) {
+        let before = self.gap_and_witness(x).0;
+        let rounding = self.rounding(x, 0.0);
+        let mut tilt = TILT;
+        while tilt <= MAX_TILT {
+            let mut fresh = *self;
+            for i in 0..self.len {
+                let side = self.points[i] - x;
+                let side = side - normal * side.dot(normal);
+                let p = support(unit(side).map_or(normal, |side| normal + side * tilt));
+                fresh.points[i] = p.at;
+                fresh.on_b[i] = p.on_b;
+            }
+            if fresh.gap_and_witness(x).0 <= before + rounding * rounding {
+                *self = fresh;
+                return;
+            }
+            tilt *= 4.0;
         }
     }
 
@@ -509,18 +676,25 @@ impl Simplex {
     /// [`on_edge`](Self::on_edge) for the triangle of the simplex's points at `corners`.
     fn on_triangle(&self, x: Vec3, corners: [usize; 3]) -> (f32, Vec3) {
         let [i, j, k] = corners;
-        let [a, b, c] = corners.map(|i| self.points[i] - x);
+        let [a, b, c] = corners.map(|i| self.points[i]);
         let normal = face_normal(a, b, c);
         let normal_squared = normal.length_squared();
-        if normal_squared > 0.0 {
-            // Seen along the normal, each corner's weight is the area of the triangle that `x`
-            // makes with the other two, over the whole: they sum to 1.
-            let [u, v, w] = [b.cross(c), c.cross(a), a.cross(b)].map(|m| m.dot(normal));
-            if u >= 0.0 && v >= 0.0 && w >= 0.0 {
-                let [u, v, w] = [u, v, w].map(|m| m / normal_squared);
-                let gap = (a * u + b * v + c * w).length_squared();
-                return (gap, self.on_b[i] * u + self.on_b[j] * v + self.on_b[k] * w);
-            }
+        let (ab, ac, ax) = (b - a, c - a, x - a);
+        // Seen along the normal, the weights of `b` and `c` are the areas of the triangles that
+        // `x` makes with the other corners, over the whole, and `a`'s what is left, so that they
+        // sum to 1. Each corner's area seen from `x` was a difference of products of how far the
+        // corners are from `x`, which cancel where the triangle is small and `x` is off it: one
+        // 5e-4 across, 0.08 away, had weights that summed to 0.999, and put the point 2e-3 from
+        // the corner of `b` that all three came from.
+        let v = ax.cross(ac).dot(normal);
+        let w = ab.cross(ax).dot(normal);
+        let u = normal_squared - v - w;
+        if normal_squared > 0.0 && u >= 0.0 && v >= 0.0 && w >= 0.0 {
+            let [v, w] = [v, w].map(|m| m / normal_squared);
+            let gap = (ab * v + ac * w - ax).length_squared();
+            let on_b = self.on_b[i];
+            let on_b = on_b + (self.on_b[j] - on_b) * v + (self.on_b[k] - on_b) * w;
+            return (gap, on_b);
         }
         [(i, j), (j, k), (k, i)]
             .map(|(p, q)| self.on_edge(x, p, q))
@@ -695,7 +869,7 @@ mod tests {
         F1: Fn(Vec3) -> Vec3,
         F2: Fn(Vec3) -> Vec3,
     {
-        rounded_shape_cast(a, b, Radii { a: 0.0, b: 0.0 }, vel)
+        rounded_shape_cast(a, b, Radii { a: 0.0, b: 0.0, curved: true }, vel)
     }
 
     fn ball(center: Vec3, radius: f32) -> impl Fn(Vec3) -> Vec3 {
@@ -740,7 +914,7 @@ mod tests {
         let got = shape_cast(&a, &b, Vec3::X);
         assert!(near(got, (0.0, 2.5)), "{got:?}");
         assert_eq!(got.map(|(entry, _)| entry), Some(0.0));
-        let toi = rounded_shape_toi(a, b, Radii { a: 0.0, b: 0.0 }, Vec3::X);
+        let toi = rounded_shape_toi(a, b, Radii { a: 0.0, b: 0.0, curved: true }, Vec3::X);
         assert_eq!(toi, Some(0.0));
     }
 
@@ -753,7 +927,7 @@ mod tests {
     /// now, in the set's slab, and not where the line enters the slab.
     fn slanted(x: f32) -> (Option<(f32, f32)>, Option<f32>) {
         let segment = segment(Vec3::new(x - 8.0, 8.0, 0.0), Vec3::new(x + 2.0, -2.0, 0.0));
-        let radii = Radii { a: 1.0, b: 0.0 };
+        let radii = Radii { a: 1.0, b: 0.0, curved: true };
         let span = rounded_shape_cast(|_| Vec3::ZERO, &segment, radii, Vec3::X);
         let toi = rounded_shape_toi(|_| Vec3::ZERO, &segment, radii, Vec3::X);
         assert_eq!(span.map(|(entry, _)| entry), toi, "{span:?}");
@@ -775,7 +949,7 @@ mod tests {
     fn left_behind() {
         let (a, b) = (ball(Vec3::ZERO, 1.0), ball(Vec3::new(-3.0, 0.0, 0.0), 1.0));
         assert_eq!(shape_cast(&a, &b, Vec3::X), None);
-        let none = Radii { a: 0.0, b: 0.0 };
+        let none = Radii { a: 0.0, b: 0.0, curved: true };
         assert_eq!(rounded_shape_toi(&a, &b, none, Vec3::X), None);
         assert_eq!(slanted(-2.0), (None, None));
         // Overlapping now, in the middle of the segment's slab.
@@ -823,7 +997,7 @@ mod tests {
         for far in [10.0f32, 1e3, 1e4, 1e5] {
             for o in [0.25f32, 0.5, 0.625, 0.6875] {
                 let b = cube(Vec3::new(far + 3.0, o + 1.0, o + 1.0), 1.0);
-                let radii = Radii { a: 1.0, b: 0.0 };
+                let radii = Radii { a: 1.0, b: 0.0, curved: true };
                 let (entry, exit) = rounded_shape_cast(|_| Vec3::ZERO, b, radii, Vec3::X).unwrap();
                 let (far, o) = (f64::from(far), f64::from(o));
                 let s = (1.0 - 2.0 * o * o).sqrt();
@@ -881,7 +1055,7 @@ mod tests {
         let for_ever = Some((0.0, f32::INFINITY));
         assert_eq!(shape_cast(&a, &b, Vec3::ZERO), for_ever);
         assert_eq!(shape_cast(&a, &c, Vec3::ZERO), None);
-        let none = Radii { a: 0.0, b: 0.0 };
+        let none = Radii { a: 0.0, b: 0.0, curved: true };
         assert_eq!(rounded_shape_toi(&a, b, none, Vec3::ZERO), Some(0.0));
         assert_eq!(rounded_shape_toi(&a, c, none, Vec3::ZERO), None);
     }
