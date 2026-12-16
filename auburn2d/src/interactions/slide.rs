@@ -28,7 +28,7 @@ use super::generic::{
     basic_overlaps, basic_penetration, length_and_direction, overlaps, penetration,
 };
 use crate::Vec2;
-use crate::algorithm::toi::{Radii, exit_along, nearest_to_origin};
+use crate::algorithm::toi::{Radii, exit_distance_along, nearest_to_origin};
 use crate::cast::{is_at_rest, unit};
 use crate::collider::Collider;
 use crate::shape::Shape;
@@ -468,7 +468,7 @@ where
     let core = x.core(a, origin);
     let core_a = move |dir| core(dir) + shift;
     let core_b = y.core(b, origin);
-    let hit = support_hit(core_a, core_b, grown_radii(x, &y, skin), vel)?;
+    let hit = support_hit(core_a, core_b, grown_radii(a, x, b, &y, skin), vel)?;
     Some(GrownHit {
         time: hit.time,
         normal: hit.normal,
@@ -600,7 +600,7 @@ where
     let core = x.core(a, origin);
     let core_a = move |dir| core(dir) + shift;
     let core_b = y.core(b, origin);
-    let radii = grown_radii(x, &y, skin);
+    let radii = grown_radii(a, x, b, &y, skin);
     // Cores apart overlap within their roundings, straight away from their nearest points.
     if let Some((near, _)) = nearest_to_origin(core_a, core_b) {
         let (distance, normal) = length_and_direction(-near)?;
@@ -608,14 +608,25 @@ where
         return (depth >= 0.0).then_some((normal, depth));
     }
     let normal = way_out(core_a, core_b, radii)?;
-    let exit = exit_along(core_a, core_b, radii, normal)?;
-    Some((normal, exit.t))
+    Some((normal, exit_distance_along(core_a, core_b, radii, normal)?))
 }
 
-/// The radii that round the cores of `a` and `b` in a cast through support functions, with `a`
-/// grown by `skin`.
-fn grown_radii(a: &Form<'_>, b: &Form<'_>, skin: f32) -> Radii {
-    let radii = radii(a, b);
+/// The radii that round the cores of `a` and `b`, at their forms `x` and `y`, in a cast through
+/// support functions, with `a` grown by `skin`.
+fn grown_radii<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    x: &Form<'_>,
+    b: &Collider<'_, S2, T2>,
+    y: &Form<'_>,
+    skin: f32,
+) -> Radii
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation2d,
+    T2: Transformation2d,
+{
+    let radii = radii(a, x, b, y);
     Radii {
         a: radii.a + skin,
         ..radii

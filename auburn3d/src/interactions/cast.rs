@@ -41,7 +41,8 @@
 //! their own types, by [`by_types!`].
 
 use crate::algorithm::toi::{
-    Radii, Sweep, exit_along, nearest_to_origin, overlaps_now, rounded_shape_cast, rounded_shape_toi,
+    Radii, Sweep, exit_along, nearest_to_origin, out_along, overlaps_now, rounded_shape_cast,
+    rounded_shape_toi,
 };
 use crate::algorithm::{epa, gjk};
 use crate::cast::{CastHit, against, direction_and_speed, from_span, is_at_rest, unit};
@@ -560,7 +561,7 @@ where
 {
     let (x, y) = (Form::of(a), Form::of(b));
     let origin = y.origin(b);
-    rounded_shape_cast(x.core(a, origin), y.core(b, origin), radii(&x, &y), vel)
+    rounded_shape_cast(x.core(a, origin), y.core(b, origin), radii(a, &x, b, &y), vel)
 }
 
 /// [`basic_out_of_line_span`]'s entry, as [`out_of_line_toi`] has it.
@@ -577,7 +578,7 @@ where
 {
     let (x, y) = (Form::of(a), Form::of(b));
     let origin = y.origin(b);
-    rounded_shape_toi(x.core(a, origin), y.core(b, origin), radii(&x, &y), vel)
+    rounded_shape_toi(x.core(a, origin), y.core(b, origin), radii(a, &x, b, &y), vel)
 }
 
 /// [`Collider::cast`]: when and how `a`, moving at `vel`, first touches `b` from now on.
@@ -761,7 +762,7 @@ where
 {
     let (x, y) = (Form::of(a), Form::of(b));
     let origin = y.origin(b);
-    let hit = cores_hit(x.core(a, origin), y.core(b, origin), radii(&x, &y), vel)?;
+    let hit = cores_hit(x.core(a, origin), y.core(b, origin), radii(a, &x, b, &y), vel)?;
     Some(CastHit {
         point: hit.point + origin,
         ..hit
@@ -809,16 +810,29 @@ pub(super) fn contact_point(a: &Form, b: &Form, shift: Vec3, normal: Vec3) -> Ve
     }
 }
 
-/// The radii that round the cores of `a` and `b` in a cast through support functions: a
-/// ball's and a capsule's, and none for any other shape.
-pub(super) fn radii(a: &Form, b: &Form) -> Radii {
+/// The radii that round the cores of `a` and `b`, at their forms `x` and `y`, in a cast
+/// through support functions: a ball's and a capsule's, and none for any other shape, and
+/// whether either core can be curved.
+pub(super) fn radii<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    x: &Form,
+    b: &Collider<'_, S2, T2>,
+    y: &Form,
+) -> Radii
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
     let radius = |form: &Form| match form {
         Form::Ball(_, r) | Form::Rounded(_, r) => *r,
         _ => 0.0,
     };
     Radii {
-        a: radius(a),
-        b: radius(b),
+        a: radius(x),
+        b: radius(y),
+        curved: x.can_curve(a) || y.can_curve(b),
     }
 }
 
@@ -850,9 +864,11 @@ where
     }
     // They overlap now, touching counts: out by the shortest move.
     let normal = way_out(core_a, core_b, radii).unwrap_or_else(|| against(vel));
-    // Where `a`, moving out along `normal`, stops overlapping `b`.
-    let point = exit_along(core_a, core_b, radii, normal)
-        .map_or_else(|| core_b(normal) + normal * radii.b, |exit| exit.point);
+    // Where `a`, moving out along `normal`, stops overlapping `b`, and the normal there.
+    let (normal, point) = match out_along(core_a, core_b, radii, normal) {
+        Some(out) => (out.normal, out.point),
+        None => (normal, core_b(normal) + normal * radii.b),
+    };
     Some(CastHit {
         time: 0.0,
         normal,
@@ -1147,6 +1163,18 @@ impl Form {
 }
 
 impl Form {
+    /// Whether its core, `collider`'s, can be curved: a game's own shape, or a ball or a capsule
+    /// under a scale that isn't the same along every axis, which have no form and no radius.
+    /// The other shapes' cores are polytopes, whose contacts the ray cast finds exactly.
+    pub(super) fn can_curve<S: Shape, T: Transformation3d>(
+        &self,
+        collider: &Collider<'_, S, T>,
+    ) -> bool {
+        use Primitive::{Box3d, Point, Poly3d, Segment};
+        let polytope = matches!(collider.shape.primitive(), Point | Box3d(_) | Segment(_) | Poly3d(_));
+        matches!(self, Form::Other) && !polytope
+    }
+
     /// Where its core is measured from in a cast through support functions, as `b`: a point's
     /// or a ball's center, a box's or a capsule's, or where `collider` puts its origin, as for a
     /// segment.

@@ -230,6 +230,31 @@ The ray cast and the casts through the support functions (#154, #177, #183):
   they were, and moved, point–box's and box–box's take 0.39 times as long at `Vec2`, their answer
   picked by a `cmov` where it was a branch on whether the path hits (#181).
 
+Contacts at a curve through the support functions:
+
+- A core that can be curved, a game's own shape or a ball or a capsule under an uneven scale, has
+  `Radii::curved`, by `Form::can_curve`; a polytope's cast takes none of what follows, and two
+  rocks' `cast` takes as long. A normal found by distances, as GJK's, EPA's and the last
+  separating plane's are, is good at a curve only to the square root of a rounding over its
+  radius: from 1e4 away, where the support points are rounded to 1e-3, the point is 3e-2 to 5e-2
+  along the curve from where the shapes touch, and the pairs that fail so stay in the ignored
+  `curved_contact` tests.
+- Moving, `Reached::hit` settles from 1e-2 of the set's size outside where the ray reached it,
+  takes the point where the ray did, and finds each of the simplex's points again along the
+  normal tilted toward where it lies, by `Simplex::refresh`, kept only if it then holds the ray's
+  point as well: a point found along a normal 1e-3 rad off lies the radius times that along the
+  curve, and slanted the contact along an edge by 3.4e-3. It tilts by 1e-4, and 4e-4 where the
+  normal is off by a rounding of the corners, no further: by up to 1e-2, a curve's points were the
+  radius times the tilt apart, and 7893 contacts of 546,000 were wrong, where 23 were.
+- At rest, `out_along` takes the way out on to the normal where `a` leaves along it, up to four
+  times, by a secant where the turns line up, and keeps the way out whose turn was least. Its
+  normal is that way out, not the normal where `a` leaves: the suites move `a` along the normal by
+  the depth and look for the point there.
+- Tried and worse: Newton's method on where the support points are, with each point found again
+  along the normal tilted toward its own support direction, or toward where it lies, at the first
+  tilt alone: on a capsule's side, whose points came along nearly one normal, every tilt picked
+  the same end, and a polyhedron's face collapsed to one corner.
+
 Ties (#159, #161, #163, #165, eleventh review):
 
 - Where rounding puts a touch, or a way out, within a tolerance of another, a sweep takes whichever

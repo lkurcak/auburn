@@ -2,10 +2,10 @@
 
 ## Now
 
-1. [Contacts at a curve, through the support functions](backlog/curved-contacts.md): a game's own
-   ball's `cast` puts the point up to 7.5e-3 along the curve from where the shapes touch, where
-   the randomized suites allow 2e-3, in up to 13% of its casts, by the ray cast's last separating
-   plane, and where they overlap now, by EPA's way out.
+1. [Contacts at a curve, by where the support points are](backlog/curved-contacts.md): a game's
+   own ball's or capsule's `cast` still puts the point 3e-2 to 5e-2 along the curve from where
+   the shapes touch from 1e4 away, and up to 3e-3 nearby, in about 1 cast of 10,000, as its
+   normals are found by distances.
 
 ## Later
 
@@ -253,6 +253,7 @@
 
 ## Done
 
+- A game's own curved shapes' `cast` through the support functions settles from just outside where the ray reached the set, finds the simplex's points again along the normal, and takes the way out on to the normal where `a` leaves: at 20 times the cases, 23 contacts of 546,000 are wrong in 3D, where about 4000 were, and 75 of 378,000 in 2D, where about 4500 were, most from far away, under Now; a `Round` against a point, and a `Pill` against a box or a capsule, pass in 3D at 100 times, and two rocks' `cast` and a 2D capsule's against a turned box take as long
 - Released 0.7.29 on crates.io, which breaks nothing: 3D's casts through the support functions take a sliver's normal from its short edge, so that a game's own capsule against a point, or ball against a segment, no longer enters up to 1.1e-4 early from 10 away, and two rocks' casts take 1.00 to 1.04 times their time on 0.7.28 (#183)
 - 3D's ray cast takes a face's normal at the corner across from its longest edge, so that a sliver's is good to a rounding: a game's own capsule against a point, or ball against a segment, by their support functions, entered up to 1.1e-4 early from 10 away, twice the `far` tests' slack; both randomized suites sample a game's own ball and capsule, whose `cast` at a curve is under Now; two rocks' casts take 1.00 to 1.04 times as long
 - Released 0.7.28 on crates.io, which breaks nothing: 2D's `toi_and_exit` of a point or a box against a box takes 0.39 times its time on 0.7.27 at `Vec2`, and 0.58 and 0.67 under `Transform2d`, where a ball's against a ball or a point takes 1.02 to 1.05 (#181)

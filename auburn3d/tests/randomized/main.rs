@@ -165,14 +165,15 @@ macro_rules! own_pairs {
 }
 
 /// `own_contact_pairs!` and `curved_contact_pairs!` split [`own_pairs`] for `cast`, by whether
-/// its contact passes at 100 times the cases: at a curve, the ray cast's last separating plane,
-/// and EPA's way out where the shapes overlap now, are good only to about the square root of their
-/// tolerances, and the point slides along the curve by that. The truth checks the point only where
-/// a point or a ball touches, so a `Pill` passes more often than a `Round`.
+/// its contact passes at 100 times the cases: at a curve, a normal found by distances, as GJK's
+/// and EPA's are, is good only to about the square root of their roundings over its radius, and
+/// the point slides along the curve by that, most from far away, where the support points are
+/// rounded to 1e-3. The truth checks the point only where a point or a ball touches, so a `Pill`
+/// passes more often than a `Round`.
 macro_rules! own_contact_pairs {
     ($test:ident!($($args:tt)*)) => {
         $test!($($args)* [
-            Pill-Point, Pill-Segment, Pill-Poly3d
+            Round-Point, Pill-Point, Pill-Box3d, Pill-Segment, Pill-Capsule, Pill-Poly3d
         ]);
     };
 }
@@ -180,8 +181,8 @@ macro_rules! own_contact_pairs {
 macro_rules! curved_contact_pairs {
     ($test:ident!($($args:tt)*)) => {
         $test!($($args)* [
-            Round-Point, Round-Ball, Round-Box3d, Round-Segment, Round-Capsule, Round-Poly3d,
-            Round-Round, Round-Pill, Pill-Ball, Pill-Box3d, Pill-Capsule, Pill-Round, Pill-Pill
+            Round-Ball, Round-Box3d, Round-Segment, Round-Capsule, Round-Poly3d, Round-Round,
+            Round-Pill, Pill-Ball, Pill-Round, Pill-Pill
         ]);
     };
 }
