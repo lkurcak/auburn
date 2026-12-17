@@ -21,13 +21,10 @@
 - Playground: a segment and a capsule among the shapes to drag and copy as a test, beside a point,
   a ball, a box and a polygon (`Form` in `scene.rs`): most of auburn2d's work since #74 went into
   them, and only the platformer has a capsule.
-- Three docs that no longer say what the code does: the root README's list has the benchmarks time
+- Two docs that no longer say what the code does: the root README's list has the benchmarks time
   the basic queries, where they time segments, capsules, enums of shapes, polyhedra and
-  `move_and_slide` too, 2D's `ball_ball_collides_2` (`tests/basic.rs`) allows for GJK and EPA,
-  which balls haven't taken since they had a formula, and both `algorithm/toi.rs`' module docs
-  have a curved core's normal from GJK's nearest point and its way out on to the normal where `a`
-  leaves, as #185 had them, where #187 and #189 bring both on by Newton's method (thirteenth
-  review).
+  `move_and_slide` too, and 2D's `ball_ball_collides_2` (`tests/basic.rs`) allows for GJK and EPA,
+  which balls haven't taken since they had a formula (thirteenth review).
 - [Performance](backlog/performance.md): GJK, EPA and the casts that have no formula.
 - A game's debug build builds auburn with debug assertions, so without its forced inlining, which
   goes by them (`CLAUDE.md`, Tests): with the game's crate at opt-level 1 and its dependencies at

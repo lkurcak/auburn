@@ -221,6 +221,141 @@ fn a_round_goes_out_of_a_sliver_the_shortest_way() {
     );
 }
 
+/// GJK's points on a capsule's side, both nearly below the ray's, were found again along the
+/// normal tilted away from the ray's point, any way across the side: both came back at one
+/// end, and Newton's method on where they are put the point 5.4e-3 from where a `Round`
+/// touched the side. Each is tilted away from the simplex's middle now. Found, as the four
+/// below, by the randomized suites at 1000 times the cases.
+#[test]
+fn a_round_touches_a_capsules_side_where_it_does() {
+    let hit = Round(1.930_029_6)
+        .at(&Vec3::new(-0.621_984, 1.469_964_5, -0.709_936_6))
+        .cast(
+            &Capsule::new(
+                Vec3::new(-0.767_238_9, 0.009_951_83, -0.623_290_2),
+                Vec3::new(1.213_470_7, -0.268_841_92, -0.166_856_29),
+                1.309_761,
+            )
+            .at(&Vec3::new(-2.224_235_5, -1.837_622_9, -2.202_491_8)),
+            Vec3::new(-2.310_025, -4.990_917_7, -1.688_185_7),
+        );
+    let want = Vec3::new(-0.979_698_1, -0.932_005_64, -1.790_422_1);
+    let off = hit.map(|hit| hit.point.distance(want));
+    assert!(off.is_some_and(|off| off < 5e-4), "{hit:?}, {off:?} off");
+}
+
+/// The exits along the ways out of a polyhedron that a `Round` overlaps are good only to the
+/// ray cast's tolerance of the set's length, 5e-5 here, while near the shortest way they differ
+/// by 5e-6: the steps toward it were taken for further, and the point was left 3.7e-3 from
+/// where it went out.
+#[test]
+fn a_round_goes_out_of_a_polyhedron_the_shortest_way() {
+    let b = Poly3d::new(vec![
+        Vec3::new(1.735_798_5, -0.166_524, -2.684_205_5),
+        Vec3::new(-2.991_081_2, -1.676_317_7, 1.242_627_6),
+        Vec3::new(1.762_505_2, 0.963_191_57, 0.489_824),
+        Vec3::new(1.120_184_5, -2.378_005, -1.113_643_2),
+        Vec3::new(-1.582_608_6, -3.525_987_1, 0.922_778_4),
+        Vec3::new(2.347_650_5, 1.909_973_9, -2.127_753_3),
+    ]);
+    let ta = at(
+        [-1.585_698_4, -1.630_509_5, 0.933_890_8],
+        [-0.804_903, -0.455_049_25, -0.256_584_02, -0.281_471_5],
+        1.057_119_8,
+    );
+    let tb = at(
+        [-0.002_306_699_8, -1.212_291_6, 2.565_901_8],
+        [0.0, 0.0, 0.0, 1.0],
+        1.0,
+    );
+    let vel = Vec3::new(3.551_605_2, 1.708_146_2, 4.426_471_7);
+    let hit = Round(1.947_028).at(&ta).cast(&b.at(&tb), vel);
+    let want = Vec3::new(-0.651_168_8, -2.140_490_5, 1.862_741_8);
+    let off = hit.map(|hit| hit.point.distance(want));
+    assert!(off.is_some_and(|off| off < 5e-4), "{hit:?}, {off:?} off");
+}
+
+/// From far away, the point where a `Round` touched a box's face was taken from the box's corner
+/// beside it, which held the ray's point within a rounding as well as the `Round`'s own point
+/// did, and 1e-4 better: it was 5.9e-2 from where they touched. The point is now taken only from
+/// a shape whose face along the normal is one point.
+#[test]
+fn a_round_touches_a_boxs_face_by_its_own_point_from_far_away() {
+    let ta = at(
+        [10_002.331, -9_999.47, 9_999.07],
+        [0.0, 0.0, 0.707_106_77, -0.707_106_77],
+        2.493_150_5,
+    );
+    let b = Box3d::new(Vec3::new(0.154_035_88, 1.894_785_8, 0.105_107_07));
+    let tb = at(
+        [10_000.104_5, -9_999.473, 10_002.094],
+        [0.707_106_77, 0.0, 0.0, -0.707_106_77],
+        0.529_424_67,
+    );
+    let vel = Vec3::new(-1.190_675, 0.875_002_44, 1.070_564_4);
+    let hit = Round(1.862_829_3).at(&ta).cast(&b.at(&tb), vel);
+    let want = Vec3::new(10_000.187, -9_999.47, 10_001.091);
+    let off = hit.map(|hit| hit.point.distance(want));
+    assert!(off.is_some_and(|off| off < 1e-2), "{hit:?}, {off:?} off");
+}
+
+/// From far away, Newton's method measured how far the face missed from the ray's point, the
+/// radius above the cores', so that a normal tilted along a capsule's side missed by the radius
+/// times the tilt, and drifted along it: the point was 4.5e-2 from where a `Round` touched.
+#[test]
+fn a_round_touches_a_capsule_where_it_does_from_far_away() {
+    let ta = at(
+        [9_998.604_5, -10_000.255, 10_002.757],
+        [0.951_306_7, 0.044_546_932, 0.117_359_43, 0.281_527_5],
+        2.320_165_2,
+    );
+    let b = Capsule::new(
+        Vec3::new(-1.067_732_1, -1.187_812_8, -0.538_034_5),
+        Vec3::new(0.479_136_05, 0.305_137_46, 0.871_926_5),
+        1.315_142_2,
+    );
+    let tb = at(
+        [10_000.58, -10_002.196, 9_997.497],
+        [0.0, 0.707_106_77, 0.0, 0.707_106_77],
+        1.593_827_7,
+    );
+    let vel = Vec3::new(2.918_511_9, -3.689_561_4, -6.535_226_3);
+    let hit = Round(0.785_983_4).at(&ta).cast(&b.at(&tb), vel);
+    let want = Vec3::new(9_999.456, -10_002.385, 10_000.395_5);
+    let off = hit.map(|hit| hit.point.distance(want));
+    assert!(off.is_some_and(|off| off < 1e-2), "{hit:?}, {off:?} off");
+}
+
+/// From far away, Newton's method took a triangle's face for where a `Round` went out of a
+/// polyhedron, as along each of two ways across it the support point jumped across the face,
+/// where it was 2.6e-2 past the face's slanted edge, on the curve beyond: the point was 4.4e-2
+/// from where it went out, and the normal 1e-2 rad off.
+#[test]
+fn a_round_goes_out_past_a_slanted_edge_from_far_away() {
+    let b = Poly3d::new(vec![
+        Vec3::new(0.390_664_13, 2.337_187_8, -1.307_179_9),
+        Vec3::new(0.675_953_9, 1.418_077_7, -1.541_726_4),
+        Vec3::new(1.880_82, -2.573_957_2, 0.564_148_8),
+        Vec3::new(-0.315_087_62, -1.999_251_2, -0.624_945_6),
+        Vec3::new(-1.009_429_3, 0.443_281_53, 0.635_986_27),
+    ]);
+    let ta = at(
+        [9_998.536, -10_002.991, 10_002.407],
+        [-0.540_794_6, -0.269_713_25, 0.329_552_17, 0.725_390_4],
+        2.483_392_2,
+    );
+    let tb = at(
+        [9_997.061, -10_000.611, 10_000.733],
+        [-0.209_892_2, 0.145_568_37, 0.757_072_4, -0.601_328_97],
+        1.0,
+    );
+    let vel = Vec3::new(-2.395_855, 5.674_038_4, -4.282_025);
+    let hit = Round(1.046_013_1).at(&ta).cast(&b.at(&tb), vel);
+    let want = Vec3::new(9_998.763, -10_001.554, 10_000.502);
+    let off = hit.map(|hit| hit.point.distance(want));
+    assert!(off.is_some_and(|off| off < 1e-2), "{hit:?}, {off:?} off");
+}
+
 /// Two boxes turned different ways went through the GJK ray cast, which stalled short of the set
 /// and took what it reached for the exit: 0.4796, 0.06 further along the path than where they
 /// part. They have the separating axis test now.
