@@ -57,9 +57,7 @@ const OUT_HALVINGS: usize = 8;
 /// takes `a` out sooner.
 const OUT_REACH: f32 = 256.0;
 /// How far, in radians, [`Simplex::refresh`] first tilts the normal toward a point it finds
-/// again, and the furthest it does, which [`Reached::hit`] tilts it by toward a point past a
-/// face's edge, to align it again: by 1e-4 or 2.5e-3, a case the thirteenth review found stayed
-/// wrong.
+/// again, and the furthest it does.
 const TILT: f32 = 1e-4;
 const MAX_TILT: f32 = 4e-4;
 /// How far, in radians, the normal where `a` leaves can turn from the way out along which it
@@ -638,28 +636,7 @@ impl Reached {
         let normal = unit(normal).unwrap_or(-dir);
         if radii.curved {
             let slack = self.simplex.rounding(self.x, radii.sum()) + radii.rounding;
-            let (mut normal, mut flats) = self.simplex.align(&support, normal, self.x, radii.sum());
-            // Where `align` takes the set as flat both ways, as on a face, but the face misses the
-            // cores' point by more than the slack, that point is past an edge slanted across both
-            // ways, on the curve beyond: `align` goes again from the normal tilted toward it, kept
-            // where it misses less. From far away, a `Round`'s normal was left on a triangle's
-            // face, 1e-2 rad from where it went out past its edge.
-            if let Some(mut face) =
-                flats.and_then(|flats| self.simplex.face_points(&support, normal, flats))
-            {
-                let near = face.nearest(self.x - normal * radii.sum(), false);
-                let across = near - normal * near.dot(normal);
-                let toward = unit(across).and_then(|way| unit(normal - way * MAX_TILT));
-                if across.length() > slack
-                    && let Some(toward) = toward
-                {
-                    let again = self.simplex.align(&support, toward, self.x, radii.sum());
-                    let (miss, _) = self.simplex.miss(&support, again.0, self.x, radii.sum());
-                    if miss.length() < across.length() {
-                        (normal, flats) = again;
-                    }
-                }
-            }
+            let (normal, flats) = self.simplex.align(&support, normal, self.x, radii.sum());
             let size = self.size();
             // The cores' point below the ray's, which the simplex has to hold.
             let core = self.x - normal * radii.sum();
@@ -787,21 +764,17 @@ impl Simplex {
         }
     }
 
-    /// Takes the point where the shapes touch from a shape whose face along `normal` is one point,
-    /// as a curve's or a corner's is, and says whether it did. A shape's face is one point where
+    /// Takes either shape's point along `normal` for every point of the simplex, keeping the
+    /// other's, if the simplex then holds `x` as well as it did, within `slack`, and says
+    /// whether it did: right where that shape's face along the normal is one point, as a
+    /// curved shape's or a corner's is, and the other's points, which GJK found, span its face.
+    ///
+    /// So a shape's own point is taken only where its face along the normal is one point: where
     /// its support point, along the normal tilted by a sixteenth of [`PROBE`] and four times that
     /// either way along two ways across it, moves four times as far for four times the tilt, as on
-    /// a curve, or not at all, as at a corner, each within `slack`: across a face, it jumps as far
-    /// for both.
-    ///
-    /// Where only one shape's face is one point, that point is where they touch, as the points
-    /// GJK found of the other's face need not span where they do: from far away, a `Round`
-    /// touching a box's face or a polyhedron's was put 4e-2 off, by the box's corner, which held
-    /// `x` as well, or by GJK's points of the face found again. Where both are, the one point is
-    /// kept if the simplex, with the other's points as GJK found them, holds `x` as well as it
-    /// did, within `slack`, as either can be a face whose normal is past the probes: in 2D, from
-    /// far away, a small `Round`'s normal, which rounding kept [`align`](Self::align) from moving,
-    /// was 4.8e-3 rad off a box's side, whose corner was taken for where they touched.
+    /// a curve, or not at all, as at a corner, each within `slack`, where across a face it jumps as
+    /// far for both. Otherwise, from far away, a box's corner held `x` 1e-4 better than a `Round`
+    /// touching the box's face, and the point was 5.9e-2 from where they touched.
     fn by_shapes(
         &mut self,
         support: impl Fn(Vec3) -> Point,
@@ -824,18 +797,6 @@ impl Simplex {
                 one[k] &= far <= 8.0 * near + 9.0 * slack && 2.0 * near <= far + 3.0 * slack;
             }
         }
-        match one {
-            [false, false] => return false,
-            [true, false] => {
-                *self = Simplex::new(Point { at: x, on_b: x + center[0] });
-                return true;
-            }
-            [false, true] => {
-                *self = Simplex::new(Point { at: x, on_b: center[1] });
-                return true;
-            }
-            [true, true] => {}
-        }
         let before = self.gap_and_witness(x).0;
         let (mut by_a, mut by_b) = (*self, *self);
         for i in 0..self.len {
@@ -843,9 +804,15 @@ impl Simplex {
             by_b.points[i] = self.points[i] + p.on_b - self.on_b[i];
             by_b.on_b[i] = p.on_b;
         }
-        let (gap_a, gap_b) = (by_a.gap_and_witness(x).0, by_b.gap_and_witness(x).0);
+        let gap = |one: bool, by: &Simplex| one.then(|| by.gap_and_witness(x).0);
+        let (gap_a, gap_b) = (gap(one[0], &by_a), gap(one[1], &by_b));
         let limit = (before.sqrt() + slack).powi(2);
-        let pick = if gap_a <= gap_b { (gap_a, by_a) } else { (gap_b, by_b) };
+        let pick = match (gap_a, gap_b) {
+            (Some(gap_a), Some(gap_b)) if gap_b < gap_a => (gap_b, by_b),
+            (Some(gap_a), _) => (gap_a, by_a),
+            (None, Some(gap_b)) => (gap_b, by_b),
+            (None, None) => return false,
+        };
         if pick.0 <= limit {
             *self = pick.1;
             return true;
@@ -1070,32 +1037,22 @@ impl Simplex {
         x: Vec3,
         slack: f32,
     ) -> bool {
-        let Some(face) = self.face_points(&support, normal, flats) else {
+        let Some(u) = unit(flats[0] - normal * flats[0].dot(normal)) else {
             return false;
         };
-        let kept = face.gap_and_witness(x).0 <= (self.gap_and_witness(x).0.sqrt() + slack).powi(2);
-        if kept {
-            *self = face;
-        }
-        kept
-    }
-
-    /// The set's face along `normal`, its support points along it tilted by [`TILT`] either way
-    /// along both of the ways `flats` along which it is flat.
-    fn face_points(
-        &self,
-        support: impl Fn(Vec3) -> Point,
-        normal: Vec3,
-        flats: [Vec3; 2],
-    ) -> Option<Simplex> {
-        let u = unit(flats[0] - normal * flats[0].dot(normal))?;
-        let v = unit(normal.cross(u))?;
+        let Some(v) = unit(normal.cross(u)) else {
+            return false;
+        };
         // Along both ways at once, so that no corner ties with the next.
         let mut face = Simplex::new(support(normal + (u + v) * TILT));
         for tilt in [u - v, -u - v, -u + v] {
             face.push(support(normal + tilt * TILT));
         }
-        Some(face)
+        let kept = face.gap_and_witness(x).0 <= (self.gap_and_witness(x).0.sqrt() + slack).powi(2);
+        if kept {
+            *self = face;
+        }
+        kept
     }
 
     /// The point nearest to `x` on the edge between the simplex's points `i` and `j`: the

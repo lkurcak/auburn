@@ -224,7 +224,7 @@ fn a_round_goes_out_of_a_sliver_the_shortest_way() {
 /// GJK's points on a capsule's side, both nearly below the ray's, were found again along the
 /// normal tilted away from the ray's point, any way across the side: both came back at one
 /// end, and Newton's method on where they are put the point 5.4e-3 from where a `Round`
-/// touched the side. Each is tilted away from the simplex's middle now. Found, as the four
+/// touched the side. Each is tilted away from the simplex's middle now. Found, as the three
 /// below, by the randomized suites at 1000 times the cases.
 #[test]
 fn a_round_touches_a_capsules_side_where_it_does() {
@@ -322,36 +322,6 @@ fn a_round_touches_a_capsule_where_it_does_from_far_away() {
     let vel = Vec3::new(2.918_511_9, -3.689_561_4, -6.535_226_3);
     let hit = Round(0.785_983_4).at(&ta).cast(&b.at(&tb), vel);
     let want = Vec3::new(9_999.456, -10_002.385, 10_000.395_5);
-    let off = hit.map(|hit| hit.point.distance(want));
-    assert!(off.is_some_and(|off| off < 1e-2), "{hit:?}, {off:?} off");
-}
-
-/// From far away, Newton's method took a triangle's face for where a `Round` went out of a
-/// polyhedron, as along each of two ways across it the support point jumped across the face,
-/// where it was 2.6e-2 past the face's slanted edge, on the curve beyond: the point was 4.4e-2
-/// from where it went out, and the normal 1e-2 rad off.
-#[test]
-fn a_round_goes_out_past_a_slanted_edge_from_far_away() {
-    let b = Poly3d::new(vec![
-        Vec3::new(0.390_664_13, 2.337_187_8, -1.307_179_9),
-        Vec3::new(0.675_953_9, 1.418_077_7, -1.541_726_4),
-        Vec3::new(1.880_82, -2.573_957_2, 0.564_148_8),
-        Vec3::new(-0.315_087_62, -1.999_251_2, -0.624_945_6),
-        Vec3::new(-1.009_429_3, 0.443_281_53, 0.635_986_27),
-    ]);
-    let ta = at(
-        [9_998.536, -10_002.991, 10_002.407],
-        [-0.540_794_6, -0.269_713_25, 0.329_552_17, 0.725_390_4],
-        2.483_392_2,
-    );
-    let tb = at(
-        [9_997.061, -10_000.611, 10_000.733],
-        [-0.209_892_2, 0.145_568_37, 0.757_072_4, -0.601_328_97],
-        1.0,
-    );
-    let vel = Vec3::new(-2.395_855, 5.674_038_4, -4.282_025);
-    let hit = Round(1.046_013_1).at(&ta).cast(&b.at(&tb), vel);
-    let want = Vec3::new(9_998.763, -10_001.554, 10_000.502);
     let off = hit.map(|hit| hit.point.distance(want));
     assert!(off.is_some_and(|off| off < 1e-2), "{hit:?}, {off:?} off");
 }

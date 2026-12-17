@@ -741,18 +741,12 @@ impl Simplex {
         kept
     }
 
-    /// Takes the point where the shapes touch from a shape whose face along `normal` is one point,
-    /// as a curve's or a corner's is, and says whether it did, as in 3D. A shape's face is one
-    /// point where its support point, along the normal tilted by a sixteenth of [`PROBE`] and four
-    /// times that either way, moves four times as far for four times the tilt, as on a curve, or
-    /// not at all, as at a corner, each within `slack`: across a side, it jumps as far for both.
-    ///
-    /// Where only one shape's face is one point, that point is where they touch, as the points
-    /// GJK found of the other's side need not span where they do. Where both are, the one point is
-    /// kept if the simplex, with the other's points as GJK found them, holds `x` as well as it
-    /// did, within `slack`, as either can be a side whose normal is past the probes: from far
-    /// away, a small `Round`'s normal, which rounding kept [`align`](Self::align) from moving, was
-    /// 4.8e-3 rad off a box's side, whose corner was taken for where they touched, 3.4e-2 off.
+    /// Takes either shape's point along `normal` for every point of the simplex, keeping the
+    /// other's, if the simplex then holds `x` as well as it did, within `slack`, and says
+    /// whether it did: right where that shape's face along the normal is one point, as a
+    /// curved shape's or a corner's is, and the other's points, which GJK found, span its side.
+    /// So a shape's own point is taken only where its face along the normal is one point, by the
+    /// support point tilted either way, as in 3D.
     fn by_shapes(
         &mut self,
         support: impl Fn(Vec2) -> Point,
@@ -774,18 +768,6 @@ impl Simplex {
                 one[k] &= far <= 8.0 * near + 9.0 * slack && 2.0 * near <= far + 3.0 * slack;
             }
         }
-        match one {
-            [false, false] => return false,
-            [true, false] => {
-                *self = Simplex::new(Point { at: x, on_b: x + center[0] });
-                return true;
-            }
-            [false, true] => {
-                *self = Simplex::new(Point { at: x, on_b: center[1] });
-                return true;
-            }
-            [true, true] => {}
-        }
         let before = self.gap_and_witness(x).0;
         let (mut by_a, mut by_b) = (*self, *self);
         for i in 0..self.len {
@@ -793,8 +775,14 @@ impl Simplex {
             by_b.points[i] = self.points[i] + p.on_b - self.on_b[i];
             by_b.on_b[i] = p.on_b;
         }
-        let (gap_a, gap_b) = (by_a.gap_and_witness(x).0, by_b.gap_and_witness(x).0);
-        let (gap, by) = if gap_a <= gap_b { (gap_a, by_a) } else { (gap_b, by_b) };
+        let gap = |one: bool, by: &Simplex| one.then(|| by.gap_and_witness(x).0);
+        let (gap_a, gap_b) = (gap(one[0], &by_a), gap(one[1], &by_b));
+        let (gap, by) = match (gap_a, gap_b) {
+            (Some(gap_a), Some(gap_b)) if gap_b < gap_a => (gap_b, by_b),
+            (Some(gap_a), _) => (gap_a, by_a),
+            (None, Some(gap_b)) => (gap_b, by_b),
+            (None, None) => return false,
+        };
         let kept = gap <= (before.sqrt() + slack).powi(2);
         if kept {
             *self = by;
