@@ -862,11 +862,13 @@ where
         Form::Ball(_, r) | Form::Rounded(_, r) => *r,
         _ => 0.0,
     };
+    let curved = x.can_curve(a) || y.can_curve(b);
     Radii {
         a: radius(x),
         b: radius(y),
-        curved: x.can_curve(a) || y.can_curve(b),
-        rounding: f32::EPSILON * (x.reach(a) + y.reach(b)),
+        curved,
+        // Only a curved core's contact takes it, and a polytope's cast left its work in loops.
+        rounding: if curved { f32::EPSILON * (x.reach(a) + y.reach(b)) } else { 0.0 },
     }
 }
 
