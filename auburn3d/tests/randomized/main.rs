@@ -165,25 +165,23 @@ macro_rules! own_pairs {
 }
 
 /// `own_contact_pairs!` and `curved_contact_pairs!` split [`own_pairs`] for `cast`, by whether
-/// its contact passes at 100 times the cases: at a curve, a normal found by distances, as GJK's
-/// and EPA's are, is good only to about the square root of their roundings over its radius, and
-/// the point slides along the curve by that, most from far away, where the support points are
-/// rounded to 1e-3. The truth checks the point only where a point or a ball touches, so a `Pill`
-/// passes more often than a `Round`.
+/// its contact passes at 100 times the cases. The rest miss by up to 4.5e-2 from far away, at
+/// rest, where a curve's support points are rounded to 1e-3 and two ways out within a rounding
+/// of each other's depth touch 3e-2 apart, or take a way out 4.8e-7 deeper than the shortest at
+/// shapes 1e-3 across.
 macro_rules! own_contact_pairs {
     ($test:ident!($($args:tt)*)) => {
         $test!($($args)* [
-            Round-Point, Pill-Point, Pill-Box3d, Pill-Segment, Pill-Capsule, Pill-Poly3d
+            Round-Point, Round-Ball, Round-Segment, Round-Capsule, Round-Round, Round-Pill,
+            Pill-Point, Pill-Ball, Pill-Box3d, Pill-Segment, Pill-Capsule, Pill-Poly3d, Pill-Round,
+            Pill-Pill
         ]);
     };
 }
 
 macro_rules! curved_contact_pairs {
     ($test:ident!($($args:tt)*)) => {
-        $test!($($args)* [
-            Round-Ball, Round-Box3d, Round-Segment, Round-Capsule, Round-Poly3d, Round-Round,
-            Round-Pill, Pill-Ball, Pill-Round, Pill-Pill
-        ]);
+        $test!($($args)* [Round-Box3d, Round-Poly3d]);
     };
 }
 

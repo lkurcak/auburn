@@ -1,40 +1,36 @@
 [← Backlog](../BACKLOG.md)
 
-# Contacts at a curve, by where the support points are
+# Contacts at a curve: the rest
 
-Where a shape that goes through its support function alone is curved, as a game's own ball or
-capsule is, or a ball under an uneven bevy scale, `cast` finds the normal by distances: GJK's
-nearest point from 1e-2 of the set's size outside where the ray reached it, and where the shapes
-overlap now, EPA's way out, taken on to the normal where `a` leaves along it. At a curve, a
-distance changes by the radius times half the square of how far the normal is off, so a rounding
-of the support points leaves the normal off by the square root of twice that over the radius,
-and the point along the curve by that times the radius (`CLAUDE.md`, Contacts at a curve).
+A game's own ball's or capsule's `cast` finds the normal at a curve by Newton's method on where
+the support points are, and the way out where the shapes overlap now by Newton's method on how
+the normal where `a` leaves turns from it (`CLAUDE.md`, Contacts at a curve). At 100 times the
+cases, 3 contacts of 2.1 million are wrong in 3D, where 187 were, and 9 of 1.9 million in 2D,
+where 358 were. The pairs they fall in stay in the ignored `cast::curved_contact` tests: in 3D,
+a `Round` against a box and a polyhedron, and in 2D, a `Round` against a polygon, a segment, a
+capsule and a `Pill`.
 
 ## What the suites find
 
-At 100 times the cases, 30,000 casts of each pair under each transformation:
-
-- **From 1e4 away** (`far`), where the support points are rounded to 1e-3: the point is 3e-2 to
-  5e-2 along the curve from where the shapes touch, where the check allows about 1.6e-2. 3D: a
-  `Round` against a polyhedron 54, a box 13, a capsule 12, a segment 4, a `Pill` 1, and a `Pill`
-  against a `Round` 5. 2D: 32 to 85 of each `Round` pair, and 46 of a `Pill` against a `Round`.
-- **Nearby**: up to 3e-3 off where the check allows 2e-3, 1 to 10 of each 3D pair in the ignored
-  `cast::curved_contact` tests, the most for a `Pill` against a ball, 17, and a `Round` against a
-  capsule, 17, and 2 of a 2D `Round` against a capsule. A `Pill` against a ball has a radius to
-  settle by, from the ray's point, and its side stalls GJK, whose points come from both ends.
-- **Huge**, where the shapes are 1e3 across and overlap deep: a few with the point 5e-2 of their
-  size from where they touch, and the plane across the normal cutting 2e-4 into them.
+- **From 1e4 away, at rest**: 3D's `Round` against a box 2, and 2D's `Round` against a polygon 3,
+  a segment, a capsule and a `Pill`, put the point 2.9e-2 to 4.6e-2 from where the shapes touch,
+  where the check allows about 2e-2. The one traced, a `Round` against a box, is a tie: along the
+  box's side the exit lands on the side, a local least of how far `a` goes, and the way out the
+  truth takes, 0.018 rad away at the box's corner, is shallower by 1e-4, below the 1e-3 to which
+  the support points are rounded there, while the points where the two touch are 3e-2 apart.
+- **From 1e4 away, moving**: 2D's `Round` against a capsule, 2.9e-2 off.
+- **Nearby, moving**: 2D's `Round` against a capsule, 3e-3 off, as 3D's was beside a capsule's
+  end, before `align` took the curve behind it.
+- **Tiny, at rest**: 3D's `Round` against a polyhedron, whose way out is 4.8e-7 deeper than the
+  shortest, where the check allows about 4e-7.
+- **Huge, moving**: 2D's `Round` against a `Pill`, with the point 25 from where they touch, at
+  shapes 1e4 across.
 
 ## What to try
 
-- Newton's method on where the support points are, which a rounding leaves off by itself over
-  the radius rather than its square root: a step turns the normal by how far the face along it
-  misses the point over how fast the face moves across the normal, less the depth, which two
-  support points tilted either way measure. Tried and worse: the face, found again by each point
-  of the simplex along the normal tilted toward its own support direction or toward where it
-  lies, collapsed to one end of a capsule's side or one corner of a polyhedron's face wherever the
-  tilt was less than how far the normal was off along the flat way. The face has to come from
-  GJK's points along the flat ways, and Newton's step only across them.
-- The support point of each shape apart: where one of them is strictly convex, its point is its
-  support point along the normal, with no combination of stale ones.
+- The check at rest from far away could call a contact too close to call where two ways out are
+  within the slack of each other's depth, as the moving casts' check does a path no deeper than
+  twice the slack, or take the point along either. A fix to the cast would have to find the way
+  out to better than the support points' rounding.
+- Trace 2D's `Round` against a capsule nearby, and the huge `Round` against a `Pill`.
 - Un-ignore what passes at 100 times, and move the pairs into `own_contact_pairs`.

@@ -230,30 +230,51 @@ The ray cast and the casts through the support functions (#154, #177, #183):
   they were, and moved, point–box's and box–box's take 0.39 times as long at `Vec2`, their answer
   picked by a `cmov` where it was a branch on whether the path hits (#181).
 
-Contacts at a curve through the support functions:
+Contacts at a curve through the support functions (#185, #187):
 
 - A core that can be curved, a game's own shape or a ball or a capsule under an uneven scale, has
-  `Radii::curved`, by `Form::can_curve`; a polytope's cast takes none of what follows, and two
-  rocks' `cast` takes as long. A normal found by distances, as GJK's, EPA's and the last
-  separating plane's are, is good at a curve only to the square root of a rounding over its
-  radius: from 1e4 away, where the support points are rounded to 1e-3, the point is 3e-2 to 5e-2
-  along the curve from where the shapes touch, and the pairs that fail so stay in the ignored
-  `curved_contact` tests.
-- Moving, `Reached::hit` settles from 1e-2 of the set's size outside where the ray reached it,
-  takes the point where the ray did, and finds each of the simplex's points again along the
-  normal tilted toward where it lies, by `Simplex::refresh`, kept only if it then holds the ray's
-  point as well: a point found along a normal 1e-3 rad off lies the radius times that along the
-  curve, and slanted the contact along an edge by 3.4e-3. It tilts by 1e-4, and 4e-4 where the
-  normal is off by a rounding of the corners, no further: by up to 1e-2, a curve's points were the
-  radius times the tilt apart, and 7893 contacts of 546,000 were wrong, where 23 were.
-- At rest, `out_along` takes the way out on to the normal where `a` leaves along it, up to four
-  times, by a secant where the turns line up, and keeps the way out whose turn was least. Its
-  normal is that way out, not the normal where `a` leaves: the suites move `a` along the normal by
-  the depth and look for the point there.
-- Tried and worse: Newton's method on where the support points are, with each point found again
-  along the normal tilted toward its own support direction, or toward where it lies, at the first
-  tilt alone: on a capsule's side, whose points came along nearly one normal, every tilt picked
-  the same end, and a polyhedron's face collapsed to one corner.
+  `Radii::curved`, by `Form::can_curve`; a polytope's cast takes none of what follows. A normal
+  found by distances, as GJK's, EPA's and the last separating plane's are, is good at a curve only
+  to the square root of a rounding over its radius, while the support points move by the radius
+  times its error: so the normal is brought to where they hold the ray's point, by Newton's
+  method, good to a rounding over the radius.
+- Moving, `Reached::hit` settles from 1e-2 of the set's size outside where the ray reached it, and
+  `Simplex::align` turns the normal by how far the face along it misses the ray's point, over how
+  fast two support points tilted 1e-2 rad either way move, less the depth. Where the support point
+  jumps, or doesn't move four times as far for four times the tilt, the miss is along a flat way,
+  which it takes out of the miss, two at most: Newton's step along a capsule's side went out to
+  its end, and a parallelogram's face jumps as far either way, so symmetry alone missed it.
+- A jump ahead, away from the ray's point, with that point behind the support point along the
+  normal, puts it past a face's end, on the curve behind, whose rate the step takes, no further
+  than the probe: a face's corners tie along its normal, and without the second test, 294
+  contacts of 2.1 million were wrong in 3D, where there were 4, and a 2D normal turned 0.6 rad
+  off a capsule's side; without the cap, a normal turned along `vel`.
+- The point is where the face holds the cores' point below the ray's: 2D's face along the normal,
+  its support points tilted 1e-4 either way, by `Simplex::face`, as GJK's points can all come from
+  a box's corner beside where a ball touches its side; or either shape's support point along the
+  normal with the other's points, by `Simplex::by_shapes`; or `Simplex::refresh`'s, each kept only
+  if it holds that point as well, within a rounding and `Radii::rounding`. Compare distances, not
+  their squares, which a radius turns into the radius times them.
+- `Radii::rounding` is how far a game's own shape's support function, which works in world space,
+  rounds its points, `f32::EPSILON` times how far from the origin it is, by `Form::reach`: from
+  1e4 away, 2.4e-3, which a cast's own coordinates don't show.
+- `refresh` tilts by 1e-4, and 4e-4 where the normal is off by a rounding of the corners, no
+  further: by up to 1e-2, 7893 contacts of 546,000 were wrong, where 23 were, and 1.6e-3 to
+  2.56e-2 took more, as a wider slack kept faces collapsed onto one corner.
+- 3D's `on_triangle` takes the inside's point only where it is nearer than the edges': a sliver's
+  plane is a rounding's, so its weights put the point anywhere along it, 2.9e-3 from the edges'.
+- At rest, `out_along` moves the way out by Newton's method on how the normal where `a` leaves
+  turns from it, the turn's change measured by exits 3e-3 rad or the turn away, and keeps a step
+  only where `a` goes out less far, beyond a rounding and `Radii::rounding`, or as far and the
+  turn is less. A secant along one line went out to a capsule's end: along its side the turn
+  changes by all of the tilt, and across it by the depth over the radius. Where the change's
+  determinant isn't positive, as between a capsule's end and its side, the step is the turn, and
+  either is halved up to 8 times. Its normal is the way out, not the normal where `a` leaves: the
+  suites move `a` along the normal by the depth and look for the point there.
+- Tried and worse: a face found again by each point along the normal tilted toward its own
+  support direction, or toward where it lies, alone: on a capsule's side every tilt picked the
+  same end, and a polyhedron's face collapsed to one corner. Stopping `align` once the miss is
+  within the slack: from far away, its steps below the slack still mattered.
 
 Ties (#159, #161, #163, #165, eleventh review):
 

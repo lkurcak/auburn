@@ -2,10 +2,9 @@
 
 ## Now
 
-1. [Contacts at a curve, by where the support points are](backlog/curved-contacts.md): a game's
-   own ball's or capsule's `cast` still puts the point 3e-2 to 5e-2 along the curve from where
-   the shapes touch from 1e4 away, and up to 3e-3 nearby, in about 1 cast of 10,000, as its
-   normals are found by distances.
+1. [Contacts at a curve: the rest](backlog/curved-contacts.md): a game's own ball's `cast` puts
+   the point 3e-2 to 4.6e-2 from where the shapes touch from 1e4 away, mostly at rest, where two
+   ways out tie within a rounding, in about 1 cast of 300,000.
 
 ## Later
 

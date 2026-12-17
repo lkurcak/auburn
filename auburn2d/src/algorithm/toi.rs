@@ -42,10 +42,13 @@ const STALL_TOLERANCE: f32 = 1e-3;
 /// the set to have a direction, near enough that the nearest point is close to where the ray
 /// reached it. Of 1e-3, 3e-3, 1e-2 and 1e-1, 1e-2 left the fewest of 3D's contacts wrong.
 const STEP_OUT: f32 = 1e-2;
-/// The most times [`out_along`] takes a curved set's way out on to the normal where it leaves:
-/// each takes the normal's error by the depth over the radius of curvature, or with the secant,
-/// by its square.
-const OUT_STEPS: usize = 4;
+/// The most Newton steps [`out_along`] takes toward a curved set's way out.
+const OUT_STEPS: usize = 6;
+/// How far, in radians, [`out_along`] tilts the way out, at least, to measure how the turn of
+/// the normal where `a` leaves changes.
+const OUT_PROBE: f32 = 3e-3;
+/// The most times [`out_along`] halves a step that doesn't take `a` out any sooner.
+const OUT_HALVINGS: usize = 8;
 /// How far, in radians, [`Simplex::refresh`] first tilts the normal toward a point it finds
 /// again, and the furthest it does.
 const TILT: f32 = 1e-4;
@@ -53,9 +56,13 @@ const MAX_TILT: f32 = 4e-4;
 /// How far, in radians, the normal where `a` leaves can turn from the way out along which it
 /// does, for [`out_along`] to stop: a few roundings of a unit vector.
 const OUT_TOLERANCE: f32 = 4.0 * f32::EPSILON;
-/// The most turns [`out_along`]'s secant steps, where the turn shrinks slowly, as `a` deep in a
-/// ball moves out by less than the ball's radius times the turn.
-const OUT_SECANT: f32 = 16.0;
+/// The most Newton steps [`Simplex::align`] takes.
+const ALIGN_STEPS: usize = 6;
+/// How far, in radians, [`Simplex::align`] tilts the normal either way to measure how fast the
+/// support point moves.
+const PROBE: f32 = 1e-2;
+/// How evenly the support point moves either way on a curve, at least.
+const SYMMETRY: f32 = 0.5;
 
 /// How far shapes `a` and `b` are rounded: each is a core, which its support function
 /// describes, and the points within its radius of that. A ball is a point rounded by its
@@ -67,6 +74,10 @@ pub(crate) struct Radii {
     /// Whether either core can be curved, as a game's own shape can be, rather than a polygon,
     /// which [`Reached::hit`] and [`out_along`] then find the normal of by GJK's distance.
     pub curved: bool,
+    /// How far rounding can put a support point of either core from where it should be,
+    /// beyond a rounding of the cast's own coordinates: a support function that works in world
+    /// space, far from the origin, rounds its points there.
+    pub rounding: f32,
 }
 
 impl Radii {
@@ -178,10 +189,11 @@ where
 /// The normal is `dir` itself unless a core is curved. EPA stops once the depth it has found is
 /// within its tolerance, which on a curve leaves its normal off by the square root of that over
 /// the radius of curvature, and the point where `a` leaves along it off by the depth times that.
-/// The shortest way out is the one along which `a` leaves where the set's normal is the way
-/// out, so the way out is taken on to the normal where it leaves, which takes its error by the
-/// depth over the radius of curvature each time, up to [`OUT_STEPS`] times. The normal is the
-/// one where it leaves, so that the plane across it cuts nothing.
+/// The shortest way out is the one along which `a` goes least before it leaves, where the set's
+/// normal is the way out, so the way out is moved, up to [`OUT_STEPS`] times, by Newton's
+/// method on how far that normal turns from it, and kept only where `a` goes less far, or as
+/// far within a rounding and the normal turns less. The normal is the way out, and the point
+/// where `a` leaves along it.
 ///
 /// `support_a` and `support_b` are as for [`rounded_shape_cast`].
 pub(crate) fn out_along<F1, F2>(
@@ -195,41 +207,63 @@ where
     F2: Fn(Vec2) -> Vec2 + Copy,
 {
     let out = |dir| exit_along(support_a, support_b, radii, dir);
-    let (mut dir, mut hit) = (dir, out(dir)?);
-    let steps = if radii.curved { OUT_STEPS } else { 0 };
-    // The way out whose normal where `a` leaves turned least from it, and by how much: past a
-    // few steps, the turn is the rounding of that normal, which no step takes any further.
-    let mut best = (f32::INFINITY, dir, hit);
-    // The last step, and the turn before it.
-    let mut last: Option<(Vec2, Vec2)> = None;
-    for i in 0..=steps {
-        let turn = hit.normal - dir;
-        let turned = turn.length_squared();
-        if turned < best.0 {
-            best = (turned, dir, hit);
-        }
-        if i == steps || turned <= OUT_TOLERANCE * OUT_TOLERANCE {
-            break;
-        }
-        // The turn shrinks by about the same part each step, so where it did along the last
-        // step, by a secant along it, the way out is where it would be none: as far as
-        // [`OUT_SECANT`] turns, where a turn is not the rounding of the normal.
-        let step = last.map_or(turn, |(step, before): (Vec2, Vec2)| {
-            let slope = (turn - before).dot(step) / step.length_squared();
-            let along = turn.dot(before) >= 0.5 * (turned * before.length_squared()).sqrt();
-            if along && slope * -OUT_SECANT >= 1.0 { turn / -slope } else { turn }
-        });
-        last = Some((step, turn));
-        let Some(next) = unit(dir + step).and_then(|next| Some((next, out(next)?))) else {
-            break;
-        };
-        (dir, hit) = next;
+    let (dir, hit) = (dir, out(dir)?);
+    if !radii.curved {
+        return Some(RayHit { normal: dir, ..hit });
     }
-    let (_, dir, hit) = best;
-    Some(RayHit {
-        normal: dir,
-        ..hit
-    })
+    // The best way out yet, how far `a` goes along it, and how far its normal where `a` leaves
+    // turned from it: the shortest way out is the one along which `a` goes least, as far as
+    // that is told apart from a rounding, and past that, the one whose normal turned least, as
+    // that turn is then the rounding of the normal.
+    let turned = |dir: Vec2, hit: RayHit| (hit.normal - dir).length_squared();
+    let mut best = (hit.t, turned(dir, hit), dir, hit);
+    let better = |t: f32, turned: f32, best: &(f32, f32, Vec2, RayHit)| {
+        let rounding = OUT_TOLERANCE * best.0.abs() + radii.rounding;
+        t < best.0 - rounding || (t <= best.0 + rounding && turned < best.1)
+    };
+    for _ in 0..OUT_STEPS {
+        let (_, turned_by, dir, hit) = best;
+        if turned_by <= OUT_TOLERANCE * OUT_TOLERANCE {
+            break;
+        }
+        // Newton's method on the turn, across the way out: it changes by the depth over the
+        // radius of curvature, so a step by the turn alone takes as many as the radius over
+        // the depth.
+        let turn = hit.normal - dir;
+        let across = dir.perp();
+        let h = turn.length().max(OUT_PROBE);
+        let slope = unit(dir + across * h)
+            .and_then(|next| Some((out(next)?.normal - next - turn).dot(across) / h));
+        // Toward the way out, the turn shrinks, so its slope is negative: otherwise Newton's
+        // step goes nowhere, and the turn itself is the step.
+        let newton = slope
+            .filter(|&slope| slope < -f32::EPSILON)
+            .map(|slope| across * (-turn.dot(across) / slope));
+        // Newton's step, and then the turn itself, each halved up to [`OUT_HALVINGS`] times
+        // while it doesn't take `a` out any sooner, as from a capsule's end onto its side.
+        let mut moved = false;
+        'steps: for step in newton.into_iter().chain([turn]) {
+            let mut k = 1.0;
+            for _ in 0..OUT_HALVINGS {
+                if let Some(next) = unit(dir + step * k)
+                    && let Some(hit) = out(next)
+                {
+                    let turned_by = turned(next, hit);
+                    if better(hit.t, turned_by, &best) {
+                        best = (hit.t, turned_by, next, hit);
+                        moved = true;
+                        break 'steps;
+                    }
+                }
+                k *= 0.5;
+            }
+        }
+        if !moved {
+            break;
+        }
+    }
+    let (_, _, dir, hit) = best;
+    Some(RayHit { normal: dir, ..hit })
 }
 
 /// Where a ray reaches the Minkowski difference of a cast: see [`Sweep`].
@@ -517,14 +551,23 @@ impl Reached {
     /// shapes touch, for a query that answers them: `toi` and `toi_and_exit` take `t` alone.
     /// `support`, `radii` and `dir` are the ray cast's.
     ///
-    /// With rounding, the normal is out from the set's nearest point: the ray stops as soon as
-    /// it is close enough to the set, which it can be with that point far along a side from
-    /// where it should be, so the simplex settles on it first. A set with no radius is no
-    /// distance from the ray's point, so a polygon keeps the last separating line's normal, its
-    /// side's, while a curved set has no side for the line to lie on, and settles from
-    /// [`STEP_OUT`] of its size out along it: from there, the nearest point is near where the
-    /// ray reached the set, and the normal square on to any side it reached. The point where
-    /// the shapes touch is the one the ray reached.
+    /// With rounding, the normal is out from the set's nearest point: the ray stops as soon as it
+    /// is close enough to the set, which it can be with that point far along a side from where it
+    /// should be, so the simplex settles on it first. A set with no radius is no distance from the
+    /// ray's point, so a polygon keeps the last separating line's normal, its side's, while a
+    /// curved set has no side for the line to lie on, and settles from [`STEP_OUT`] of its size out
+    /// along it: from there, the nearest point is near where the ray reached the set, and the
+    /// normal square on to any side it reached. The normal of a curved set is then brought to where
+    /// it holds the ray's point, by [`Simplex::align`], as one found by distances is good only to
+    /// the square root of their rounding over the radius of curvature, while the support points
+    /// move by the radius times the normal's error, so that Newton's method on them is good to a
+    /// rounding over the radius. The point where the shapes touch is the cores' one below the
+    /// ray's, by the set's side along the normal, the support points along it tilted either way,
+    /// where it holds the ray's point, by [`Simplex::face`]: GJK's points can all come from one end
+    /// of the side, as a box's corner where a ball touches its side beside it. Otherwise, by either
+    /// shape's support point along the normal where the other's points, which GJK found, span its
+    /// side, by [`Simplex::by_shapes`], and otherwise GJK's points found again along the normal, by
+    /// [`Simplex::refresh`].
     fn hit(mut self, support: impl Fn(Vec2) -> Point, radii: Radii, dir: Vec2) -> RayHit {
         let normal = if radii.sum() > 0.0 {
             -self.simplex.settle(&support, self.x)
@@ -538,7 +581,21 @@ impl Reached {
         };
         let normal = unit(normal).unwrap_or(-dir);
         if radii.curved {
-            self.simplex.refresh(&support, normal, self.x);
+            let slack = self.simplex.rounding(self.x, radii.sum()) + radii.rounding;
+            let normal = self.simplex.align(&support, normal, self.x, radii.sum());
+            let size = self.size();
+            // The cores' point below the ray's, which the simplex has to hold.
+            let core = self.x - normal * radii.sum();
+            if !self.simplex.face(&support, normal, core, slack)
+                && !self.simplex.by_shapes(&support, normal, core, slack)
+            {
+                self.simplex.refresh(&support, normal, core, size);
+            }
+            return RayHit {
+                t: self.t,
+                normal,
+                point: self.simplex.witness(core) + normal * radii.b,
+            };
         }
         RayHit {
             t: self.t,
@@ -609,8 +666,8 @@ impl Simplex {
     }
     /// Finds every point again, along `normal` tilted toward where it lies across it from `x`,
     /// so that the simplex is of the set's face along `normal`, if it then holds `x` as well as
-    /// it did, within a rounding: by [`TILT`] first, and four times as far each time it doesn't,
-    /// up to [`MAX_TILT`].
+    /// it did, within a rounding and the tilt times `size`, the set's: by [`TILT`] first, and
+    /// four times as far each time it doesn't, up to [`MAX_TILT`].
     ///
     /// On a curve, GJK keeps points it found along other normals, each off the side by the
     /// radius times how far its normal was off, while below the side's line only by that times
@@ -618,20 +675,15 @@ impl Simplex {
     /// them. Tilted toward where it lies, a point comes back at its own end of the side, so long
     /// as the tilt is more than the normal is off, and further, the points from a curve are the
     /// radius times the tilt apart, and where the shapes touch off by as much, as in 3D.
-    fn refresh(&mut self, support: impl Fn(Vec2) -> Point, normal: Vec2, x: Vec2) {
+    fn refresh(&mut self, support: impl Fn(Vec2) -> Point, normal: Vec2, x: Vec2, size: f32) {
         let before = self.gap_and_witness(x).0;
         let rounding = self.rounding(x, 0.0);
         let mut tilt = TILT;
         while tilt <= MAX_TILT {
-            let mut fresh = *self;
-            for i in 0..self.len {
-                let side = self.points[i] - x;
-                let side = side - normal * side.dot(normal);
-                let p = support(unit(side).map_or(normal, |side| normal + side * tilt));
-                fresh.points[i] = p.at;
-                fresh.on_b[i] = p.on_b;
-            }
-            if fresh.gap_and_witness(x).0 <= before + rounding * rounding {
+            let fresh = self.fresh(&support, normal, x, tilt);
+            // Distances, not their squares, which a radius makes the radius times them.
+            let slack = rounding + tilt * size;
+            if fresh.gap_and_witness(x).0 <= (before.sqrt() + slack).powi(2) {
                 *self = fresh;
                 return;
             }
@@ -639,6 +691,136 @@ impl Simplex {
         }
     }
 
+    /// Takes the set's face along `normal`, its support points along it tilted by [`TILT`]
+    /// either way, if it holds `x` as well as the simplex did, within `slack`, and says whether
+    /// it did: GJK's points can all come from one end of a side, as a box's corner where a ball
+    /// touches its side beside it, which then hold `x` only by the curve's points.
+    fn face(&mut self, support: impl Fn(Vec2) -> Point, normal: Vec2, x: Vec2, slack: f32) -> bool {
+        let across = normal.perp() * TILT;
+        let mut face = Simplex::new(support(normal - across));
+        face.push(support(normal + across));
+        let kept = face.gap_and_witness(x).0 <= (self.gap_and_witness(x).0.sqrt() + slack).powi(2);
+        if kept {
+            *self = face;
+        }
+        kept
+    }
+
+    /// Takes either shape's point along `normal` for every point of the simplex, keeping the
+    /// other's, if the simplex then holds `x` as well as it did, within `slack`, and says
+    /// whether it did: right where that shape's face along the normal is one point, as a
+    /// curved shape's is, and the other's points, which GJK found, span its face.
+    fn by_shapes(
+        &mut self,
+        support: impl Fn(Vec2) -> Point,
+        normal: Vec2,
+        x: Vec2,
+        slack: f32,
+    ) -> bool {
+        let p = support(normal);
+        let before = self.gap_and_witness(x).0;
+        let (mut by_a, mut by_b) = (*self, *self);
+        for i in 0..self.len {
+            // `a`'s point is `on_b - at`, and `b`'s `on_b`.
+            by_a.points[i] = self.on_b[i] - p.on_b + p.at;
+            by_b.points[i] = self.points[i] + p.on_b - self.on_b[i];
+            by_b.on_b[i] = p.on_b;
+        }
+        let (gap_a, gap_b) = (by_a.gap_and_witness(x).0, by_b.gap_and_witness(x).0);
+        let (gap, by) = if gap_a <= gap_b { (gap_a, by_a) } else { (gap_b, by_b) };
+        let kept = gap <= (before.sqrt() + slack).powi(2);
+        if kept {
+            *self = by;
+        }
+        kept
+    }
+
+    /// The simplex's points found again along `normal`, each tilted by `tilt` toward where it
+    /// lies across it from `x`.
+    fn fresh(&self, support: impl Fn(Vec2) -> Point, normal: Vec2, x: Vec2, tilt: f32) -> Self {
+        let mut fresh = *self;
+        for i in 0..self.len {
+            let side = self.points[i] - x;
+            let side = side - normal * side.dot(normal);
+            let p = support(unit(side).map_or(normal, |side| normal + side * tilt));
+            fresh.points[i] = p.at;
+            fresh.on_b[i] = p.on_b;
+        }
+        fresh
+    }
+
+    /// How far, across `normal`, the face of the set rounded by `radius` along it misses `x`,
+    /// toward `normal.perp()`, and how far it is out along `normal` from `x`: the face as the
+    /// simplex's points, found again along `normal`, have it.
+    fn miss(
+        &self,
+        support: impl Fn(Vec2) -> Point,
+        normal: Vec2,
+        x: Vec2,
+        radius: f32,
+    ) -> (f32, f32) {
+        let mut fresh = self.fresh(&support, normal, x, TILT);
+        let near = fresh.nearest(x, false);
+        (near.dot(normal.perp()), near.dot(normal) + radius)
+    }
+
+    /// The set's normal at `x`, on the set rounded by `radius`, by Newton's method on where its
+    /// support points are, from `normal`.
+    fn align(
+        &self,
+        support: impl Fn(Vec2) -> Point,
+        normal: Vec2,
+        x: Vec2,
+        radius: f32,
+    ) -> Vec2 {
+        let mut normal = normal;
+        let (mut miss, mut out) = self.miss(&support, normal, x, radius);
+        for _ in 0..ALIGN_STEPS {
+            let length = miss.abs();
+            if length.is_nan() || length <= 0.0 {
+                break;
+            }
+            let m = normal.perp() * miss.signum();
+            let probe = |tilt: f32| support(normal + m * tilt).at;
+            let center = probe(0.0);
+            let moved = |p: Vec2| (p - center).dot(m);
+            let [ahead, back, near_ahead, near_back] =
+                [PROBE, -PROBE, 0.25 * PROBE, -0.25 * PROBE].map(|tilt| moved(probe(tilt)));
+            let (back, near_back) = (-back, -near_back);
+            // On a curve, the support point moves about as far either way, and four times as
+            // far for four times the tilt. Where it jumps back, toward `x`, as the miss points
+            // from `x` to the face, `x` is on a side, along which the normal is the side's.
+            // Where it jumps ahead, and `x` is behind where it was, the side goes on away from
+            // `x`, which is on the curve behind its end, as a capsule's beside its side, as far
+            // as the probe found it curved: a side's ends tie along its normal, and with the one
+            // behind `x`, the normal turned 0.6 rad off a capsule's side.
+            let even = |far: f32, near: f32| near > 0.0 && 2.0 * near <= far && far <= 8.0 * near;
+            // The rate, and how far the probes found the set curved.
+            let (core_rate, reach) = if even(ahead, near_ahead)
+                && even(back, near_back)
+                && ahead.min(back) >= SYMMETRY * ahead.max(back)
+            {
+                ((ahead + back) / (2.0 * PROBE), f32::INFINITY)
+            } else if even(back, near_back) && ahead > back && (x - center).dot(m) <= 0.0 {
+                (back / PROBE, PROBE)
+            } else {
+                break;
+            };
+            let rate = core_rate + radius - out;
+            if rate.is_nan() || rate <= 0.0 {
+                break;
+            }
+            let Some(next) = unit(normal - m * (length / rate).min(reach)) else {
+                break;
+            };
+            let (next_miss, next_out) = self.miss(&support, next, x, radius);
+            if next_miss.is_nan() || next_miss.abs() >= length {
+                break;
+            }
+            (normal, miss, out) = (next, next_miss, next_out);
+        }
+        normal
+    }
 
     /// Brings the simplex to the set's point nearest to `x` by GJK, and gives the vector from
     /// `x` to it: zero if the set holds `x`. It stops once no point of the set is nearer, as
@@ -754,7 +936,7 @@ mod tests {
         F1: Fn(Vec2) -> Vec2,
         F2: Fn(Vec2) -> Vec2,
     {
-        rounded_shape_cast(a, b, Radii { a: 0.0, b: 0.0, curved: true }, vel)
+        rounded_shape_cast(a, b, Radii { a: 0.0, b: 0.0, curved: true, rounding: 0.0 }, vel)
     }
 
     fn ball(center: Vec2, radius: f32) -> impl Fn(Vec2) -> Vec2 {
@@ -792,7 +974,7 @@ mod tests {
         let got = shape_cast(&a, &b, Vec2::X);
         assert!(near(got, (0.0, 2.5)), "{got:?}");
         assert_eq!(got.map(|(entry, _)| entry), Some(0.0));
-        let toi = rounded_shape_toi(a, b, Radii { a: 0.0, b: 0.0, curved: true }, Vec2::X);
+        let toi = rounded_shape_toi(a, b, Radii { a: 0.0, b: 0.0, curved: true, rounding: 0.0 }, Vec2::X);
         assert_eq!(toi, Some(0.0));
     }
 
@@ -805,7 +987,7 @@ mod tests {
     /// now, in the set's slab, and not where the line enters the slab.
     fn slanted(x: f32) -> (Option<(f32, f32)>, Option<f32>) {
         let segment = segment(Vec2::new(x - 8.0, 8.0), Vec2::new(x + 2.0, -2.0));
-        let radii = Radii { a: 1.0, b: 0.0, curved: true };
+        let radii = Radii { a: 1.0, b: 0.0, curved: true, rounding: 0.0 };
         let span = rounded_shape_cast(|_| Vec2::ZERO, &segment, radii, Vec2::X);
         let toi = rounded_shape_toi(|_| Vec2::ZERO, &segment, radii, Vec2::X);
         assert_eq!(span.map(|(entry, _)| entry), toi, "{span:?}");
@@ -827,7 +1009,7 @@ mod tests {
     fn left_behind() {
         let (a, b) = (ball(Vec2::ZERO, 1.0), ball(Vec2::new(-3.0, 0.0), 1.0));
         assert_eq!(shape_cast(&a, &b, Vec2::X), None);
-        let none = Radii { a: 0.0, b: 0.0, curved: true };
+        let none = Radii { a: 0.0, b: 0.0, curved: true, rounding: 0.0 };
         assert_eq!(rounded_shape_toi(&a, &b, none, Vec2::X), None);
         assert_eq!(slanted(-2.0), (None, None));
         // Overlapping now, in the middle of the segment's slab.
@@ -865,7 +1047,7 @@ mod tests {
         for far in [10.0f32, 1e3, 1e4, 1e5] {
             for o in [0.25f32, 0.5, 0.625, 0.6875] {
                 let b = square(Vec2::new(far + 3.0, o + 1.0), 1.0);
-                let radii = Radii { a: 1.0, b: 0.0, curved: true };
+                let radii = Radii { a: 1.0, b: 0.0, curved: true, rounding: 0.0 };
                 let (entry, exit) = rounded_shape_cast(|_| Vec2::ZERO, b, radii, Vec2::X).unwrap();
                 let (far, o) = (f64::from(far), f64::from(o));
                 let s = (1.0 - o * o).sqrt();
@@ -923,7 +1105,7 @@ mod tests {
         let for_ever = Some((0.0, f32::INFINITY));
         assert_eq!(shape_cast(&a, &b, Vec2::ZERO), for_ever);
         assert_eq!(shape_cast(&a, &c, Vec2::ZERO), None);
-        let none = Radii { a: 0.0, b: 0.0, curved: true };
+        let none = Radii { a: 0.0, b: 0.0, curved: true, rounding: 0.0 };
         assert_eq!(rounded_shape_toi(&a, b, none, Vec2::ZERO), Some(0.0));
         assert_eq!(rounded_shape_toi(&a, c, none, Vec2::ZERO), None);
     }
