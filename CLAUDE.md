@@ -230,67 +230,41 @@ The ray cast and the casts through the support functions (#154, #177, #183):
   they were, and moved, point–box's and box–box's take 0.39 times as long at `Vec2`, their answer
   picked by a `cmov` where it was a branch on whether the path hits (#181).
 
-Contacts at a curve through the support functions (#185, #187, #189):
+Contacts at a curve through the support functions (#185, #187, #189, thirteenth review):
 
 - A core that can be curved, a game's own shape or a ball or a capsule under an uneven scale, has
-  `Radii::curved`, by `Form::can_curve`; a polytope's cast takes none of what follows. A normal
-  found by distances, as GJK's, EPA's and the last separating plane's are, is good at a curve only
-  to the square root of a rounding over its radius, while the support points move by the radius
-  times its error: so the normal is brought to where they hold the ray's point, by Newton's
-  method, good to a rounding over the radius.
-- Moving, `Reached::hit` settles from 1e-2 of the set's size outside where the ray reached it, and
-  `Simplex::align` turns the normal by how far the face along it misses the ray's point, over how
-  fast two support points tilted 1e-2 rad either way move, less the depth. Where the support point
-  jumps, or doesn't move four times as far for four times the tilt, the miss is along a flat way,
-  which it takes out of the miss, two at most: Newton's step along a capsule's side went out to
-  its end, and a parallelogram's face jumps as far either way, so symmetry alone missed it.
-- A jump ahead, away from the ray's point, with that point behind the support point along the
-  normal, puts it past a face's end, on the curve behind, whose rate the step takes, no further
-  than the probe: a face's corners tie along its normal, and without the second test, 294
-  contacts of 2.1 million were wrong in 3D, where there were 4, and a 2D normal turned 0.6 rad
-  off a capsule's side; without the cap, a normal turned along `vel`.
-- A jump back, toward the ray's point, four times as far as ahead or more, crosses a face to the
-  curve past its far end: Newton's step on that curve, at the rate from the near probe back to the
-  far one, from where the near one landed, takes the ray's point onto it if it is there, and
-  otherwise the normal is the face's, bisected to where the support point jumps, if a tilt back
-  keeps it: none does where the normal is the face's already, and moved half the last bracket, a
-  capsule's way out of a segment went 3e-3 deeper. Taking the jump for a flat way, from far away,
-  left the normal on the face, 6e-3 rad from a box's edge beyond, or 1e-3 rad off a capsule's
-  side, more than the tilts that find the face, and the point 3e-2 to 4.6e-2 off. Where only the
-  far probe back jumps, the step takes the near probes' rate, no further than they went: 2D's
-  huge ball touched 25 from a capsule's side, round its end.
-- The point is where the face holds the cores' point below the ray's: the face along the normal,
-  its support points tilted 1e-4 either way, by `Simplex::face`, as GJK's points can all come from
-  a box's corner beside where a ball touches its side, or be three of a box's face's corners where
-  it touches within the fourth's half, which 3D tilts along both of the flat ways `align` found,
-  at once, so that no corner ties with the next; or either shape's support point along the
-  normal with the other's points, by `Simplex::by_shapes`; or `Simplex::refresh`'s, each kept only
-  if it holds that point as well, within a rounding and `Radii::rounding`. Compare distances, not
-  their squares, which a radius turns into the radius times them.
-- `Radii::rounding` is how far a game's own shape's support function, which works in world space,
-  rounds its points, `f32::EPSILON` times how far from the origin it is, by `Form::reach`: from
-  1e4 away, 2.4e-3, which a cast's own coordinates don't show.
-- `refresh` tilts by 1e-4, and 4e-4 where the normal is off by a rounding of the corners, no
-  further: by up to 1e-2, 7893 contacts of 546,000 were wrong, where 23 were, and 1.6e-3 to
-  2.56e-2 took more, as a wider slack kept faces collapsed onto one corner.
-- 3D's `on_triangle` takes the inside's point only where it is nearer than the edges': a sliver's
-  plane is a rounding's, so its weights put the point anywhere along it, 2.9e-3 from the edges'.
-- At rest, `out_along` moves the way out by Newton's method on how the normal where `a` leaves
-  turns from it, the turn's change measured by exits 3e-3 rad or the turn away, and keeps a step
-  only where `a` goes out less far, beyond a rounding and `Radii::rounding`, or as far and the
-  turn is less. A secant along one line went out to a capsule's end: along its side the turn
-  changes by all of the tilt, and across it by the depth over the radius. Where the change's
-  determinant isn't positive, as between a capsule's end and its side, the step is the turn, and
-  either is halved up to 8 times, or doubled, up to 256 times, while `a` goes out sooner: along a
-  flat way where `a` touches an edge, the normal where it leaves turns by the depth over the radius,
-  whatever the way out, so from a sliver the turn went 6e-3 rad a step, and stopped 0.24 rad off
-  the shortest way. 3D takes 10 steps, where 6 stopped 0.026 rad off it. Its normal is the way out,
-  not the normal where `a` leaves: the suites move `a` along the normal by the depth and look for
-  the point there.
-- Tried and worse: a face found again by each point along the normal tilted toward its own
-  support direction, or toward where it lies, alone: on a capsule's side every tilt picked the
-  same end, and a polyhedron's face collapsed to one corner. Stopping `align` once the miss is
-  within the slack: from far away, its steps below the slack still mattered.
+  `Radii::curved`, by `Form::can_curve`, and a polytope's cast takes none of what follows. A
+  normal found by distances, GJK's, EPA's or the last separating plane's, is good at a curve only
+  to the square root of a rounding over its radius: so `Reached::hit`, for every ray cast, brings
+  it to where the support points hold the ray's point by `Simplex::align`, and where the shapes
+  overlap now, moving or not, `out_along` brings the way out to where the normal where `a` leaves
+  is the way out, each by Newton's method, as their docs say.
+- `align` tells a curve from a face by the support point tilted 1e-2 rad and a quarter of that,
+  either way, and each of its tests is there for a case: the near probes, as a parallelogram's
+  face jumps as far either way, so symmetry alone missed it; a jump ahead is past a face's end
+  only with the ray's point behind the support point, as a face's corners tie along its normal;
+  a jump back four times as far or more crosses a face to the curve past its far end, by
+  Newton's step on that curve before the jump is taken for a flat way, which alone left the
+  normal on the face from far away; and a step on the curve past a face's end goes no further
+  than the probe, or the normal turned along `vel`.
+- The point is where the face holds the cores' point below the ray's: by `Simplex::face`, which
+  3D takes only where `align` found two flat ways, tilted along both at once so that no corner
+  ties with the next; then `by_shapes`; then `refresh`. `face` and `by_shapes` are kept only if
+  they hold that point as well, within a rounding and `Radii::rounding`, as a game's own support
+  function rounds in world space, and `refresh` within a rounding and the tilt times the set's
+  size. Compare distances, not their squares, which a radius turns into the radius times them.
+- `refresh` tilts by 1e-4, and 4e-4, no further: a curve's points are the radius times the tilt
+  apart, and the wider slack kept faces collapsed onto one corner. 3D's `on_triangle` takes the
+  inside's point only where it is nearer than the edges', as a sliver's plane is a rounding's.
+- 3D's `out_along` steps across the way out both ways at once, as a secant along one line went
+  out to a capsule's end, and 2D's along its one way across. Where Newton's step goes nowhere, as
+  where 3D's determinant isn't positive, or takes `a` out no sooner, the step is the turn itself,
+  doubled while `a` goes out sooner, as along a flat way the turn is the depth over the radius
+  whatever the way out. 3D takes 10 steps, where 6 stopped short. Its normal is the way out, not
+  the normal where `a` leaves, as the suites look for the point along it.
+- Tried and worse: finding a face again by each point tilted toward its own support direction, or
+  toward where it lies, alone, as every tilt on a capsule's side picked the same end; and stopping
+  `align` once the miss is within the slack, as from far away its steps below that still mattered.
 
 Ties (#159, #161, #163, #165, eleventh review):
 
@@ -604,10 +578,12 @@ The fifth to eleventh reviews (#99, #109, #124, #133, #145, #156, #167):
   timings it checked, which its pull request keeps. Put the next one in when it is due.
 - A review runs both randomized suites whole at 1000 times the cases, which a pull request's 20
   times can't reach: `AUBURN_RANDOMIZED_SCALE=1000 cargo test --profile randomized
-  --all-features -p auburn3d --test randomized`, and `-p auburn2d`. 3D's takes 3.3 hours of CPU,
-  and 2D's 2.7: on the 16 CPUs of the runner's container, 28 minutes side by side (twelfth
-  review). The tenth review's found 12 wrong casts of 3 million there, older than #146, that 100
-  times had missed.
+  --all-features -p auburn3d --test randomized`, and `-p auburn2d`. 3D's takes 4.3 hours of CPU
+  since a game's own shapes came in (#183), and 2D's 2.7: on the 16 CPUs of the runner's
+  container, 35 minutes side by side, each `-- --test-threads=8` (thirteenth review). The tenth
+  review's found 12 wrong casts of 3 million there, older than #146, that 100 times had missed.
+- To try a constant's values, a scratch build reads it from the environment, one build for every
+  value, as the twelfth review tried `FEW` and the thirteenth the curve's.
 
 ## Decisions
 

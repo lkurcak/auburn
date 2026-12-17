@@ -2,8 +2,8 @@
 
 ## Now
 
-1. [The thirteenth review](backlog/thirteenth-review.md): the API, and what the pull requests since
-   #180 chose.
+1. [A game's own curved shapes' `cast` at 1000 times the cases](backlog/curved-contacts-1000.md):
+   19 of 33.6 million wrong in 3D and 1 of 37.8 million in 2D, the normal or the point.
 
 ## Later
 
@@ -21,10 +21,13 @@
 - Playground: a segment and a capsule among the shapes to drag and copy as a test, beside a point,
   a ball, a box and a polygon (`Form` in `scene.rs`): most of auburn2d's work since #74 went into
   them, and only the platformer has a capsule.
-- Two docs that no longer say what the code does: the root README's list has the benchmarks time
+- Three docs that no longer say what the code does: the root README's list has the benchmarks time
   the basic queries, where they time segments, capsules, enums of shapes, polyhedra and
-  `move_and_slide` too, and 2D's `ball_ball_collides_2` (`tests/basic.rs`) allows for GJK and EPA,
-  which balls haven't taken since they had a formula.
+  `move_and_slide` too, 2D's `ball_ball_collides_2` (`tests/basic.rs`) allows for GJK and EPA,
+  which balls haven't taken since they had a formula, and both `algorithm/toi.rs`' module docs
+  have a curved core's normal from GJK's nearest point and its way out on to the normal where `a`
+  leaves, as #185 had them, where #187 and #189 bring both on by Newton's method (thirteenth
+  review).
 - [Performance](backlog/performance.md): GJK, EPA and the casts that have no formula.
 - A game's debug build builds auburn with debug assertions, so without its forced inlining, which
   goes by them (`CLAUDE.md`, Tests): with the game's crate at opt-level 1 and its dependencies at
@@ -251,6 +254,7 @@
 
 ## Done
 
+- The thirteenth review, of the API and what #181 to #189 chose: nothing a game sees changed since 0.7.27, and 0.8.0 isn't due; the basic pairs' loops are where #181 left them, and two rocks' casts take 1.01 to 1.04 times their time on 0.7.28, as #183 found; both suites pass whole at 1000 times the cases but for a game's own curved shapes' `cast`, 19 of 33.6 million wrong in 3D and 1 of 37.8 million in 2D, under Now; of the constants of the contacts at a curve, only `MAX_TILT` could go, a wash; `CLAUDE.md`'s notes on them are cut to rules, 5.5 KB to 3.2
 - Released 0.7.32 on crates.io, which breaks nothing: a game's own curved shapes' `cast` takes a jump of the support point back across a face for the curve past the face's end, or for the face, and steps the way out at rest further while `a` goes out sooner, so that both randomized suites pass whole at 100 times the cases, where 3 contacts of 2.1 million were wrong in 3D and 9 of 1.9 million in 2D; two rocks' `cast` takes as long as on 0.7.31 (#189)
 - A game's own curved shapes' `cast` takes a jump of the support point back across a face for the curve past the face's end, or for the face, whose normal it bisects, and steps the way out at rest further while `a` goes out sooner: both randomized suites pass whole at 100 times the cases, where 3 contacts of 2.1 million were wrong in 3D and 9 of 1.9 million in 2D, and every pair of a game's own shapes takes `cast`'s check
 - Released 0.7.31 on crates.io, which breaks nothing: a game's own curved shapes' `cast` finds the normal at a curve by Newton's method on where the support points are, and the way out where the shapes overlap by Newton's method on how the normal where `a` leaves turns, so that at 100 times the cases 3 contacts of 2.1 million are wrong in 3D, where 187 were, and 9 of 1.9 million in 2D, where 358 were; two rocks' `cast` takes as long as on 0.7.30 (#187)
@@ -261,4 +265,3 @@
 - 3D's ray cast takes a face's normal at the corner across from its longest edge, so that a sliver's is good to a rounding: a game's own capsule against a point, or ball against a segment, by their support functions, entered up to 1.1e-4 early from 10 away, twice the `far` tests' slack; both randomized suites sample a game's own ball and capsule, whose `cast` at a curve is under Now; two rocks' casts take 1.00 to 1.04 times as long
 - Released 0.7.28 on crates.io, which breaks nothing: 2D's `toi_and_exit` of a point or a box against a box takes 0.39 times its time on 0.7.27 at `Vec2`, and 0.58 and 0.67 under `Transform2d`, where a ball's against a ball or a point takes 1.02 to 1.05 (#181)
 - 2D's `toi_and_exit` hands the support functions' span on as it is, from now on, with no cut: point–box and box–box take 0.39 times as long at `Vec2`, 3.3 and 3.5 ns to the formula's 8.8 and 9.5, 0.58 and 0.67 under `Transform2d`, and 0.65 to 0.74 in a `Shape2d` but for box–box under `Transform2d`, where ball–ball and point–ball take 1.02 to 1.05 times as long, as their answer goes through integer registers
-- The twelfth review, of the API and what #168 to #179 chose: nothing a game sees changed since 0.7.23, and 0.8.0 isn't due; both randomized suites pass whole at 1000 times the cases; a game's own curved shapes need no term for their support points' rounding from far away, but in 3D a sliver's normal brings a few in 2000 casts early by twice the slack, and 2D's `toi_and_exit` without the wrapper #177 kept takes point–box and box–box 0.39 times as long, both under Now; `CLAUDE.md`'s Benchmarks notes are cut to rules, four rules #179 had dropped are back, and Later's timings are taken again on the server
