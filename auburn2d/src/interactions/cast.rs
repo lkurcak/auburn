@@ -862,10 +862,13 @@ where
         Form::Ball(_, r) | Form::Rounded(_, r) => *r,
         _ => 0.0,
     };
+    let curved = x.can_curve(a) || y.can_curve(b);
     Radii {
         a: radius(x),
         b: radius(y),
-        curved: x.can_curve(a) || y.can_curve(b),
+        curved,
+        // Only a curved core's contact takes it, and a polytope's cast left its work in loops.
+        rounding: if curved { f32::EPSILON * (x.reach(a) + y.reach(b)) } else { 0.0 },
     }
 }
 
@@ -1581,6 +1584,16 @@ impl<'a> Form<'a> {
         use Primitive::{Box2d, Point, Poly2d, Segment};
         let polygon = matches!(collider.shape.primitive(), Point | Box2d(_) | Segment(_) | Poly2d(_));
         matches!(self, Form::Other) && !polygon
+    }
+
+    /// How far from the origin `collider`'s support function works, where it goes through it
+    /// in world space, as any shape without a form does: 0 for the others, measured from their
+    /// own anchor.
+    pub(super) fn reach<S: Shape, T: Transformation2d>(&self, collider: &Collider<'_, S, T>) -> f32 {
+        match self {
+            Form::Other => collider.transformation.apply_to_origin().abs().max_element(),
+            _ => 0.0,
+        }
     }
 
     /// Where its core is measured from in a cast through support functions, as `b`: its anchor,
