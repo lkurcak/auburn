@@ -164,27 +164,6 @@ macro_rules! own_pairs {
     };
 }
 
-/// `own_contact_pairs!` and `curved_contact_pairs!` split [`own_pairs`] for `cast`, by whether
-/// its contact passes at 100 times the cases. The rest miss by up to 4.5e-2 from far away, at
-/// rest, where a curve's support points are rounded to 1e-3 and two ways out within a rounding
-/// of each other's depth touch 3e-2 apart, or take a way out 4.8e-7 deeper than the shortest at
-/// shapes 1e-3 across.
-macro_rules! own_contact_pairs {
-    ($test:ident!($($args:tt)*)) => {
-        $test!($($args)* [
-            Round-Point, Round-Ball, Round-Segment, Round-Capsule, Round-Round, Round-Pill,
-            Pill-Point, Pill-Ball, Pill-Box3d, Pill-Segment, Pill-Capsule, Pill-Poly3d, Pill-Round,
-            Pill-Pill
-        ]);
-    };
-}
-
-macro_rules! curved_contact_pairs {
-    ($test:ident!($($args:tt)*)) => {
-        $test!($($args)* [Round-Box3d, Round-Poly3d]);
-    };
-}
-
 /// `own_cast_tests!(Kind, pairs)` checks the cast `Kind` on the pairs that `pairs!` lists, of
 /// [`own_pairs`], under fewer transformations than [`cast_tests`]: the support functions' cast is
 /// the same for every pair, and the other pairs' tests take it under the rest.
@@ -393,12 +372,7 @@ mod toi_and_exit {
 mod cast {
     use super::*;
     cast_tests!(Cast);
-    own_cast_tests!(Cast, own_contact_pairs);
-
-    mod curved_contact {
-        use super::*;
-        own_cast_tests!(Cast, curved_contact_pairs, #[ignore = "backlog/curved-contacts.md"]);
-    }
+    own_cast_tests!(Cast, own_pairs);
 }
 
 /// `far_test!(name @ T, config, slack, [A-B, ...])` runs `check::far` on each pair, with both

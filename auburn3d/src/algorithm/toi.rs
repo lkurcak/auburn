@@ -44,12 +44,15 @@ const STALL_TOLERANCE: f32 = 1e-3;
 /// reached it. Of 1e-3, 3e-3, 1e-2 and 1e-1, 1e-2 left the fewest of 3D's contacts wrong.
 const STEP_OUT: f32 = 1e-2;
 /// The most Newton steps [`out_along`] takes toward a curved set's way out.
-const OUT_STEPS: usize = 6;
+const OUT_STEPS: usize = 10;
 /// How far, in radians, [`out_along`] tilts the way out, at least, to measure how the turn of
 /// the normal where `a` leaves changes.
 const OUT_PROBE: f32 = 3e-3;
 /// The most times [`out_along`] halves a step that doesn't take `a` out any sooner.
 const OUT_HALVINGS: usize = 8;
+/// How many times as far as the turn [`out_along`] doubles a step by it, at most, while it
+/// takes `a` out sooner.
+const OUT_REACH: f32 = 256.0;
 /// How far, in radians, [`Simplex::refresh`] first tilts the normal toward a point it finds
 /// again, and the furthest it does.
 const TILT: f32 = 1e-4;
@@ -64,6 +67,15 @@ const ALIGN_STEPS: usize = 6;
 const PROBE: f32 = 1e-2;
 /// How evenly the support point moves either way on a curve, at least.
 const SYMMETRY: f32 = 0.5;
+/// How many times further than ahead the support point moves back, for [`Simplex::align`] to
+/// take it as jumping back across a face, at least: past its near edge by up to a quarter of
+/// [`PROBE`], and to its far edge and past by up to as much, the jump is told from the curve's
+/// own move.
+const JUMP: f32 = 4.0;
+/// How many times [`Simplex::align`] halves the tilts that bracket where the support point
+/// jumps across a face: from a quarter of [`PROBE`] to within 2e-5 rad of it, well within
+/// [`TILT`], so that the face is the one along the normal.
+const SIDE_STEPS: usize = 6;
 
 /// How far shapes `a` and `b` are rounded: each is a core, which its support function
 /// describes, and the points within its radius of that. A ball is a point rounded by its
@@ -251,7 +263,8 @@ where
         // Newton's step, and then the turn itself, each halved up to [`OUT_HALVINGS`] times
         // while it doesn't take `a` out any sooner, as from a capsule's end onto its side.
         let mut moved = false;
-        'steps: for step in newton.into_iter().chain([turn]) {
+        let steps = newton.map(|step| (step, false)).into_iter().chain([(turn, true)]);
+        'steps: for (step, by_turn) in steps {
             let mut k = 1.0;
             for _ in 0..OUT_HALVINGS {
                 if let Some(next) = unit(dir + step * k)
@@ -261,6 +274,25 @@ where
                     if better(hit.t, turned_by, &best) {
                         best = (hit.t, turned_by, next, hit);
                         moved = true;
+                        // The turn is as far as the normal turns, which along a flat way
+                        // where `a` touches an edge or an end is the depth over the radius
+                        // whatever the way out: so the step doubles while `a` goes out sooner.
+                        // From a sliver, a `Round` whose center was 2e-6 from its edge went
+                        // out 0.24 rad off the shortest way, 4.8e-7 further, still stepping.
+                        while by_turn && k < OUT_REACH {
+                            k *= 2.0;
+                            let Some(next) = unit(dir + step * k) else {
+                                break;
+                            };
+                            let Some(hit) = out(next) else {
+                                break;
+                            };
+                            let turned_by = turned(next, hit);
+                            if !better(hit.t, turned_by, &best) {
+                                break;
+                            }
+                            best = (hit.t, turned_by, next, hit);
+                        }
                         break 'steps;
                     }
                 }
@@ -588,11 +620,13 @@ impl Reached {
         let normal = unit(normal).unwrap_or(-dir);
         if radii.curved {
             let slack = self.simplex.rounding(self.x, radii.sum()) + radii.rounding;
-            let normal = self.simplex.align(&support, normal, self.x, radii.sum());
+            let (normal, flats) = self.simplex.align(&support, normal, self.x, radii.sum());
             let size = self.size();
             // The cores' point below the ray's, which the simplex has to hold.
             let core = self.x - normal * radii.sum();
-            if !self.simplex.by_shapes(&support, normal, core, slack) {
+            let on_face =
+                flats.is_some_and(|flats| self.simplex.face(&support, normal, flats, core, slack));
+            if !on_face && !self.simplex.by_shapes(&support, normal, core, slack) {
                 self.simplex.refresh(&support, normal, core, size);
             }
             return RayHit {
@@ -775,14 +809,15 @@ impl Simplex {
     }
 
     /// The set's normal at `x`, on the set rounded by `radius`, by Newton's method on where its
-    /// support points are, from `normal`.
+    /// support points are, from `normal`, and the ways along which the set is flat there, if it
+    /// is both ways, as on a face.
     fn align(
         &self,
         support: impl Fn(Vec3) -> Point,
         normal: Vec3,
         x: Vec3,
         radius: f32,
-    ) -> Vec3 {
+    ) -> (Vec3, Option<[Vec3; 2]>) {
         let mut normal = normal;
         // The ways along which the set is flat at `x`, as the support point jumps across its
         // face: there, the miss is how far `x` is along the face from that point, not how far
@@ -826,48 +861,139 @@ impl Simplex {
             // were 4, and without the cap, a normal turned along `vel`.
             let even = |far: f32, near: f32| near > 0.0 && 2.0 * near <= far && far <= 8.0 * near;
             let (ahead_by, back_by) = (moved(ahead), -moved(back));
-            let back_even = even(back_by, -moved(near_back));
-            // The rate, and how far the probes found the set curved.
-            let core_rate = if back_even
-                && even(ahead_by, moved(near_ahead))
+            let (near_ahead_by, near_back_by) = (moved(near_ahead), -moved(near_back));
+            let ahead_even = even(ahead_by, near_ahead_by);
+            let back_even = even(back_by, near_back_by);
+            // How fast the miss changes on a curve whose core's support point moves at
+            // `core_rate`: less the depth, as `x` is that far below the face.
+            let rate = |core_rate: f32| Some(core_rate + radius - out).filter(|&rate| rate > 0.0);
+            // The normal tilted toward `x` by `tilt`, if the miss is smaller there.
+            let tilted = |tilt: Option<f32>, flats: &[Vec3]| {
+                let next = unit(normal - m * tilt.filter(|&tilt| tilt > 0.0)?)?;
+                let (next_raw, next_out) = self.miss(&support, next, x, radius);
+                let next_miss = across(next_raw, next, flats);
+                (next_miss.length() < length).then_some((next, next_raw, next_miss, next_out))
+            };
+            let curve = if back_even
+                && ahead_even
                 && ahead_by.min(back_by) >= SYMMETRY * ahead_by.max(back_by)
             {
-                Some(((ahead_by + back_by) / (2.0 * PROBE), f32::INFINITY))
+                Some(rate((ahead_by + back_by) / (2.0 * PROBE)).map(|rate| length / rate))
             } else if back_even && ahead_by > back_by && (x - center).dot(m) <= 0.0 {
-                Some((back_by / PROBE, PROBE))
+                Some(rate(back_by / PROBE).map(|rate| (length / rate).min(PROBE)))
             } else {
                 None
             };
-            let Some((core_rate, reach)) = core_rate else {
-                let (far, near) = (ahead - back, near_ahead - near_back);
-                let Some(flat) = unit(near - (far - near) / 3.0) else {
+            if let Some(tilt) = curve {
+                let Some(next) = tilted(tilt, &flats[..found]) else {
                     break;
                 };
-                flats[found] = flat;
-                found += 1;
-                if found == flats.len() {
-                    break;
-                }
-                miss = across(raw, normal, &flats[..found]);
+                (normal, raw, miss, out) = next;
+                steps += 1;
                 continue;
+            }
+            // Curved either way as far as the near probes, where only the far one back jumps,
+            // across a face, as far as they found it curved: in 2D, a `Round` from 1e4 across
+            // touched a `Pill` 25 from its end, 4.8e-4 rad round it.
+            let near_curve = ahead_even
+                && near_ahead_by.min(near_back_by) >= SYMMETRY * near_ahead_by.max(near_back_by);
+            let near_rate = rate((near_ahead_by + near_back_by) / (0.5 * PROBE));
+            let near_tilt = near_rate.map(|rate| (length / rate).min(0.25 * PROBE));
+            if near_curve && let Some(next) = tilted(near_tilt, &flats[..found]) {
+                (normal, raw, miss, out) = next;
+                steps += 1;
+                continue;
+            }
+            // Where it jumps back, toward `x`, across a face to the curve past the face's far
+            // edge, which moves on from there as fast as from `near_back` to `back`, Newton's
+            // step on that curve, from where the near probe landed, takes `x` onto it if `x` is
+            // past the edge: from far away, a `Round`'s normal was left on a box's face, 6e-3
+            // rad from where it touched the edge beyond, and its point 4.3e-2 from there.
+            let jumps_back = ahead_even
+                && !back_even
+                && near_back_by >= JUMP * near_ahead_by
+                && near_back_by < back_by;
+            let landing = near_back_by + (radius - out) * 0.25 * PROBE;
+            let far = rate((back_by - near_back_by) / (0.75 * PROBE));
+            let far_tilt =
+                far.map(|far| (0.25 * PROBE + ((center - x).dot(m) - landing) / far).min(PROBE));
+            if jumps_back && let Some(next) = tilted(far_tilt, &flats[..found]) {
+                (normal, raw, miss, out) = next;
+                steps += 1;
+                continue;
+            }
+            let (far, near) = (ahead - back, near_ahead - near_back);
+            let Some(flat) = unit(near - (far - near) / 3.0) else {
+                break;
             };
-            let rate = core_rate + radius - out;
-            if rate.is_nan() || rate <= 0.0 {
+            flats[found] = flat;
+            found += 1;
+            if jumps_back {
+                // Otherwise `x` is on the face, and the normal is brought onto it, where the
+                // support point jumps, bisected between the tilts that leave it at the face's
+                // near edge and take it to the far one: from far away, GJK's normal was 4e-4
+                // rad off a box's face, which tilted by `TILT` didn't find, and a `Round`'s
+                // point 4.5e-2 from where it touched. Where no tilt back keeps it, the normal is
+                // the face's already, within the last bracket: moved by half of it, 2e-5 rad, a
+                // `Pill`'s way out of a segment went 4e-4 rad off, 3e-3 deeper.
+                let halfway = 0.5 * (near_ahead_by + near_back_by);
+                let jumped = |tilt: f32| -moved(probe(-tilt)) > halfway;
+                let (mut kept, mut jumps) = (0.0, 0.25 * PROBE);
+                for _ in 0..SIDE_STEPS {
+                    let mid = 0.5 * (kept + jumps);
+                    if jumped(mid) {
+                        jumps = mid;
+                    } else {
+                        kept = mid;
+                    }
+                }
+                let before = across(raw, normal, &flats[..found]).length();
+                if kept > 0.0
+                    && let Some(next) = unit(normal - m * (0.5 * (kept + jumps)))
+                {
+                    let (next_raw, next_out) = self.miss(&support, next, x, radius);
+                    if across(next_raw, next, &flats[..found]).length() <= before {
+                        (normal, raw, out) = (next, next_raw, next_out);
+                    }
+                }
+            }
+            if found == flats.len() {
                 break;
             }
-            let step = (length / rate).min(reach);
-            let Some(next) = unit(normal - m * step) else {
-                break;
-            };
-            let (next_raw, next_out) = self.miss(&support, next, x, radius);
-            let next_miss = across(next_raw, next, &flats[..found]);
-            if next_miss.length().is_nan() || next_miss.length() >= length {
-                break;
-            }
-            (normal, raw, miss, out) = (next, next_raw, next_miss, next_out);
-            steps += 1;
+            miss = across(raw, normal, &flats[..found]);
         }
-        normal
+        (normal, (found == flats.len()).then_some(flats))
+    }
+
+    /// Takes the set's face along `normal`, its support points along it tilted by [`TILT`]
+    /// either way along both of the ways `flats` along which it is flat, if it holds `x` as well
+    /// as the simplex did, within `slack`, and says whether it did: GJK's points can be three
+    /// of a box's face's corners where a ball touches it within the fourth's half, which then
+    /// hold `x` by none of them.
+    fn face(
+        &mut self,
+        support: impl Fn(Vec3) -> Point,
+        normal: Vec3,
+        flats: [Vec3; 2],
+        x: Vec3,
+        slack: f32,
+    ) -> bool {
+        let Some(u) = unit(flats[0] - normal * flats[0].dot(normal)) else {
+            return false;
+        };
+        let Some(v) = unit(normal.cross(u)) else {
+            return false;
+        };
+        // Along both ways at once, so that no corner ties with the next.
+        let mut face = Simplex::new(support(normal + (u + v) * TILT));
+        for tilt in [u - v, -u - v, -u + v] {
+            face.push(support(normal + tilt * TILT));
+        }
+        let kept = face.gap_and_witness(x).0 <= (self.gap_and_witness(x).0.sqrt() + slack).powi(2);
+        if kept {
+            *self = face;
+        }
+        kept
     }
 
     /// The point nearest to `x` on the edge between the simplex's points `i` and `j`: the

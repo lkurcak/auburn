@@ -143,6 +143,84 @@ fn ray_cast_takes_a_slivers_distance_from_its_short_edge() {
     assert!(early.abs() < 4e-5, "{early}");
 }
 
+/// A ball of a game's own, with only a support function, so that its casts go through the
+/// support functions, where it is curved.
+struct Round(f32);
+
+impl Shape for Round {
+    fn support(&self, dir: Vec3) -> Vec3 {
+        dir.normalize_or_zero() * self.0
+    }
+}
+
+fn at(translation: [f32; 3], rotation: [f32; 4], scale: f32) -> Transform3d {
+    let [x, y, z, w] = rotation;
+    Transform3d {
+        translation: Vec3::from(translation),
+        rotation: Quat::from_xyzw(x, y, z, w),
+        scale,
+    }
+}
+
+/// From 1e4 away, the support points are rounded to 1e-3, and a `Round` that touched a box's
+/// edge, beyond the face its normal was left on, 6e-3 rad from where it touched, put the point
+/// 4.3e-2 along the face: the support point jumped back across the face, which Newton's
+/// method on where the support points are took for a flat way, and stopped. Found by the
+/// randomized suites' `far` tests at 100 times the cases.
+#[test]
+fn a_round_touches_past_a_faces_edge_from_far_away() {
+    let ta = at(
+        [10_002.645, -10_001.737, 9_999.104],
+        [0.0, 0.707_106_77, 0.0, 0.707_106_77],
+        2.265_372,
+    );
+    let b = Box3d::new(Vec3::new(0.846_022_25, 0.898_981_1, 0.477_037_73));
+    let tb = at(
+        [10_001.758, -10_002.014, 9_998.957],
+        [0.376_826_2, -0.393_540_68, -0.836_514_53, -0.058_062_922],
+        1.0,
+    );
+    let vel = Vec3::new(-2.284_907_8, -0.726_158_4, -0.463_946_9);
+    let hit = Round(1.822_148_1).at(&ta).cast(&b.at(&tb), vel);
+    let want = Vec3::new(10_002.689, -10_001.724, 9_999.145_5);
+    let off = hit.map(|hit| hit.point.distance(want));
+    assert!(off.is_some_and(|off| off < 5e-3), "{hit:?}, {off:?} off");
+}
+
+/// From a sliver, a `Round` whose center was 2e-6 from its edge went out 0.24 rad off the
+/// shortest way, 4.8e-7 further, where the turn of the normal where it left stepped by 6e-3 rad
+/// at a time: along a flat way where `a` touches an edge, the normal turns by the depth over
+/// the radius, whatever the way out. Found by the randomized suites' `tiny` tests at 100 times
+/// the cases.
+#[test]
+fn a_round_goes_out_of_a_sliver_the_shortest_way() {
+    let ta = at(
+        [-0.000_233_965_33, 5.323_981e-5, -0.000_113_528_964],
+        [0.202_187_9, 0.416_680_84, -0.880_240_6, -0.103_313_94],
+        2.987_109_2,
+    );
+    let b = Poly3d::new(vec![
+        Vec3::new(-2.211_545_3e-5, -4.961_828e-5, -0.000_124_513_07),
+        Vec3::new(-4.195_706_4e-5, -3.654_875e-5, -0.000_105_175_26),
+        Vec3::new(-2.048_124_4e-5, 6.885_329_6e-9, -0.000_110_340_654),
+        Vec3::new(8.068_342e-6, -3.747_011e-6, 4.761_095_6e-6),
+    ]);
+    let tb = at(
+        [-0.000_154_895_34, 7.703_504_5e-5, -0.000_132_877_87],
+        [-0.762_563_5, 0.063_886_61, -0.426_465_8, 0.482_226_46],
+        1.0,
+    );
+    let vel = Vec3::new(0.0, 0.0, -0.000_656_689_9);
+    let hit = Round(0.000_190_926_37).at(&ta).cast(&b.at(&tb), vel);
+    // The normal of the face across which it goes out.
+    let want = Vec3::new(-0.160_897_52, 0.844_004_4, 0.511_633_2);
+    let off = hit.map(|hit| hit.normal.angle_between(want));
+    assert!(
+        off.is_some_and(|off| off < 1e-2),
+        "{hit:?}, {off:?} rad off"
+    );
+}
+
 /// Two boxes turned different ways went through the GJK ray cast, which stalled short of the set
 /// and took what it reached for the exit: 0.4796, 0.06 further along the path than where they
 /// part. They have the separating axis test now.

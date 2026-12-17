@@ -230,7 +230,7 @@ The ray cast and the casts through the support functions (#154, #177, #183):
   they were, and moved, point–box's and box–box's take 0.39 times as long at `Vec2`, their answer
   picked by a `cmov` where it was a branch on whether the path hits (#181).
 
-Contacts at a curve through the support functions (#185, #187):
+Contacts at a curve through the support functions (#185, #187, #189):
 
 - A core that can be curved, a game's own shape or a ball or a capsule under an uneven scale, has
   `Radii::curved`, by `Form::can_curve`; a polytope's cast takes none of what follows. A normal
@@ -249,9 +249,21 @@ Contacts at a curve through the support functions (#185, #187):
   than the probe: a face's corners tie along its normal, and without the second test, 294
   contacts of 2.1 million were wrong in 3D, where there were 4, and a 2D normal turned 0.6 rad
   off a capsule's side; without the cap, a normal turned along `vel`.
-- The point is where the face holds the cores' point below the ray's: 2D's face along the normal,
+- A jump back, toward the ray's point, four times as far as ahead or more, crosses a face to the
+  curve past its far end: Newton's step on that curve, at the rate from the near probe back to the
+  far one, from where the near one landed, takes the ray's point onto it if it is there, and
+  otherwise the normal is the face's, bisected to where the support point jumps, if a tilt back
+  keeps it: none does where the normal is the face's already, and moved half the last bracket, a
+  capsule's way out of a segment went 3e-3 deeper. Taking the jump for a flat way, from far away,
+  left the normal on the face, 6e-3 rad from a box's edge beyond, or 1e-3 rad off a capsule's
+  side, more than the tilts that find the face, and the point 3e-2 to 4.6e-2 off. Where only the
+  far probe back jumps, the step takes the near probes' rate, no further than they went: 2D's
+  huge ball touched 25 from a capsule's side, round its end.
+- The point is where the face holds the cores' point below the ray's: the face along the normal,
   its support points tilted 1e-4 either way, by `Simplex::face`, as GJK's points can all come from
-  a box's corner beside where a ball touches its side; or either shape's support point along the
+  a box's corner beside where a ball touches its side, or be three of a box's face's corners where
+  it touches within the fourth's half, which 3D tilts along both of the flat ways `align` found,
+  at once, so that no corner ties with the next; or either shape's support point along the
   normal with the other's points, by `Simplex::by_shapes`; or `Simplex::refresh`'s, each kept only
   if it holds that point as well, within a rounding and `Radii::rounding`. Compare distances, not
   their squares, which a radius turns into the radius times them.
@@ -269,8 +281,12 @@ Contacts at a curve through the support functions (#185, #187):
   turn is less. A secant along one line went out to a capsule's end: along its side the turn
   changes by all of the tilt, and across it by the depth over the radius. Where the change's
   determinant isn't positive, as between a capsule's end and its side, the step is the turn, and
-  either is halved up to 8 times. Its normal is the way out, not the normal where `a` leaves: the
-  suites move `a` along the normal by the depth and look for the point there.
+  either is halved up to 8 times, or doubled, up to 256 times, while `a` goes out sooner: along a
+  flat way where `a` touches an edge, the normal where it leaves turns by the depth over the radius,
+  whatever the way out, so from a sliver the turn went 6e-3 rad a step, and stopped 0.24 rad off
+  the shortest way. 3D takes 10 steps, where 6 stopped 0.026 rad off it. Its normal is the way out,
+  not the normal where `a` leaves: the suites move `a` along the normal by the depth and look for
+  the point there.
 - Tried and worse: a face found again by each point along the normal tilted toward its own
   support direction, or toward where it lies, alone: on a capsule's side every tilt picked the
   same end, and a polyhedron's face collapsed to one corner. Stopping `align` once the miss is

@@ -744,6 +744,133 @@ fn curved_penetration_is_exact() {
     }
 }
 
+/// A ball of a game's own, with only a support function, so that its casts go through the
+/// support functions, where it is curved.
+struct Round(f32);
+
+impl Shape for Round {
+    fn support(&self, dir: Vec2) -> Vec2 {
+        dir.normalize_or_zero() * self.0
+    }
+}
+
+/// A capsule of a game's own, the same way.
+struct Pill(Capsule);
+
+impl Shape for Pill {
+    fn support(&self, dir: Vec2) -> Vec2 {
+        let c = self.0;
+        let end = if dir.dot(c.b - c.a) >= 0.0 { c.b } else { c.a };
+        end + dir.normalize_or_zero() * c.radius
+    }
+}
+
+fn at(x: f32, y: f32, cos: f32, sin: f32, scale: f32) -> Transform2d {
+    Transform2d {
+        translation: Vec2::new(x, y),
+        rotation: Rotation2d::from_cos_sin(cos, sin),
+        scale,
+    }
+}
+
+/// From 1e4 away, the support points are rounded to 1e-3. Newton's method on where they are,
+/// for a game's own curved shape, stopped where the support point jumped back across a side,
+/// taking it for flat, and the point was left 3e-2 or more from where the shapes touched: here,
+/// at a polygon's corner, beyond the side the normal was left on; along a `Pill`'s side, which
+/// GJK's normal missed by 1e-3 rad; and, from 1e4 across, round a `Pill`'s end 25 from its side.
+/// Found by the randomized suites' `far` and `huge` tests at 100 times the cases.
+#[test]
+fn a_round_touches_where_it_does_from_far_away() {
+    let poly = Poly2d::new(vec![
+        Vec2::new(0.230_010_39, 0.337_210_5),
+        Vec2::new(0.341_079_6, -0.036_782_235),
+        Vec2::new(-0.289_660_66, -0.831_921_94),
+        Vec2::new(-1.177_236_4, -0.028_373_57),
+        Vec2::new(-1.108_076_1, 0.158_748_75),
+        Vec2::new(-0.772_062_54, 0.511_679_53),
+        Vec2::new(-0.590_387_2, 0.592_488_35),
+    ]);
+    let cases = [
+        (
+            Round(1.858_190_4)
+                .at(&at(
+                    9_999.009,
+                    -10_001.42,
+                    -0.315_976_53,
+                    -0.948_767_07,
+                    2.760_154_2,
+                ))
+                .cast(
+                    &poly.at(&at(
+                        10_002.542,
+                        -9_997.21,
+                        -0.391_033_7,
+                        0.920_376_3,
+                        1.039_806_8,
+                    )),
+                    Vec2::new(6.959_45, 0.0),
+                ),
+            Vec2::new(10_002.215, -9_998.016),
+            5e-3,
+        ),
+        (
+            Round(1.738_990_1)
+                .at(&at(
+                    9_998.677,
+                    -10_001.645_5,
+                    0.691_249_6,
+                    -0.722_616,
+                    2.982_911_6,
+                ))
+                .cast(
+                    &Pill(Capsule::new(
+                        Vec2::new(0.030_281_007, 0.490_756_24),
+                        Vec2::new(-0.201_246_56, 0.307_287_13),
+                        0.104_609_34,
+                    ))
+                    .at(&at(
+                        9_997.583,
+                        -9_997.388,
+                        0.907_719_55,
+                        -0.419_577_36,
+                        1.0,
+                    )),
+                    Vec2::new(-1.398_943_5, 2.439_728_7),
+                ),
+            Vec2::new(9_997.583, -9_997.119),
+            5e-3,
+        ),
+        (
+            Round(2_323.354_5)
+                .at(&at(
+                    -18_609.367,
+                    24_510.773,
+                    0.834_648_25,
+                    0.550_783_46,
+                    1.797_411,
+                ))
+                .cast(
+                    &Pill(Capsule::new(
+                        Vec2::new(3_484.558, -2_808.111_8),
+                        Vec2::new(-12_526.684, -2_808.111_8),
+                        12_344.601,
+                    ))
+                    .at(&at(20_982.21, -9_304.816, 1.0, 0.0, 2.570_935_7)),
+                    Vec2::new(42_485.125, -30_376.848),
+                ),
+            Vec2::new(-11_419.155, 15_212.279),
+            1.0,
+        ),
+    ];
+    for (i, (hit, want, slack)) in cases.into_iter().enumerate() {
+        let off = hit.map(|hit| hit.point.distance(want));
+        assert!(
+            off.is_some_and(|off| off < slack),
+            "{i}: {hit:?}, {off:?} off"
+        );
+    }
+}
+
 /// The casts of points and balls square the speed, which underflows below about 1e-19 and
 /// overflows above about 1e19. Those go in units of the velocity's largest component instead,
 /// and a velocity too small for its reciprocal to be finite is at rest.
