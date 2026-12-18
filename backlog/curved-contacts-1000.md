@@ -5,9 +5,9 @@
 The thirteenth review ran both randomized suites whole at 1000 times the cases, the first time
 since a game's own ball and capsule, `Round` and `Pill`, came into them (#183): 19 of about 33.6
 million of 3D's casts were wrong, and 1 of about 37.8 million of 2D's, the normal or the point
-where the shapes touch. The fix of its cases (see `CLAUDE.md`, Contacts at a curve) took 2D's to
-none and 3D's to 6, all of them the review's and against a polyhedron, at an edge of it or near
-one. Every other test passes at 1000 times.
+where the shapes touch. #192 (see `CLAUDE.md`, Contacts at a curve) took 2D's to none and 3D's to
+6, all of them the review's and against a polyhedron, at an edge of it or near one. Every other
+test passes at 1000 times.
 
 The cases are in [`curved-contacts-1000/cases3d.txt`](curved-contacts-1000/cases3d.txt), as the
 suite prints them. To run them again, in about 11 minutes on the runner's 16 CPUs:
