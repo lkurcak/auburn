@@ -230,8 +230,7 @@ The ray cast and the casts through the support functions (#154, #177, #183):
   they were, and moved, point–box's and box–box's take 0.39 times as long at `Vec2`, their answer
   picked by a `cmov` where it was a branch on whether the path hits (#181).
 
-Contacts at a curve through the support functions (#185, #187, #189, thirteenth review, and the
-fix of its cases at 1000 times):
+Contacts at a curve through the support functions (#185, #187, #189, thirteenth review, #192):
 
 - A core that can be curved, a game's own shape or a ball or a capsule under an uneven scale, has
   `Radii::curved`, by `Form::can_curve`, and a polytope's cast takes none of what follows. A
