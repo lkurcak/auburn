@@ -230,7 +230,8 @@ The ray cast and the casts through the support functions (#154, #177, #183):
   they were, and moved, point–box's and box–box's take 0.39 times as long at `Vec2`, their answer
   picked by a `cmov` where it was a branch on whether the path hits (#181).
 
-Contacts at a curve through the support functions (#185, #187, #189, thirteenth review):
+Contacts at a curve through the support functions (#185, #187, #189, thirteenth review, and the
+fix of its cases at 1000 times):
 
 - A core that can be curved, a game's own shape or a ball or a capsule under an uneven scale, has
   `Radii::curved`, by `Form::can_curve`, and a polytope's cast takes none of what follows. A
@@ -245,14 +246,31 @@ Contacts at a curve through the support functions (#185, #187, #189, thirteenth 
   only with the ray's point behind the support point, as a face's corners tie along its normal;
   a jump back four times as far or more crosses a face to the curve past its far end, by
   Newton's step on that curve before the jump is taken for a flat way, which alone left the
-  normal on the face from far away; and a step on the curve past a face's end goes no further
-  than the probe, or the normal turned along `vel`.
+  normal on the face from far away; where the probe back jumps but not yet at Newton's step on
+  the curve ahead, that step, as the ray's point is on the curve short of the face; and a step on
+  the curve past a face's end goes no further than the probe, or the normal turned along `vel`.
+- Newton's method on the support points measures the miss from the cores' point, not the ray's,
+  which is the radius above it, as a normal tilted along a flat way then missed by the radius
+  times the tilt and drifted along it. It finds the simplex's points again each tilted away from
+  their middle, by `fresh`: tilted away from the ray's point, two points nearly below it came
+  back at one end of a capsule's side.
 - The point is where the face holds the cores' point below the ray's: by `Simplex::face`, which
   3D takes only where `align` found two flat ways, tilted along both at once so that no corner
   ties with the next; then `by_shapes`; then `refresh`. `face` and `by_shapes` are kept only if
   they hold that point as well, within a rounding and `Radii::rounding`, as a game's own support
   function rounds in world space, and `refresh` within a rounding and the tilt times the set's
   size. Compare distances, not their squares, which a radius turns into the radius times them.
+- `by_shapes` takes a shape's own point only where its face along the normal is one point: its
+  support point, tilted a sixteenth of the probe and a quarter either way, moves four times as far
+  for four times the tilt, or not at all, each within the slack. Without the test, a box's corner
+  held the ray's point 1e-4 better than a `Round`'s own point on its face, from far away.
+- Tried and worse, at 1000 times the cases: taking a shape's own point, the cores' point and `a`'s
+  together, wherever only its face is one point, as the other's points from GJK need not span the
+  touch, since the point is then off by the radius times the normal's error, 1e-2 rad from far
+  away, where GJK's points of a face are exact; and where 3D's `align` takes the set as flat both
+  ways but the face misses the cores' point, aligning again from the normal tilted toward it, as
+  at an edge it found the same flat way twice and pulled a right normal onto the face beside.
+  3D's own pairs' casts got 78 wrong, where `main` gets 19.
 - `refresh` tilts by 1e-4, and 4e-4, no further: a curve's points are the radius times the tilt
   apart, and the wider slack kept faces collapsed onto one corner. 3D's `on_triangle` takes the
   inside's point only where it is nearer than the edges', as a sliver's plane is a rounding's.
@@ -262,6 +280,11 @@ Contacts at a curve through the support functions (#185, #187, #189, thirteenth 
   doubled while `a` goes out sooner, as along a flat way the turn is the depth over the radius
   whatever the way out. 3D takes 10 steps, where 6 stopped short. Its normal is the way out, not
   the normal where `a` leaves, as the suites look for the point along it.
+- The shortest way out is the one along which the set reaches least, by its support, exact to a
+  rounding, and within a rounding, the one whose normal turns less. By where `a` leaves, good only
+  to the ray cast's tolerance of the set's length, exits 3e-5 sooner by it swung a `Pill`'s way
+  out back and forth; and past the normals of a capsule's rounded edge, where `a` still leaves on
+  the curve and only the reach grows, a way out went 3.4e-3 rad past them, 1e-9 later.
 - Tried and worse: finding a face again by each point tilted toward its own support direction, or
   toward where it lies, alone, as every tilt on a capsule's side picked the same end; and stopping
   `align` once the miss is within the slack, as from far away its steps below that still mattered.

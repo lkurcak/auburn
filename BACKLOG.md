@@ -3,7 +3,7 @@
 ## Now
 
 1. [A game's own curved shapes' `cast` at 1000 times the cases](backlog/curved-contacts-1000.md):
-   19 of 33.6 million wrong in 3D and 1 of 37.8 million in 2D, the normal or the point.
+   6 of 33.6 million wrong in 3D, against a polyhedron, the normal or the point.
 
 ## Later
 
@@ -251,6 +251,7 @@
 
 ## Done
 
+- A game's own curved shapes' `cast` measures Newton's miss from the cores' point, takes a shape's own point only where its face along the normal is one point, and the way out along which the set reaches least: at 1000 times the cases, 3D's wrong casts went from 19 to 6, and 2D's from 1 to none.
 - The thirteenth review, of the API and what #181 to #189 chose: nothing a game sees changed since 0.7.27, and 0.8.0 isn't due; the basic pairs' loops are where #181 left them, and two rocks' casts take 1.01 to 1.04 times their time on 0.7.28, as #183 found; both suites pass whole at 1000 times the cases but for a game's own curved shapes' `cast`, 19 of 33.6 million wrong in 3D and 1 of 37.8 million in 2D, under Now; of the constants of the contacts at a curve, only `MAX_TILT` could go, a wash; `CLAUDE.md`'s notes on them are cut to rules, 5.5 KB to 3.2
 - Released 0.7.32 on crates.io, which breaks nothing: a game's own curved shapes' `cast` takes a jump of the support point back across a face for the curve past the face's end, or for the face, and steps the way out at rest further while `a` goes out sooner, so that both randomized suites pass whole at 100 times the cases, where 3 contacts of 2.1 million were wrong in 3D and 9 of 1.9 million in 2D; two rocks' `cast` takes as long as on 0.7.31 (#189)
 - A game's own curved shapes' `cast` takes a jump of the support point back across a face for the curve past the face's end, or for the face, whose normal it bisects, and steps the way out at rest further while `a` goes out sooner: both randomized suites pass whole at 100 times the cases, where 3 contacts of 2.1 million were wrong in 3D and 9 of 1.9 million in 2D, and every pair of a game's own shapes takes `cast`'s check
@@ -260,5 +261,3 @@
 - A game's own curved shapes' `cast` through the support functions settles from just outside where the ray reached the set, finds the simplex's points again along the normal, and takes the way out on to the normal where `a` leaves: at 20 times the cases, 23 contacts of 546,000 are wrong in 3D, where about 4000 were, and 75 of 378,000 in 2D, where about 4500 were, most from far away, under Now; a `Round` against a point, and a `Pill` against a box or a capsule, pass in 3D at 100 times, and two rocks' `cast` and a 2D capsule's against a turned box take as long
 - Released 0.7.29 on crates.io, which breaks nothing: 3D's casts through the support functions take a sliver's normal from its short edge, so that a game's own capsule against a point, or ball against a segment, no longer enters up to 1.1e-4 early from 10 away, and two rocks' casts take 1.00 to 1.04 times their time on 0.7.28 (#183)
 - 3D's ray cast takes a face's normal at the corner across from its longest edge, so that a sliver's is good to a rounding: a game's own capsule against a point, or ball against a segment, by their support functions, entered up to 1.1e-4 early from 10 away, twice the `far` tests' slack; both randomized suites sample a game's own ball and capsule, whose `cast` at a curve is under Now; two rocks' casts take 1.00 to 1.04 times as long
-- Released 0.7.28 on crates.io, which breaks nothing: 2D's `toi_and_exit` of a point or a box against a box takes 0.39 times its time on 0.7.27 at `Vec2`, and 0.58 and 0.67 under `Transform2d`, where a ball's against a ball or a point takes 1.02 to 1.05 (#181)
-- 2D's `toi_and_exit` hands the support functions' span on as it is, from now on, with no cut: point–box and box–box take 0.39 times as long at `Vec2`, 3.3 and 3.5 ns to the formula's 8.8 and 9.5, 0.58 and 0.67 under `Transform2d`, and 0.65 to 0.74 in a `Shape2d` but for box–box under `Transform2d`, where ball–ball and point–ball take 1.02 to 1.05 times as long, as their answer goes through integer registers

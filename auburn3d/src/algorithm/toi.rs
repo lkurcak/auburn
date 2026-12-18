@@ -51,10 +51,10 @@ const OUT_STEPS: usize = 10;
 /// How far, in radians, [`out_along`] tilts the way out, at least, to measure how the turn of
 /// the normal where `a` leaves changes.
 const OUT_PROBE: f32 = 3e-3;
-/// The most times [`out_along`] halves a step that doesn't take `a` out any sooner.
+/// The most times [`out_along`] halves a step along which the set reaches no less far.
 const OUT_HALVINGS: usize = 8;
-/// How many times as far as the turn [`out_along`] doubles a step by it, at most, while it
-/// takes `a` out sooner.
+/// How many times as far as the turn [`out_along`] doubles a step by it, at most, while the
+/// set reaches less far along it.
 const OUT_REACH: f32 = 256.0;
 /// How far, in radians, [`Simplex::refresh`] first tilts the normal toward a point it finds
 /// again, and the furthest it does.
@@ -205,11 +205,11 @@ where
 /// The normal is `dir` itself unless a core is curved. EPA stops once the depth it has found is
 /// within its tolerance, which on a curve leaves its normal off by the square root of that over
 /// the radius of curvature, and the point where `a` leaves along it off by the depth times that.
-/// The shortest way out is the one along which `a` goes least before it leaves, where the set's
-/// normal is the way out, so the way out is moved, up to [`OUT_STEPS`] times, by Newton's
-/// method on how far that normal turns from it, and kept only where `a` goes less far, or as
-/// far within the ray cast's tolerance and the normal turns less. The normal is the way out, and the point
-/// where `a` leaves along it.
+/// The shortest way out is the one along which the set reaches least, where the set's normal
+/// where `a` leaves is the way out, so the way out is moved, up to [`OUT_STEPS`] times, by
+/// Newton's method on how far that normal turns from it, and kept only where the set reaches
+/// less far along it, or as far within a rounding and the normal turns less. The normal is the
+/// way out, and the point where `a` leaves along it.
 ///
 /// `support_a` and `support_b` are as for [`rounded_shape_cast`].
 pub(crate) fn out_along<F1, F2>(
@@ -227,27 +227,20 @@ where
     if !radii.curved {
         return Some(RayHit { normal: dir, ..hit });
     }
-    // The best way out yet, how far `a` goes along it, and how far its normal where `a` leaves
-    // turned from it: the shortest way out is the one along which `a` goes least, as far as
-    // that is told apart from a rounding, and past that, the one whose normal turned least, as
-    // that turn is then the rounding of the normal.
+    // The best way out yet, how far the set reaches along it, and how far its normal where `a`
+    // leaves turned from it: the shortest way out is the one along which the set reaches least,
+    // as far as that is told apart from a rounding, and past that, the one whose normal turned
+    // least, as that turn is then the rounding of the normal. The reach is the support's, exact
+    // to a rounding, where `a`'s exit is good only to the ray cast's tolerance of the set's
+    // length, which swung a `Pill`'s way out back and forth. And past the normals of a curve's
+    // end, as of a capsule's rounded edge, `a` still leaves on the curve, and only the reach
+    // grows: by the exit, a capsule's way out went 3.4e-3 rad past them, as `a` left 1e-9 later.
+    let reach = |dir: Vec3| Point::of(support_a, support_b, dir).at.dot(dir) + radii.sum();
     let turned = |dir: Vec3, hit: RayHit| (hit.normal - dir).length_squared();
-    let mut best = (hit.t, turned(dir, hit), dir, hit);
-    // The ray cast stops within its tolerance of the set's length along the way out, so an exit
-    // is good only to that: within it, the way whose normal turns less is better, and Newton's
-    // steps, which go by the turn, go out sooner only past it, as an exit 3e-5 sooner by that
-    // tolerance swung a `Pill`'s way out back and forth. The turn itself, as a step along a flat
-    // way, whose turn is the same whatever the way out, goes out sooner past a rounding, as there
-    // the exits are along a face, and exact: from a sliver, each step went out 2.5e-9 sooner.
-    let extent = {
-        let sweep = Sweep::new(support_a, support_b, radii, dir);
-        sweep.hi - sweep.lo
-    };
-    let better = |t: f32, turned: f32, best: &(f32, f32, Vec3, RayHit), by_turn: bool| {
+    let mut best = (reach(dir), turned(dir, hit), dir, hit);
+    let better = |reach: f32, turned: f32, best: &(f32, f32, Vec3, RayHit)| {
         let rounding = OUT_TOLERANCE * best.0.abs() + radii.rounding;
-        let tolerance = rounding + RELATIVE_TOLERANCE * extent;
-        let sooner = if by_turn { rounding } else { tolerance };
-        t < best.0 - sooner || (t <= best.0 + tolerance && turned < best.1)
+        reach < best.0 - rounding || (reach <= best.0 + rounding && turned < best.1)
     };
     for _ in 0..OUT_STEPS {
         let (_, turned_by, dir, hit) = best;
@@ -276,7 +269,7 @@ where
         let newton = (det > f32::EPSILON * (a * a + b * b + c * c + d * d))
             .then(|| e1 * ((r1 * d - b * r2) / det) + e2 * ((a * r2 - c * r1) / det));
         // Newton's step, and then the turn itself, each halved up to [`OUT_HALVINGS`] times
-        // while it doesn't take `a` out any sooner, as from a capsule's end onto its side.
+        // while the set reaches no less far along it, as from a capsule's end onto its side.
         let mut moved = false;
         let steps = newton.map(|step| (step, false)).into_iter().chain([(turn, true)]);
         'steps: for (step, by_turn) in steps {
@@ -285,13 +278,13 @@ where
                 if let Some(next) = unit(dir + step * k)
                     && let Some(hit) = out(next)
                 {
-                    let turned_by = turned(next, hit);
-                    if better(hit.t, turned_by, &best, by_turn) {
-                        best = (hit.t, turned_by, next, hit);
+                    let (reached, turned_by) = (reach(next), turned(next, hit));
+                    if better(reached, turned_by, &best) {
+                        best = (reached, turned_by, next, hit);
                         moved = true;
                         // The turn is as far as the normal turns, which along a flat way
                         // where `a` touches an edge or an end is the depth over the radius
-                        // whatever the way out: so the step doubles while `a` goes out sooner.
+                        // whatever the way out: so the step doubles while the set reaches less far.
                         // From a sliver, a `Round` whose center was 2e-6 from its edge went
                         // out 0.24 rad off the shortest way, 4.8e-7 further, still stepping.
                         while by_turn && k < OUT_REACH {
@@ -302,11 +295,11 @@ where
                             let Some(hit) = out(next) else {
                                 break;
                             };
-                            let turned_by = turned(next, hit);
-                            if !better(hit.t, turned_by, &best, by_turn) {
+                            let (reached, turned_by) = (reach(next), turned(next, hit));
+                            if !better(reached, turned_by, &best) {
                                 break;
                             }
-                            best = (hit.t, turned_by, next, hit);
+                            best = (reached, turned_by, next, hit);
                         }
                         break 'steps;
                     }
