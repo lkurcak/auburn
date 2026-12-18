@@ -871,6 +871,35 @@ fn a_round_touches_where_it_does_from_far_away() {
     }
 }
 
+/// Where a `Pill`'s end touched a `Round` round from its side, by less than the probe back, which
+/// jumped across the side, Newton's method on where the support points are stopped: it found
+/// that the ray's point wasn't past the side's far end, and the side's normal further off than
+/// its own. The point was 2.3e-3 from where they touched. Found by the randomized suites at
+/// 1000 times the cases.
+#[test]
+fn a_pill_touches_a_round_short_of_its_side() {
+    let a = Pill(Capsule::new(
+        Vec2::new(-0.526_656, -1.002_647_8),
+        Vec2::new(0.982_322_63, 0.006_762_981_4),
+        0.555_759_4,
+    ));
+    let ta = at(-1.920_994_2, -1.198_900_9, 0.0, 1.0, 0.591_122_15);
+    let tb = at(
+        1.833_070_8,
+        0.517_553_3,
+        -0.994_264_66,
+        0.106_946_87,
+        2.757_951_7,
+    );
+    let hit = a.at(&ta).cast(
+        &Round(1.082_637_3).at(&tb),
+        Vec2::new(7.786_795, 3.671_045_3),
+    );
+    let want = Vec2::new(-0.651_780_4, -1.138_008);
+    let off = hit.map(|hit| hit.point.distance(want));
+    assert!(off.is_some_and(|off| off < 1e-4), "{hit:?}, {off:?} off");
+}
+
 /// The casts of points and balls square the speed, which underflows below about 1e-19 and
 /// overflows above about 1e19. Those go in units of the velocity's largest component instead,
 /// and a velocity too small for its reciprocal to be finite is at rest.
