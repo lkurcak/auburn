@@ -177,14 +177,19 @@ Transformations that never turn, by type (#83, #84):
 - 3D's contact point of two turned boxes stays a call, and their `collides` `#[inline]`: forced, it
   made ball–box `collides` store its forms and read them back.
 
-The basic pairs held in an enum (#94, #115):
+The pairs held in an enum (#94, #115, #200):
 
 - Each query hands two points, balls or boxes that an enum hands out by `primitive` to itself
   first, as colliders of their own types, by `by_types!`, behind an `if` in an inline `const`
   (`by_type::may_be`): through the other pairs' path, they took up to 14 times as long.
-- The other pairs of those shapes go to copies out of line, `collides_others`, and 3D's
-  `penetrates_others`, `toi_others` and its kin, so that the basic pairs' loops don't hold every
-  pair's code. `collides_others` inlined for those shapes alone moved ten of the basic pairs' loops.
+- The other pairs of those shapes go to copies out of line, `collides_others`, `penetrates_others`,
+  `toi_others` and its kin, so that the basic pairs' loops don't hold every pair's code.
+  `collides_others` inlined for those shapes alone moved ten of the basic pairs' loops.
+- In 2D, every pair of which either shape can be any, by `by_type::either_can_be_any`, goes there,
+  and the copy hands a point, a ball, a box, a segment or a capsule to its own types' path, by
+  `by_own_types!`: by their forms, a segment's or a capsule's pairs held in `Shape2d`s took up to
+  4.1 times their own types' time in the casts, and 10 in `penetrates`. The casts take a box and
+  a segment along an axis first, inline: through the call, `toi_and_exit` took 1.7 times as long.
 - 3D calls each basic pair's cast out of line, by `toi_of_types` and its kin: inlined, the nine
   were one loop, which copied `vel` to the stack and read it back across the stores.
 
@@ -387,8 +392,8 @@ A capsule's casts, inlined (#139, #141, #152):
 
 - Each cast takes a capsule's pairs after the basic pairs, a `RoundedPair` inlined with the forms it
   has found, and any other pair out of line. 2D's does so only where the shapes' types can be a
-  capsule, by `can_have_capsule`, false for a `Shape2d` and a game's own: in their casts, whose
-  loops hold every pair's code, it slowed the basic pairs.
+  capsule, by `can_have_capsule`, and a `Shape2d`'s or a game's own only out of line, as above:
+  inline in their casts, whose loops held every pair's code, it slowed the basic pairs.
 - 3D's `rounded_edges_touch` and `rounded_edges_exit` are inlined, as the formula has them.
 - The test of whether the path starts in the rounded box, which the formula doesn't have, stays: a
   third of the pairs start there, and went on to the edges without it.

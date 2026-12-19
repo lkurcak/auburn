@@ -220,3 +220,70 @@ fn shape2d_basic_pairs_answer_as_their_own_types() {
         );
     }
 }
+
+/// Segments and capsules held in `Shape2d`s answer each query as their own types do, to the bit,
+/// against each other and against a point, a ball and a box, either or both held, as an upright
+/// character's against a level's boxes and segments: each query hands them to their own types'
+/// path.
+#[test]
+fn shape2d_segments_and_capsules_answer_as_their_own_types() {
+    let mut rng = Rng(11);
+    for case in 0..300 {
+        let point = Point;
+        let ball = Ball::new(rng.range(0.5, 1.5));
+        let box2d = Box2d::new(rng.vec2(0.5, 1.5));
+        // Along an axis now and then, as a level's floors and walls and an upright character.
+        let end = |rng: &mut Rng| match case % 3 {
+            0 => Vec2::new(rng.range(0.5, 1.5), 0.0),
+            1 => Vec2::new(0.0, rng.range(0.5, 1.5)),
+            _ => rng.vec2(-1.5, 1.5),
+        };
+        let half = end(&mut rng);
+        let segment = Segment::new(-half, half);
+        let half = end(&mut rng);
+        let capsule = Capsule::new(-half, half, rng.range(0.25, 1.0));
+        let shapes = (
+            (&point, Shape2d::Point(point)),
+            (&ball, Shape2d::Ball(ball)),
+            (&box2d, Shape2d::Box2d(box2d)),
+            (&segment, Shape2d::Segment(segment)),
+            (&capsule, Shape2d::Capsule(capsule)),
+        );
+        let (pos_a, pos_b) = (rng.vec2(-3.0, 3.0), rng.vec2(-3.0, 3.0));
+        let turned =
+            |pos, rng: &mut Rng| Transform2d::from_angle(rng.range(0.0, 6.3)).with_translation(pos);
+        let (turned_a, turned_b) = (turned(pos_a, &mut rng), turned(pos_b, &mut rng));
+        // At rest, now and then.
+        let vel = if case % 10 == 0 {
+            Vec2::ZERO
+        } else {
+            rng.vec2(-8.0, 8.0)
+        };
+        macro_rules! each_pair {
+            ($($a:tt-$b:tt),*) => {
+                $(
+                    answers_as_own_types(shapes.$a, shapes.$b, (&pos_a, &pos_b), vel);
+                    answers_as_own_types(shapes.$a, shapes.$b, (&turned_a, &turned_b), vel);
+                )*
+            };
+        }
+        each_pair!(
+            0 - 3,
+            0 - 4,
+            1 - 3,
+            1 - 4,
+            2 - 3,
+            2 - 4,
+            3 - 0,
+            3 - 1,
+            3 - 2,
+            3 - 3,
+            3 - 4,
+            4 - 0,
+            4 - 1,
+            4 - 2,
+            4 - 3,
+            4 - 4
+        );
+    }
+}

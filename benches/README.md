@@ -13,7 +13,8 @@ positions and turned by a `Transform2d`/`Transform3d`.
   of several kinds holds them: auburn2d's `Shape2d` and auburn3d's `Shape3d`. Their ids end in
   `/Shape2d` and `/Shape3d` before the implementation's. A pair held so takes its own types'
   formulas, after a match on what each shape is, so it should take little longer than in
-  `queries2d` and `queries3d`.
+  `queries2d` and `queries3d`. `enums2d` holds `segments2d`'s pairs too, as a platformer holds
+  its character and its level.
 - `polyhedra3d` times a polyhedron, `Poly3d`, against what moves against a level's ramps and
   rocks: a point, a ball, a box and an upright capsule, and another of its kind. It has no
   formula: a game's would be the separating axis test, which auburn takes for a point and a box
