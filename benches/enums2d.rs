@@ -1,6 +1,7 @@
-//! auburn2d's basic pairs held in `Shape2d`s, as a game with shapes of more than one kind holds
-//! them, next to parry2d's and the formulas a game would write by hand: the same pairs as
-//! `queries2d`'s, whose own types' times they are to match.
+//! auburn2d's pairs held in `Shape2d`s, as a game with shapes of more than one kind holds them,
+//! next to parry2d's and the formulas a game would write by hand: the basic pairs of
+//! `queries2d`, and the segments' and capsules' of `segments2d`, whose own types' times they are
+//! to match.
 //!
 //! A benchmark of its own, so that the basic pairs' has none of these pairs' code, as
 //! `segments2d` is: a `Shape2d` can be any shape, and its queries have every pair's code.
@@ -10,16 +11,18 @@
 //! a turned `Transform2d`.
 
 mod common;
+#[allow(dead_code)] // The basic pairs' formulas, of which segments' pairs take some.
 mod formula2d;
 #[allow(dead_code)] // `auburn::Of`, of the shapes' own types, which these hold in `Shape2d`s.
 mod pairs2d;
+mod segments_formula2d;
 
 use auburn2d::Vec2;
 use auburn2d::prelude::*;
 use criterion::{Criterion, criterion_group, criterion_main};
 
 use common::formula;
-use pairs2d::{Moving, Overlap, pairs, parry, queries};
+use pairs2d::{Kind, Moving, Overlap, pairs, parry, queries, reshaped};
 
 /// The pairs as `Shape2d`s.
 mod in_shape2d {
@@ -51,6 +54,18 @@ mod in_shape2d {
     impl Variant for Box2d {
         fn variant(self) -> Shape2d {
             Shape2d::Box2d(self)
+        }
+    }
+
+    impl Variant for Segment {
+        fn variant(self) -> Shape2d {
+            Shape2d::Segment(self)
+        }
+    }
+
+    impl Variant for Capsule {
+        fn variant(self) -> Shape2d {
+            Shape2d::Capsule(self)
         }
     }
 
@@ -112,7 +127,10 @@ mod in_shape2d {
 /// Shapes at `Vec2` positions, which don't turn.
 fn at_positions(c: &mut Criterion) {
     use formula2d::*;
-    use parry2d::shape::{Ball as ParryBall, Cuboid};
+    use parry2d::shape::{
+        Ball as ParryBall, Capsule as ParryCapsule, Cuboid, Segment as ParrySegment,
+    };
+    use segments_formula2d::*;
     let pairs = &pairs(false);
 
     queries(
@@ -175,12 +193,109 @@ fn at_positions(c: &mut Criterion) {
         Some(formula!(box_box_cast, vel)),
         Some(formula!(box_box_toi_and_exit, vel)),
     );
+
+    // As in `segments2d`: a segment lies along x or y, as a level's floors and walls, and a
+    // capsule along y, as a character. So a capsule's pairs are a point against a rounded box,
+    // and a ball against a segment, or a box, is a ball against a box, or two boxes.
+    let to_segment = &reshaped(pairs, Kind::Solid, Kind::Segment);
+    let to_capsule = &reshaped(pairs, Kind::Solid, Kind::Capsule);
+    let capsule_to = &reshaped(pairs, Kind::Capsule, Kind::Solid);
+    let capsule_to_segment = &reshaped(pairs, Kind::Capsule, Kind::Segment);
+    let capsules = &reshaped(pairs, Kind::Capsule, Kind::Capsule);
+
+    queries(
+        c,
+        "point-segment/Vec2/Shape2d",
+        to_segment,
+        &in_shape2d::of::<Point, Segment, Vec2>(to_segment),
+        &parry::point_and::<ParrySegment>(to_segment),
+        Some(formula!(point_segment_collides)),
+        Some(formula!(point_segment_penetrates)),
+        Some(formula!(point_segment_toi, vel)),
+        Some(formula!(point_segment_cast, vel)),
+        Some(formula!(point_segment_toi_and_exit, vel)),
+    );
+    queries(
+        c,
+        "ball-segment/Vec2/Shape2d",
+        to_segment,
+        &in_shape2d::of::<Ball, Segment, Vec2>(to_segment),
+        &parry::of::<ParryBall, ParrySegment>(to_segment),
+        Some(formula!(ball_box_collides)),
+        Some(formula!(ball_box_penetrates)),
+        Some(formula!(ball_box_toi, vel)),
+        Some(formula!(ball_box_cast, vel)),
+        Some(formula!(ball_box_toi_and_exit, vel)),
+    );
+    queries(
+        c,
+        "box-segment/Vec2/Shape2d",
+        to_segment,
+        &in_shape2d::of::<Box2d, Segment, Vec2>(to_segment),
+        &parry::of::<Cuboid, ParrySegment>(to_segment),
+        Some(formula!(box_box_collides)),
+        Some(formula!(box_box_penetrates)),
+        Some(formula!(box_box_toi, vel)),
+        Some(formula!(box_box_cast, vel)),
+        Some(formula!(box_box_toi_and_exit, vel)),
+    );
+    queries(
+        c,
+        "ball-capsule/Vec2/Shape2d",
+        to_capsule,
+        &in_shape2d::of::<Ball, Capsule, Vec2>(to_capsule),
+        &parry::of::<ParryBall, ParryCapsule>(to_capsule),
+        Some(formula!(ball_capsule_collides)),
+        Some(formula!(ball_capsule_penetrates)),
+        Some(formula!(ball_capsule_toi, vel)),
+        Some(formula!(ball_capsule_cast, vel)),
+        Some(formula!(ball_capsule_toi_and_exit, vel)),
+    );
+    queries(
+        c,
+        "capsule-box/Vec2/Shape2d",
+        capsule_to,
+        &in_shape2d::of::<Capsule, Box2d, Vec2>(capsule_to),
+        &parry::of::<ParryCapsule, Cuboid>(capsule_to),
+        Some(formula!(capsule_box_collides)),
+        Some(formula!(capsule_box_penetrates)),
+        Some(formula!(capsule_box_toi, vel)),
+        Some(formula!(capsule_box_cast, vel)),
+        Some(formula!(capsule_box_toi_and_exit, vel)),
+    );
+    queries(
+        c,
+        "capsule-segment/Vec2/Shape2d",
+        capsule_to_segment,
+        &in_shape2d::of::<Capsule, Segment, Vec2>(capsule_to_segment),
+        &parry::of::<ParryCapsule, ParrySegment>(capsule_to_segment),
+        Some(formula!(capsule_box_collides)),
+        Some(formula!(capsule_box_penetrates)),
+        Some(formula!(capsule_box_toi, vel)),
+        Some(formula!(capsule_box_cast, vel)),
+        Some(formula!(capsule_box_toi_and_exit, vel)),
+    );
+    queries(
+        c,
+        "capsule-capsule/Vec2/Shape2d",
+        capsules,
+        &in_shape2d::of::<Capsule, Capsule, Vec2>(capsules),
+        &parry::of::<ParryCapsule, ParryCapsule>(capsules),
+        Some(formula!(capsule_capsule_collides)),
+        Some(formula!(capsule_capsule_penetrates)),
+        Some(formula!(capsule_capsule_toi, vel)),
+        Some(formula!(capsule_capsule_cast, vel)),
+        Some(formula!(capsule_capsule_toi_and_exit, vel)),
+    );
 }
 
 /// Shapes turned by a `Transform2d`, as in `queries2d`.
 fn turned(c: &mut Criterion) {
     use formula2d::*;
-    use parry2d::shape::{Ball as ParryBall, Cuboid};
+    use parry2d::shape::{
+        Ball as ParryBall, Capsule as ParryCapsule, Cuboid, Segment as ParrySegment,
+    };
+    use segments_formula2d::*;
     let pairs = &pairs(true);
 
     queries(
@@ -237,6 +352,100 @@ fn turned(c: &mut Criterion) {
         pairs,
         &in_shape2d::of::<Box2d, Box2d, Transform2d>(pairs),
         &parry::of::<Cuboid, Cuboid>(pairs),
+        None::<Overlap<bool>>,
+        None::<Overlap<Option<Vec2>>>,
+        None::<Moving<Option<f32>>>,
+        None::<Moving<Option<CastHit>>>,
+        None::<Moving<Option<(f32, f32)>>>,
+    );
+
+    // As in `segments2d`: a ball against a segment or a capsule is a ball against a rounded box
+    // in its frame, and a point against a segment where their lines cross. A box or a capsule
+    // against a shape turned another way has no short formula.
+    let to_segment = &reshaped(pairs, Kind::Solid, Kind::Segment);
+    let to_capsule = &reshaped(pairs, Kind::Solid, Kind::Capsule);
+    let capsule_to = &reshaped(pairs, Kind::Capsule, Kind::Solid);
+    let capsule_to_segment = &reshaped(pairs, Kind::Capsule, Kind::Segment);
+    let capsules = &reshaped(pairs, Kind::Capsule, Kind::Capsule);
+
+    queries(
+        c,
+        "point-segment/Transform2d/Shape2d",
+        to_segment,
+        &in_shape2d::of::<Point, Segment, Transform2d>(to_segment),
+        &parry::point_and::<ParrySegment>(to_segment),
+        Some(formula!(point_turned_segment_collides)),
+        Some(formula!(point_turned_segment_penetrates)),
+        Some(formula!(point_turned_segment_toi, vel)),
+        Some(formula!(point_turned_segment_cast, vel)),
+        Some(formula!(point_turned_segment_toi_and_exit, vel)),
+    );
+    queries(
+        c,
+        "ball-segment/Transform2d/Shape2d",
+        to_segment,
+        &in_shape2d::of::<Ball, Segment, Transform2d>(to_segment),
+        &parry::of::<ParryBall, ParrySegment>(to_segment),
+        Some(formula!(ball_turned_box_collides)),
+        Some(formula!(ball_turned_box_penetrates)),
+        Some(formula!(ball_turned_box_toi, vel)),
+        Some(formula!(ball_turned_box_cast, vel)),
+        Some(formula!(ball_turned_box_toi_and_exit, vel)),
+    );
+    queries(
+        c,
+        "box-segment/Transform2d/Shape2d",
+        to_segment,
+        &in_shape2d::of::<Box2d, Segment, Transform2d>(to_segment),
+        &parry::of::<Cuboid, ParrySegment>(to_segment),
+        None::<Overlap<bool>>,
+        None::<Overlap<Option<Vec2>>>,
+        None::<Moving<Option<f32>>>,
+        None::<Moving<Option<CastHit>>>,
+        None::<Moving<Option<(f32, f32)>>>,
+    );
+    queries(
+        c,
+        "ball-capsule/Transform2d/Shape2d",
+        to_capsule,
+        &in_shape2d::of::<Ball, Capsule, Transform2d>(to_capsule),
+        &parry::of::<ParryBall, ParryCapsule>(to_capsule),
+        Some(formula!(ball_turned_capsule_collides)),
+        Some(formula!(ball_turned_capsule_penetrates)),
+        Some(formula!(ball_turned_capsule_toi, vel)),
+        Some(formula!(ball_turned_capsule_cast, vel)),
+        Some(formula!(ball_turned_capsule_toi_and_exit, vel)),
+    );
+    queries(
+        c,
+        "capsule-box/Transform2d/Shape2d",
+        capsule_to,
+        &in_shape2d::of::<Capsule, Box2d, Transform2d>(capsule_to),
+        &parry::of::<ParryCapsule, Cuboid>(capsule_to),
+        None::<Overlap<bool>>,
+        None::<Overlap<Option<Vec2>>>,
+        None::<Moving<Option<f32>>>,
+        None::<Moving<Option<CastHit>>>,
+        None::<Moving<Option<(f32, f32)>>>,
+    );
+    queries(
+        c,
+        "capsule-segment/Transform2d/Shape2d",
+        capsule_to_segment,
+        &in_shape2d::of::<Capsule, Segment, Transform2d>(capsule_to_segment),
+        &parry::of::<ParryCapsule, ParrySegment>(capsule_to_segment),
+        None::<Overlap<bool>>,
+        None::<Overlap<Option<Vec2>>>,
+        None::<Moving<Option<f32>>>,
+        None::<Moving<Option<CastHit>>>,
+        None::<Moving<Option<(f32, f32)>>>,
+    );
+    queries(
+        c,
+        "capsule-capsule/Transform2d/Shape2d",
+        capsules,
+        &in_shape2d::of::<Capsule, Capsule, Transform2d>(capsules),
+        &parry::of::<ParryCapsule, ParryCapsule>(capsules),
         None::<Overlap<bool>>,
         None::<Overlap<Option<Vec2>>>,
         None::<Moving<Option<f32>>>,

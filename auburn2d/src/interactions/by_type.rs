@@ -10,6 +10,17 @@
 //! pairs', which it would make a call of themselves, and segments' and capsules', which are
 //! never points, balls or boxes.
 //!
+//! Every other pair of which either shape [can be any](either_can_be_any), each query hands to a
+//! copy of itself out of line, as `collides_others`, which hands a point, a ball, a box, a
+//! segment or a capsule to itself again, by [`by_own_types!`], with colliders of their own types:
+//! so a `Shape2d`'s pairs answer as their own types do, to the bit. The casts take a box and a
+//! segment along x or along y first, inline, as through the call, a box's `toi_and_exit` against
+//! a segment took 1.7 times as long. By their forms, as `Shape2d`'s casts took them inline and
+//! `collides` and `penetrates` out of line, a segment's or a capsule's pairs held in `Shape2d`s
+//! took up to 4.1 times their own types' time at `Vec2` in the casts, and up to 10 in `collides`
+//! and `penetrates`, where they take up to 1.7 and 4.0, and the basic pairs' casts took up to 1.14
+//! times what they take.
+//!
 //! [`Shape2d`]: crate::shape::Shape2d
 
 use crate::shape::Shape;
@@ -79,4 +90,73 @@ macro_rules! by_type {
     };
 }
 
-pub(crate) use {by_type, by_types};
+/// Whether shape `S` can be any shape, as a [`Shape2d`] or a game's own shape can: whether it can
+/// be both a box and a segment, as no built-in shape's type can.
+///
+/// [`Shape2d`]: crate::shape::Shape2d
+pub(super) const fn can_be_any<S: Shape>() -> bool {
+    S::BOX.0 && S::SEGMENT.0
+}
+
+/// Whether either of shapes `S1` and `S2` can be any shape, as a [`Shape2d`] can: each query hands
+/// such a pair out of line, after an `if` on this in an inline `const`, but for what it takes
+/// first, as the module's docs say.
+///
+/// [`Shape2d`]: crate::shape::Shape2d
+pub(super) const fn either_can_be_any<S1: Shape, S2: Shape>() -> bool {
+    can_be_any::<S1>() || can_be_any::<S2>()
+}
+
+/// `return $query`, with `$a` and `$b` colliders of the shapes' own types, if each is a point, a
+/// ball, a box, a segment or a capsule: as it is if its type says so, or else as its
+/// [`primitive`](Shape::primitive) is. Nothing if either is none of them, as a polygon, which a
+/// [`Shape2d`] doesn't hold, or a game's own shape.
+///
+/// [`Shape2d`]: crate::shape::Shape2d
+macro_rules! by_own_types {
+    ($S1:ty, $S2:ty, |$a:ident, $b:ident| $query:expr) => {
+        $crate::interactions::by_type::by_own_type!(
+            $S1,
+            $a,
+            $crate::interactions::by_type::by_own_type!($S2, $b, return $query)
+        );
+    };
+}
+
+/// `$then`, with `$c` a collider of its shape's own type, if its shape, `$S`, is a point, a ball, a
+/// box, a segment or a capsule: as it is if `$S` can't be any shape, or else as its
+/// [`primitive`](Shape::primitive) is. Nothing if it is none of them.
+macro_rules! by_own_type {
+    ($S:ty, $c:ident, $then:expr) => {
+        if !$crate::interactions::by_type::can_be_any::<$S>() {
+            $then
+        } else {
+            match $c.shape.primitive() {
+                $crate::shape::Primitive::Point => {
+                    let $c =
+                        &$crate::collider::Collider::new(&$crate::shape::Point, $c.transformation);
+                    $then
+                }
+                $crate::shape::Primitive::Ball(ball) => {
+                    let $c = &$crate::collider::Collider::new(ball, $c.transformation);
+                    $then
+                }
+                $crate::shape::Primitive::Box2d(b) => {
+                    let $c = &$crate::collider::Collider::new(b, $c.transformation);
+                    $then
+                }
+                $crate::shape::Primitive::Segment(segment) => {
+                    let $c = &$crate::collider::Collider::new(segment, $c.transformation);
+                    $then
+                }
+                $crate::shape::Primitive::Capsule(capsule) => {
+                    let $c = &$crate::collider::Collider::new(capsule, $c.transformation);
+                    $then
+                }
+                _ => {}
+            }
+        }
+    };
+}
+
+pub(crate) use {by_own_type, by_own_types, by_type, by_types};

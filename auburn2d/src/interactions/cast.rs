@@ -46,7 +46,9 @@
 //! [`Form::upright_boxes`], and any other box and segment out of line: see
 //! [`are_box_and_segment`]. Two points, balls or boxes that a [`Shape2d`](crate::shape::Shape2d)
 //! or a game's enum of shapes hands out, by [`Shape::primitive`], each cast hands to itself
-//! first, with colliders of their own types, by [`by_types!`].
+//! first, with colliders of their own types, by [`by_types!`], and any other pair of such shapes
+//! to a copy of itself out of line, as [`toi_others`], but a box and a segment along x or along
+//! y: see [`by_type`].
 //!
 //! Inlining is forced only where `debug_assertions` is off, as in release builds and the
 //! benchmarks'. In an unoptimized build nothing folds away the arms a pair never takes, so each
@@ -61,7 +63,7 @@ use crate::algorithm::toi::{
 use crate::algorithm::{epa, gjk};
 use crate::cast::{CastHit, against, direction_and_speed, from_span, is_at_rest, unit};
 use crate::collider::Collider;
-use crate::interactions::by_type::by_types;
+use crate::interactions::by_type::{self, by_own_types, by_types};
 use crate::interactions::generic::{
     ball_in_rect, ball_rect_penetration, basic_penetration, in_rounded_aabb, length_and_direction,
     overlaps, penetration,
@@ -94,6 +96,32 @@ where
     if const { are_box_and_segment::<S1, S2>() } {
         return toi_and_exit_out_of_line(*a, *b, vel);
     }
+    if const { by_type::either_can_be_any::<S1, S2>() } {
+        return toi_and_exit_others(*a, *b, vel);
+    }
+    toi_and_exit_by_forms(a, b, vel)
+}
+
+/// [`toi_and_exit`] of a pair of which either shape can be any shape, as a [`Shape2d`] can, out of
+/// line, but two points, balls or boxes, and a box and a segment along x or along y: each
+/// point, ball, box, segment or capsule by its own types' path, and any other shape by
+/// [`toi_and_exit_by_forms`]. See [`by_type`].
+///
+/// [`Shape2d`]: crate::shape::Shape2d
+#[inline(never)]
+fn toi_and_exit_others<S1, S2, T1, T2>(
+    a: Collider<'_, S1, T1>,
+    b: Collider<'_, S2, T2>,
+    vel: Vec2,
+) -> Option<(f32, f32)>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation2d,
+    T2: Transformation2d,
+{
+    let (a, b) = (&a, &b);
+    by_own_types!(S1, S2, |a, b| toi_and_exit(a, b, vel));
     toi_and_exit_by_forms(a, b, vel)
 }
 
@@ -193,6 +221,32 @@ where
     if const { are_box_and_segment::<S1, S2>() } {
         return toi_out_of_line(*a, *b, vel);
     }
+    if const { by_type::either_can_be_any::<S1, S2>() } {
+        return toi_others(*a, *b, vel);
+    }
+    toi_by_forms(a, b, vel)
+}
+
+/// [`toi`] of a pair of which either shape can be any shape, as a [`Shape2d`] can, out of
+/// line, but two points, balls or boxes, and a box and a segment along x or along y: each
+/// point, ball, box, segment or capsule by its own types' path, and any other shape by
+/// [`toi_by_forms`]. See [`by_type`].
+///
+/// [`Shape2d`]: crate::shape::Shape2d
+#[inline(never)]
+fn toi_others<S1, S2, T1, T2>(
+    a: Collider<'_, S1, T1>,
+    b: Collider<'_, S2, T2>,
+    vel: Vec2,
+) -> Option<f32>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation2d,
+    T2: Transformation2d,
+{
+    let (a, b) = (&a, &b);
+    by_own_types!(S1, S2, |a, b| toi(a, b, vel));
     toi_by_forms(a, b, vel)
 }
 
@@ -333,6 +387,32 @@ where
     if const { are_box_and_segment::<S1, S2>() } {
         return hit_out_of_line(*a, *b, vel);
     }
+    if const { by_type::either_can_be_any::<S1, S2>() } {
+        return hit_others(*a, *b, vel);
+    }
+    hit_by_forms(a, b, vel)
+}
+
+/// [`hit`] of a pair of which either shape can be any shape, as a [`Shape2d`] can, out of
+/// line, but two points, balls or boxes, and a box and a segment along x or along y: each
+/// point, ball, box, segment or capsule by its own types' path, and any other shape by
+/// [`hit_by_forms`]. See [`by_type`].
+///
+/// [`Shape2d`]: crate::shape::Shape2d
+#[inline(never)]
+fn hit_others<S1, S2, T1, T2>(
+    a: Collider<'_, S1, T1>,
+    b: Collider<'_, S2, T2>,
+    vel: Vec2,
+) -> Option<CastHit>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation2d,
+    T2: Transformation2d,
+{
+    let (a, b) = (&a, &b);
+    by_own_types!(S1, S2, |a, b| hit(a, b, vel));
     hit_by_forms(a, b, vel)
 }
 
@@ -1083,24 +1163,25 @@ pub(super) const fn are_box_and_segment<S1: Shape, S2: Shape>() -> bool {
         || (S1::SEGMENT.0 && !S1::BOX.0 && S2::BOX.0 && !S2::SEGMENT.0)
 }
 
-/// Whether shapes `S1` and `S2` can be a pair with a capsule, by their types: whether either is
-/// none of a point, a ball, a box and a segment, as a [`Capsule`] isn't, and a polygon.
+/// Whether shapes `S1` and `S2` can be a pair with a capsule, by their types: whether either is,
+/// by its type, none of a point, a ball, a box and a segment, as a [`Capsule`] isn't, and a
+/// polygon, a [`Shape2d`] and a game's own shape aren't.
 ///
 /// Each cast takes a pair with a capsule by [`with_capsule`], after an `if` on this, in an
 /// inline `const`, so that rustc leaves the test out of the code of every other pair. Taken by
 /// the test alone, which LLVM folds away for those pairs, it moved the loops of a point's and a
-/// ball's casts against a segment. A [`Shape2d`] or a game's own shape, which can be any, takes
-/// the matches on the forms, as before: with the capsule's path in the casts of two `Shape2d`s,
-/// whose loops hold every pair's code, the basic pairs among them took 0.72 to 1.11 times their
-/// time.
+/// ball's casts against a segment. A shape that can be any, as a `Shape2d`, takes it only out of
+/// line, as [`toi_others`], and only where it isn't a point, a ball, a box, a segment or a
+/// capsule: with the capsule's path inline in the casts of two `Shape2d`s, whose loops held every
+/// pair's code, the basic pairs among them took 0.72 to 1.11 times their time.
 ///
 /// [`Capsule`]: crate::shape::Capsule
 /// [`Shape2d`]: crate::shape::Shape2d
 const fn can_have_capsule<S1: Shape, S2: Shape>() -> bool {
-    const fn is_one<S: Shape>() -> bool {
-        !S::BASIC.0 && !S::BOX.0 && !S::SEGMENT.0
+    const fn can_be_one<S: Shape>() -> bool {
+        !S::BASIC.0 && !(S::SEGMENT.0 && !S::BOX.0)
     }
-    is_one::<S1>() || is_one::<S2>()
+    can_be_one::<S1>() || can_be_one::<S2>()
 }
 
 /// A collider in world space, in a form with exact casts if it has one.

@@ -104,16 +104,6 @@
   its loop at 11.4 cycles a pass, to the formula's 5.7, where they take 22 and 7, which a machine
   with branch counters could explain. A capsule's `toi` against a segment took 0.97 times its time,
   where against a box 0.74.
-- A capsule in a `Shape2d` or a game's enum takes the matches on the forms, as before #152, with
-  its contact point a call: with a capsule's path in their casts, whose loops hold every pair's
-  code, the basic pairs among them took 0.72 to 1.11 times their time. A copy of the cast out of
-  line for the other pairs of those shapes, as `collides_others`, could take it. At `Vec2`, a
-  capsule's pairs held in `Shape2d`s take 1.24 to 2.44 times their own types' time in the casts,
-  `cast` against a box 50.0 ns, to 23.6 and the formula's 13.6, 1.36 to 2.08 in `penetrates`, and
-  1.79 to 4.10 in `collides`, 17.6 ns against a box, to 4.3; turned another way, 0.99 to 1.09
-  (tenth review, in a benchmark of its own that held `segments2d`'s capsule pairs in `Shape2d`s).
-  The playground's platformer holds its capsule in a `Shape2d`, whose `wall_near` casts it
-  against each tile nearby, each way, on every step.
 - `ball_rect_touch` branches first on whether the ball is in the rounded box, for the normal,
   which about two pairs in five are: `toi` of a capsule's pairs takes it by a select since #152,
   0.81 to 0.86 times as long, where `cast`, 2D ball–box `toi` and `cast`, and `move_and_slide` of a
@@ -125,12 +115,18 @@
   is 2D's `penetrates`, which hands back its `Option<Vec2>` through memory, read across the stores:
   a point's takes 5.7 ns against a ball, to 3.9. Inlined for those shapes alone, by an `if const` in
   `Collider::collides`, they took 0.2 to 0.4 ns less, and it moved ten of the basic pairs' loops
-  (#94).
-- Through `Shape2d`, 2D box–box `cast` under `Transform2d` takes 52.4 ns, to its own types' 42.2,
-  and point–box and box–box `toi` at `Vec2` 4.4 and 4.3, to 2.4 and 2.7; through `Shape3d`, 3D's
-  casts of a point at `Vec3` take 1.28 to 1.47 times their own types' time, a call each (#94,
-  twelfth review). 2D's casts have the other pairs of `Shape2d`s inline, where 3D's hand them out of
-  line: with them inline, a `Shape3d`'s point–ball `toi` at `Vec3` took 7.5 ns, to 6.4 (#115).
+  (#94). A segment's or a capsule's pairs held in `Shape2d`s take the call and then a match on
+  each shape again, to their own types' path (#PR): a point's `collides` and `penetrates` against
+  a segment take 5.0 and 6.9 ns, to its own types' 1.7 and 1.7.
+- Through `Shape2d`, 2D box–box `cast` under `Transform2d` takes 49.9 ns, to its own types' 42.7,
+  and point–box and box–box `toi` at `Vec2` 3.8 and 4.0, to 2.5 and 2.7 (#PR); through `Shape3d`,
+  3D's casts of a point at `Vec3` take 1.28 to 1.47 times their own types' time, a call each (#94,
+  twelfth review).
+- 3D's copies out of line for a `Shape3d`'s other pairs, as `toi_others`, take them by their forms,
+  where 2D's hand each to its own types' path, by `by_own_types!`, as a segment's or a capsule's
+  pairs held in `Shape2d`s took up to 4.1 times their own types' time in the casts, and up to 10
+  in `penetrates`, and take up to 1.7 and 4.0 (#PR). `enums3d` holds only the basic pairs: hold
+  `segments3d`'s in `Shape3d`s there first, to time it.
 - A ball's `collides` against a 2D segment along an axis takes 2.9 ns at `Vec2`, to the formula's
   1.8, where its other queries take 0.89 to 1.02 times the formula's time: LLVM leaves it a call,
   with a copy of the formula for each of the segment's boxes, and the segment's form is two ends
@@ -237,6 +233,7 @@
 
 ## Done
 
+- Through a `Shape2d` or a game's enum, a segment's or a capsule's pairs take their own types' path, as the basic pairs did: each query hands any pair but two points, balls or boxes to a copy of itself out of line, which hands each shape on as its own type, so at `Vec2` they take 1.1 to 1.7 times their own types' time in the casts, where they took 1.1 to 4.1, and the basic pairs' casts 0.88 to 1.04 of theirs; `enums2d` holds `segments2d`'s pairs too
 - The playground's queries take a segment and a capsule too, beside a point, a ball, a box and a polygon: each to drag, turn, scale, move and copy as a test, with its ends and radius in the side panel and in the page's link, which reads older links as before
 - auburn2d's `bevy-integration` example calls a query: two balls, components placed by bevy's `Transform`s, start out overlapping and step apart along `penetrates`' way out until they part, printing where they are, and then the app exits, where it found no `Transform`, ran once and printed two names
 - Released 0.7.35 on crates.io, which breaks nothing: a game on glam builds auburn with glam alone, without `approx` and `num-traits`, which glam's `approx` feature brought for the tests (#196)
@@ -246,4 +243,3 @@
 - Released 0.7.33 on crates.io, which breaks nothing: a game's own curved shapes' `cast` takes a shape's own point only where its face along the normal is one point, and the way out along which the set reaches least, and at 1000 times the cases 3D's suite gets 6 casts wrong where 0.7.32 got 19, and 2D's none where it got 1.
 - A game's own curved shapes' `cast` measures Newton's miss from the cores' point, takes a shape's own point only where its face along the normal is one point, and the way out along which the set reaches least: at 1000 times the cases, 3D's wrong casts went from 19 to 6, and 2D's from 1 to none.
 - The thirteenth review, of the API and what #181 to #189 chose: nothing a game sees changed since 0.7.27, and 0.8.0 isn't due; the basic pairs' loops are where #181 left them, and two rocks' casts take 1.01 to 1.04 times their time on 0.7.28, as #183 found; both suites pass whole at 1000 times the cases but for a game's own curved shapes' `cast`, 19 of 33.6 million wrong in 3D and 1 of 37.8 million in 2D, under Now; of the constants of the contacts at a curve, only `MAX_TILT` could go, a wash; `CLAUDE.md`'s notes on them are cut to rules, 5.5 KB to 3.2
-- Released 0.7.32 on crates.io, which breaks nothing: a game's own curved shapes' `cast` takes a jump of the support point back across a face for the curve past the face's end, or for the face, and steps the way out at rest further while `a` goes out sooner, so that both randomized suites pass whole at 100 times the cases, where 3 contacts of 2.1 million were wrong in 3D and 9 of 1.9 million in 2D; two rocks' `cast` takes as long as on 0.7.31 (#189)
