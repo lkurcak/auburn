@@ -329,9 +329,10 @@ fn a_round_touches_a_capsule_where_it_does_from_far_away() {
 /// From far away, Newton's method took a triangle's face for where a `Round` went out of a
 /// polyhedron, as along each of two ways across it the support point jumped across the face,
 /// where it was 2.6e-2 past the face's slanted edge, on the curve beyond: the point was 4.4e-2
-/// from where it went out, and the normal 1e-2 rad off.
+/// from where it went out, and the normal 1e-2 rad off. The face missed the point by where GJK's
+/// points, found again, were on it, which were not where its edge was. Found, as the five below,
+/// by the randomized suites at 1000 times the cases.
 #[test]
-#[ignore = "backlog/curved-contacts-1000.md"]
 fn a_round_goes_out_past_a_slanted_edge_from_far_away() {
     let b = Poly3d::new(vec![
         Vec3::new(0.390_664_13, 2.337_187_8, -1.307_179_9),
@@ -353,6 +354,185 @@ fn a_round_goes_out_past_a_slanted_edge_from_far_away() {
     let vel = Vec3::new(-2.395_855, 5.674_038_4, -4.282_025);
     let hit = Round(1.046_013_1).at(&ta).cast(&b.at(&tb), vel);
     let want = Vec3::new(9_998.763, -10_001.554, 10_000.502);
+    let off = hit.map(|hit| hit.point.distance(want));
+    assert!(off.is_some_and(|off| off < 1e-2), "{hit:?}, {off:?} off");
+}
+
+/// A huge `Round` touched a polyhedron's edge 9.2e-4 rad past one of its faces, which GJK's
+/// three points, found again, spanned only as far as another edge, 8750 from the point where
+/// the face's edge was 17 from it: Newton's method took the face for flat both ways, and the
+/// point was 26 from where they touched.
+#[test]
+fn a_huge_round_touches_past_a_faces_edge() {
+    let ta = at(
+        [-18_005.404, -29_417.814, -8_585.086],
+        [0.816_198_9, -0.331_141_5, -0.457_762_24, 0.120_906_18],
+        1.114_766_8,
+    );
+    let b = Poly3d::new(vec![
+        Vec3::new(-4_931.781_7, -614.553_2, 1_663.101_1),
+        Vec3::new(8_198.638, -4_251.067, -2_240.28),
+        Vec3::new(16_277.923, 6_466.962_4, 12_487.106),
+        Vec3::new(-14_925.319, -9_926.141, -20_987.502),
+        Vec3::new(-18_914.52, -7_186.05, -11_863.327),
+        Vec3::new(16_728.754, 6_142.654, -7_286.276),
+        Vec3::new(-8_483.3, -11_585.596, -6_114.378),
+        Vec3::new(-3_523.669_4, -149.283_45, -14_882.141),
+    ]);
+    let tb = at(
+        [21_947.523, 8_384.316, 15_107.816],
+        [-0.127_707_05, -0.488_039_17, -0.753_771_66, -0.421_113_88],
+        2.682_916_9,
+    );
+    let vel = Vec3::new(36_546.59, 33_283.418, 24_952.969);
+    let hit = Round(18_022.166).at(&ta).cast(&b.at(&tb), vel);
+    let want = Vec3::new(1_124.86, -19_103.14, -1_632.612_5);
+    let off = hit.map(|hit| hit.point.distance(want));
+    assert!(off.is_some_and(|off| off < 2.0), "{hit:?}, {off:?} off");
+}
+
+/// A tiny `Round` touched a prism's end, a pentagon, where GJK's points were three of its
+/// corners, which held the point 3e-7 from the fifth's corner only as each was found along
+/// another normal, and so as far off: the point was 3.3e-7 from where they touched, a third of
+/// the tiny tests' tolerance.
+#[test]
+fn a_tiny_round_touches_a_pentagon_where_it_does() {
+    let ta = at(
+        [-0.000_146_096_51, -3.734_108_8e-6, -0.000_162_973_37],
+        [0.104_425_16, -0.177_036_37, 0.971_890_3, -0.114_816_81],
+        0.958_114_3,
+    );
+    let b = Poly3d::new(vec![
+        Vec3::new(7.805_967_5e-5, 0.000_153_818_7, -7.241_972e-5),
+        Vec3::new(7.805_967_5e-5, 0.000_153_818_7, -2.894_765_2e-5),
+        Vec3::new(0.000_108_537_075, 4.469_117e-6, -7.241_972e-5),
+        Vec3::new(0.000_108_537_075, 4.469_117e-6, -2.894_765_2e-5),
+        Vec3::new(0.000_108_797_73, 3.876_47e-5, -7.241_972e-5),
+        Vec3::new(0.000_108_797_73, 3.876_47e-5, -2.894_765_2e-5),
+        Vec3::new(-4.911_77e-5, 4.602_528_5e-5, -7.241_972e-5),
+        Vec3::new(-4.911_77e-5, 4.602_528_5e-5, -2.894_765_2e-5),
+        Vec3::new(-3.090_932_3e-6, -0.000_124_834_94, -7.241_972e-5),
+        Vec3::new(-3.090_932_3e-6, -0.000_124_834_94, -2.894_765_2e-5),
+    ]);
+    let tb = at(
+        [0.000_224_943_88, 1.046_404_9e-5, 4.352_932e-5],
+        [0.0, 0.707_106_77, 0.0, 0.707_106_77],
+        1.092_159_9,
+    );
+    let vel = Vec3::splat(0.000_404_430_26);
+    let hit = Round(0.000_194_861_57).at(&ta).cast(&b.at(&tb), vel);
+    let want = Vec3::new(0.000_145_849_97, 0.000_101_511_09, -5.772_817e-5);
+    let off = hit.map(|hit| hit.point.distance(want));
+    assert!(off.is_some_and(|off| off < 5e-8), "{hit:?}, {off:?} off");
+}
+
+/// A tiny `Pill`'s normal was on its rounding beside a face of a polyhedron, which it touched,
+/// within 2.5e-3 rad: tilted toward the point, the support point jumped onto the face, but the
+/// other way, it jumped too, past 2.5e-3 rad, so Newton's method took both ways for flat and
+/// left the normal there, and the plane across it cut 5e-7 into the shapes.
+#[test]
+fn a_tiny_pill_touches_a_face_beside_its_rounding() {
+    let capsule = Capsule::new(
+        Vec3::new(-0.000_122_884_67, -0.000_151_143_4, -6.490_02e-5),
+        Vec3::new(2.139_664_9e-5, 0.000_154_199_62, 7.376_354e-5),
+        9.109_42e-5,
+    );
+    let ta = at(
+        [-4.940_925_3e-5, 0.000_166_364_51, 4.060_854_6e-5],
+        [0.534_245_6, -0.428_565_98, 0.610_647_9, 0.397_519_8],
+        1.802_079_9,
+    );
+    let vertices = vec![
+        Vec3::new(-0.000_164_055_08, 0.000_179_065_86, -0.000_245_306_3),
+        Vec3::new(5.875_437_6e-5, -0.000_188_624_69, -0.000_148_984_08),
+        Vec3::new(-0.000_115_810_5, 0.000_130_841_04, -0.000_218_084_39),
+        Vec3::new(0.000_127_828_07, -0.000_275_642_5, 0.000_125_109_3),
+        Vec3::new(4.100_718_8e-5, -0.000_164_973_68, -0.000_152_659_84),
+        Vec3::new(-0.000_144_206_58, 0.000_139_056_43, 0.000_153_150_69),
+        Vec3::new(-0.000_171_231_02, 0.000_202_604_4, 3.436_930_6e-5),
+        Vec3::new(-0.000_132_243_24, 0.000_156_398_44, -2.020_225_7e-5),
+    ];
+    let tb = at(
+        [-0.000_134_285_4, -0.000_253_481_97, -0.000_229_864_93],
+        [-0.328_585_27, -0.169_609_6, -0.808_574_4, -0.457_680_88],
+        2.127_761,
+    );
+    let vel = Vec3::new(0.000_661_444_85, -0.000_661_444_85, -0.000_661_444_85);
+    let b = Poly3d::new(vertices.clone());
+    let hit = Pill(capsule)
+        .at(&ta)
+        .cast(&b.at(&tb), vel)
+        .expect("they touch");
+    // How far apart the plane across the normal keeps them once `a` has moved: in `f64`, as the
+    // tiny tests' tolerance is 2e-7.
+    let world = |t: &Transform3d, p: Vec3| (t.translation + t.rotation * (p * t.scale)).as_dvec3();
+    let n = hit.normal.as_dvec3();
+    let shift = (vel * hit.time).as_dvec3();
+    let on_a = [capsule.a, capsule.b].map(|p| (world(&ta, p) + shift).dot(n));
+    let on_b = vertices.iter().map(|&p| world(&tb, p).dot(n));
+    let gap = on_a[0].min(on_a[1])
+        - f64::from(capsule.radius * ta.scale)
+        - on_b.fold(f64::NEG_INFINITY, f64::max);
+    assert!(gap > -5e-8, "{hit:?}, the plane cuts {:e} into them", -gap);
+}
+
+/// From far away, a `Round` went out of a polyhedron past its face's edge, as Newton's method
+/// took the way the support point jumped across that face, 39° from the edge, for flat: the miss
+/// across it was then along the edge, and the point was 4e-2 from where it went out.
+#[test]
+fn a_round_goes_out_past_an_edge_from_far_away() {
+    let ta = at(
+        [10_002.963, -10_000.898, 10_002.744],
+        [-0.879_389_35, -0.226_573_9, 0.076_094_89, 0.411_762_33],
+        1.665_541_4,
+    );
+    let b = Poly3d::new(vec![
+        Vec3::new(-0.908_926_67, 2.267_426_7, 2.079_898_8),
+        Vec3::new(-2.143_689_2, 1.968_201_6, 2.137_980_7),
+        Vec3::new(3.446_909, 1.561_981_9, 1.331_587_7),
+        Vec3::new(-2.700_288_8, 1.321_061_8, 2.256_623_7),
+        Vec3::new(-0.342_754_54, -0.925_476_73, -2.352_428_4),
+    ]);
+    let tb = at(
+        [9_999.593, -9_999.352, 10_000.572],
+        [0.787_653_5, 0.042_935_774, 0.366_394_9, 0.493_470_73],
+        1.0,
+    );
+    let vel = Vec3::new(-3.529_787, 1.033_259_6, -1.948_301_4);
+    let hit = Round(1.614_581_8).at(&ta).cast(&b.at(&tb), vel);
+    let want = Vec3::new(10_002.003, -10_000.104, 10_003.044);
+    let off = hit.map(|hit| hit.point.distance(want));
+    assert!(off.is_some_and(|off| off < 2e-2), "{hit:?}, {off:?} off");
+}
+
+/// From far away, the support points are rounded to 1e-3, and GJK's normal was 9.9e-4 rad off a
+/// face 0.4 across, which a `Round` touched: the support points along it tilted by `TILT` were
+/// one corner, and the point was left 3.6e-2 from where they touched, by GJK's points.
+#[test]
+fn a_round_touches_a_small_face_from_far_away() {
+    let ta = at(
+        [10_002.988, -10_000.666, 9_999.133],
+        [0.561_923_8, 0.343_059_1, 0.470_965_65, -0.587_148_6],
+        2.914_015_3,
+    );
+    let b = Poly3d::new(vec![
+        Vec3::new(-0.422_597_44, 1.850_465_5, -0.612_450_96),
+        Vec3::new(-0.422_597_44, 1.850_465_5, 1.583_586_8),
+        Vec3::new(-0.547_926_4, -0.194_515_66, -0.612_450_96),
+        Vec3::new(-0.547_926_4, -0.194_515_66, 1.583_586_8),
+        Vec3::new(-0.288_991_3, -2.978_590_7, -0.612_450_96),
+        Vec3::new(-0.288_991_3, -2.978_590_7, 1.583_586_8),
+        Vec3::new(0.065_783_456, -2.442_911_6, -0.612_450_96),
+        Vec3::new(0.065_783_456, -2.442_911_6, 1.583_586_8),
+    ]);
+    let tb = at(
+        [9_998.832, -10_000.14, 10_001.195],
+        [-0.192_724_1, 0.291_459_92, -0.935_911_8, -0.044_473_47],
+        0.304_502_58,
+    );
+    let vel = Vec3::new(-3.977_779_4, 0.792_201_7, 2.905_281_5);
+    let hit = Round(1.214_532_1).at(&ta).cast(&b.at(&tb), vel);
+    let want = Vec3::new(9_998.998, -10_000.435, 10_001.181);
     let off = hit.map(|hit| hit.point.distance(want));
     assert!(off.is_some_and(|off| off < 1e-2), "{hit:?}, {off:?} off");
 }
