@@ -4,8 +4,8 @@
 use crate::bullet_hell::{self, BulletHell};
 use crate::platformer::{self, Platformer};
 use crate::scene::{Answer, Body, Form, MAX_SIDES, Query, Scene};
-use auburn2d::Vec2;
 use auburn2d::transformation::Transformation2d;
+use auburn2d::{Rotation2d, Vec2};
 use eframe::egui::{
     self, Align2, Color32, CursorIcon, DragValue, FontId, Pos2, Rect, Sense, Stroke,
 };
@@ -83,7 +83,8 @@ enum Mode {
 
 /// What a playground link opens.
 pub enum Page {
-    Queries(Scene),
+    /// Boxed, as a scene is large and the other pages hold nothing.
+    Queries(Box<Scene>),
     BulletHell,
     Platformer,
 }
@@ -95,7 +96,7 @@ impl Page {
         match link.rsplit_once('#').map_or(link, |(_, text)| text) {
             bullet_hell::LINK => Some(Self::BulletHell),
             platformer::LINK => Some(Self::Platformer),
-            text => Scene::from_text(text).map(Self::Queries),
+            text => Scene::from_text(text).map(|scene| Self::Queries(Box::new(scene))),
         }
     }
 }
@@ -122,7 +123,7 @@ impl App {
     pub fn new(page: Option<Page>) -> Self {
         let (mode, scene) = match page {
             None => (Mode::Queries, Scene::default()),
-            Some(Page::Queries(scene)) => (Mode::Queries, scene),
+            Some(Page::Queries(scene)) => (Mode::Queries, *scene),
             Some(Page::BulletHell) => (Mode::BulletHell, Scene::default()),
             Some(Page::Platformer) => (Mode::Platformer, Scene::default()),
         };
@@ -211,7 +212,7 @@ impl App {
         });
         ui.label(self.scene.query.about());
         ui.add_space(4.0);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label("Moving");
             for (i, body) in self.scene.bodies.iter().enumerate() {
                 ui.selectable_value(&mut self.scene.moving, i, body.form.name());
@@ -261,7 +262,7 @@ impl App {
         ui.separator();
 
         ui.strong("Shape");
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             for (i, body) in self.scene.bodies.iter().enumerate() {
                 ui.selectable_value(&mut self.selected, i, body.form.name());
             }
@@ -303,6 +304,13 @@ impl App {
                     ui.label("Sides");
                     ui.add(DragValue::new(sides).speed(0.05).range(0..=MAX_SIDES));
                     ui.end_row();
+                    ui.label("Radius");
+                    ui.add(size(radius));
+                    ui.end_row();
+                }
+                Form::Segment { a, b } => ends(ui, a, b),
+                Form::Capsule { a, b, radius } => {
+                    ends(ui, a, b);
                     ui.label("Radius");
                     ui.add(size(radius));
                     ui.end_row();
@@ -555,7 +563,7 @@ impl App {
                 Some(Page::Queries(scene)) => {
                     self.mode = Mode::Queries;
                     self.selected = scene.moving;
-                    self.scene = scene;
+                    self.scene = *scene;
                 }
                 Some(Page::BulletHell) => self.mode = Mode::BulletHell,
                 Some(Page::Platformer) => self.mode = Mode::Platformer,
@@ -636,8 +644,10 @@ enum Outline {
     Dot(Pos2),
     /// A ball's center and radius, and where its radius at angle 0 ends, which shows its turn.
     Circle(Pos2, f32, Pos2),
-    /// A box's or a polygon's vertices.
+    /// A box's or a polygon's vertices, or a segment's ends.
     Polygon(Vec<Pos2>),
+    /// A capsule's outline, and its segment's ends, which show its turn as a ball's spoke does.
+    Capsule(Vec<Pos2>, [Pos2; 2]),
 }
 
 impl Outline {
@@ -655,6 +665,10 @@ impl Outline {
                 (radius * body.scale).abs() * view.zoom,
                 screen(Vec2::new(radius, 0.0)),
             ),
+            Form::Capsule { a, b, radius } => Self::Capsule(
+                capsule_outline(a, b, radius).map(screen).collect(),
+                [screen(a), screen(b)],
+            ),
             form => match form.vertices() {
                 points if points.is_empty() => Self::Dot(screen(Vec2::ZERO)),
                 points => Self::Polygon(points.into_iter().map(screen).collect()),
@@ -667,7 +681,7 @@ impl Outline {
         match self {
             Self::Dot(c) => c.distance(p) <= GRAB,
             Self::Circle(c, r, _) => c.distance(p) <= r + GRAB,
-            Self::Polygon(points) => {
+            Self::Polygon(points) | Self::Capsule(points, _) => {
                 let n = points.len();
                 let edges = || (0..n).map(|i| (points[i], points[(i + 1) % n]));
                 let turns = edges().map(|(a, b)| (b - a).x * (p - a).y - (b - a).y * (p - a).x);
@@ -708,6 +722,10 @@ impl Outline {
                     painter.circle_filled(*p, 3.0, stroke.color);
                 }
             }
+            Self::Capsule(points, ends) => {
+                painter.add(egui::Shape::convex_polygon(points.clone(), fill, stroke));
+                painter.line_segment(*ends, stroke);
+            }
         }
     }
 
@@ -720,10 +738,26 @@ impl Outline {
             Self::Circle(c, r, _) => (0..=64)
                 .map(|k| *c + *r * egui::Vec2::angled(k as f32 * std::f32::consts::TAU / 64.0))
                 .collect(),
-            Self::Polygon(points) => points.iter().chain(points.first()).copied().collect(),
+            Self::Polygon(points) | Self::Capsule(points, _) => {
+                points.iter().chain(points.first()).copied().collect()
+            }
         };
         painter.extend(egui::Shape::dashed_line(&path, stroke, 6.0, 4.0));
     }
+}
+
+/// A capsule's outline in its own frame: half a circle around each end, the far side of each
+/// from the other end, counter-clockwise, as the platformer draws its character.
+fn capsule_outline(a: Vec2, b: Vec2, radius: f32) -> impl Iterator<Item = Vec2> {
+    let along = (b - a).normalize_or(Vec2::X);
+    [(b, along), (a, -along)]
+        .into_iter()
+        .flat_map(move |(end, out)| {
+            (0..=16).map(move |i| {
+                let angle = std::f32::consts::PI * (i as f32 / 16.0 - 0.5);
+                end + Rotation2d::from_angle(angle) * out * radius
+            })
+        })
 }
 
 /// How far `p` is from the segment from `a` to `b`.
@@ -737,7 +771,64 @@ fn distance(p: Pos2, a: Pos2, b: Pos2) -> f32 {
     (a + t * ab).distance(p)
 }
 
+/// The grid's rows for a segment's or a capsule's ends.
+fn ends(ui: &mut egui::Ui, a: &mut Vec2, b: &mut Vec2) {
+    for (name, end) in [("End a", a), ("End b", b)] {
+        ui.label(name);
+        ui.horizontal(|ui| {
+            ui.add(DragValue::new(&mut end.x).speed(0.01));
+            ui.add(DragValue::new(&mut end.y).speed(0.01));
+        });
+        ui.end_row();
+    }
+}
+
 /// A drag value for a size, which can't go below 0.
 fn size(value: &mut f32) -> DragValue<'_> {
     DragValue::new(value).speed(0.01).range(0.0..=f32::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_capsules_outline_is_its_radius_from_its_segment() {
+        let (a, b, radius) = (Vec2::new(-1.0, 0.5), Vec2::new(2.0, -1.0), 0.75);
+        let points: Vec<Vec2> = capsule_outline(a, b, radius).collect();
+        let pos = |p: Vec2| Pos2::new(p.x, p.y);
+        for &p in &points {
+            let d = distance(pos(p), pos(a), pos(b));
+            assert!((d - radius).abs() < 1e-5, "{p} is {d} from the segment");
+        }
+        // Counter-clockwise, as a box's and a polygon's vertices are: twice its area is positive.
+        let n = points.len();
+        let area: f32 = (0..n)
+            .map(|i| points[i].perp_dot(points[(i + 1) % n]))
+            .sum();
+        assert!(area > 0.0, "{area}");
+    }
+
+    #[test]
+    fn a_capsule_is_grabbed_within_its_outline() {
+        let body = Body {
+            form: Form::Capsule {
+                a: Vec2::new(0.0, -1.0),
+                b: Vec2::new(0.0, 1.0),
+                radius: 0.5,
+            },
+            pos: Vec2::new(1.0, 0.0),
+            angle: 0.0,
+            scale: 1.0,
+        };
+        let (view, rect) = (
+            View::default(),
+            Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 600.0)),
+        );
+        let outline = Outline::of(view, rect, &body, Vec2::ZERO);
+        let on = |x: f32, y: f32| outline.contains(view.screen(rect, Vec2::new(x, y)));
+        // Within its top end and its side, and within GRAB of them, 8 points, 0.13 at the zoom.
+        assert!(on(1.0, 1.4) && on(1.45, 0.0) && on(1.0, 1.6) && on(1.6, 0.0));
+        assert!(!on(1.0, 1.75) && !on(1.75, 0.0) && !on(1.6, 1.6));
+    }
 }

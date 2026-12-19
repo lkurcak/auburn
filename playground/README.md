@@ -1,8 +1,8 @@
 # auburn playground
 
-Try auburn2d's queries by hand: a point, a ball, a box and a polygon, one of them moving.
-Pick a query and drag the shapes around. Shapes that hit are filled, and the side panel shows
-each query's exact answer, bugs included: it's a debugger first.
+Try auburn2d's queries by hand: a point, a ball, a box, a polygon, a segment and a capsule, one
+of them moving. Pick a query and drag the shapes around. Shapes that hit are filled, and the side
+panel shows each query's exact answer, bugs included: it's a debugger first.
 
 Or play the **bullet hell**: thousands of fast bullets, every one cast against the ship every
 frame, so that none goes through it between two frames. The canvas shows how long the casts
