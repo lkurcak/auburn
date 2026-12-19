@@ -2,6 +2,9 @@
 
 ## Now
 
+1. Deep: [The fourteenth review](backlog/fourteenth-review.md): the API, and what the pull
+   requests since #191 chose.
+
 ## Later
 
 ### Base layer and upkeep
