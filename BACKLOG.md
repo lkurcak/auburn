@@ -6,9 +6,6 @@
 
 ### Base layer and upkeep
 
-- auburn2d's `bevy-integration` example never calls a query: its entities have no `Transform`, so
-  `collide_among_characters` finds none, and the app runs its systems once and exits, printing two
-  names. Give them overlapping `Transform`s, and run it until they part, printing where they are.
 - Playground: a segment and a capsule among the shapes to drag and copy as a test, beside a point,
   a ball, a box and a polygon (`Form` in `scene.rs`): most of auburn2d's work since #74 went into
   them, and only the platformer has a capsule.
@@ -242,6 +239,7 @@
 
 ## Done
 
+- auburn2d's `bevy-integration` example calls a query: two balls, components placed by bevy's `Transform`s, start out overlapping and step apart along `penetrates`' way out until they part, printing where they are, and then the app exits, where it found no `Transform`, ran once and printed two names
 - Released 0.7.35 on crates.io, which breaks nothing: a game on glam builds auburn with glam alone, without `approx` and `num-traits`, which glam's `approx` feature brought for the tests (#196)
 - A game on glam builds auburn with glam alone, without `approx` and `num-traits`, which glam's `approx` feature brought for ten assertions in `rotation2d.rs`'s tests, now glam's `abs_diff_eq`; the tests take neither `approx` nor `test-log`, which wrapped twelve tests with nothing to log
 - Released 0.7.34 on crates.io, which breaks nothing: a game's own curved shapes' `cast` measures Newton's miss from the set's face along the normal, found by GJK in its plane, so that 3D's randomized suite passes whole at 1000 times the cases, where 0.7.33 got 6 casts of 33.6 million wrong, and 2D's did already; every benchmark loop is the same as on 0.7.33 (#194)
@@ -251,4 +249,3 @@
 - The thirteenth review, of the API and what #181 to #189 chose: nothing a game sees changed since 0.7.27, and 0.8.0 isn't due; the basic pairs' loops are where #181 left them, and two rocks' casts take 1.01 to 1.04 times their time on 0.7.28, as #183 found; both suites pass whole at 1000 times the cases but for a game's own curved shapes' `cast`, 19 of 33.6 million wrong in 3D and 1 of 37.8 million in 2D, under Now; of the constants of the contacts at a curve, only `MAX_TILT` could go, a wash; `CLAUDE.md`'s notes on them are cut to rules, 5.5 KB to 3.2
 - Released 0.7.32 on crates.io, which breaks nothing: a game's own curved shapes' `cast` takes a jump of the support point back across a face for the curve past the face's end, or for the face, and steps the way out at rest further while `a` goes out sooner, so that both randomized suites pass whole at 100 times the cases, where 3 contacts of 2.1 million were wrong in 3D and 9 of 1.9 million in 2D; two rocks' `cast` takes as long as on 0.7.31 (#189)
 - A game's own curved shapes' `cast` takes a jump of the support point back across a face for the curve past the face's end, or for the face, whose normal it bisects, and steps the way out at rest further while `a` goes out sooner: both randomized suites pass whole at 100 times the cases, where 3 contacts of 2.1 million were wrong in 3D and 9 of 1.9 million in 2D, and every pair of a game's own shapes takes `cast`'s check
-- Released 0.7.31 on crates.io, which breaks nothing: a game's own curved shapes' `cast` finds the normal at a curve by Newton's method on where the support points are, and the way out where the shapes overlap by Newton's method on how the normal where `a` leaves turns, so that at 100 times the cases 3 contacts of 2.1 million are wrong in 3D, where 187 were, and 9 of 1.9 million in 2D, where 358 were; two rocks' `cast` takes as long as on 0.7.30 (#187)
