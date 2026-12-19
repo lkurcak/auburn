@@ -41,17 +41,24 @@ default branch, so it has to be true there.
   before un-ignoring anything:
   `AUBURN_RANDOMIZED_SCALE=20 cargo test --profile randomized --all-features -- --ignored`.
   The profile is release's with debug assertions on, which turns off the forced inlining
-  below and checks auburn's `debug_assert`s: 2D's suite builds in 86 s at 2.0 GB, where
-  release takes about 11 minutes and 17 GB, and 3D's in 64 s at 1.7 GB with its polyhedra,
-  where release took about 3 minutes before them (seventh review). They run as fast as in
-  release, and give the same answers, since Rust doesn't let inlining change a float's result.
+  below and checks auburn's `debug_assert`s: each suite builds in 145 s, 2D's at 2.9 GB and
+  3D's at 2.6 GB (fourteenth review), where in release 2D's took about 11 minutes and 17 GB
+  when it built in 86 s here (seventh review). They run as fast as in release, and give the
+  same answers, since Rust doesn't let inlining change a float's result.
 - auburn forces inlining by `#[cfg_attr(not(debug_assertions), inline(always))]`, never
   `#[inline(always)]` alone. The randomized suites use each query for every pair under every
   transformation, and in an unoptimized build nothing folds away the arms a pair never takes,
   so each use carried them all. 2D's suite took 31 s and 10.8 GB to compile before capsules,
   and 107 s and 27 GB with them, more than CI's runners have: built as CI builds it, it takes
-  14 s and 2.8 GB now, and 3D's 11 s and 2.3 GB, with its polyhedra (seventh review). The
-  benchmarks' profile has no debug assertions, and their code is the same to the byte (#76).
+  26 s and 5.3 GB now, and 3D's 20 s and 4.0 GB (fourteenth review). The benchmarks' profile
+  has no debug assertions, and their code is the same to the byte (#76).
+- A function that is generic over the pair, or its support functions, is in a suite's build once
+  for each pair under each transformation, and as CI builds it each copy is compiled whole,
+  whether the pair ever runs it: the steps at a curve took 2D's suite from 2.8 GB to 5.0 (#185
+  to #189), a copy for every pair, of which few can curve. After a change to the casts through
+  the support functions, or to the suites' own checks, `python3 tools/ir-lines.py auburn2d`
+  lists the suite's functions by their lines of LLVM IR and their copies: put what grew in the
+  pull request.
 
 ## Benchmarks
 
@@ -190,6 +197,10 @@ The pairs held in an enum (#94, #115, #200):
   `by_own_types!`: by their forms, a segment's or a capsule's pairs held in `Shape2d`s took up to
   4.1 times their own types' time in the casts, and 10 in `penetrates`. The casts take a box and
   a segment along an axis first, inline: through the call, `toi_and_exit` took 1.7 times as long.
+- A type can be any shape, by `by_type::can_be_any`, where it keeps both `BOX` and `SEGMENT`:
+  each built-in shape's type gives up one, and has to, as `by_own_type!` would hand one that kept
+  both to itself for ever. So a new hidden constant needn't join the test, in 3D either, where a
+  `Shape3d` can't be a polyhedron (fourteenth review).
 - 3D calls each basic pair's cast out of line, by `toi_of_types` and its kin: inlined, the nine
   were one loop, which copied `vel` to the stack and read it back across the stores.
 
@@ -626,6 +637,9 @@ The fifth to eleventh reviews (#99, #109, #124, #133, #145, #156, #167):
   review's found 12 wrong casts of 3 million there, older than #146, that 100 times had missed.
 - To try a constant's values, a scratch build reads it from the environment, one build for every
   value, as the twelfth review tried `FEW` and the thirteenth the curve's.
+- `python3 tools/api-diff.py v0.7.36`, with the last review's release, says which public items
+  came, went or changed since, their docs too, by rustdoc's JSON with every feature and the
+  hidden items.
 
 ## Decisions
 
