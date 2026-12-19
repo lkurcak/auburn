@@ -145,87 +145,91 @@ impl Mul<Vec2> for Rotation2d {
 
 #[cfg(test)]
 mod tests {
-    use approx::assert_relative_eq;
-
     use super::*;
 
-    #[test_log::test]
+    /// `a` is `b` within a rounding, as glam compares, which needs no feature of its own.
+    #[track_caller]
+    fn assert_near(a: Vec2, b: Vec2) {
+        assert!(a.abs_diff_eq(b, 1e-6), "{a} isn't {b}");
+    }
+
+    #[test]
     fn test_rotation2d_x_0deg() {
         let rotation = Rotation2d::from_angle(0.0);
         let point = Vec2::X;
         let rotated = rotation * point;
-        assert_relative_eq!(rotated, Vec2::X);
+        assert_near(rotated, Vec2::X);
     }
 
-    #[test_log::test]
+    #[test]
     fn test_rotation2d_x_90deg() {
         let rotation = Rotation2d::from_angle(core::f32::consts::FRAC_PI_2);
         let point = Vec2::X;
         let rotated = rotation * point;
-        assert_relative_eq!(rotated, Vec2::Y);
+        assert_near(rotated, Vec2::Y);
     }
 
-    #[test_log::test]
+    #[test]
     fn test_rotation2d_x_180deg() {
         let rotation = Rotation2d::from_angle(core::f32::consts::PI);
         let point = Vec2::X;
         let rotated = rotation * point;
-        assert_relative_eq!(rotated, -Vec2::X);
+        assert_near(rotated, -Vec2::X);
     }
 
-    #[test_log::test]
+    #[test]
     fn test_rotation2d_x_270deg() {
         let rotation = Rotation2d::from_angle(core::f32::consts::PI + core::f32::consts::FRAC_PI_2);
         let point = Vec2::X;
         let rotated = rotation * point;
-        assert_relative_eq!(rotated, -Vec2::Y);
+        assert_near(rotated, -Vec2::Y);
     }
 
-    #[test_log::test]
+    #[test]
     fn test_rotation2d_x_0deg_inverse() {
         let rotation = Rotation2d::from_angle(0.0);
         let rotation = rotation.inverse();
         let point = Vec2::X;
         let rotated = rotation * point;
-        assert_relative_eq!(rotated, Vec2::X);
+        assert_near(rotated, Vec2::X);
     }
 
-    #[test_log::test]
+    #[test]
     fn test_rotation2d_x_90deg_inverse() {
         let rotation = Rotation2d::from_angle(core::f32::consts::FRAC_PI_2);
         let rotation = rotation.inverse();
         let point = Vec2::X;
         let rotated = rotation * point;
-        assert_relative_eq!(rotated, -Vec2::Y);
+        assert_near(rotated, -Vec2::Y);
     }
 
-    #[test_log::test]
+    #[test]
     fn test_rotation2d_x_180deg_inverse() {
         let rotation = Rotation2d::from_angle(core::f32::consts::PI);
         let rotation = rotation.inverse();
         let point = Vec2::X;
         let rotated = rotation * point;
-        assert_relative_eq!(rotated, -Vec2::X);
+        assert_near(rotated, -Vec2::X);
     }
 
-    #[test_log::test]
+    #[test]
     fn test_rotation2d_x_270deg_inverse() {
         let rotation = Rotation2d::from_angle(core::f32::consts::PI + core::f32::consts::FRAC_PI_2);
         let rotation = rotation.inverse();
         let point = Vec2::X;
         let rotated = rotation * point;
-        assert_relative_eq!(rotated, Vec2::Y);
+        assert_near(rotated, Vec2::Y);
     }
 
-    #[test_log::test]
+    #[test]
     fn test_rotation2d_x1_y1_90deg() {
         let rotation = Rotation2d::from_angle(core::f32::consts::FRAC_PI_2);
         let point = Vec2::new(1.0, 1.0);
         let rotated = rotation * point;
-        assert_relative_eq!(rotated, Vec2::new(-1.0, 1.0));
+        assert_near(rotated, Vec2::new(-1.0, 1.0));
     }
 
-    #[test_log::test]
+    #[test]
     fn from_cos_sin_is_from_angle() {
         for angle in 0..360 {
             let angle = angle as f32 * core::f32::consts::PI / 180.0;
@@ -237,20 +241,20 @@ mod tests {
         }
     }
 
-    #[test_log::test]
+    #[test]
     #[cfg(debug_assertions)]
     #[should_panic = "unit length"]
     fn from_cos_sin_of_a_longer_vector() {
         Rotation2d::from_cos_sin(3.0, 4.0);
     }
 
-    #[test_log::test]
+    #[test]
     fn test_mul_consistency() {
         let r1 = Rotation2d::from_angle(core::f32::consts::FRAC_PI_2);
         let r2 = Rotation2d::from_angle(core::f32::consts::FRAC_PI_4);
         let v = Vec2::new(1.0, 1.0);
 
         // * for compose is consistent with apply
-        assert_relative_eq!(r1 * r2 * v, r1 * (r2 * v));
+        assert_near(r1 * r2 * v, r1 * (r2 * v));
     }
 }
