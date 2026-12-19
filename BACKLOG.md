@@ -9,12 +9,6 @@
 - auburn2d's `bevy-integration` example never calls a query: its entities have no `Transform`, so
   `collide_among_characters` finds none, and the app runs its systems once and exits, printing two
   names. Give them overlapping `Transform`s, and run it until they part, printing where they are.
-- Tests' dependencies out of what a game builds: glam's `approx` feature, which brings `approx` and
-  `num-traits` to every game on glam, serves only ten `assert_relative_eq!`s in `rotation2d.rs`'s
-  tests, and `test-log` wraps twelve tests with nothing to log; auburn3d declares both and uses
-  neither. Compare by glam's `abs_diff_eq`, as `Poly3d`'s tests do, and drop `approx`, `bevy_math`'s
-  `approx` and `test-log`. Cargo's `unused_dependencies` lint warns of glam here, not of these
-  dev-dependencies: a check that does (cargo-shear) would be forge's.
 - Playground: a segment and a capsule among the shapes to drag and copy as a test, beside a point,
   a ball, a box and a polygon (`Form` in `scene.rs`): most of auburn2d's work since #74 went into
   them, and only the platformer has a capsule.
@@ -248,6 +242,7 @@
 
 ## Done
 
+- A game on glam builds auburn with glam alone, without `approx` and `num-traits`, which glam's `approx` feature brought for ten assertions in `rotation2d.rs`'s tests, now glam's `abs_diff_eq`; the tests take neither `approx` nor `test-log`, which wrapped twelve tests with nothing to log
 - Released 0.7.34 on crates.io, which breaks nothing: a game's own curved shapes' `cast` measures Newton's miss from the set's face along the normal, found by GJK in its plane, so that 3D's randomized suite passes whole at 1000 times the cases, where 0.7.33 got 6 casts of 33.6 million wrong, and 2D's did already; every benchmark loop is the same as on 0.7.33 (#194)
 - A game's own curved shapes' `cast` measures Newton's miss from the set's face along the normal, found by GJK in its plane, not from the part of it GJK's points span, and takes no flat way out of it, and brings a normal on a curve onto the face beside it where the support point jumps across another face the other way too: at 1000 times the cases, 3D's randomized suite passes whole, where 6 of 33.6 million casts were wrong, and so both do
 - Released 0.7.33 on crates.io, which breaks nothing: a game's own curved shapes' `cast` takes a shape's own point only where its face along the normal is one point, and the way out along which the set reaches least, and at 1000 times the cases 3D's suite gets 6 casts wrong where 0.7.32 got 19, and 2D's none where it got 1.
@@ -257,4 +252,3 @@
 - A game's own curved shapes' `cast` takes a jump of the support point back across a face for the curve past the face's end, or for the face, whose normal it bisects, and steps the way out at rest further while `a` goes out sooner: both randomized suites pass whole at 100 times the cases, where 3 contacts of 2.1 million were wrong in 3D and 9 of 1.9 million in 2D, and every pair of a game's own shapes takes `cast`'s check
 - Released 0.7.31 on crates.io, which breaks nothing: a game's own curved shapes' `cast` finds the normal at a curve by Newton's method on where the support points are, and the way out where the shapes overlap by Newton's method on how the normal where `a` leaves turns, so that at 100 times the cases 3 contacts of 2.1 million are wrong in 3D, where 187 were, and 9 of 1.9 million in 2D, where 358 were; two rocks' `cast` takes as long as on 0.7.30 (#187)
 - A game's own curved shapes' `cast` finds the normal at a curve by Newton's method on where the support points are, and the way out where the shapes overlap by Newton's method on how the normal where `a` leaves turns: at 100 times the cases, 3 contacts of 2.1 million are wrong in 3D, where 187 were, and 9 of 1.9 million in 2D, where 358 were, most from far away at rest, under Now; eight more pairs pass in 3D and five in 2D, and two rocks' `cast` and a 2D capsule's against a turned box take as long
-- Released 0.7.30 on crates.io, which breaks nothing: a game's own curved shapes' `cast` through the support functions settles from just outside where the ray reached the set, finds the simplex's points again along the normal, and takes the way out on to the normal where `a` leaves, so that at 20 times the cases 23 contacts of 546,000 are wrong in 3D, where about 4000 were, and 75 of 378,000 in 2D, where about 4500 were; two rocks' `cast` takes as long as on 0.7.29 (#185)
