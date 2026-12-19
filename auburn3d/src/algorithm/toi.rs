@@ -629,12 +629,12 @@ impl Reached {
         let normal = unit(normal).unwrap_or(-dir);
         if radii.curved {
             let slack = self.simplex.rounding(self.x, radii.sum()) + radii.rounding;
-            let (normal, flats) = self.simplex.align(&support, normal, self.x, radii.sum());
+            let (normal, flat) = self.simplex.align(&support, normal, self.x, radii.sum());
             let size = self.size();
             // The cores' point below the ray's, which the simplex has to hold.
             let core = self.x - normal * radii.sum();
             let on_face =
-                flats.is_some_and(|flats| self.simplex.face(&support, normal, flats, core, slack));
+                flat.is_some_and(|flat| self.simplex.face(&support, normal, flat, core, slack));
             if !on_face && !self.simplex.by_shapes(&support, normal, core, slack) {
                 self.simplex.refresh(&support, normal, core, size);
             }
@@ -726,9 +726,11 @@ impl Simplex {
     }
 
     /// Finds every point again, along `normal` tilted away from their middle, by [`fresh`](Self::fresh),
-    /// so that the simplex is of the set's face along `normal`, if it then holds `x` as well as
-    /// it did, within a rounding and the tilt times `size`, the set's: by [`TILT`] first, and
-    /// four times as far each time it doesn't, up to [`MAX_TILT`].
+    /// and brings them toward `x` by [`toward`](Self::toward), tilted as far, so that the simplex
+    /// is of the set's face along `normal`, if it then holds `x` as well as it did, within a
+    /// rounding and the tilt times `size`, the set's: by [`TILT`] first, and four times as far
+    /// each time it doesn't, up to [`MAX_TILT`]. Not brought toward `x`, three points of a
+    /// pentagon's corners held it within 3e-7 of its fifth, and a `Round`'s point was left there.
     ///
     /// On a curve, GJK keeps points it found along other normals, each off the face by the
     /// radius times how far its normal was off, while below the face's plane only by that times
@@ -746,7 +748,8 @@ impl Simplex {
         let rounding = self.rounding(x, 0.0);
         let mut tilt = TILT;
         while tilt <= MAX_TILT {
-            let fresh = self.fresh(&support, normal, tilt);
+            let mut fresh = self.fresh(&support, normal, tilt);
+            fresh.toward(&support, normal, x, tilt);
             // Distances, not their squares, which a radius makes the radius times them.
             let slack = rounding + tilt * size;
             if fresh.gap_and_witness(x).0 <= (before.sqrt() + slack).powi(2) {
@@ -832,9 +835,13 @@ impl Simplex {
 
     /// How far, across `normal`, the face of the set along it misses the cores' point below `x`,
     /// `radius` back along `normal`, and how far it is out along `normal` from there: the face as
-    /// the simplex's points, found again along `normal`, have it. Measured from `x`, a normal
-    /// tilted along a flat way missed by `radius` times the tilt, and Newton's method on the miss
-    /// drifted along it: from far away, a `Round`'s point was left 4.5e-2 along a capsule's side.
+    /// the simplex's points, found again along `normal` and brought toward the point by
+    /// [`toward`](Self::toward), have it, and no miss where it holds the point within a rounding.
+    /// Measured from `x`, a normal tilted along a flat way missed by `radius` times the tilt, and
+    /// Newton's method on the miss drifted along it: from far away, a `Round`'s point was left
+    /// 4.5e-2 along a capsule's side. By the points found again alone, a part of a polyhedron's
+    /// face missed by 8750, where its edge, past which a `Round` touched, was 17 from the point,
+    /// and the method took the face for flat both ways.
     fn miss(
         &self,
         support: impl Fn(Vec3) -> Point,
@@ -844,42 +851,66 @@ impl Simplex {
     ) -> (Vec3, f32) {
         let mut fresh = self.fresh(&support, normal, TILT);
         let core = x - normal * radius;
-        let near = fresh.nearest(core, false);
+        let near = fresh.toward(&support, normal, core, TILT);
         let out = near.dot(normal);
-        (near - normal * near.dot(normal), out)
+        let miss = near - normal * out;
+        // Held, as far as rounding lets it tell, the face holds the point.
+        let held = miss.length() <= fresh.rounding(core, 0.0);
+        (if held { Vec3::ZERO } else { miss }, out)
+    }
+
+    /// Brings the simplex, of points of the set's face along `normal`, to the part of that face
+    /// nearest to `x` across `normal`, and gives the vector from `x` to its point nearest to `x`:
+    /// GJK in the face's plane, with its support points along `normal` tilted by `tilt` toward
+    /// `x`, so that the face is the set's, not the part of it that the simplex's points span. On
+    /// a curve, the face is a point, and the first tilt comes back `tilt` round the curve, past
+    /// which the next comes back the same.
+    fn toward(
+        &mut self,
+        support: impl Fn(Vec3) -> Point,
+        normal: Vec3,
+        x: Vec3,
+        tilt: f32,
+    ) -> Vec3 {
+        // `x` moved along `normal` into the face's plane, so that the nearest point is across it.
+        let level = (self.points[0] - x).dot(normal);
+        let x_on = x + normal * level;
+        let rounding = self.rounding(x_on, 0.0);
+        let mut near = self.nearest(x_on, false);
+        for _ in 0..GJK_MAX_ITERATIONS {
+            let across = near - normal * near.dot(normal);
+            let length = across.length();
+            if length <= rounding {
+                break;
+            }
+            let way = -across / length;
+            let p = support(normal + way * tilt);
+            let known = self.points[..self.len].contains(&p.at);
+            // No further toward `x` than the nearest point, as far as rounding lets it tell.
+            if known || (p.at - (x_on + near)).dot(way) <= rounding {
+                break;
+            }
+            self.push(p);
+            near = self.nearest(x_on, true);
+        }
+        near + x_on - x
     }
 
     /// The set's normal at `x`, on the set rounded by `radius`, by Newton's method on where its
-    /// support points are, from `normal`, and the ways along which the set is flat there, if it
-    /// is both ways, as on a face.
+    /// support points are, from `normal`, and a way along which the set is flat there, if `x`
+    /// is on a face of it, as far as the method can tell.
     fn align(
         &self,
         support: impl Fn(Vec3) -> Point,
         normal: Vec3,
         x: Vec3,
         radius: f32,
-    ) -> (Vec3, Option<[Vec3; 2]>) {
+    ) -> (Vec3, Option<Vec3>) {
         let mut normal = normal;
-        // The ways along which the set is flat at `x`, as the support point jumps across its
-        // face: there, the miss is how far `x` is along the face from that point, not how far
-        // the normal is off.
-        let mut flats = [Vec3::ZERO; 2];
-        let mut found = 0;
-        let across = |miss: Vec3, normal: Vec3, flats: &[Vec3]| {
-            let mut miss = miss - normal * miss.dot(normal);
-            let mut ways = [Vec3::ZERO; 2];
-            for (i, &flat) in flats.iter().enumerate() {
-                let mut way = flat - normal * flat.dot(normal);
-                for &before in &ways[..i] {
-                    way -= before * way.dot(before);
-                }
-                ways[i] = unit(way).unwrap_or(Vec3::ZERO);
-                miss -= ways[i] * miss.dot(ways[i]);
-            }
-            miss
-        };
-        let (mut raw, mut out) = self.miss(&support, normal, x, radius);
-        let mut miss = across(raw, normal, &flats[..found]);
+        // The first way along which the set was found flat, as the support point jumped across
+        // its face.
+        let mut first_flat = None;
+        let (mut miss, mut out) = self.miss(&support, normal, x, radius);
         let mut steps = 0;
         while steps < ALIGN_STEPS {
             let length = miss.length();
@@ -909,11 +940,10 @@ impl Simplex {
             // `core_rate`: less the depth, as `x` is that far below the face.
             let rate = |core_rate: f32| Some(core_rate + radius - out).filter(|&rate| rate > 0.0);
             // The normal tilted toward `x` by `tilt`, if the miss is smaller there.
-            let tilted = |tilt: Option<f32>, flats: &[Vec3]| {
+            let tilted = |tilt: Option<f32>| {
                 let next = unit(normal - m * tilt.filter(|&tilt| tilt > 0.0)?)?;
-                let (next_raw, next_out) = self.miss(&support, next, x, radius);
-                let next_miss = across(next_raw, next, flats);
-                (next_miss.length() < length).then_some((next, next_raw, next_miss, next_out))
+                let (next_miss, next_out) = self.miss(&support, next, x, radius);
+                (next_miss.length() < length).then_some((next, next_miss, next_out))
             };
             let curve = if back_even
                 && ahead_even
@@ -926,10 +956,10 @@ impl Simplex {
                 None
             };
             if let Some(tilt) = curve {
-                let Some(next) = tilted(tilt, &flats[..found]) else {
+                let Some(next) = tilted(tilt) else {
                     break;
                 };
-                (normal, raw, miss, out) = next;
+                (normal, miss, out) = next;
                 steps += 1;
                 continue;
             }
@@ -940,8 +970,8 @@ impl Simplex {
                 && near_ahead_by.min(near_back_by) >= SYMMETRY * near_ahead_by.max(near_back_by);
             let near_rate = rate((near_ahead_by + near_back_by) / (0.5 * PROBE));
             let near_tilt = near_rate.map(|rate| (length / rate).min(0.25 * PROBE));
-            if near_curve && let Some(next) = tilted(near_tilt, &flats[..found]) {
-                (normal, raw, miss, out) = next;
+            if near_curve && let Some(next) = tilted(near_tilt) {
+                (normal, miss, out) = next;
                 steps += 1;
                 continue;
             }
@@ -949,17 +979,15 @@ impl Simplex {
             // edge, which moves on from there as fast as from `near_back` to `back`, Newton's
             // step on that curve, from where the near probe landed, takes `x` onto it if `x` is
             // past the edge: from far away, a `Round`'s normal was left on a box's face, 6e-3
-            // rad from where it touched the edge beyond, and its point 4.3e-2 from there.
-            let jumps_back = ahead_even
-                && !back_even
-                && near_back_by >= JUMP * near_ahead_by
-                && near_back_by < back_by;
+            // rad from where it touched the edge beyond, and its point 4.3e-2 from there. The
+            // support point ahead can jump too, past the near probe, across another face.
+            let jumps_back = !back_even && near_back_by >= JUMP * near_ahead_by && near_back_by < back_by;
             let landing = near_back_by + (radius - out) * 0.25 * PROBE;
             let far = rate((back_by - near_back_by) / (0.75 * PROBE));
             let far_tilt =
                 far.map(|far| (0.25 * PROBE + ((center - x).dot(m) - landing) / far).min(PROBE));
-            if jumps_back && let Some(next) = tilted(far_tilt, &flats[..found]) {
-                (normal, raw, miss, out) = next;
+            if jumps_back && let Some(next) = tilted(far_tilt) {
+                (normal, miss, out) = next;
                 steps += 1;
                 continue;
             }
@@ -971,8 +999,8 @@ impl Simplex {
             let short = rate(ahead_by / PROBE)
                 .map(|rate| (length / rate).min(0.25 * PROBE))
                 .filter(|&tilt| !jumped(tilt));
-            if jumps_back && let Some(next) = tilted(short, &flats[..found]) {
-                (normal, raw, miss, out) = next;
+            if jumps_back && let Some(next) = tilted(short) {
+                (normal, miss, out) = next;
                 steps += 1;
                 continue;
             }
@@ -980,8 +1008,8 @@ impl Simplex {
             let Some(flat) = unit(near - (far - near) / 3.0) else {
                 break;
             };
-            flats[found] = flat;
-            found += 1;
+            let again = first_flat.is_some();
+            let first = *first_flat.get_or_insert(flat);
             if jumps_back {
                 // Otherwise `x` is on the face, and the normal is brought onto it, where the
                 // support point jumps, bisected between the tilts that leave it at the face's
@@ -999,38 +1027,44 @@ impl Simplex {
                         kept = mid;
                     }
                 }
-                let before = across(raw, normal, &flats[..found]).length();
                 if kept > 0.0
                     && let Some(next) = unit(normal - m * (0.5 * (kept + jumps)))
                 {
-                    let (next_raw, next_out) = self.miss(&support, next, x, radius);
-                    if across(next_raw, next, &flats[..found]).length() <= before {
-                        (normal, raw, out) = (next, next_raw, next_out);
+                    let (next_miss, next_out) = self.miss(&support, next, x, radius);
+                    if next_miss.length() <= length {
+                        (normal, miss, out) = (next, next_miss, next_out);
+                        // Once on the face, the miss is measured from it, and Newton's method
+                        // goes on: from far away, GJK's normal was 7e-4 rad off a face, so that
+                        // the support points along it tilted by `TILT` were one corner, the way
+                        // the support point jumped from there went across the face, 39° from the
+                        // edge that a `Round` touched past, and its point was left 4e-2 off.
+                        if !again {
+                            continue;
+                        }
                     }
                 }
             }
-            if found == flats.len() {
-                break;
-            }
-            miss = across(raw, normal, &flats[..found]);
+            // Found flat twice, or where the normal stays, as the probes would find it again.
+            return (normal, Some(first));
         }
-        (normal, (found == flats.len()).then_some(flats))
+        (normal, None)
     }
 
     /// Takes the set's face along `normal`, its support points along it tilted by [`TILT`]
-    /// either way along both of the ways `flats` along which it is flat, if it holds `x` as well
-    /// as the simplex did, within `slack`, and says whether it did: GJK's points can be three
-    /// of a box's face's corners where a ball touches it within the fourth's half, which then
-    /// hold `x` by none of them.
+    /// either way along `flat`, a way along which it is flat, and the way across both, and then
+    /// toward `x` by [`toward`](Self::toward), if it holds `x` as well as the simplex did, within
+    /// `slack`, and says whether it did: GJK's points can be three of a box's face's corners where
+    /// a ball touches it within the fourth's half, which then hold `x` by none of them, and the
+    /// four tilts, two of a pentagon's five corners, where a `Round` touched it 3.3e-7 from them.
     fn face(
         &mut self,
         support: impl Fn(Vec3) -> Point,
         normal: Vec3,
-        flats: [Vec3; 2],
+        flat: Vec3,
         x: Vec3,
         slack: f32,
     ) -> bool {
-        let Some(u) = unit(flats[0] - normal * flats[0].dot(normal)) else {
+        let Some(u) = unit(flat - normal * flat.dot(normal)) else {
             return false;
         };
         let Some(v) = unit(normal.cross(u)) else {
@@ -1041,6 +1075,7 @@ impl Simplex {
         for tilt in [u - v, -u - v, -u + v] {
             face.push(support(normal + tilt * TILT));
         }
+        face.toward(&support, normal, x, TILT);
         let kept = face.gap_and_witness(x).0 <= (self.gap_and_witness(x).0.sqrt() + slack).powi(2);
         if kept {
             *self = face;

@@ -7,7 +7,7 @@ default branch, so it has to be true there.
 
 - Sections: a `# Backlog` title, then `## Now` (one ordered list, in order), `## Later`,
   `## Done`. Later may be grouped under `###` headings; Now may not. Every item under Now
-  may be numbered `1.`, so that removing one doesn't renumber the rest.
+  is numbered `1.`, so that adding or removing one doesn't renumber the rest.
 - An item is one list item of a line or two, and something that can be finished. If it needs
   more, it links to a details file as a plain Markdown link
   (`1. [Jump and fast fall](backlog/jump.md)`), deleted when the item is done. A details
@@ -16,6 +16,10 @@ default branch, so it has to be true there.
   `CLAUDE.md`.
 - An item that can't start before a date starts with it: "From 17 Dec: …". An item only the
   owner can do (a decision, a key, a setting on their account) starts with "Owner:".
+- An item for the strongest model, as it's long, hard or read by others (a design, a book),
+  starts with "Deep:"; a routine one (a pin bump, a rename), with "Light:". The rest take the
+  default. A date goes first: "From 3 Jan: Deep: …". Which model and effort each means is
+  agents' to say, in one place: no backlog names a model.
 - Keep it current: move what you finished to Done in the same change, and put new ideas
   under Later instead of leaving them in the chat. Don't invent items.
 - Done is newest first, a line each. It keeps about the last ten; git has the rest. A line
@@ -245,17 +249,28 @@ Contacts at a curve through the support functions (#185, #187, #189, thirteenth 
   only with the ray's point behind the support point, as a face's corners tie along its normal;
   a jump back four times as far or more crosses a face to the curve past its far end, by
   Newton's step on that curve before the jump is taken for a flat way, which alone left the
-  normal on the face from far away; where the probe back jumps but not yet at Newton's step on
-  the curve ahead, that step, as the ray's point is on the curve short of the face; and a step on
-  the curve past a face's end goes no further than the probe, or the normal turned along `vel`.
+  normal on the face from far away, and in 3D, onto the face, whatever the probe ahead does past
+  the near one, as a `Pill`'s normal on its rounding beside the face it touched jumped across
+  another face past it, and stayed, 2.5e-3 rad off; where the probe back jumps but not yet at
+  Newton's step on the curve ahead, that step, as the ray's point is on the curve short of the
+  face; and a step on the curve past a face's end goes no further than the probe, or the normal
+  turned along `vel`.
 - Newton's method on the support points measures the miss from the cores' point, not the ray's,
   which is the radius above it, as a normal tilted along a flat way then missed by the radius
   times the tilt and drifted along it. It finds the simplex's points again each tilted away from
   their middle, by `fresh`: tilted away from the ray's point, two points nearly below it came
-  back at one end of a capsule's side.
+  back at one end of a capsule's side. 3D's then go toward the cores' point by `toward`, GJK in
+  the face's plane with the normal tilted 1e-4 rad toward it, so that the miss is the set's face's,
+  not that of the part of it the points span: by those alone, a face missed by 8750 where its
+  edge, past which a huge `Round` touched, was 17 away. Where the face holds the point within a
+  rounding, there is no miss, and none is taken out along a flat way, as where the face holds the
+  point there is none along one: taken out, a way the support point jumped across a face, 39°
+  from the edge a `Round` touched past, left the miss along that edge, from far away.
 - The point is where the face holds the cores' point below the ray's: by `Simplex::face`, which
-  3D takes only where `align` found two flat ways, tilted along both at once so that no corner
-  ties with the next; then `by_shapes`; then `refresh`. `face` and `by_shapes` are kept only if
+  3D takes only where `align` stopped on a flat way, found twice or where the normal stays,
+  tilted along it and across it at once so that no corner ties with the next, and then toward
+  the point, as four tilts found two corners of a pentagon; then `by_shapes`; then `refresh`,
+  whose points go toward the point too in 3D. `face` and `by_shapes` are kept only if
   they hold that point as well, within a rounding and `Radii::rounding`, as a game's own support
   function rounds in world space, and `refresh` within a rounding and the tilt times the set's
   size. Compare distances, not their squares, which a radius turns into the radius times them.
