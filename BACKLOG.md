@@ -116,16 +116,16 @@
   a point's takes 5.7 ns against a ball, to 3.9. Inlined for those shapes alone, by an `if const` in
   `Collider::collides`, they took 0.2 to 0.4 ns less, and it moved ten of the basic pairs' loops
   (#94). A segment's or a capsule's pairs held in `Shape2d`s take the call and then a match on
-  each shape again, to their own types' path (#PR): a point's `collides` and `penetrates` against
+  each shape again, to their own types' path (#200): a point's `collides` and `penetrates` against
   a segment take 5.0 and 6.9 ns, to its own types' 1.7 and 1.7.
 - Through `Shape2d`, 2D box–box `cast` under `Transform2d` takes 49.9 ns, to its own types' 42.7,
-  and point–box and box–box `toi` at `Vec2` 3.8 and 4.0, to 2.5 and 2.7 (#PR); through `Shape3d`,
+  and point–box and box–box `toi` at `Vec2` 3.8 and 4.0, to 2.5 and 2.7 (#200); through `Shape3d`,
   3D's casts of a point at `Vec3` take 1.28 to 1.47 times their own types' time, a call each (#94,
   twelfth review).
 - 3D's copies out of line for a `Shape3d`'s other pairs, as `toi_others`, take them by their forms,
   where 2D's hand each to its own types' path, by `by_own_types!`, as a segment's or a capsule's
   pairs held in `Shape2d`s took up to 4.1 times their own types' time in the casts, and up to 10
-  in `penetrates`, and take up to 1.7 and 4.0 (#PR). `enums3d` holds only the basic pairs: hold
+  in `penetrates`, and take up to 1.7 and 4.0 (#200). `enums3d` holds only the basic pairs: hold
   `segments3d`'s in `Shape3d`s there first, to time it.
 - A ball's `collides` against a 2D segment along an axis takes 2.9 ns at `Vec2`, to the formula's
   1.8, where its other queries take 0.89 to 1.02 times the formula's time: LLVM leaves it a call,

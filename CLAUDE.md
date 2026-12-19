@@ -177,7 +177,7 @@ Transformations that never turn, by type (#83, #84):
 - 3D's contact point of two turned boxes stays a call, and their `collides` `#[inline]`: forced, it
   made ball–box `collides` store its forms and read them back.
 
-The pairs held in an enum (#94, #115, #PR):
+The pairs held in an enum (#94, #115, #200):
 
 - Each query hands two points, balls or boxes that an enum hands out by `primitive` to itself
   first, as colliders of their own types, by `by_types!`, behind an `if` in an inline `const`
