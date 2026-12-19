@@ -1,5 +1,5 @@
-//! The playground's scene: a point, a ball, a box and a polygon, the query, and the moving
-//! shape's velocity.
+//! The playground's scene: a point, a ball, a box, a polygon, a segment and a capsule, the
+//! query, and the moving shape's velocity.
 //!
 //! It asks auburn2d the query, and writes itself out two ways: as text for the page's URL,
 //! which [`Scene::from_text`] reads back exactly, and as a Rust test.
@@ -88,6 +88,17 @@ pub enum Form {
         sides: u32,
         radius: f32,
     },
+    /// `Segment::new(a, b)`.
+    Segment {
+        a: Vec2,
+        b: Vec2,
+    },
+    /// `Capsule::new(a, b, radius)`.
+    Capsule {
+        a: Vec2,
+        b: Vec2,
+        radius: f32,
+    },
 }
 
 impl Form {
@@ -97,6 +108,8 @@ impl Form {
             Self::Ball { .. } => "ball",
             Self::Box { .. } => "box",
             Self::Polygon { .. } => "polygon",
+            Self::Segment { .. } => "segment",
+            Self::Capsule { .. } => "capsule",
         }
     }
 
@@ -114,15 +127,19 @@ impl Form {
             Self::Point => 1.0,
             Self::Ball { radius } | Self::Polygon { radius, .. } => radius,
             Self::Box { half_size } => half_size.x,
+            Self::Segment { a, b } => a.length().max(b.length()),
+            Self::Capsule { a, b, radius } => a.length().max(b.length()) + radius,
         };
         size.abs().max(0.5)
     }
 
     /// The vertices of a box or a polygon in its own frame, counter-clockwise, as auburn2d
-    /// has them: none for a point, a ball, or a polygon with no sides.
+    /// has them, or a segment's two ends: none for a point, a ball, a capsule, or a polygon
+    /// with no sides.
     pub fn vertices(self) -> Vec<Vec2> {
         match self {
-            Self::Point | Self::Ball { .. } => Vec::new(),
+            Self::Point | Self::Ball { .. } | Self::Capsule { .. } => Vec::new(),
+            Self::Segment { a, b } => vec![a, b],
             Self::Box { half_size } => Poly2d::from(Box2d::new(half_size)).points.to_vec(),
             Self::Polygon { sides, radius } => Poly2d::regular(sides, radius).points.to_vec(),
         }
@@ -134,6 +151,10 @@ impl Form {
             Self::Ball { radius } => format!("Ball::new({})", lit(radius)),
             Self::Box { half_size } => format!("Box2d::new({})", vec2(half_size)),
             Self::Polygon { sides, radius } => format!("Poly2d::regular({sides}, {})", lit(radius)),
+            Self::Segment { a, b } => format!("Segment::new({}, {})", vec2(a), vec2(b)),
+            Self::Capsule { a, b, radius } => {
+                format!("Capsule::new({}, {}, {})", vec2(a), vec2(b), lit(radius))
+            }
         }
     }
 }
@@ -156,6 +177,14 @@ macro_rules! with_shape {
             }
             Form::Polygon { sides, radius } => {
                 let $shape = Poly2d::regular(sides, radius);
+                $body
+            }
+            Form::Segment { a, b } => {
+                let $shape = Segment::new(a, b);
+                $body
+            }
+            Form::Capsule { a, b, radius } => {
+                let $shape = Capsule::new(a, b, radius);
                 $body
             }
         }
@@ -272,8 +301,8 @@ impl fmt::Display for Answer {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Scene {
-    /// A point, a ball, a box and a polygon, in that order.
-    pub bodies: [Body; 4],
+    /// A point, a ball, a box, a polygon, a segment and a capsule, in that order.
+    pub bodies: [Body; 6],
     pub query: Query,
     /// Which body moves: the query asks about it against each of the others.
     pub moving: usize,
@@ -304,6 +333,25 @@ impl Default for Scene {
                     2.0,
                     2.5,
                 ),
+                // A slope, by its ends, below the rest.
+                Body::new(
+                    Form::Segment {
+                        a: Vec2::new(-1.5, -0.5),
+                        b: Vec2::new(1.5, 0.5),
+                    },
+                    -1.5,
+                    -3.5,
+                ),
+                // Upright, as a character stands.
+                Body::new(
+                    Form::Capsule {
+                        a: Vec2::new(0.0, -0.5),
+                        b: Vec2::new(0.0, 0.5),
+                        radius: 0.5,
+                    },
+                    4.75,
+                    1.75,
+                ),
             ],
             query: Query::ToiAndExit,
             moving: 1,
@@ -315,8 +363,8 @@ impl Default for Scene {
 impl Scene {
     /// The bodies other than the moving one.
     pub fn others(&self) -> impl DoubleEndedIterator<Item = usize> + use<> {
-        let moving = self.moving;
-        (0..4).filter(move |&i| i != moving)
+        let (moving, bodies) = (self.moving, self.bodies.len());
+        (0..bodies).filter(move |&i| i != moving)
     }
 
     /// The query's answer for the moving body against `target`.
@@ -388,8 +436,9 @@ impl Scene {
 
     /// The scene as text, for the page's URL:
     /// `q=toi_and_exit&m=ball&v=4,0&point=x,y,angle,scale`, then `ball=` with the radius after
-    /// the scale, `box=` with the half size, and `polygon=` with the sides and the radius. Every
-    /// number reads back exactly.
+    /// the scale, `box=` with the half size, `polygon=` with the sides and the radius, `segment=`
+    /// with its ends, `ax,ay,bx,by`, and `capsule=` with its ends and its radius. Every number
+    /// reads back exactly.
     pub fn to_text(&self) -> String {
         let moving = self.bodies[self.moving].form.name();
         let mut text = format!(
@@ -410,6 +459,10 @@ impl Scene {
                 Form::Ball { radius } => write!(text, ",{radius}"),
                 Form::Box { half_size } => write!(text, ",{},{}", half_size.x, half_size.y),
                 Form::Polygon { sides, radius } => write!(text, ",{sides},{radius}"),
+                Form::Segment { a, b } => write!(text, ",{},{},{},{}", a.x, a.y, b.x, b.y),
+                Form::Capsule { a, b, radius } => {
+                    write!(text, ",{},{},{},{},{radius}", a.x, a.y, b.x, b.y)
+                }
             };
         }
         text
@@ -476,6 +529,8 @@ fn read_body(form: Form, text: &str) -> Option<Body> {
         Form::Point => 0,
         Form::Ball { .. } => 1,
         Form::Box { .. } | Form::Polygon { .. } => 2,
+        Form::Segment { .. } => 4,
+        Form::Capsule { .. } => 5,
     };
     if parts.len() != 4 + extra {
         return None;
@@ -490,6 +545,15 @@ fn read_body(form: Form, text: &str) -> Option<Body> {
         Form::Polygon { .. } => Form::Polygon {
             sides: parts[4].parse().ok().filter(|&sides| sides <= MAX_SIDES)?,
             radius: number(5)?,
+        },
+        Form::Segment { .. } => Form::Segment {
+            a: Vec2::new(number(4)?, number(5)?),
+            b: Vec2::new(number(6)?, number(7)?),
+        },
+        Form::Capsule { .. } => Form::Capsule {
+            a: Vec2::new(number(4)?, number(5)?),
+            b: Vec2::new(number(6)?, number(7)?),
+            radius: number(8)?,
         },
     };
     Some(Body {
@@ -546,6 +610,15 @@ mod tests {
             sides: 7,
             radius: 0.3,
         };
+        scene.bodies[4].form = Form::Segment {
+            a: Vec2::new(0.1, -7.0),
+            b: Vec2::new(-1e-9, 2.0 / 3.0),
+        };
+        scene.bodies[5].form = Form::Capsule {
+            a: Vec2::new(0.0, -0.35),
+            b: Vec2::new(0.0, 0.35),
+            radius: 0.4,
+        };
         assert_eq!(Scene::from_text(&scene.to_text()), Some(scene.clone()));
         let link = format!("https://example.com/auburn/#{}", scene.to_text());
         assert_eq!(Scene::from_link(&link), Some(scene));
@@ -581,6 +654,9 @@ mod tests {
             "ball=1,2,0,1",
             "ball=1,2,0,1,x",
             "polygon=0,0,0,1,65,1",
+            "segment=0,0,0,1,1,2,3",
+            "capsule=0,0,0,1,1,2,3,4",
+            "capsule=0,0,0,1,1,2,3,4,0.5,6",
             "q",
         ] {
             assert_eq!(Scene::from_text(text), None, "{text}");
@@ -590,9 +666,9 @@ mod tests {
     #[test]
     fn answers() {
         let scene = Scene::default();
-        // The ball moves right at 4 into the box, and misses the point and the polygon.
+        // The ball moves right at 4 into the box, and misses the rest.
         let answers: Vec<_> = scene.others().map(|i| scene.answer(i).hit()).collect();
-        assert_eq!(answers, [false, true, false]);
+        assert_eq!(answers, [false, true, false, false, false]);
     }
 
     #[test]
@@ -617,6 +693,30 @@ mod tests {
         for line in lines {
             assert!(code.lines().any(|l| l == line), "no {line:?} in\n{code}");
         }
+    }
+
+    #[test]
+    fn test_code_of_a_capsule_and_a_segment() {
+        let scene = Scene {
+            query: Query::Cast,
+            moving: 5,
+            vel: Vec2::new(-1.0, -1.0),
+            ..Scene::default()
+        };
+        let code = scene.test_code(4);
+        let lines = [
+            "fn capsule_cast_segment() {",
+            "    let capsule = Capsule::new(Vec2::new(0.0, -0.5), Vec2::new(0.0, 0.5), 0.5);",
+            "    let capsule_at = Transform2d::from_translation(Vec2::new(4.75, 1.75));",
+            "    let segment = Segment::new(Vec2::new(-1.5, -0.5), Vec2::new(1.5, 0.5));",
+            "    let segment_at = Transform2d::from_translation(Vec2::new(-1.5, -3.5));",
+            "    let r = capsule.at(&capsule_at).cast(&segment.at(&segment_at), vel);",
+        ];
+        for line in lines {
+            assert!(code.lines().any(|l| l == line), "no {line:?} in\n{code}");
+        }
+        // It moves down and to the left, onto the slope.
+        assert!(scene.answer(4).hit(), "{:?}", scene.answer(4));
     }
 
     #[test]

@@ -6,9 +6,6 @@
 
 ### Base layer and upkeep
 
-- Playground: a segment and a capsule among the shapes to drag and copy as a test, beside a point,
-  a ball, a box and a polygon (`Form` in `scene.rs`): most of auburn2d's work since #74 went into
-  them, and only the platformer has a capsule.
 - Two docs that no longer say what the code does: the root README's list has the benchmarks time
   the basic queries, where they time segments, capsules, enums of shapes, polyhedra and
   `move_and_slide` too, and 2D's `ball_ball_collides_2` (`tests/basic.rs`) allows for GJK and EPA,
@@ -39,7 +36,8 @@
   of 6 to 400 points takes as long, within 5%, and at 256, those past 100 points 1.05 to 1.13 times
   as long.
 - Playground: polygons other than regular ones, with vertices to drag. Only convex ones:
-  `Poly2d::new` panics on others in debug builds, until it takes any points, as below.
+  `Poly2d::new` panics on others in debug builds, until it takes any points, as below. A
+  segment's and a capsule's ends to drag on the canvas too, where the side panel sets them.
 - With the next release that breaks the API: `Poly2d` takes any points, as the hull of them, as
   `Poly3d` does, and gives its vertices by `vertices()`, in order around it, where a game reads
   and writes them as the public field `points`, in the order it listed them (seventh review).
@@ -239,6 +237,7 @@
 
 ## Done
 
+- The playground's queries take a segment and a capsule too, beside a point, a ball, a box and a polygon: each to drag, turn, scale, move and copy as a test, with its ends and radius in the side panel and in the page's link, which reads older links as before
 - auburn2d's `bevy-integration` example calls a query: two balls, components placed by bevy's `Transform`s, start out overlapping and step apart along `penetrates`' way out until they part, printing where they are, and then the app exits, where it found no `Transform`, ran once and printed two names
 - Released 0.7.35 on crates.io, which breaks nothing: a game on glam builds auburn with glam alone, without `approx` and `num-traits`, which glam's `approx` feature brought for the tests (#196)
 - A game on glam builds auburn with glam alone, without `approx` and `num-traits`, which glam's `approx` feature brought for ten assertions in `rotation2d.rs`'s tests, now glam's `abs_diff_eq`; the tests take neither `approx` nor `test-log`, which wrapped twelve tests with nothing to log
@@ -248,4 +247,3 @@
 - A game's own curved shapes' `cast` measures Newton's miss from the cores' point, takes a shape's own point only where its face along the normal is one point, and the way out along which the set reaches least: at 1000 times the cases, 3D's wrong casts went from 19 to 6, and 2D's from 1 to none.
 - The thirteenth review, of the API and what #181 to #189 chose: nothing a game sees changed since 0.7.27, and 0.8.0 isn't due; the basic pairs' loops are where #181 left them, and two rocks' casts take 1.01 to 1.04 times their time on 0.7.28, as #183 found; both suites pass whole at 1000 times the cases but for a game's own curved shapes' `cast`, 19 of 33.6 million wrong in 3D and 1 of 37.8 million in 2D, under Now; of the constants of the contacts at a curve, only `MAX_TILT` could go, a wash; `CLAUDE.md`'s notes on them are cut to rules, 5.5 KB to 3.2
 - Released 0.7.32 on crates.io, which breaks nothing: a game's own curved shapes' `cast` takes a jump of the support point back across a face for the curve past the face's end, or for the face, and steps the way out at rest further while `a` goes out sooner, so that both randomized suites pass whole at 100 times the cases, where 3 contacts of 2.1 million were wrong in 3D and 9 of 1.9 million in 2D; two rocks' `cast` takes as long as on 0.7.31 (#189)
-- A game's own curved shapes' `cast` takes a jump of the support point back across a face for the curve past the face's end, or for the face, whose normal it bisects, and steps the way out at rest further while `a` goes out sooner: both randomized suites pass whole at 100 times the cases, where 3 contacts of 2.1 million were wrong in 3D and 9 of 1.9 million in 2D, and every pair of a game's own shapes takes `cast`'s check
