@@ -271,6 +271,16 @@ Contacts at a curve through the support functions (#185, #187, #189, thirteenth 
   it to where the support points hold the ray's point by `Simplex::align`, and where the shapes
   overlap now, moving or not, `out_along` brings the way out to where the normal where `a` leaves
   is the way out, each by Newton's method, as their docs say.
+- The steps are in a pair's code only where its types say that a core can curve, by
+  `Cores::CAN_CURVE` (#207): a shape that can be a game's own, by `Shape::OWN`, or one that can
+  be a ball or a capsule, by `CURVED`, under a transformation that can stretch it, by `STRETCHES`,
+  as bevy's `Transform` and a game's own can. The casts hand the pair's types on as a tuple,
+  `support_hit::<(S1, S2, T1, T2), _, _>`, as on stable a constant reaches `Reached::hit` only as
+  a constant of a type parameter. Each step is generic over the support functions, so a build
+  has a copy for each pair under each pair of transformations, which few can run: built as CI
+  builds the suites, a fifth of 2D's and a quarter of 3D's. Not tried: one copy for every pair,
+  out of line, with the support functions as `&dyn Fn`, a call for each support point of a game's
+  own shape.
 - `align` tells a curve from a face by the support point tilted 1e-2 rad and a quarter of that,
   either way, and each of its tests is there for a case: the near probes, as a parallelogram's
   face jumps as far either way, so symmetry alone missed it; a jump ahead is past a face's end
@@ -603,12 +613,13 @@ The second and third reviews (#68, #78, #79):
 
 The fourth review (#89):
 
-- The hidden constants that pick a query's path, `Shape::BASIC`, `BOX`, `SEGMENT`, `POLYHEDRON` and
-  `CAPSULE`, and `TURNS`, are sealed, `sealed::Flag(pub(crate) bool)`, read as `S::BASIC.0`: they
-  say which path auburn takes, not what a game means, and have to be free to change. A game keeps
-  the defaults, which are always right. `sealed.rs`' doctests check that a game can't set or read
-  one: on stable, rustdoc doesn't check a `compile_fail`'s error code, so each tries one line in an
-  example that compiles without it (#91).
+- The hidden constants that pick a query's path, `Shape::BASIC`, `BOX`, `SEGMENT`, `POLYHEDRON`,
+  `CAPSULE`, `CURVED` and `OWN`, and `TURNS` and `STRETCHES`, are sealed,
+  `sealed::Flag(pub(crate) bool)`, read as `S::BASIC.0`: they say which path auburn takes, not
+  what a game means, and have to be free to change. A game keeps the defaults, which are always
+  right. `sealed.rs`' doctests check that a game can't set or read one: on stable, rustdoc
+  doesn't check a `compile_fail`'s error code, so each tries one line in an example that compiles
+  without it (#91).
 - A game with shapes of several kinds, polygons too, makes an enum that hands out each one's
   `primitive`, two arms each in `support` and `primitive`, as `Shape2d`'s docs show (#128).
 

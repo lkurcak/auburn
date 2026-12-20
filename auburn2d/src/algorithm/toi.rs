@@ -87,7 +87,8 @@ pub(crate) struct Radii {
     pub a: f32,
     pub b: f32,
     /// Whether either core can be curved, as a game's own shape can be, rather than a polygon,
-    /// which [`Reached::hit`] and [`out_along`] then find the normal of by GJK's distance.
+    /// which [`Reached::hit`] and [`out_along`] then find the normal of by GJK's distance: only
+    /// where the pair's types say that it can be, by [`Cores::CAN_CURVE`].
     pub curved: bool,
     /// How far rounding can put a support point of either core from where it should be,
     /// beyond a rounding of the cast's own coordinates: a support function that works in world
@@ -99,6 +100,22 @@ impl Radii {
     fn sum(self) -> f32 {
         self.a + self.b
     }
+}
+
+/// What the types of a cast's shapes and transformations say of its cores: whether either can
+/// be curved, as [`Radii::curved`] says whether either is. The pair's types implement it, as a
+/// tuple.
+///
+/// A contact takes its steps at a curve, in [`Reached::hit`] and [`out_along`], only after an
+/// `if` on this constant, so that rustc leaves them out of the code of a pair whose types say
+/// that it can't be curved, as it monomorphizes them. Each step is generic over the cores'
+/// support functions, so a build has a copy of it for every pair of shapes under every pair of
+/// transformations it casts, and only a game's own shape, or a ball or a capsule that its
+/// transformation stretches, runs it. As CI builds the randomized suites, unoptimized, with
+/// each copy compiled whole, the steps were a fifth of 2D's and a quarter of 3D's.
+pub(crate) trait Cores {
+    /// Whether either core can be curved, with no radius to round it by.
+    const CAN_CURVE: bool;
 }
 
 /// When shape `a`, moving at `vel`, overlaps shape `b` from now on (touching counts): from when
@@ -166,20 +183,21 @@ where
 /// only touch takes it. `None` only if the line misses the set, by rounding.
 ///
 /// `support_a` and `support_b` are as for [`rounded_shape_cast`].
-pub(crate) fn exit_along<F1, F2>(
+pub(crate) fn exit_along<C, F1, F2>(
     support_a: F1,
     support_b: F2,
     radii: Radii,
     dir: Vec2,
 ) -> Option<RayHit>
 where
+    C: Cores,
     F1: Fn(Vec2) -> Vec2,
     F2: Fn(Vec2) -> Vec2,
 {
     let sweep = Sweep::new(support_a, support_b, radii, dir);
     // Rounding can make the ray cast miss a graze, which enters and exits at once, and where
     // the shapes overlap now, that is now.
-    sweep.exit().or_else(|| sweep.entry())
+    sweep.exit::<C>().or_else(|| sweep.entry::<C>())
 }
 
 /// [`exit_along`]'s distance alone, as the depth of a way out takes it.
@@ -211,19 +229,20 @@ where
 /// way out, and the point where `a` leaves along it.
 ///
 /// `support_a` and `support_b` are as for [`rounded_shape_cast`].
-pub(crate) fn out_along<F1, F2>(
+pub(crate) fn out_along<C, F1, F2>(
     support_a: F1,
     support_b: F2,
     radii: Radii,
     dir: Vec2,
 ) -> Option<RayHit>
 where
+    C: Cores,
     F1: Fn(Vec2) -> Vec2 + Copy,
     F2: Fn(Vec2) -> Vec2 + Copy,
 {
-    let out = |dir| exit_along(support_a, support_b, radii, dir);
+    let out = |dir| exit_along::<C, _, _>(support_a, support_b, radii, dir);
     let (dir, hit) = (dir, out(dir)?);
-    if !radii.curved {
+    if !(C::CAN_CURVE && radii.curved) {
         return Some(RayHit { normal: dir, ..hit });
     }
     // The best way out yet, how far the set reaches along it, and how far its normal where `a`
@@ -380,8 +399,8 @@ where
     /// the set, it hits at once. So a hit from outside casts from one side, and shapes that
     /// overlap now, or that `a` has left behind, need no exit to tell them apart. Cast from where
     /// the line enters the slab, behind, `toi` took as long as `toi_and_exit`.
-    pub(crate) fn entry(&self) -> Option<RayHit> {
-        let hit = self.reach_entry()?.hit(|dir| self.support(dir), self.radii, self.dir);
+    pub(crate) fn entry<C: Cores>(&self) -> Option<RayHit> {
+        let hit = self.reach_entry()?.hit::<C>(|dir| self.support(dir), self.radii, self.dir);
         Some(self.along(hit))
     }
 
@@ -392,8 +411,8 @@ where
 
     /// Where `a` stops overlapping `b`, over all of time: `None` if never, or if rounding makes
     /// the ray cast miss a graze.
-    pub(crate) fn exit(&self) -> Option<RayHit> {
-        let hit = self.reach_exit()?.hit(|dir| self.support(dir), self.radii, -self.dir);
+    pub(crate) fn exit<C: Cores>(&self) -> Option<RayHit> {
+        let hit = self.reach_exit()?.hit::<C>(|dir| self.support(dir), self.radii, -self.dir);
         Some(self.along(RayHit { t: -hit.t, ..hit }))
     }
 
@@ -606,10 +625,16 @@ impl Reached {
     /// of the side, as a box's corner where a ball touches its side beside it. Otherwise, by a
     /// shape whose face along the normal is one point, by [`Simplex::by_shapes`], and otherwise by
     /// GJK's points found again along the normal, by [`Simplex::refresh`].
-    fn hit(mut self, support: impl Fn(Vec2) -> Point, radii: Radii, dir: Vec2) -> RayHit {
+    fn hit<C: Cores>(
+        mut self,
+        support: impl Fn(Vec2) -> Point,
+        radii: Radii,
+        dir: Vec2,
+    ) -> RayHit {
+        debug_assert!(C::CAN_CURVE || !radii.curved, "a core that can't be curved is");
         let normal = if radii.sum() > 0.0 {
             -self.simplex.settle(&support, self.x)
-        } else if radii.curved {
+        } else if C::CAN_CURVE && radii.curved {
             let normal = unit(self.normal).unwrap_or(-dir);
             let out = self.x + normal * (STEP_OUT * self.size());
             let near = self.simplex.settle(&support, out);
@@ -618,7 +643,7 @@ impl Reached {
             self.normal
         };
         let normal = unit(normal).unwrap_or(-dir);
-        if radii.curved {
+        if C::CAN_CURVE && radii.curved {
             let slack = self.simplex.rounding(self.x, radii.sum()) + radii.rounding;
             let normal = self.simplex.align(&support, normal, self.x, radii.sum());
             let size = self.size();

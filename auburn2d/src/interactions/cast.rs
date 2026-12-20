@@ -57,8 +57,8 @@
 use crate::Rotation2d;
 use crate::Vec2;
 use crate::algorithm::toi::{
-    Radii, Sweep, exit_along, nearest_to_origin, out_along, overlaps_now, rounded_shape_cast,
-    rounded_shape_toi,
+    Cores, Radii, Sweep, exit_along, nearest_to_origin, out_along, overlaps_now,
+    rounded_shape_cast, rounded_shape_toi,
 };
 use crate::algorithm::{epa, gjk};
 use crate::cast::{CastHit, against, direction_and_speed, from_span, is_at_rest, unit};
@@ -448,7 +448,7 @@ where
     }
     let origin = y.origin(b);
     let (core_a, core_b) = (x.core(a, origin), y.core(b, origin));
-    let hit = support_hit(core_a, core_b, radii(a, &x, b, &y), vel)?;
+    let hit = support_hit::<(S1, S2, T1, T2), _, _>(core_a, core_b, radii(a, &x, b, &y), vel)?;
     Some(CastHit {
         point: hit.point + origin,
         ..hit
@@ -512,7 +512,8 @@ where
     }
     let origin = y.origin(&b);
     let (core_a, core_b) = (x.core(&a, origin), y.core(&b, origin));
-    let hit = support_hit(core_a, core_b, radii(&a, &x, &b, &y), vel)?;
+    let radii = radii(&a, &x, &b, &y);
+    let hit = support_hit::<(S1, S2, T1, T2), _, _>(core_a, core_b, radii, vel)?;
     Some(CastHit {
         point: hit.point + origin,
         ..hit
@@ -923,6 +924,28 @@ fn nearest(
     Some(b.anchor() + on_b - 0.5 * (gap + tolerance * normal))
 }
 
+/// Whether the core of a shape `S` under a transformation `T` can be curved, with no radius to
+/// round it by, for all their types say, as [`Form::can_curve`] says whether a collider's is: a
+/// shape that can be one of the game's own, or a ball or a capsule under a transformation that
+/// can stretch it.
+pub(super) const fn can_curve<S: Shape, T: Transformation2d>() -> bool {
+    S::CURVED.0 && (S::OWN.0 || T::STRETCHES.0)
+}
+
+/// A pair's types, shapes `S1` and `S2` under transformations `T1` and `T2`, say whether either
+/// core can be curved: a cast through the support functions takes them so, as
+/// `support_hit::<(S1, S2, T1, T2), _, _>`, and leaves its steps at a curve out of the code of
+/// every pair that can't be.
+impl<S1, S2, T1, T2> Cores for (S1, S2, T1, T2)
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation2d,
+    T2: Transformation2d,
+{
+    const CAN_CURVE: bool = can_curve::<S1, T1>() || can_curve::<S2, T2>();
+}
+
 /// The radii that round the cores of `a` and `b`, at their forms `x` and `y`, in a cast
 /// through support functions: a ball's and a capsule's, and none for any other shape, and
 /// whether either core can be curved.
@@ -953,14 +976,15 @@ where
 }
 
 /// [`hit`], through the support functions of shapes' cores, rounded by `radii`, with the point
-/// in the frame they are in.
-pub(super) fn support_hit<F1, F2>(
+/// in the frame they are in. `C` is the pair's types, which say whether a core can be curved.
+pub(super) fn support_hit<C, F1, F2>(
     core_a: F1,
     core_b: F2,
     radii: Radii,
     vel: Vec2,
 ) -> Option<CastHit>
 where
+    C: Cores,
     F1: Fn(Vec2) -> Vec2 + Copy,
     F2: Fn(Vec2) -> Vec2 + Copy,
 {
@@ -973,7 +997,7 @@ where
         // As `rounded_shape_toi` has it, so that the time is `toi`'s: from now on, by one ray
         // cast, which hits at once where they overlap now.
         let (dir, speed) = direction_and_speed(vel);
-        let entry = Sweep::new(core_a, core_b, radii, dir).entry()?;
+        let entry = Sweep::new(core_a, core_b, radii, dir).entry::<C>()?;
         let time = entry.t / speed;
         if time > 0.0 {
             return Some(CastHit {
@@ -984,9 +1008,9 @@ where
         }
     }
     // They overlap now, touching counts: out by the shortest move.
-    let normal = way_out(core_a, core_b, radii).unwrap_or_else(|| against(vel));
+    let normal = way_out::<C, _, _>(core_a, core_b, radii).unwrap_or_else(|| against(vel));
     // Where `a`, moving out along `normal`, stops overlapping `b`, and the normal there.
-    let (normal, point) = match out_along(core_a, core_b, radii, normal) {
+    let (normal, point) = match out_along::<C, _, _>(core_a, core_b, radii, normal) {
         Some(out) => (out.normal, out.point),
         None => (normal, core_b(normal) + normal * radii.b),
     };
@@ -999,8 +1023,9 @@ where
 
 /// The shortest way out for `a`, which overlaps `b` now: the unit normal out of `b`. `None` if
 /// it can't be found, which happens only for shapes that touch.
-pub(super) fn way_out<F1, F2>(core_a: F1, core_b: F2, radii: Radii) -> Option<Vec2>
+pub(super) fn way_out<C, F1, F2>(core_a: F1, core_b: F2, radii: Radii) -> Option<Vec2>
 where
+    C: Cores,
     F1: Fn(Vec2) -> Vec2 + Copy,
     F2: Fn(Vec2) -> Vec2 + Copy,
 {
@@ -1014,14 +1039,15 @@ where
         .and_then(|simplex| epa::penetration(simplex, core_a, core_b))
         // EPA's normal pushes `b` away from `a`.
         .map(|(normal, _)| -normal)
-        .or_else(|| across_middles(core_a, core_b, radii))
+        .or_else(|| across_middles::<C, _, _>(core_a, core_b, radii))
 }
 
 /// The normal of shapes that touch, where GJK and EPA find none: where `a`, moving away from
 /// `b` along the line through their cores' middles, stops overlapping it. Any line from a
 /// point inside `b` to one inside `a` crosses where they touch.
-fn across_middles<F1, F2>(core_a: F1, core_b: F2, radii: Radii) -> Option<Vec2>
+fn across_middles<C, F1, F2>(core_a: F1, core_b: F2, radii: Radii) -> Option<Vec2>
 where
+    C: Cores,
     F1: Fn(Vec2) -> Vec2 + Copy,
     F2: Fn(Vec2) -> Vec2 + Copy,
 {
@@ -1030,7 +1056,7 @@ where
         sides.iter().map(|&dir| support(dir)).sum::<Vec2>() / 4.0
     };
     let dir = unit(middle(&core_a) - middle(&core_b))?;
-    Some(exit_along(core_a, core_b, radii, dir)?.normal)
+    Some(exit_along::<C, _, _>(core_a, core_b, radii, dir)?.normal)
 }
 
 /// How `a`, moving at `vel`, first touches `b` from now on.
@@ -1672,7 +1698,13 @@ impl<'a> Form<'a> {
     ) -> bool {
         use Primitive::{Box2d, Point, Poly2d, Segment};
         let polygon = matches!(collider.shape.primitive(), Point | Box2d(_) | Segment(_) | Poly2d(_));
-        matches!(self, Form::Other) && !polygon
+        let curved = matches!(self, Form::Other) && !polygon;
+        // A cast leaves its steps at a curve out of a pair's code by this.
+        debug_assert!(
+            !curved || can_curve::<S, T>(),
+            "a core is curved, which its shape's and its transformation's types say can't be"
+        );
+        curved
     }
 
     /// How far from the origin `collider`'s support function works, where it goes through it
@@ -2609,5 +2641,81 @@ fn pair_with_capsule(a: &Form<'_>, b: &Form<'_>) -> Option<RoundedPair> {
         (Rounded(c, r), Form::Segment(segment)) => aligned(c, &segment.as_box(), *r),
         (Form::Segment(segment), Rounded(d, r)) => aligned(&segment.as_box(), d, *r),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Cores;
+    use crate::prelude::*;
+
+    /// A shape of the game's own, by its support function alone.
+    struct Own;
+
+    impl Shape for Own {
+        fn support(&self, _: Vec2) -> Vec2 {
+            Vec2::ZERO
+        }
+    }
+
+    /// A transformation of the game's own, which keeps every default.
+    struct At(Vec2);
+
+    impl Transformation2d for At {
+        fn apply_to_origin(&self) -> Vec2 {
+            self.0
+        }
+
+        fn apply(&self, point: Vec2) -> Vec2 {
+            point + self.0
+        }
+
+        fn support_direction(&self, dir: Vec2) -> Vec2 {
+            dir
+        }
+    }
+
+    /// Whether a pair's types say that a core can be curved: its cast holds the steps at a curve
+    /// only then.
+    const fn curves<S1: Shape, S2: Shape, T1: Transformation2d, T2: Transformation2d>() -> bool {
+        <(S1, S2, T1, T2) as Cores>::CAN_CURVE
+    }
+
+    #[test]
+    fn the_built_in_shapes_cannot_curve_under_the_built_in_transformations() {
+        assert!(!curves::<Ball, Capsule, Vec2, Transform2d>());
+        assert!(!curves::<Capsule, Ball, ScaleTranslate2d, Vec2>());
+        assert!(!curves::<Shape2d, Shape2d, Transform2d, Transform2d>());
+        assert!(!curves::<Poly2d, Segment, Transform2d, ScaleTranslate2d>());
+    }
+
+    #[test]
+    fn a_shape_that_is_never_curved_cannot_curve_under_any_transformation() {
+        assert!(!curves::<Point, Box2d, At, At>());
+        assert!(!curves::<Segment, Poly2d, At, At>());
+    }
+
+    #[test]
+    fn a_shape_of_the_games_own_can_curve_wherever_it_is() {
+        assert!(curves::<Own, Point, Vec2, Vec2>());
+        assert!(curves::<Point, Own, Vec2, Vec2>());
+        assert!(curves::<Own, Own, Transform2d, ScaleTranslate2d>());
+    }
+
+    #[test]
+    fn a_ball_or_a_capsule_can_curve_under_a_transformation_of_the_games_own() {
+        assert!(curves::<Ball, Point, At, Vec2>());
+        assert!(curves::<Point, Capsule, Vec2, At>());
+        assert!(curves::<Shape2d, Point, At, Vec2>());
+        assert!(!curves::<Point, Ball, At, Vec2>());
+    }
+
+    #[cfg(feature = "bevy")]
+    #[test]
+    fn a_ball_or_a_capsule_can_curve_under_bevys_transform() {
+        use bevy::prelude::Transform;
+        assert!(curves::<Ball, Point, Transform, Vec2>());
+        assert!(curves::<Box2d, Shape2d, Vec2, Transform>());
+        assert!(!curves::<Box2d, Poly2d, Transform, Transform>());
     }
 }

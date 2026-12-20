@@ -1,5 +1,6 @@
 use crate::Vec2;
 use crate::prelude::*;
+use crate::sealed::Flag;
 use crate::shape::Primitive;
 
 #[derive(Debug, Clone, Copy)]
@@ -171,4 +172,7 @@ impl Shape for Shape2d {
             Shape2d::Capsule(capsule) => capsule.primitive(),
         }
     }
+
+    // It is always one of the built-in shapes.
+    const OWN: Flag = Flag(false);
 }

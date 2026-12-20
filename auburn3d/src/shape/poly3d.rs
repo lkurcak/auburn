@@ -536,6 +536,8 @@ impl Shape for Poly3d {
     const BOX: Flag = Flag(false);
     const SEGMENT: Flag = Flag(false);
     const CAPSULE: Flag = Flag(false);
+    const CURVED: Flag = Flag(false);
+    const OWN: Flag = Flag(false);
 }
 
 #[cfg(test)]

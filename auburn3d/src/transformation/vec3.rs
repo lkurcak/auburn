@@ -6,6 +6,7 @@ use super::Transformation3d;
 /// A translation alone. Its inverse is `-v`, and two compose as `a + b`.
 impl Transformation3d for Vec3 {
     const TURNS: Flag = Flag(false);
+    const STRETCHES: Flag = Flag(false);
 
     fn apply_to_origin(&self) -> Vec3 {
         *self

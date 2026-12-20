@@ -38,4 +38,6 @@ impl Shape for Point {
     const SEGMENT: Flag = Flag(false);
     const POLYHEDRON: Flag = Flag(false);
     const CAPSULE: Flag = Flag(false);
+    const CURVED: Flag = Flag(false);
+    const OWN: Flag = Flag(false);
 }

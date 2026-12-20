@@ -16,6 +16,7 @@ pub struct ScaleTranslate3d {
 
 impl Transformation3d for ScaleTranslate3d {
     const TURNS: Flag = Flag(false);
+    const STRETCHES: Flag = Flag(false);
 
     fn apply_to_origin(&self) -> Vec3 {
         self.translation

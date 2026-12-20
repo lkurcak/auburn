@@ -744,7 +744,8 @@ where
     let core = x.core(a, origin);
     let core_a = move |dir| core(dir) + shift;
     let core_b = y.core(b, origin);
-    let hit = cores_hit(core_a, core_b, grown_radii(a, x, b, &y, skin), vel)?;
+    let radii = grown_radii(a, x, b, &y, skin);
+    let hit = cores_hit::<(S1, S2, T1, T2), _, _>(core_a, core_b, radii, vel)?;
     Some(GrownHit {
         time: hit.time,
         normal: hit.normal,
@@ -886,7 +887,7 @@ where
         let depth = radii.a + radii.b - distance;
         return (depth >= 0.0).then_some((normal, depth));
     }
-    let normal = way_out(core_a, core_b, radii)?;
+    let normal = way_out::<(S1, S2, T1, T2), _, _>(core_a, core_b, radii)?;
     Some((normal, exit_distance_along(core_a, core_b, radii, normal)?))
 }
 

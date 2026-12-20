@@ -1,6 +1,6 @@
 //! The type of the hidden constants that pick a query's path: [`Shape::BASIC`], [`Shape::BOX`],
-//! [`Shape::SEGMENT`], [`Shape::POLYHEDRON`] and [`Shape::CAPSULE`], and
-//! [`Transformation3d::TURNS`].
+//! [`Shape::SEGMENT`], [`Shape::POLYHEDRON`], [`Shape::CAPSULE`], [`Shape::CURVED`] and
+//! [`Shape::OWN`], and [`Transformation3d::TURNS`] and [`Transformation3d::STRETCHES`].
 //!
 //! [`Flag`] is public, as a public trait's constant has to be, but this module isn't, so a game
 //! can't name it: not in an `impl`, nor by inference, as `const BASIC: _` is an error (E0121).
@@ -93,7 +93,10 @@
 //! [`Shape::SEGMENT`]: crate::shape::Shape::SEGMENT
 //! [`Shape::POLYHEDRON`]: crate::shape::Shape::POLYHEDRON
 //! [`Shape::CAPSULE`]: crate::shape::Shape::CAPSULE
+//! [`Shape::CURVED`]: crate::shape::Shape::CURVED
+//! [`Shape::OWN`]: crate::shape::Shape::OWN
 //! [`Transformation3d::TURNS`]: crate::transformation::Transformation3d::TURNS
+//! [`Transformation3d::STRETCHES`]: crate::transformation::Transformation3d::STRETCHES
 
 /// Whether a shape or a transformation takes a path, read in an inline `const`, as
 /// `if const { S::BASIC.0 }`, whose other arm rustc leaves out once it knows the types: see

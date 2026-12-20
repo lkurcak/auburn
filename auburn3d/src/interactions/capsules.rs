@@ -415,7 +415,9 @@ where
         return pair.hit(vel);
     }
     let origin = y.origin(&b);
-    let hit = cores_hit(x.core(&a, origin), y.core(&b, origin), radii(&a, &x, &b, &y), vel)?;
+    let (core_a, core_b) = (x.core(&a, origin), y.core(&b, origin));
+    let radii = radii(&a, &x, &b, &y);
+    let hit = cores_hit::<(S1, S2, T1, T2), _, _>(core_a, core_b, radii, vel)?;
     Some(CastHit {
         point: hit.point + origin,
         ..hit
