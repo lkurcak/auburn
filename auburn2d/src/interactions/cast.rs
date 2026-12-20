@@ -145,7 +145,7 @@ where
     {
         return turned_boxes::entry_and_exit(r, s, vel);
     }
-    let entry_and_exit = if S1::BASIC.0 && S2::BASIC.0 {
+    let entry_and_exit = if const { S1::BASIC.0 && S2::BASIC.0 } {
         basic_entry_and_exit(&x, &y, vel)
     } else if const { can_have_capsule::<S1, S2>() } && with_capsule(&x, &y) {
         return match pair_with_capsule(&x, &y) {
@@ -270,7 +270,7 @@ where
     {
         return turned_boxes::touch(r, s, vel).map(Touch::time);
     }
-    let entry = if S1::BASIC.0 && S2::BASIC.0 {
+    let entry = if const { S1::BASIC.0 && S2::BASIC.0 } {
         basic_entry(&x, &y, vel)
     } else if const { can_have_capsule::<S1, S2>() } && with_capsule(&x, &y) {
         return match pair_with_capsule(&x, &y) {
@@ -436,7 +436,7 @@ where
     {
         return turned_boxes::hit(r, s, vel);
     }
-    let hit = if S1::BASIC.0 && S2::BASIC.0 {
+    let hit = if const { S1::BASIC.0 && S2::BASIC.0 } {
         basic_formula_hit(&x, &y, vel)
     } else if const { can_have_capsule::<S1, S2>() } && with_capsule(&x, &y) {
         return capsule_hit(a, b, &x, &y, vel);
@@ -1459,7 +1459,7 @@ impl<'a> Form<'a> {
                     .is_none_or(|(rot, _)| rot == Rotation2d::IDENTITY),
             "a transformation that can't turn a shape turns it"
         );
-        if S::BASIC.0 {
+        if const { S::BASIC.0 } {
             return Self::basic(shape, c.transformation);
         }
         if let Primitive::Point | Primitive::Ball(_) | Primitive::Box2d(_) = shape {
@@ -1542,7 +1542,7 @@ impl<'a> Form<'a> {
         T1: Transformation2d,
         T2: Transformation2d,
     {
-        if S1::BOX.0
+        if const { S1::BOX.0 }
             && !matches!(a.shape.primitive(), Primitive::Poly2d(_))
             && let Form::Rect(r) = &Form::of(a)
             && r.rot == Rotation2d::IDENTITY
@@ -1552,7 +1552,7 @@ impl<'a> Form<'a> {
                 _ => None,
             };
         }
-        if S2::BOX.0
+        if const { S2::BOX.0 }
             && !matches!(b.shape.primitive(), Primitive::Poly2d(_))
             && let Form::Rect(r) = &Form::of(b)
             && r.rot == Rotation2d::IDENTITY

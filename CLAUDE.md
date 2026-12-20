@@ -167,9 +167,15 @@ What LLVM does with the queries, beside what Benchmarks says:
 The pairs by their shapes' types (#82):
 
 - Each query takes the basic pairs by a path of their own, picked by an `if` on `Shape::BASIC`, a
-  hidden constant: rustc leaves out the other arm of an `if` on a constant once a function is
-  monomorphized, so the basic pairs' code has none of the other pairs', and only their own code
-  moves their loops. On booleans, as a `match` on an enum constant keeps every arm on stable 1.100.
+  hidden constant, whose other arm is left out once the query is monomorphized: so the basic
+  pairs' code has none of the other pairs', and only their own code moves their loops. On
+  booleans, as a `match` on an enum constant keeps every arm on stable 1.100.
+- Every `if` on a hidden constant is on an inline `const`, as `if const { S::BASIC.0 }` (#206):
+  rustc leaves the other arm out itself, as it monomorphizes, only of that, or of an `if` on a
+  `bool` constant of a type parameter as it is. Of an `if` on a constant's field, as
+  `S::BASIC.0`, or on a `const fn`'s call outside a `const`, it compiles both arms, and LLVM
+  leaves one out only where it optimizes: as CI builds the randomized suites, each pair's code
+  held the arms it never takes, and every function they call.
 - Any other pair goes by `primitive`, and hands the basic pairs to the same `basic_*` functions.
 - `Shape` isn't dyn compatible, as no trait with a constant is: a game with shapes of several kinds
   makes an enum of them.

@@ -48,9 +48,9 @@ pub trait Shape {
     /// hands two of those shapes that a shape's `primitive` gives to itself first, with colliders
     /// of their own types, so that they take the same path.
     ///
-    /// The query picks the path by an `if` on this constant, and once it knows the shapes, rustc
-    /// leaves out the other arm before LLVM sees it. So the other pairs' code never reaches the
-    /// basic pairs', where it moved their loops though they never ran it.
+    /// The query picks the path by an `if` on this constant, in an inline `const`, and once it
+    /// knows the shapes, rustc leaves out the other arm before LLVM sees it. So the other pairs'
+    /// code never reaches the basic pairs', where it moved their loops though they never ran it.
     ///
     /// Sealed: its type, `sealed::Flag`, is one a game can't name, so a game's own shapes keep
     /// the default, which is always right.

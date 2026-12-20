@@ -59,7 +59,7 @@ pub(crate) fn of<S: Shape, T: Transformation2d>(c: &Collider<'_, S, T>) -> (Vec2
 /// by 0, which rustc can't leave out, as it isn't 0 for ∞.
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn place<T: Transformation2d>(at: Vec2, rot: Rotation2d, scale: Vec2, p: Vec2) -> Vec2 {
-    if T::TURNS.0 {
+    if const { T::TURNS.0 } {
         at + rot * (scale * p)
     } else {
         at + scale * p
@@ -92,7 +92,7 @@ fn ball_reach<T: Transformation2d>(radius: f32, rot: Rotation2d, scale: Vec2) ->
     if s.x.to_bits() == s.y.to_bits() {
         return Vec2::splat(radius * s.x);
     }
-    if !T::TURNS.0 {
+    if !const { T::TURNS.0 } {
         return radius * s;
     }
     let (cos, sin) = rot.to_cos_sin();
@@ -110,7 +110,7 @@ fn ball_reach<T: Transformation2d>(radius: f32, rot: Rotation2d, scale: Vec2) ->
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn box_reach<T: Transformation2d>(half: Vec2, rot: Rotation2d, scale: Vec2) -> Vec2 {
     let half = half * scale.abs();
-    if !T::TURNS.0 {
+    if !const { T::TURNS.0 } {
         return half;
     }
     let (cos, sin) = rot.to_cos_sin();

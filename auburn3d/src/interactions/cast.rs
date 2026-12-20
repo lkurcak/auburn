@@ -133,7 +133,7 @@ where
     match entry_and_exit(&x, &y, vel) {
         Some(entry_and_exit) => entry_and_exit,
         None => {
-            if S1::BASIC.0 && S2::BASIC.0 {
+            if const { S1::BASIC.0 && S2::BASIC.0 } {
                 from_span::toi_and_exit(basic_out_of_line_span(a, b, vel))
             } else if capsules::is_pair(&x, &y) {
                 capsules::toi_and_exit(a, b, &x, &y, vel)
@@ -235,7 +235,7 @@ where
     T2: Transformation3d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
-    if S1::BASIC.0 && S2::BASIC.0 {
+    if const { S1::BASIC.0 && S2::BASIC.0 } {
         return match entry(&x, &y, vel) {
             Some(entry) => entry,
             None => basic_out_of_line_toi(a, b, vel),
@@ -357,7 +357,7 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    if S1::BOX.0
+    if const { S1::BOX.0 }
         && let Form::Cuboid(c) = Form::of(a)
         && c.upright()
     {
@@ -366,7 +366,7 @@ where
             _ => None,
         };
     }
-    if S2::BOX.0
+    if const { S2::BOX.0 }
         && let Form::Cuboid(c) = Form::of(b)
         && c.upright()
     {
@@ -654,7 +654,7 @@ where
 {
     let (x, y) = (Form::of(a), Form::of(b));
     let Some(touch) = touch(&x, &y, vel) else {
-        if S1::BASIC.0 && S2::BASIC.0 {
+        if const { S1::BASIC.0 && S2::BASIC.0 } {
             return basic_out_of_line_hit(a, b, vel);
         }
         if capsules::is_pair(&x, &y) {
@@ -1084,7 +1084,7 @@ impl Form {
                     .is_none_or(|(rot, _)| same_rotation(rot, Quat::IDENTITY)),
             "a transformation that can't turn a shape turns it"
         );
-        if S::BASIC.0 {
+        if const { S::BASIC.0 } {
             return Self::basic(shape, c.transformation);
         }
         if let Primitive::Point | Primitive::Ball(_) | Primitive::Box3d(_) = shape {

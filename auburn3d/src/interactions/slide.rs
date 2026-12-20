@@ -586,7 +586,7 @@ where
         })
     };
     let y = Form::of(b);
-    if S1::BASIC.0 && S2::BASIC.0 {
+    if const { S1::BASIC.0 && S2::BASIC.0 } {
         if let Some(x) = shifted(x, shift)
             && let Some((grown_a, grown_b)) = basic_grown(&x, &y, skin)
             && let Some(found) = grown_touch(&grown_a, &grown_b, vel, edges)
@@ -802,7 +802,7 @@ fn formula_point<S1: Shape, S2: Shape, T: Transformation3d>(
     let Some(x) = shifted(x, shift) else {
         unreachable!("a pair with a formula is of a point, a ball, a box or a capsule");
     };
-    if S1::BASIC.0 && S2::BASIC.0 {
+    if const { S1::BASIC.0 && S2::BASIC.0 } {
         super::cast::contact_point(&x, &y, moved, normal)
     } else {
         contact_point(&x, &y, moved, normal)
@@ -827,7 +827,7 @@ where
     T2: Transformation3d,
 {
     let y = Form::of(b);
-    if S1::BASIC.0 && S2::BASIC.0 {
+    if const { S1::BASIC.0 && S2::BASIC.0 } {
         if let Some(x) = shifted(x, shift)
             && let Some((grown_a, grown_b)) = basic_grown(&x, &y, skin)
             && let Some(way_out) = super::generic::way_out(&grown_a, &grown_b)
