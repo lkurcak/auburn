@@ -2,9 +2,6 @@
 
 ## Now
 
-1. [A polygon held in a game's enum, by its own type](backlog/polygons-in-enums.md): under a
-   `Transform2d`, its `collides` and `penetrates` take 1.2 to 1.7 times its own type's time, as
-   each finds its form twice, and a turned polygon's form collects its vertices.
 1. Deep: [The randomized suites' builds](backlog/suites-build.md): as CI builds them, 2D's takes
    5.3 GB where it took 2.8 on 0.7.28, and 3D's 4.0 where it took 2.1, and over half of what they
    grew by is the steps at a curve, a copy for every pair through the support functions, of which
@@ -14,12 +11,10 @@
 
 ### Base layer and upkeep
 
-- Three docs that no longer say what the code does: the root README's list has the benchmarks
+- Two docs that no longer say what the code does: the root README's list has the benchmarks
   time the basic queries, where they time segments, capsules, enums of shapes, polyhedra and
-  `move_and_slide` too, 2D's `ball_ball_collides_2` (`tests/basic.rs`) allows for GJK and EPA,
-  which balls haven't taken since they had a formula (thirteenth review), and 2D's
-  `Shape::primitive` has two points, balls or boxes that a game's enum hands out take their own
-  types' formulas, where a segment and a capsule do too since #200 (fourteenth review).
+  `move_and_slide` too, and 2D's `ball_ball_collides_2` (`tests/basic.rs`) allows for GJK and EPA,
+  which balls haven't taken since they had a formula (thirteenth review).
 - `out_along`'s doubling of a step by the turn (`OUT_REACH`, #189) changes no answer any more:
   without it, both suites' `cast` tests of a game's own shapes pass at 1000 times the cases, both
   suites whole at 100 times, and every other test, where 3D got a cast wrong at 100 times before
@@ -251,6 +246,7 @@
 
 ## Done
 
+- A polygon held in a game's enum takes its own type's path, as a `Shape2d`'s shapes do: in every query it takes 0.95 to 1.10 times its own type's time, where it took up to 1.42, and under a `Transform2d` its `collides` and `penetrates` 0.70 to 0.84 times as long as before; 2D's randomized suite holds a polygon in a game's enum, against every shape, and `enums2d` times a ball against a ramp and two hulls held so, beside their own types
 - The fourteenth review, of the API and what #192 to #200 chose: nothing a game sees changed since 0.7.32, by `tools/api-diff.py`, and 0.8.0 isn't due; both randomized suites pass whole at 1000 times the cases, and two rocks' casts take 1.00 to 1.03 times their time on 0.7.33; a game on glam still builds auburn with glam alone, and the bevy example and 150 tests from the playground's Copy as test build and pass; a polygon held in a game's enum takes up to 1.7 times its own type's time, under Now; the suites' builds take about twice the memory `CLAUDE.md` had, over half of what they grew by the steps at a curve compiled for every pair, under Now too, with `tools/ir-lines.py` to watch them; of the constants of the contacts at a curve, `out_along`'s doubling could go, under Later
 - Released 0.7.36 on crates.io, which breaks nothing: through a `Shape2d` or a game's enum, a segment's or a capsule's pairs take their own types' path, so at `Vec2` their casts take 1.1 to 1.7 times their own types' time, where they took 1.1 to 4.1, and `collides` and `penetrates` up to 4.0, where they took up to 10; the basic pairs' own types' loops are the same as on 0.7.35 (#200)
 - Through a `Shape2d` or a game's enum, a segment's or a capsule's pairs take their own types' path, as the basic pairs did: each query hands any pair but two points, balls or boxes to a copy of itself out of line, which hands each shape on as its own type, so at `Vec2` they take 1.1 to 1.7 times their own types' time in the casts, where they took 1.1 to 4.1, and the basic pairs' casts 0.88 to 1.04 of theirs; `enums2d` holds `segments2d`'s pairs too
@@ -260,4 +256,3 @@
 - A game on glam builds auburn with glam alone, without `approx` and `num-traits`, which glam's `approx` feature brought for ten assertions in `rotation2d.rs`'s tests, now glam's `abs_diff_eq`; the tests take neither `approx` nor `test-log`, which wrapped twelve tests with nothing to log
 - Released 0.7.34 on crates.io, which breaks nothing: a game's own curved shapes' `cast` measures Newton's miss from the set's face along the normal, found by GJK in its plane, so that 3D's randomized suite passes whole at 1000 times the cases, where 0.7.33 got 6 casts of 33.6 million wrong, and 2D's did already; every benchmark loop is the same as on 0.7.33 (#194)
 - A game's own curved shapes' `cast` measures Newton's miss from the set's face along the normal, found by GJK in its plane, not from the part of it GJK's points span, and takes no flat way out of it, and brings a normal on a curve onto the face beside it where the support point jumps across another face the other way too: at 1000 times the cases, 3D's randomized suite passes whole, where 6 of 33.6 million casts were wrong, and so both do
-- Released 0.7.33 on crates.io, which breaks nothing: a game's own curved shapes' `cast` takes a shape's own point only where its face along the normal is one point, and the way out along which the set reaches least, and at 1000 times the cases 3D's suite gets 6 casts wrong where 0.7.32 got 19, and 2D's none where it got 1.

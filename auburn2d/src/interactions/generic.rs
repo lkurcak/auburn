@@ -127,8 +127,8 @@ where
 }
 
 /// [`collides`] of a pair of which either shape can be any shape, out of line, but two points,
-/// balls or boxes: each point, ball, box, segment or capsule by its own types' path, and any
-/// other shape by [`collides_of_types`]. See [`by_type`].
+/// balls or boxes: each built-in shape by its own types' path, and any other shape by
+/// [`collides_of_types`]. See [`by_type`].
 #[inline(never)]
 fn collides_others<S1, S2, T1, T2>(a: Collider<'_, S1, T1>, b: Collider<'_, S2, T2>) -> bool
 where
@@ -246,8 +246,8 @@ where
 }
 
 /// [`penetrates`] of a pair of which either shape can be any shape, out of line, but two points,
-/// balls or boxes: each point, ball, box, segment or capsule by its own types' path, and any
-/// other shape by [`penetrates_of_types`]. See [`by_type`].
+/// balls or boxes: each built-in shape by its own types' path, and any other shape by
+/// [`penetrates_of_types`]. See [`by_type`].
 #[inline(never)]
 fn penetrates_others<S1, S2, T1, T2>(
     a: Collider<'_, S1, T1>,
