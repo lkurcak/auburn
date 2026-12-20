@@ -69,7 +69,7 @@ LOOP = re.compile(r"^<criterion::bencher::Bencher(<[^>]*>)?>::iter::<")
 # The type that holds a benchmark's pairs, as auburn's, and what the pair's id says of it.
 # `in_enum`, a game's own enum, held 3D's before `Shape3d`, for a diff against a commit before it.
 HOLDERS = [("auburn::Of<", ""), ("in_shape2d::Of<", "/Shape2d"), ("in_shape3d::Of<", "/Shape3d"),
-           ("in_enum::Of<", "/enum")]
+           ("in_hitbox::Of<", "/Hitbox"), ("in_enum::Of<", "/enum")]
 QUERY_BY_ANSWER = [
     (re.compile(r"^bool$"), "collides"),
     (re.compile(r"^core::option::Option<.*::Vec[23]>$"), "penetrates"),
