@@ -2,11 +2,6 @@
 
 ## Now
 
-1. Deep: [The randomized suites' builds](backlog/suites-build.md): as CI builds them, 2D's takes
-   5.3 GB where it took 2.8 on 0.7.28, and 3D's 4.0 where it took 2.1, and over half of what they
-   grew by is the steps at a curve, a copy for every pair through the support functions, of which
-   few can curve.
-
 ## Later
 
 ### Base layer and upkeep
@@ -23,6 +18,14 @@
   bisection of a side's normal too, which 3D still needs, by 1 far cast of 295,785 at 1000 times
   and 2 casts at 100: whether 2D keeps what only 3D needs is the same change's to say
   (fourteenth review).
+- The ray cast through the support functions is in a build twice for each pair: `Sweep::entry`,
+  `exit`, `reach_entry` and `reach_exit` each hand on a closure of their own,
+  `|dir| self.support(dir)`, so `first_along`, `Reached::hit` and the `Simplex`'s methods under
+  them have a copy for the entry and one for the exit, 1.57 of the 6.56 million lines of LLVM IR
+  of 2D's randomized suite as CI builds it, and 1.05 of 3D's 4.77 (`tools/ir-lines.py`). Handed
+  one closure, made by one method, they would have one, about half of those lines. Not tried:
+  with two callers of one copy, LLVM may leave `first_along` a call where it inlined it, so time
+  `polyhedra3d` and a game's own pair's casts, and run `diff-loops`.
 - [Performance](backlog/performance.md): GJK, EPA and the casts that have no formula.
 - A game's debug build builds auburn with debug assertions, so without its forced inlining, which
   goes by them (`CLAUDE.md`, Tests): with the game's crate at opt-level 1 and its dependencies at
@@ -246,6 +249,7 @@
 
 ## Done
 
+- The randomized suites' builds are 0.41 times the code, by their lines of LLVM IR as CI builds them, and take 11 s and 2.7 GB in 2D, where they took 28 s and 5.4 GB, and 8 s and 1.7 GB in 3D, where they took 20 s and 3.9: every `if` on a hidden constant is on an inline `const`, the only kind whose other arm rustc leaves out itself, where an unoptimized build compiled both (#206); a cast through the support functions has its steps at a curve only where the pair's types say that a core can curve, by `Shape::CURVED` and `OWN` and a transformation's `STRETCHES`, hidden and sealed (#207); and the suites' checks are compiled once, each taking its scenes as a `dyn Overlaps` or a `dyn Casts`, and draw the same cases; no answer changes, and both suites pass whole at 1000 times the cases
 - Released 0.7.37 on crates.io, which breaks nothing: a polygon held in a game's enum takes its own type's path, so in every query it takes 0.95 to 1.10 times its own type's time, where it took up to 1.42; a `Shape2d`'s queries call the same functions as on 0.7.36, and the basic pairs' loops are the same (#204)
 - A polygon held in a game's enum takes its own type's path, as a `Shape2d`'s shapes do: in every query it takes 0.95 to 1.10 times its own type's time, where it took up to 1.42, and under a `Transform2d` its `collides` and `penetrates` 0.70 to 0.84 times as long as before; 2D's randomized suite holds a polygon in a game's enum, against every shape, and `enums2d` times a ball against a ramp and two hulls held so, beside their own types
 - The fourteenth review, of the API and what #192 to #200 chose: nothing a game sees changed since 0.7.32, by `tools/api-diff.py`, and 0.8.0 isn't due; both randomized suites pass whole at 1000 times the cases, and two rocks' casts take 1.00 to 1.03 times their time on 0.7.33; a game on glam still builds auburn with glam alone, and the bevy example and 150 tests from the playground's Copy as test build and pass; a polygon held in a game's enum takes up to 1.7 times its own type's time, under Now; the suites' builds take about twice the memory `CLAUDE.md` had, over half of what they grew by the steps at a curve compiled for every pair, under Now too, with `tools/ir-lines.py` to watch them; of the constants of the contacts at a curve, `out_along`'s doubling could go, under Later
@@ -255,4 +259,3 @@
 - auburn2d's `bevy-integration` example calls a query: two balls, components placed by bevy's `Transform`s, start out overlapping and step apart along `penetrates`' way out until they part, printing where they are, and then the app exits, where it found no `Transform`, ran once and printed two names
 - Released 0.7.35 on crates.io, which breaks nothing: a game on glam builds auburn with glam alone, without `approx` and `num-traits`, which glam's `approx` feature brought for the tests (#196)
 - A game on glam builds auburn with glam alone, without `approx` and `num-traits`, which glam's `approx` feature brought for ten assertions in `rotation2d.rs`'s tests, now glam's `abs_diff_eq`; the tests take neither `approx` nor `test-log`, which wrapped twelve tests with nothing to log
-- Released 0.7.34 on crates.io, which breaks nothing: a game's own curved shapes' `cast` measures Newton's miss from the set's face along the normal, found by GJK in its plane, so that 3D's randomized suite passes whole at 1000 times the cases, where 0.7.33 got 6 casts of 33.6 million wrong, and 2D's did already; every benchmark loop is the same as on 0.7.33 (#194)

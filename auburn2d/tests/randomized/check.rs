@@ -1,5 +1,11 @@
 //! The checks. Each one runs seeded cases for one pair of shapes under one transformation
 //! type and compares the library with the ground truth.
+//!
+//! A check is compiled once. It takes a [`Pair`], which draws it scenes with their types
+//! forgotten, a `dyn` [`Overlaps`] or [`Casts`], and only that trait's few methods, which ask
+//! the library, are compiled for each pair under each transformation: as CI builds the suite,
+//! each copy of a generic function is compiled whole, and the checks, generic over the pair,
+//! were a third of it (`CLAUDE.md`, Tests).
 
 use crate::sample::{Config, Place, Rng, Sample, velocity, wide};
 use crate::truth::{Geometry, Truth, contact, depth_of};
@@ -80,14 +86,42 @@ impl Report {
     }
 }
 
-/// The check's name, which also seeds its cases. `a` is placed by a `TA` and `b` by a `TB`.
-fn label<A: Sample, B: Sample, TA: Place, TB: Place>(check: &str, cfg: &Config) -> String {
-    let place = if TA::NAME == TB::NAME {
-        TA::NAME.to_string()
-    } else {
-        format!("{} and {}", TA::NAME, TB::NAME)
-    };
-    format!("{check} {}-{} @{place} ({})", A::NAME, B::NAME, cfg.name)
+/// A pair of shapes, `a` placed by one type of transformation and `b` by another, for a check to
+/// draw scenes of: `S` is what the check asks of a scene, [`Overlaps`] or [`Casts`].
+pub struct Pair<S: ?Sized> {
+    /// The names of `a` and `b`, and of what places each.
+    names: [&'static str; 4],
+    /// Draws a scene.
+    draw: fn(&mut Rng, &Config) -> Box<S>,
+}
+
+impl<S: ?Sized> Pair<S> {
+    /// The check's name, which also seeds its cases.
+    fn label(&self, check: &str, cfg: &Config) -> String {
+        let [a, b, ta, tb] = self.names;
+        let place = if ta == tb {
+            ta.to_string()
+        } else {
+            format!("{ta} and {tb}")
+        };
+        format!("{check} {a}-{b} @{place} ({})", cfg.name)
+    }
+}
+
+/// An `A` and a `B`, both placed by a `T`, for [`collides`] and [`penetrates`].
+pub fn overlaps<A: Sample, B: Sample, T: Place>() -> Pair<dyn Overlaps> {
+    Pair {
+        names: [A::NAME, B::NAME, T::NAME, T::NAME],
+        draw: |rng, cfg| Box::new(Scene::<A, B, T, T>::sample(rng, cfg)),
+    }
+}
+
+/// An `A` placed by a `TA` and a `B` placed by a `TB`, for the casts' checks.
+pub fn casts<A: Sample, B: Sample, TA: Place, TB: Place>() -> Pair<dyn Casts> {
+    Pair {
+        names: [A::NAME, B::NAME, TA::NAME, TB::NAME],
+        draw: |rng, cfg| Box::new(Scene::<A, B, TA, TB>::sample(rng, cfg)),
+    }
 }
 
 struct Scene<A, B, TA, TB> {
@@ -106,38 +140,113 @@ impl<A: Sample, B: Sample, TA: Place, TB: Place> Scene<A, B, TA, TB> {
             tb: TB::sample(rng, cfg),
         }
     }
+}
 
-    /// The truth about moving `a`.
-    fn truth(&self) -> Truth {
-        Truth::new(&self.a.geometry(&self.ta), &self.b.geometry(&self.tb))
-    }
+/// A scene with its types forgotten.
+pub trait Case {
+    fn describe(&self) -> String;
 
-    /// The truth about moving `b`.
-    fn reverse_truth(&self) -> Truth {
-        Truth::new(&self.b.geometry(&self.tb), &self.a.geometry(&self.ta))
-    }
+    /// The geometry of `a`.
+    fn a(&self) -> Geometry;
 
+    /// The geometry of `b`.
+    fn b(&self) -> Geometry;
+}
+
+impl<A: Sample, B: Sample, TA: Place, TB: Place> Case for Scene<A, B, TA, TB> {
     fn describe(&self) -> String {
         format!(
             "a = {:?} at {:?}, b = {:?} at {:?}",
             self.a, self.ta, self.b, self.tb
         )
     }
+
+    fn a(&self) -> Geometry {
+        self.a.geometry(&self.ta)
+    }
+
+    fn b(&self) -> Geometry {
+        self.b.geometry(&self.tb)
+    }
+}
+
+/// What the library says of a scene as it is, each way round: of `a` against `b`, and then of
+/// `b` against `a`.
+///
+/// A trait of its own, apart from [`Casts`]: every method of a trait is compiled for each pair a
+/// check takes by it, whether the check calls it or not, and in one trait, each pair of the
+/// casts' checks, under each pair of transformations, had `collides` and `penetrates` compiled
+/// too, both ways round.
+pub trait Overlaps: Case {
+    fn collides(&self) -> [bool; 2];
+    fn penetrates(&self) -> [Option<Vec2>; 2];
+}
+
+impl<A: Sample, B: Sample, T: Place> Overlaps for Scene<A, B, T, T> {
+    fn collides(&self) -> [bool; 2] {
+        let (a, b) = (self.a.at(&self.ta), self.b.at(&self.tb));
+        [a.collides(&b), b.collides(&a)]
+    }
+
+    fn penetrates(&self) -> [Option<Vec2>; 2] {
+        let (a, b) = (self.a.at(&self.ta), self.b.at(&self.tb));
+        [a.penetrates(&b), b.penetrates(&a)]
+    }
+}
+
+/// What the library's casts say of a scene, with `a` moving at `vel`, and how [`far`] moves
+/// `a` away.
+pub trait Casts: Case {
+    /// Where the library has the origin of `a`, and of `b`.
+    fn origins(&self) -> [Vec2; 2];
+    fn toi(&self, vel: Vec2) -> Option<f32>;
+    fn toi_and_exit(&self, vel: Vec2) -> Option<(f32, f32)>;
+    fn cast(&self, vel: Vec2) -> Option<CastHit>;
+
+    /// Where `a`'s origin is, computed in f64.
+    fn origin(&self) -> DVec2;
+
+    /// Puts `a`'s origin at `to`, with `a` otherwise as it is.
+    fn move_a_to(&mut self, to: Vec2);
+}
+
+impl<A: Sample, B: Sample, TA: Place, TB: Place> Casts for Scene<A, B, TA, TB> {
+    fn origins(&self) -> [Vec2; 2] {
+        [self.ta.apply_to_origin(), self.tb.apply_to_origin()]
+    }
+
+    fn toi(&self, vel: Vec2) -> Option<f32> {
+        self.a.at(&self.ta).toi(&self.b.at(&self.tb), vel)
+    }
+
+    fn toi_and_exit(&self, vel: Vec2) -> Option<(f32, f32)> {
+        self.a.at(&self.ta).toi_and_exit(&self.b.at(&self.tb), vel)
+    }
+
+    fn cast(&self, vel: Vec2) -> Option<CastHit> {
+        self.a.at(&self.ta).cast(&self.b.at(&self.tb), vel)
+    }
+
+    fn origin(&self) -> DVec2 {
+        self.ta.world(Vec2::ZERO)
+    }
+
+    fn move_a_to(&mut self, to: Vec2) {
+        self.ta = self.ta.translated_to(to);
+    }
 }
 
 /// `collides` agrees with the truth in both directions, and `penetrates` returns a finite
 /// vector exactly when `collides` is true.
-pub fn collides<A: Sample, B: Sample, T: Place>(cfg: &Config, n: usize) -> Outcome {
-    let label = label::<A, B, T, T>("collides", cfg);
+pub fn collides(pair: &Pair<dyn Overlaps>, cfg: &Config, n: usize) -> Outcome {
+    let label = pair.label("collides", cfg);
     let mut rng = Rng::from_label(&label);
     let mut out = Outcome::new(label, n);
     let tol = cfg.tolerance();
     for _ in 0..n {
-        let s = Scene::<A, B, T, T>::sample(&mut rng, cfg);
-        let (ca, cb) = (s.a.at(&s.ta), s.b.at(&s.tb));
-        let depth = s.truth().depth(DVec2::ZERO);
-        let (ab, ba) = (ca.collides(&cb), cb.collides(&ca));
-        let (pab, pba) = (ca.penetrates(&cb), cb.penetrates(&ca));
+        let s = (pair.draw)(&mut rng, cfg);
+        let depth = Truth::new(&s.a(), &s.b()).depth(DVec2::ZERO);
+        let ([ab, ba], [pab, pba]) = (s.collides(), s.penetrates());
         let consistent = pab.is_some() == ab
             && pba.is_some() == ba
             && pab.is_none_or(|p| p.is_finite())
@@ -161,8 +270,8 @@ pub fn collides<A: Sample, B: Sample, T: Place>(cfg: &Config, n: usize) -> Outco
 
 /// For overlapping shapes, `penetrates` returns the shortest vector that separates them, in
 /// both directions.
-pub fn penetrates<A: Sample, B: Sample, T: Place>(cfg: &Config, n: usize) -> Outcome {
-    let label = label::<A, B, T, T>("penetrates", cfg);
+pub fn penetrates(pair: &Pair<dyn Overlaps>, cfg: &Config, n: usize) -> Outcome {
+    let label = pair.label("penetrates", cfg);
     let mut rng = Rng::from_label(&label);
     let mut out = Outcome::new(label, n);
     let tol = cfg.tolerance();
@@ -171,18 +280,20 @@ pub fn penetrates<A: Sample, B: Sample, T: Place>(cfg: &Config, n: usize) -> Out
         if out.cases == n {
             break;
         }
-        let s = Scene::<A, B, T, T>::sample(&mut rng, cfg);
-        let truth = s.truth();
+        let s = (pair.draw)(&mut rng, cfg);
+        let (a, b) = (s.a(), s.b());
+        let truth = Truth::new(&a, &b);
         let depth = truth.depth(DVec2::ZERO);
         if depth <= tol {
             continue;
         }
         out.cases += 1;
-        let (ca, cb) = (s.a.at(&s.ta), s.b.at(&s.tb));
+        let [pab, pba] = s.penetrates();
         let slack = 5.0 * tol + 0.01 * depth;
+        // The truth about moving `a`, and about moving `b`.
         let directions = [
-            ("a.penetrates(b)", ca.penetrates(&cb), truth),
-            ("b.penetrates(a)", cb.penetrates(&ca), s.reverse_truth()),
+            ("a.penetrates(b)", pab, truth),
+            ("b.penetrates(a)", pba, Truth::new(&b, &a)),
         ];
         for (call, p, truth) in directions {
             let ok = p.is_some_and(|p| {
@@ -210,9 +321,20 @@ pub enum Kind {
     Cast,
 }
 
+impl Kind {
+    /// The cast's answer for `scene`, with `a` moving at `vel`.
+    fn ask(self, scene: &dyn Casts, vel: Vec2) -> Hit {
+        match self {
+            Kind::Toi => Hit::Time(scene.toi(vel)),
+            Kind::ToiAndExit => Hit::Span(scene.toi_and_exit(vel), scene.toi(vel)),
+            Kind::Cast => Hit::Contact(scene.cast(vel), scene.toi(vel)),
+        }
+    }
+}
+
 /// A cast's answer.
 #[derive(Clone, Copy, Debug)]
-pub enum Hit {
+enum Hit {
     Time(Option<f32>),
     /// `toi_and_exit`'s span, and the time `toi` gives, which should be its entry.
     Span(Option<(f32, f32)>, Option<f32>),
@@ -293,29 +415,22 @@ fn close(got: f32, want: f64, slack: f64) -> bool {
 
 /// The cast `kind`, with `a` moving at a nonzero velocity, agrees with the truth. `a` is placed
 /// by a `TA` and `b` by a `TB`.
-pub fn cast<A: Sample, B: Sample, TA: Place, TB: Place>(
-    cfg: &Config,
-    n: usize,
-    kind: Kind,
-    query: impl Fn(&Collider<A, TA>, &Collider<B, TB>, Vec2) -> Hit,
-) -> Outcome {
-    let label = label::<A, B, TA, TB>(&format!("{kind:?}"), cfg);
+pub fn cast(pair: &Pair<dyn Casts>, cfg: &Config, n: usize, kind: Kind) -> Outcome {
+    let label = pair.label(&format!("{kind:?}"), cfg);
     let mut rng = Rng::from_label(&label);
     let mut out = Outcome::new(label, n);
     let tol = cfg.tolerance();
     for _ in 0..n {
-        let s = Scene::<A, B, TA, TB>::sample(&mut rng, cfg);
-        let vel = velocity(
-            &mut rng,
-            cfg,
-            s.ta.apply_to_origin(),
-            s.tb.apply_to_origin(),
-        );
-        let got = query(&s.a.at(&s.ta), &s.b.at(&s.tb), vel);
+        let s = (pair.draw)(&mut rng, cfg);
+        let [from, to] = s.origins();
+        let vel = velocity(&mut rng, cfg, from, to);
+        let got = kind.ask(&*s, vel);
         if let Some(error) = got.entry_error() {
             out.fail(format!("{}, vel = {vel:?}: {error}", s.describe()));
         }
-        let sweep = s.truth().sweep(wide(vel));
+        let (a, b) = (s.a(), s.b());
+        let truth = Truth::new(&a, &b);
+        let sweep = truth.sweep(wide(vel));
         let slack = 5.0 * tol / wide(vel).length();
         // A graze, or a cast that starts just as the shapes separate, could go either way.
         let leaving_now = sweep.overlap.is_some_and(|(_, exit)| exit.abs() < slack);
@@ -345,8 +460,7 @@ pub fn cast<A: Sample, B: Sample, TA: Place, TB: Place>(
                 _ => false,
             },
             Hit::Contact(hit, toi) => {
-                let shapes = (&s.a.geometry(&s.ta), &s.b.geometry(&s.tb));
-                error = hit.and_then(|hit| contact_error(hit, vel, &s.truth(), shapes, tol));
+                error = hit.and_then(|hit| contact_error(hit, vel, &truth, (&a, &b), tol));
                 time(toi) && got.time() == Some(toi) && error.is_none()
             }
         };
@@ -363,24 +477,21 @@ pub fn cast<A: Sample, B: Sample, TA: Place, TB: Place>(
 
 /// The cast `kind` at zero velocity reports the overlap the shapes have now: `None` if they are
 /// apart, and if they overlap, an overlap that lasts forever: from 0 to infinity.
-pub fn cast_at_rest<A: Sample, B: Sample, TA: Place, TB: Place>(
-    cfg: &Config,
-    n: usize,
-    kind: Kind,
-    query: impl Fn(&Collider<A, TA>, &Collider<B, TB>, Vec2) -> Hit,
-) -> Outcome {
-    let label = label::<A, B, TA, TB>(&format!("{kind:?} at rest"), cfg);
+pub fn cast_at_rest(pair: &Pair<dyn Casts>, cfg: &Config, n: usize, kind: Kind) -> Outcome {
+    let label = pair.label(&format!("{kind:?} at rest"), cfg);
     let mut rng = Rng::from_label(&label);
     let mut out = Outcome::new(label, n);
     let tol = cfg.tolerance();
     for _ in 0..n {
-        let s = Scene::<A, B, TA, TB>::sample(&mut rng, cfg);
+        let s = (pair.draw)(&mut rng, cfg);
         let vel = Vec2::new(rng.zero(), rng.zero());
-        let got = query(&s.a.at(&s.ta), &s.b.at(&s.tb), vel);
+        let got = kind.ask(&*s, vel);
         if let Some(error) = got.entry_error() {
             out.fail(format!("{}, vel = {vel:?}: {error}", s.describe()));
         }
-        let depth = s.truth().depth(DVec2::ZERO);
+        let (a, b) = (s.a(), s.b());
+        let truth = Truth::new(&a, &b);
+        let depth = truth.depth(DVec2::ZERO);
         if depth.abs() < tol {
             out.skipped += 1;
             continue;
@@ -392,8 +503,7 @@ pub fn cast_at_rest<A: Sample, B: Sample, TA: Place, TB: Place>(
             Hit::Time(t) => t == want.map(|(entry, _)| entry),
             Hit::Span(span, _) => span == want,
             Hit::Contact(hit, toi) => {
-                let shapes = (&s.a.geometry(&s.ta), &s.b.geometry(&s.tb));
-                error = hit.and_then(|hit| contact_error(hit, vel, &s.truth(), shapes, tol));
+                error = hit.and_then(|hit| contact_error(hit, vel, &truth, (&a, &b), tol));
                 toi == want.map(|(entry, _)| entry) && got.time() == Some(toi) && error.is_none()
             }
         };
@@ -446,21 +556,22 @@ const FAR: [f64; 5] = [10.0, 100.0, 1e3, 1e4, 1e5];
 /// The other checks draw shapes within a few sizes of each other, so none of their casts starts
 /// far from what it hits: from 1e5 away, two segments' cast entered where they leave, 0.27 late,
 /// and in 3D, a ball's cast against a polyhedron missed it from 1000 away (#162).
-pub fn far<A: Sample, B: Sample, T: Place>(cfg: &Config, n: usize, slack: Slack) -> Outcome {
-    let label = label::<A, B, T, T>("far", cfg);
+pub fn far(pair: &Pair<dyn Casts>, cfg: &Config, n: usize, slack: Slack) -> Outcome {
+    let label = pair.label("far", cfg);
     let mut rng = Rng::from_label(&label);
     let mut out = Outcome::new(label, n);
     let narrow = |p: DVec2| Vec2::new(p.x as f32, p.y as f32);
     for _ in 0..n {
-        let s = Scene::<A, B, T, T>::sample(&mut rng, cfg);
+        let mut s = (pair.draw)(&mut rng, cfg);
         let vel = rng.direction() * rng.range(0.2, 1.0) * cfg.max_speed;
-        let (v, b) = (wide(vel), s.b.at(&s.tb));
-        let (ga, gb) = (s.a.geometry(&s.ta), s.b.geometry(&s.tb));
+        let v = wide(vel);
+        let (ga, gb) = (s.a(), s.b());
         // Where `a`'s origin is as its middle passes `b`'s, and the truth of `a` there, which
         // takes `a` anywhere else by an offset, worked out in `f64`.
-        let through = gb.center() - (ga.center() - s.ta.world(Vec2::ZERO));
-        let middle = s.ta.translated_to(narrow(through));
-        let truth = Truth::new(&s.a.geometry(&middle), &gb);
+        let through = gb.center() - (ga.center() - s.origin());
+        s.move_a_to(narrow(through));
+        let middle = s.origin();
+        let truth = Truth::new(&s.a(), &gb);
         let size = slack.of_size * (ga.reach() + gb.reach());
         let mut cases = 0;
         for far in FAR
@@ -468,16 +579,16 @@ pub fn far<A: Sample, B: Sample, T: Place>(cfg: &Config, n: usize, slack: Slack)
             .filter(|&far| far > 2.0 * (ga.reach() + gb.reach()))
         {
             let allowed = slack.roundings * f64::from(f32::EPSILON) * far + size;
-            let from = s.ta.translated_to(narrow(through - v.normalize() * far));
-            let start = from.world(Vec2::ZERO) - middle.world(Vec2::ZERO);
+            // The scene is `a` where the cast starts from here on, which a failure describes.
+            s.move_a_to(narrow(through - v.normalize() * far));
+            let start = s.origin() - middle;
             // When `a`'s middle passes `b`'s, and how deep it is in `b` then.
             let passes = -start.dot(v) / v.length_squared();
             if truth.depth(start + v * passes) <= 2.0 * allowed {
                 continue;
             }
             cases += 1;
-            let a = s.a.at(&from);
-            let (got, hit) = (a.toi_and_exit(&b, vel), a.cast(&b, vel));
+            let (got, hit) = (s.toi_and_exit(vel), s.cast(vel));
             let depth = |t: f32| truth.depth(start + v * f64::from(t));
             let depths = got.map(|(entry, exit)| (depth(entry), depth(exit)));
             let ok = got.is_some_and(|(entry, exit)| {
@@ -486,11 +597,9 @@ pub fn far<A: Sample, B: Sample, T: Place>(cfg: &Config, n: usize, slack: Slack)
                 && hit.map(|hit| hit.time) == got.map(|(entry, _)| entry);
             if !ok {
                 out.fail(format!(
-                    "{} from {:?}, vel = {vel:?}, {far} away: got {got:?}, cast {hit:?}, \
-                     the shapes {} into each other, of {allowed:.2e}, the middles \
-                     passing at {passes}",
+                    "{}, vel = {vel:?}, {far} away: got {got:?}, cast {hit:?}, the shapes {} \
+                     into each other, of {allowed:.2e}, the middles passing at {passes}",
                     s.describe(),
-                    from.world(Vec2::ZERO),
                     depths.map_or("none".into(), |(e, x)| format!("({e:.2e}, {x:.2e})")),
                 ));
                 break;
