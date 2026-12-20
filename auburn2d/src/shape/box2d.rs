@@ -71,4 +71,6 @@ impl Shape for Box2d {
 
     const BASIC: Flag = Flag(true);
     const SEGMENT: Flag = Flag(false);
+    const CURVED: Flag = Flag(false);
+    const OWN: Flag = Flag(false);
 }

@@ -112,6 +112,36 @@ pub trait Shape {
     #[doc(hidden)]
     const CAPSULE: Flag = Flag(true);
 
+    /// Whether the shape can be curved: `false` for those that never are, as a [`Point`], a
+    /// [`Box3d`], a [`Segment`] and a [`Poly3d`], which every transformation leaves a polytope.
+    /// Any other shape keeps `true`, as its [`primitive`](Self::primitive) can be a [`Ball`] or a
+    /// [`Capsule`], which a transformation can stretch, or none of the built-in shapes.
+    ///
+    /// A cast through the support functions takes its steps at a curve only where a shape can be
+    /// curved with no radius to round it by: one of the game's own, by [`OWN`](Self::OWN), or a
+    /// ball or a capsule that its transformation stretches, by [`Transformation3d::STRETCHES`],
+    /// after an `if` on the three. So rustc leaves the steps out of every other pair's code,
+    /// which never runs them, and a build has a copy of each pair's for every pair of
+    /// transformations it casts it under.
+    ///
+    /// Sealed: its type, `sealed::Flag`, is one a game can't name, so a game's own shapes keep
+    /// the default, which is always right.
+    #[doc(hidden)]
+    const CURVED: Flag = Flag(true);
+
+    /// Whether the shape can be one of the game's own, whose [`primitive`](Self::primitive) is
+    /// [`Primitive::Other`]: `false` for the built-in shapes, a [`Shape3d`] too, which is always
+    /// one of them. Any other shape keeps `true`, a game's enum of shapes too, though it hands
+    /// out a built-in shape every time.
+    ///
+    /// Such a shape can be curved as it is, where a ball or a capsule is only once its
+    /// transformation stretches it: see [`CURVED`](Self::CURVED).
+    ///
+    /// Sealed: its type, `sealed::Flag`, is one a game can't name, so a game's own shapes keep
+    /// the default, which is always right.
+    #[doc(hidden)]
+    const OWN: Flag = Flag(true);
+
     /// This shape where `transformation` puts it: a [`Collider`], which borrows both, and which
     /// every query takes. Each built-in shape has it as a method of its own too.
     fn at<'a, T: Transformation3d>(&'a self, transformation: &'a T) -> Collider<'a, Self, T>

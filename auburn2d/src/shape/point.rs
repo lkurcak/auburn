@@ -36,4 +36,6 @@ impl Shape for Point {
     const BASIC: Flag = Flag(true);
     const BOX: Flag = Flag(false);
     const SEGMENT: Flag = Flag(false);
+    const CURVED: Flag = Flag(false);
+    const OWN: Flag = Flag(false);
 }

@@ -174,4 +174,6 @@ impl Shape for Poly2d {
 
     const BOX: Flag = Flag(false);
     const SEGMENT: Flag = Flag(false);
+    const CURVED: Flag = Flag(false);
+    const OWN: Flag = Flag(false);
 }

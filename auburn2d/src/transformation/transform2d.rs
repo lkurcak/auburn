@@ -42,6 +42,8 @@ impl Default for Transform2d {
 }
 
 impl Transformation2d for Transform2d {
+    const STRETCHES: Flag = Flag(false);
+
     fn apply_to_origin(&self) -> Vec2 {
         self.translation
     }

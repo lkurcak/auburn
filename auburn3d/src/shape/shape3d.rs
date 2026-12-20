@@ -184,6 +184,7 @@ impl Shape for Shape3d {
         }
     }
 
-    // It holds no polyhedron.
+    // It holds no polyhedron, and is always one of the built-in shapes.
     const POLYHEDRON: Flag = Flag(false);
+    const OWN: Flag = Flag(false);
 }

@@ -42,6 +42,8 @@ impl Default for Transform3d {
 }
 
 impl Transformation3d for Transform3d {
+    const STRETCHES: Flag = Flag(false);
+
     fn apply_to_origin(&self) -> Vec3 {
         self.translation
     }

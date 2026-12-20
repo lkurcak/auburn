@@ -57,4 +57,20 @@ pub trait Transformation3d {
     /// it, as it leaves out the other pairs' code by the shapes' `BASIC`.
     #[doc(hidden)]
     const TURNS: Flag = Flag(true);
+
+    /// Whether it can stretch a shape, scaling it by more along one axis than along another:
+    /// `false` only if [`rotation_and_scale`](Self::rotation_and_scale) always gives a rotation
+    /// and a scale, and the scale is the same along every axis, but for its sign, as a `Vec3`'s, a
+    /// [`ScaleTranslate3d`]'s and a [`Transform3d`]'s are. A game's own transformation keeps
+    /// `true`, which is always right: it can't name the constant's type, `sealed::Flag`, to set
+    /// another.
+    ///
+    /// A ball that isn't stretched stays a ball, and a capsule a capsule, each a polytope rounded
+    /// by its radius. Stretched, they are curved with no radius to round them by, as a game's
+    /// own shape can be, and only then does a cast through the support functions take its steps
+    /// at a curve: after an `if` on this constant, and on the shapes' `CURVED` and `OWN`, and
+    /// once it knows the types, rustc leaves the steps out of the code of every pair that can't
+    /// be curved, before LLVM sees them.
+    #[doc(hidden)]
+    const STRETCHES: Flag = Flag(true);
 }
