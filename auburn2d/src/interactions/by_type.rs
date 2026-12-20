@@ -70,7 +70,7 @@ macro_rules! by_types {
 /// if it is none of them.
 macro_rules! by_type {
     ($S:ty, $c:ident, $then:expr) => {
-        if <$S as $crate::shape::Shape>::BASIC.0 {
+        if const { <$S as $crate::shape::Shape>::BASIC.0 } {
             $then
         } else {
             match $c.shape.primitive() {
@@ -128,7 +128,7 @@ macro_rules! by_own_types {
 /// if it is none of them.
 macro_rules! by_own_type {
     ($S:ty, $c:ident, $then:expr) => {
-        if !$crate::interactions::by_type::can_be_any::<$S>() {
+        if const { !$crate::interactions::by_type::can_be_any::<$S>() } {
             $then
         } else {
             match $c.shape.primitive() {

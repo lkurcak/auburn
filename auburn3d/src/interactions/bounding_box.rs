@@ -60,7 +60,7 @@ pub(crate) fn of<S: Shape, T: Transformation3d>(c: &Collider<'_, S, T>) -> (Vec3
 /// by 0, which rustc can't leave out, as it isn't 0 for ∞.
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn place<T: Transformation3d>(at: Vec3, rot: Quat, scale: Vec3, p: Vec3) -> Vec3 {
-    if T::TURNS.0 {
+    if const { T::TURNS.0 } {
         at + rot * (scale * p)
     } else {
         at + scale * p
@@ -93,7 +93,7 @@ fn ball_reach<T: Transformation3d>(radius: f32, rot: Quat, scale: Vec3) -> Vec3 
     if s.x.to_bits() == s.y.to_bits() && s.y.to_bits() == s.z.to_bits() {
         return Vec3::splat(radius * s.x);
     }
-    if !T::TURNS.0 {
+    if !const { T::TURNS.0 } {
         return radius * s;
     }
     // Where the linear part takes x, y and z: its columns.
@@ -111,7 +111,7 @@ fn ball_reach<T: Transformation3d>(radius: f32, rot: Quat, scale: Vec3) -> Vec3 
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn box_reach<T: Transformation3d>(half: Vec3, rot: Quat, scale: Vec3) -> Vec3 {
     let half = half * scale.abs();
-    if !T::TURNS.0 {
+    if !const { T::TURNS.0 } {
         return half;
     }
     let turn = Mat3::from_quat(rot);

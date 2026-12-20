@@ -406,7 +406,7 @@ where
         contact: Contact::After(moved - skin * normal),
     };
     let y = Form::of(b);
-    if S1::BASIC.0 && S2::BASIC.0 {
+    if const { S1::BASIC.0 && S2::BASIC.0 } {
         if let Some(x) = shifted(x, shift)
             && let Some((grown_a, grown_b)) = basic_grown(&x, &y, skin)
             && let Some(touch) = basic_touch(&grown_a, &grown_b, vel)
@@ -509,7 +509,7 @@ fn touching_point<S1: Shape, S2: Shape, T: Transformation2d>(
         Contact::At(point) => {
             // A pair that `grown` takes, cast through support functions, as a capsule against a
             // box turned another way, has a formula for the point.
-            if !(S1::BASIC.0 && S2::BASIC.0)
+            if !const { S1::BASIC.0 && S2::BASIC.0 }
                 && let Some(x) = shifted(x, shift)
                 && let y = Form::of(b)
                 && grown(&x, &y, skin).is_some()
@@ -535,7 +535,7 @@ fn formula_point<S1: Shape, S2: Shape, T: Transformation2d>(
     let Some(x) = shifted(x, shift) else {
         unreachable!("a pair with a formula is of a point, a ball, a box or a capsule");
     };
-    if S1::BASIC.0 && S2::BASIC.0 {
+    if const { S1::BASIC.0 && S2::BASIC.0 } {
         basic_contact_point(&x, &y, moved, normal)
     } else {
         contact_point(&x, &y, moved, normal)
@@ -560,7 +560,7 @@ where
     T2: Transformation2d,
 {
     let y = Form::of(b);
-    if S1::BASIC.0 && S2::BASIC.0 {
+    if const { S1::BASIC.0 && S2::BASIC.0 } {
         if let Some(x) = shifted(x, shift)
             && let Some((grown_a, grown_b)) = basic_grown(&x, &y, skin)
             && let Some(overlaps) = basic_overlaps(&grown_a, &grown_b)

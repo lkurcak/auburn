@@ -13,6 +13,12 @@
 //! shape can be. Set by a game, a wrong one gave the same answers by a slower path, but `BASIC`
 //! on a capsule, which sent its `penetrates` through EPA (#89).
 //!
+//! A query reads one in an inline `const`, as `if const { S::BASIC.0 }`: rustc leaves the other
+//! arm of such an `if` out as it monomorphizes the query, however it builds. Read as
+//! `if S::BASIC.0`, a field of a constant, or by a `const fn` called outside a `const`, rustc
+//! compiles both arms, and LLVM leaves one out only where it optimizes: unoptimized, as CI
+//! builds the randomized suites, each pair's code held the arms it never takes.
+//!
 //! A game's shape implements the support function, and nothing else:
 //!
 //! ```
@@ -89,6 +95,7 @@
 //! [`Shape::CAPSULE`]: crate::shape::Shape::CAPSULE
 //! [`Transformation3d::TURNS`]: crate::transformation::Transformation3d::TURNS
 
-/// Whether a shape or a transformation takes a path, read as `S::BASIC.0` in a query's `if`,
-/// which rustc folds once it knows the types: see [the module](self).
+/// Whether a shape or a transformation takes a path, read in an inline `const`, as
+/// `if const { S::BASIC.0 }`, whose other arm rustc leaves out once it knows the types: see
+/// [the module](self).
 pub struct Flag(pub(crate) bool);

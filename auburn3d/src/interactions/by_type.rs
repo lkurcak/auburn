@@ -56,7 +56,7 @@ macro_rules! by_types {
 /// if it is none of them.
 macro_rules! by_type {
     ($S:ty, $c:ident, $then:expr) => {
-        if <$S as $crate::shape::Shape>::BASIC.0 {
+        if const { <$S as $crate::shape::Shape>::BASIC.0 } {
             $then
         } else {
             match $c.shape.primitive() {
