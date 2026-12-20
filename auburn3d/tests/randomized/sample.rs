@@ -208,8 +208,9 @@ pub fn wide(v: Vec3) -> DVec3 {
     DVec3::new(f64::from(v.x), f64::from(v.y), f64::from(v.z))
 }
 
-/// A transformation the checks can sample and evaluate independently of the library.
-pub trait Place: Transformation3d + Clone + Debug {
+/// A transformation the checks can sample and evaluate independently of the library. It borrows
+/// nothing, so that a scene can go to a check with its types forgotten.
+pub trait Place: Transformation3d + Clone + Debug + 'static {
     const NAME: &'static str;
     fn sample(rng: &mut Rng, cfg: &Config) -> Self;
     /// Where the local origin ends up, computed in f64 from the fields.
@@ -341,8 +342,8 @@ impl Place for bevy::prelude::Transform {
     }
 }
 
-/// A shape the checks can sample and describe exactly.
-pub trait Sample: Shape + Debug + Sized {
+/// A shape the checks can sample and describe exactly. It borrows nothing, as a [`Place`].
+pub trait Sample: Shape + Debug + Sized + 'static {
     const NAME: &'static str;
     fn sample(rng: &mut Rng, cfg: &Config) -> Self;
     fn geometry(&self, place: &impl Place) -> Geometry;

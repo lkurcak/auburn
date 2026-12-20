@@ -19,7 +19,7 @@ mod sample;
 mod truth;
 
 use auburn3d::prelude::*;
-use check::{Hit, Kind, Report, Slack, cases};
+use check::{Kind, Report, Slack, cases};
 use sample::{Config, Pill, Round};
 
 const STATIC_CASES: usize = 1000;
@@ -34,21 +34,12 @@ macro_rules! static_test {
         #[test]
         fn $name() {
             let mut report = Report::default();
-            $( report.push(check::$check::<$A, $B, $T>(&$cfg, cases(STATIC_CASES))); )*
+            $(
+                let pair = check::overlaps::<$A, $B, $T>();
+                report.push(check::$check(&pair, &$cfg, cases(STATIC_CASES)));
+            )*
             report.finish();
         }
-    };
-}
-
-macro_rules! query {
-    (Toi) => {
-        |a, b, v| Hit::Time(a.toi(b, v))
-    };
-    (ToiAndExit) => {
-        |a, b, v| Hit::Span(a.toi_and_exit(b, v), a.toi(b, v))
-    };
-    (Cast) => {
-        |a, b, v| Hit::Contact(a.cast(b, v), a.toi(b, v))
     };
 }
 
@@ -61,7 +52,10 @@ macro_rules! cast_test {
         #[test]
         fn $name() {
             let mut report = Report::default();
-            $( report.push(check::cast::<$A, $B, $TA, $TB>(&$cfg, cases(CAST_CASES), Kind::$kind, query!($kind))); )*
+            $(
+                let pair = check::casts::<$A, $B, $TA, $TB>();
+                report.push(check::cast(&pair, &$cfg, cases(CAST_CASES), Kind::$kind));
+            )*
             report.finish();
         }
     };
@@ -70,7 +64,10 @@ macro_rules! cast_test {
         #[test]
         fn $name() {
             let mut report = Report::default();
-            $( report.push(check::cast_at_rest::<$A, $B, $TA, $TB>(&$cfg, cases(CAST_CASES), Kind::$kind, query!($kind))); )*
+            $(
+                let pair = check::casts::<$A, $B, $TA, $TB>();
+                report.push(check::cast_at_rest(&pair, &$cfg, cases(CAST_CASES), Kind::$kind));
+            )*
             report.finish();
         }
     };
@@ -386,7 +383,10 @@ macro_rules! far_test {
         #[test]
         fn $name() {
             let mut report = Report::default();
-            $( report.push(check::far::<$A, $B, $T>(&$cfg, cases(FAR_CASES), $slack)); )*
+            $(
+                let pair = check::casts::<$A, $B, $T, $T>();
+                report.push(check::far(&pair, &$cfg, cases(FAR_CASES), $slack));
+            )*
             report.finish();
         }
     };
