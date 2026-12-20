@@ -18,14 +18,6 @@
   bisection of a side's normal too, which 3D still needs, by 1 far cast of 295,785 at 1000 times
   and 2 casts at 100: whether 2D keeps what only 3D needs is the same change's to say
   (fourteenth review).
-- The ray cast through the support functions is in a build twice for each pair: `Sweep::entry`,
-  `exit`, `reach_entry` and `reach_exit` each hand on a closure of their own,
-  `|dir| self.support(dir)`, so `first_along`, `Reached::hit` and the `Simplex`'s methods under
-  them have a copy for the entry and one for the exit, 1.57 of the 6.56 million lines of LLVM IR
-  of 2D's randomized suite as CI builds it, and 1.05 of 3D's 4.77 (`tools/ir-lines.py`). Handed
-  one closure, made by one method, they would have one, about half of those lines. Not tried:
-  with two callers of one copy, LLVM may leave `first_along` a call where it inlined it, so time
-  `polyhedra3d` and a game's own pair's casts, and run `diff-loops`.
 - [Performance](backlog/performance.md): GJK, EPA and the casts that have no formula.
 - A game's debug build builds auburn with debug assertions, so without its forced inlining, which
   goes by them (`CLAUDE.md`, Tests): with the game's crate at opt-level 1 and its dependencies at
@@ -249,6 +241,7 @@
 
 ## Done
 
+- A sweep's entry and exit hand the ray cast one closure, so that `first_along`, `Reached::hit` and what they call are in a build once for each pair, where they were twice: the randomized suites' builds are 0.87 times the lines of LLVM IR in 2D and 0.88 in 3D, and take 10 s and 2.0 GB in 2D, where they took 11 s and 2.7 GB, and 7 s and 1.5 GB in 3D, where they took 8 s and 1.8, and in the `randomized` profile 32 s and 35, where they took 51 and 56; a game's binary that casts its own curved shapes is 0.93 times the size; no answer changes, and the casts through the support functions take what they took, 0.89 to 1.06 times, as their loops land
 - Released 0.7.38 on crates.io, which breaks nothing: an unoptimized build, as a game's debug build is, compiles only the arms of each query that a pair's types can take, so the library's part of the randomized suites' builds is 0.67 times the lines of LLVM IR in 2D and 0.65 in 3D; and a cast through the support functions holds its steps at a curve only where the types say that a core can curve, which takes 2.5 to 7% of the code out of five of the benchmarks' binaries; no answer changes, and the benchmarks' loops take what they took, to where their code lands (#206, #207)
 - The randomized suites' builds are 0.41 times the code, by their lines of LLVM IR as CI builds them, and take 11 s and 2.7 GB in 2D, where they took 28 s and 5.4 GB, and 8 s and 1.7 GB in 3D, where they took 20 s and 3.9: every `if` on a hidden constant is on an inline `const`, the only kind whose other arm rustc leaves out itself, where an unoptimized build compiled both (#206); a cast through the support functions has its steps at a curve only where the pair's types say that a core can curve, by `Shape::CURVED` and `OWN` and a transformation's `STRETCHES`, hidden and sealed (#207); and the suites' checks are compiled once, each taking its scenes as a `dyn Overlaps` or a `dyn Casts`, and draw the same cases; no answer changes, and both suites pass whole at 1000 times the cases
 - Released 0.7.37 on crates.io, which breaks nothing: a polygon held in a game's enum takes its own type's path, so in every query it takes 0.95 to 1.10 times its own type's time, where it took up to 1.42; a `Shape2d`'s queries call the same functions as on 0.7.36, and the basic pairs' loops are the same (#204)
@@ -258,4 +251,3 @@
 - Through a `Shape2d` or a game's enum, a segment's or a capsule's pairs take their own types' path, as the basic pairs did: each query hands any pair but two points, balls or boxes to a copy of itself out of line, which hands each shape on as its own type, so at `Vec2` they take 1.1 to 1.7 times their own types' time in the casts, where they took 1.1 to 4.1, and the basic pairs' casts 0.88 to 1.04 of theirs; `enums2d` holds `segments2d`'s pairs too
 - The playground's queries take a segment and a capsule too, beside a point, a ball, a box and a polygon: each to drag, turn, scale, move and copy as a test, with its ends and radius in the side panel and in the page's link, which reads older links as before
 - auburn2d's `bevy-integration` example calls a query: two balls, components placed by bevy's `Transform`s, start out overlapping and step apart along `penetrates`' way out until they part, printing where they are, and then the app exits, where it found no `Transform`, ran once and printed two names
-- Released 0.7.35 on crates.io, which breaks nothing: a game on glam builds auburn with glam alone, without `approx` and `num-traits`, which glam's `approx` feature brought for the tests (#196)

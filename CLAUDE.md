@@ -41,8 +41,8 @@ default branch, so it has to be true there.
   before un-ignoring anything:
   `AUBURN_RANDOMIZED_SCALE=20 cargo test --profile randomized --all-features -- --ignored`.
   The profile is release's with debug assertions on, which turns off the forced inlining
-  below and checks auburn's `debug_assert`s: 2D's suite builds in 51 s at 1.7 GB, and 3D's in
-  56 s at 1.5 GB (#208), where in release 2D's took about 11 minutes and 17 GB when it built
+  below and checks auburn's `debug_assert`s: 2D's suite builds in 32 s at 1.5 GB, and 3D's in
+  35 s at 1.4 GB (#PRNUM), where in release 2D's took about 11 minutes and 17 GB when it built
   in 86 s here (seventh review). They run as fast as in release, and give the same answers,
   since Rust doesn't let inlining change a float's result.
 - auburn forces inlining by `#[cfg_attr(not(debug_assertions), inline(always))]`, never
@@ -51,15 +51,18 @@ default branch, so it has to be true there.
   so each use carried them all: 2D's suite took 31 s and 10.8 GB to compile before capsules,
   and 107 s and 27 GB with them, more than CI's runners have. rustc leaves out the arms behind
   a hidden constant itself since #206, and the inlining hasn't been forced there again. Built
-  as CI builds it, 2D's suite takes 11 s and 2.7 GB now, and 3D's 8 s and 1.7 GB (#208). The
+  as CI builds it, 2D's suite takes 10 s and 2.0 GB now, and 3D's 7 s and 1.5 GB (#PRNUM). The
   benchmarks' profile has no debug assertions, and their code is the same to the byte (#76).
-- A function that is generic over the pair, or its support functions, is in a suite's build once
-  for each pair under each transformation, and as CI builds it each copy is compiled whole,
-  whether the pair ever runs it: the steps at a curve, a copy for every pair, of which few can
-  curve, took 2D's suite from 2.8 GB to 5.0 (#185 to #189), until the pair's types said which
-  (#207). After a change to the casts through the support functions, or to the suites' own
-  checks, `python3 tools/ir-lines.py auburn2d` lists the suite's functions by their lines of
-  LLVM IR and their copies: put what grew in the pull request.
+- A function that is generic over the pair, or its support functions, is in a suite's build once for
+  each pair under each transformation, and as CI builds it each copy is compiled whole, whether the
+  pair ever runs it: the steps at a curve, a copy for every pair, of which few can curve, took 2D's
+  suite from 2.8 GB to 5.0 (#185 to #189), until the pair's types said which (#207). So is it once
+  for each closure it is handed, as a closure is a type of its own where it is written: a sweep's
+  entry and exit each wrote out `|dir| self.support(dir)` for the ray cast, which was then in the
+  build twice for each pair, with `Reached::hit` and what they call, an eighth of each suite, until
+  both took one from `Sweep::supports` (#PRNUM). After a change to the casts through the support
+  functions, or to the suites' own checks, `python3 tools/ir-lines.py auburn2d` lists the suite's
+  functions by their lines of LLVM IR and their copies: put what grew in the pull request.
 - The suites' checks are compiled once (#208): each takes a `check::Pair`, which draws it scenes
   with their types forgotten, a `dyn Overlaps` or a `dyn Casts`, and only those traits' methods
   are compiled for each pair. Generic over the pair, and the casts' over a closure for each
@@ -278,6 +281,9 @@ The ray cast and the casts through the support functions (#154, #177, #183):
   cut: #177 kept `from_span::toi_and_exit` around it to hold ten of the basic pairs' loops where
   they were, and moved, point–box's and box–box's take 0.39 times as long at `Vec2`, their answer
   picked by a `cmov` where it was a branch on whether the path hits (#181).
+- The entry and the exit share one copy of `first_along` and of `Reached::hit`, which LLVM calls
+  out of line, where it inlined a copy of each into each: the casts take what they took, as
+  `reach_entry` and `reach_exit` were a call each with the ray cast inlined (#PRNUM).
 
 Contacts at a curve through the support functions (#185, #187, #189, thirteenth review, #192):
 

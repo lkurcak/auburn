@@ -400,7 +400,7 @@ where
     /// overlap now, or that `a` has left behind, need no exit to tell them apart. Cast from where
     /// the line enters the slab, behind, `toi` took as long as `toi_and_exit`.
     pub(crate) fn entry<C: Cores>(&self) -> Option<RayHit> {
-        let hit = self.reach_entry()?.hit::<C>(|dir| self.support(dir), self.radii, self.dir);
+        let hit = self.reach_entry()?.hit::<C>(self.supports(), self.radii, self.dir);
         Some(self.along(hit))
     }
 
@@ -412,7 +412,7 @@ where
     /// Where `a` stops overlapping `b`, over all of time: `None` if never, or if rounding makes
     /// the ray cast miss a graze.
     pub(crate) fn exit<C: Cores>(&self) -> Option<RayHit> {
-        let hit = self.reach_exit()?.hit::<C>(|dir| self.support(dir), self.radii, -self.dir);
+        let hit = self.reach_exit()?.hit::<C>(self.supports(), self.radii, -self.dir);
         Some(self.along(RayHit { t: -hit.t, ..hit }))
     }
 
@@ -427,21 +427,23 @@ where
         if from > self.hi {
             return None;
         }
-        let support = |dir: Vec2| self.support(dir);
         let extent = self.hi - self.lo;
-        first_along(support, self.back, self.radii, self.dir, from, self.hi, extent)
+        first_along(self.supports(), self.back, self.radii, self.dir, from, self.hi, extent)
     }
 
     /// Where the ray of [`exit`](Self::exit), along `-dir`, reaches the set, from `start`.
     fn reach_exit(&self) -> Option<Reached> {
-        let support = |dir: Vec2| self.support(dir);
         let (dir, extent) = (-self.dir, self.hi - self.lo);
-        first_along(support, self.front, self.radii, dir, -self.hi, -self.lo, extent)
+        first_along(self.supports(), self.front, self.radii, dir, -self.hi, -self.lo, extent)
     }
 
-    /// The set's support point along `dir`, from `start`.
-    fn support(&self, dir: Vec2) -> Point {
-        Point::of(&self.support_a, &self.support_b, dir).from(self.start)
+    /// The set's support function, from `start`, for every ray cast of the sweep, by its entry
+    /// and its exit: one closure, of one type, so that a build has one copy of the ray cast and
+    /// of the steps after it for each pair. A closure of each caller's own, as they were, had a
+    /// copy of [`first_along`] and of [`Reached::hit`], and of what they call, for each: an eighth
+    /// of the randomized suites' builds, by their lines of LLVM IR.
+    fn supports(&self) -> impl Fn(Vec2) -> Point {
+        move |dir| Point::of(&self.support_a, &self.support_b, dir).from(self.start)
     }
 
     /// `hit`, which is from `start`, from where `a` is now.
