@@ -84,6 +84,14 @@ default branch, so it has to be true there.
   loop's assembly with the baseline's. If it is the same, the change is where it landed: built with
   every function aligned to 64 bytes, by `-C llvm-args=-align-all-functions=6`, both take the same
   time (#165).
+- A longer loop moves with where its code lands too, and aligning the functions doesn't settle
+  it: two hulls held in a game's enum, 220 to 450 ns, took 5 to 7% longer in one build than in the
+  next, whose functions for them were the same instruction for instruction, and their `cast` 4%
+  longer in one of two builds that were the same with every function aligned (#206, #207). The
+  loops a change never touched spread as wide, 0.96 to 1.05 over `polyhedra3d`'s. So before
+  reading a change of that size, time a build beside it whose code for the loop is the same,
+  and compare the functions in the binaries that were timed, not `diff-loops`' build: `objdump
+  -d` from each symbol to the next, with the addresses left out.
 - The pairs come in an order drawn as the loop goes, which never comes round again (`Order` in
   `benches/common.rs`), so that a branch on them costs what it would in a game: taken in turn, the
   branch predictor learned which pairs hit (#70, #71). So a query slower than the formula branches
