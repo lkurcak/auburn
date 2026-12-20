@@ -184,7 +184,7 @@ Transformations that never turn, by type (#83, #84):
 - 3D's contact point of two turned boxes stays a call, and their `collides` `#[inline]`: forced, it
   made ball–box `collides` store its forms and read them back.
 
-The pairs held in an enum (#94, #115, #200):
+The pairs held in an enum (#94, #115, #200, #204):
 
 - Each query hands two points, balls or boxes that an enum hands out by `primitive` to itself
   first, as colliders of their own types, by `by_types!`, behind an `if` in an inline `const`
@@ -193,10 +193,16 @@ The pairs held in an enum (#94, #115, #200):
   `toi_others` and its kin, so that the basic pairs' loops don't hold every pair's code.
   `collides_others` inlined for those shapes alone moved ten of the basic pairs' loops.
 - In 2D, every pair of which either shape can be any, by `by_type::either_can_be_any`, goes there,
-  and the copy hands a point, a ball, a box, a segment or a capsule to its own types' path, by
-  `by_own_types!`: by their forms, a segment's or a capsule's pairs held in `Shape2d`s took up to
-  4.1 times their own types' time in the casts, and 10 in `penetrates`. The casts take a box and
-  a segment along an axis first, inline: through the call, `toi_and_exit` took 1.7 times as long.
+  and the copy hands each built-in shape to its own types' path, by `by_own_types!`: by their
+  forms, a segment's or a capsule's pairs held in `Shape2d`s took up to 4.1 times their own types'
+  time in the casts, and 10 in `penetrates`, and a polygon's held in a game's enum up to 1.4
+  under a `Transform2d`, as the copy found its form twice. A `Shape2d` holds no polygon, and LLVM
+  leaves its arm out of a `Shape2d`'s copies. The casts take a box and a segment along an axis
+  first, inline: through the call, `toi_and_exit` took 1.7 times as long.
+- There, `Form::upright_boxes` finds no polygon's form, as a polygon's under a turn collects its
+  vertices, which the copy then collects again. It asks whether the shape is a polygon, not
+  whether it is a box: asked so, a `Shape2d`'s point–box `cast` under a `Transform2d` took 1.04
+  times as long, with 137 more spills in the loop.
 - A type can be any shape, by `by_type::can_be_any`, where it keeps both `BOX` and `SEGMENT`:
   each built-in shape's type gives up one, and has to, as `by_own_type!` would hand one that kept
   both to itself for ever. So a new hidden constant needn't join the test, in 3D either, where a

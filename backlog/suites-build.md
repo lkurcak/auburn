@@ -54,6 +54,10 @@ under one name (`python3 tools/ir-lines.py auburn2d`):
 | the copies out of line for a `Shape2d`'s other pairs (#200) | | 0.60 | | |
 | the rest: the queries, GJK, EPA and `core`'s | 4.50 | 5.44 | 3.83 | 4.77 |
 
+#204 added a polygon held in a game's enum to 2D's suite, against every shape both ways, under
+`Vec2` and `Transform2d` only, 1.04 million lines, and the polygon's arm in the copies out of line
+0.33 more: 15.99 million, with 964 copies of `align`.
+
 The steps at a curve are `Reached::hit`, which was all of them on 0.7.28, `Simplex::align`,
 `by_shapes`, `fresh`, `toward`, `face`, `miss` and `refresh`, and `out_along`, with their closures
 and the copies of `core`'s adaptors made for those, counted by whether a function's name or its

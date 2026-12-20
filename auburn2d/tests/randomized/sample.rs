@@ -500,6 +500,48 @@ impl Sample for Shape2d {
     }
 }
 
+/// A game's own enum of the shapes, polygons too, as `Shape2d`'s second example: it hands out each
+/// one's `primitive`, so that its queries take each shape it holds by that shape's own type.
+#[derive(Debug)]
+pub enum Hitbox {
+    Shape(Shape2d),
+    Poly(Poly2d),
+}
+
+impl Shape for Hitbox {
+    fn support(&self, dir: Vec2) -> Vec2 {
+        match self {
+            Hitbox::Shape(shape) => shape.support(dir),
+            Hitbox::Poly(poly) => poly.support(dir),
+        }
+    }
+
+    fn primitive(&self) -> auburn2d::shape::Primitive<'_> {
+        match self {
+            Hitbox::Shape(shape) => shape.primitive(),
+            Hitbox::Poly(poly) => poly.primitive(),
+        }
+    }
+}
+
+impl Sample for Hitbox {
+    const NAME: &'static str = "Hitbox";
+    /// A polygon half the time, as the `Shape2d` it holds has its own tests.
+    fn sample(rng: &mut Rng, cfg: &Config) -> Self {
+        if rng.chance(0.5) {
+            Hitbox::Poly(Poly2d::sample(rng, cfg))
+        } else {
+            Hitbox::Shape(Shape2d::sample(rng, cfg))
+        }
+    }
+    fn geometry(&self, place: &impl Place) -> Geometry {
+        match self {
+            Hitbox::Shape(s) => s.geometry(place),
+            Hitbox::Poly(s) => s.geometry(place),
+        }
+    }
+}
+
 /// A nonzero velocity for a shape at `from`, often roughly toward a shape at `to`, sometimes
 /// along an axis.
 pub fn velocity(rng: &mut Rng, cfg: &Config, from: Vec2, to: Vec2) -> Vec2 {

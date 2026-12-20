@@ -14,7 +14,9 @@ positions and turned by a `Transform2d`/`Transform3d`.
   `/Shape2d` and `/Shape3d` before the implementation's. A pair held so takes its own types'
   formulas, after a match on what each shape is, so it should take little longer than in
   `queries2d` and `queries3d`. `enums2d` holds `segments2d`'s pairs too, as a platformer holds
-  its character and its level.
+  its character and its level, and a polygon's, a ball against a ramp and two hulls, held in a
+  game's own enum of a `Shape2d` and a `Poly2d`, `Shape2d`'s second example's `Hitbox`, beside the
+  same pairs by their own types: their ids end in `/Hitbox`, or in neither.
 - `polyhedra3d` times a polyhedron, `Poly3d`, against what moves against a level's ramps and
   rocks: a point, a ball, a box and an upright capsule, and another of its kind. It has no
   formula: a game's would be the separating axis test, which auburn takes for a point and a box
@@ -56,6 +58,9 @@ or one move.
   costs about 0.2 ns of each time. In 2D, a point is in the other shape in about one pair in
   eight, and two balls or boxes overlap in about two in five; in 3D, in one in thirty to sixty,
   and one in six to one in four. From a quarter to two thirds of the casts hit.
+- **Polygons** are the same bodies, each of its body's half size: a ramp, the triangle under its
+  body's diagonal, rising along +x of its frame, and a hull, a pentagon on the ellipse in its body's
+  box, its first corner at the top.
 - **Polyhedra** are the same bodies too, of two kinds, each of its body's half size: a ramp, a
   wedge that rises along +x of its frame, with 6 vertices and 5 faces, three of them
   rectangles, and a rock, the hull of 20 points drawn for each body, in directions drawn for
@@ -88,8 +93,8 @@ or one move.
 - **auburn** through its public API, as a game calls it: `a.at(&pos).collides(&b.at(&pos))`.
 - **parry** 0.31 through its public query functions: `intersection_test`, `contact`, and
   `cast_shapes` for `toi` and `cast`, or a point query and a ray cast for a point, as parry
-  has no point shape, and its `Segment`, `Capsule` and `ConvexPolyhedron`, the hull of the
-  same points. It has no exit, so its `toi_and_exit` is
+  has no point shape, and its `Segment`, `Capsule`, `ConvexPolygon` and `ConvexPolyhedron`, the
+  hull of the same points. It has no exit, so its `toi_and_exit` is
   two casts: the second one back
   from where the moving shape is past the other one. They choose the algorithm at run time
   from the shapes, as they would in a game. Every answer is turned into auburn's terms, which

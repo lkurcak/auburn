@@ -104,8 +104,8 @@ where
 
 /// [`toi_and_exit`] of a pair of which either shape can be any shape, as a [`Shape2d`] can, out of
 /// line, but two points, balls or boxes, and a box and a segment along x or along y: each
-/// point, ball, box, segment or capsule by its own types' path, and any other shape by
-/// [`toi_and_exit_by_forms`]. See [`by_type`].
+/// built-in shape by its own types' path, and any other shape by [`toi_and_exit_by_forms`]. See
+/// [`by_type`].
 ///
 /// [`Shape2d`]: crate::shape::Shape2d
 #[inline(never)]
@@ -229,8 +229,8 @@ where
 
 /// [`toi`] of a pair of which either shape can be any shape, as a [`Shape2d`] can, out of
 /// line, but two points, balls or boxes, and a box and a segment along x or along y: each
-/// point, ball, box, segment or capsule by its own types' path, and any other shape by
-/// [`toi_by_forms`]. See [`by_type`].
+/// built-in shape by its own types' path, and any other shape by [`toi_by_forms`]. See
+/// [`by_type`].
 ///
 /// [`Shape2d`]: crate::shape::Shape2d
 #[inline(never)]
@@ -395,8 +395,8 @@ where
 
 /// [`hit`] of a pair of which either shape can be any shape, as a [`Shape2d`] can, out of
 /// line, but two points, balls or boxes, and a box and a segment along x or along y: each
-/// point, ball, box, segment or capsule by its own types' path, and any other shape by
-/// [`hit_by_forms`]. See [`by_type`].
+/// built-in shape by its own types' path, and any other shape by [`hit_by_forms`]. See
+/// [`by_type`].
 ///
 /// [`Shape2d`]: crate::shape::Shape2d
 #[inline(never)]
@@ -1525,6 +1525,12 @@ impl<'a> Form<'a> {
     /// first, it made a turned box's `collides` against a segment take 32.2 ns instead of 29.7.
     /// It matches the forms by reference: by value, the loop of `toi` built the box's center
     /// through the stack, and read it back with a load wider than the stores that wrote it.
+    ///
+    /// It finds no polygon's form, which under a turn collects its vertices, as a polygon held in
+    /// a game's enum goes on to a copy of the cast that finds its form again: finding it here too,
+    /// two hulls' `toi_and_exit` under a `Transform2d` took 1.10 times as long. It asks whether the shape is
+    /// a polygon, not whether it is a box: asked so, a `Shape2d`'s point–box `cast` under a
+    /// `Transform2d` took 1.04 times as long, with 137 more spills in the loop.
     #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn upright_boxes<'b, S1, S2, T1, T2>(
         a: &Collider<'a, S1, T1>,
@@ -1537,6 +1543,7 @@ impl<'a> Form<'a> {
         T2: Transformation2d,
     {
         if S1::BOX.0
+            && !matches!(a.shape.primitive(), Primitive::Poly2d(_))
             && let Form::Rect(r) = &Form::of(a)
             && r.rot == Rotation2d::IDENTITY
         {
@@ -1546,6 +1553,7 @@ impl<'a> Form<'a> {
             };
         }
         if S2::BOX.0
+            && !matches!(b.shape.primitive(), Primitive::Poly2d(_))
             && let Form::Rect(r) = &Form::of(b)
             && r.rot == Rotation2d::IDENTITY
         {

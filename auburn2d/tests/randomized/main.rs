@@ -20,7 +20,7 @@ mod truth;
 
 use auburn2d::prelude::*;
 use check::{Hit, Kind, Report, Slack, cases};
-use sample::{Config, Pill, Round};
+use sample::{Config, Hitbox, Pill, Round};
 
 const STATIC_CASES: usize = 1000;
 const CAST_CASES: usize = 300;
@@ -183,8 +183,53 @@ macro_rules! own_cast_tests {
     };
 }
 
+/// `held_pairs!(test!(args,))` is `test!(args, [A-B, ...])` with a game's own enum of a `Shape2d`
+/// and a polygon, [`Hitbox`], as `a` against every shape the checks sample and itself, and as `b`
+/// against each: its queries take each shape it holds by that shape's own type, a polygon too.
+macro_rules! held_pairs {
+    ($test:ident!($($args:tt)*)) => {
+        $test!($($args)* [
+            Hitbox-Point, Hitbox-Ball, Hitbox-Box2d, Hitbox-Poly2d, Hitbox-Segment, Hitbox-Capsule,
+            Hitbox-Shape2d, Hitbox-Hitbox, Point-Hitbox, Ball-Hitbox, Box2d-Hitbox, Poly2d-Hitbox,
+            Segment-Hitbox, Capsule-Hitbox, Shape2d-Hitbox
+        ]);
+    };
+}
+
+/// `held_static_pairs!(test!(args,))` is [`held_pairs`] with [`Hitbox`] as `a` alone, as
+/// `collides` and `penetrates` are checked both ways, and a game's own ball, [`Round`], which the
+/// enum hands to neither shape's own type, both ways: the casts take the same hand-off.
+macro_rules! held_static_pairs {
+    ($test:ident!($($args:tt)*)) => {
+        $test!($($args)* [
+            Hitbox-Point, Hitbox-Ball, Hitbox-Box2d, Hitbox-Poly2d, Hitbox-Segment, Hitbox-Capsule,
+            Hitbox-Shape2d, Hitbox-Hitbox, Hitbox-Round
+        ]);
+    };
+}
+
+/// `held_tests!(check)` checks `check` on [`held_static_pairs`], and `held_tests!(cast Kind)` the
+/// cast `Kind` on [`held_pairs`], under fewer transformations than the other pairs: the enum hands
+/// each shape on as it is, whatever the transformation, to its own type's path, which the other
+/// pairs' tests take under the rest. Each test of a pair under a transformation is the pair's code
+/// compiled again (`CLAUDE.md`, Tests).
+macro_rules! held_tests {
+    ($check:ident) => {
+        held_static_pairs!(static_test!(held_vec2: $check @ Vec2, Config::BASE,));
+        held_static_pairs!(static_test!(held_transform2d: $check @ Transform2d, Config::BASE,));
+    };
+    (cast $kind:ident) => {
+        held_pairs!(cast_test!(held_vec2: $kind @ Vec2, Config::BASE,));
+        held_pairs!(cast_test!(held_transform2d: $kind @ Transform2d, Config::BASE,));
+        held_pairs!(cast_test!(
+            held_transform2d_at_rest: $kind at rest @ Transform2d, Config::RIGID,
+        ));
+    };
+}
+
 mod collides {
     use super::*;
+    held_tests!(collides);
     own_pairs!(static_test!(own_vec2: collides @ Vec2, Config::BASE,));
     own_pairs!(static_test!(own_transform2d: collides @ Transform2d, Config::BASE,));
     static_test!(
@@ -293,6 +338,7 @@ mod collides {
 
 mod penetrates {
     use super::*;
+    held_tests!(penetrates);
     own_pairs!(static_test!(own_vec2: penetrates @ Vec2, Config::BASE,));
     own_pairs!(static_test!(own_transform2d: penetrates @ Transform2d, Config::BASE,));
     static_test!(
@@ -403,18 +449,21 @@ mod toi {
     use super::*;
     cast_tests!(Toi);
     own_cast_tests!(Toi, own_pairs);
+    held_tests!(cast Toi);
 }
 
 mod toi_and_exit {
     use super::*;
     cast_tests!(ToiAndExit);
     own_cast_tests!(ToiAndExit, own_pairs);
+    held_tests!(cast ToiAndExit);
 }
 
 mod cast {
     use super::*;
     cast_tests!(Cast);
     own_cast_tests!(Cast, own_pairs);
+    held_tests!(cast Cast);
 }
 
 /// `far_test!(name @ T, config, slack, [A-B, ...])` runs `check::far` on each pair, with both
@@ -459,6 +508,8 @@ mod far {
     far_pairs!(far_test!(transform2d @ Transform2d, Config::BASE, Slack::EXACT,));
     own_pairs!(far_test!(own_vec2 @ Vec2, Config::BASE, Slack::EXACT,));
     own_pairs!(far_test!(own_transform2d @ Transform2d, Config::BASE, Slack::EXACT,));
+    held_pairs!(far_test!(held_vec2 @ Vec2, Config::BASE, Slack::EXACT,));
+    held_pairs!(far_test!(held_transform2d @ Transform2d, Config::BASE, Slack::EXACT,));
 }
 
 /// `bounding_box_test!(name @ T, config)` checks the bounding box of every shape the checks
@@ -477,6 +528,7 @@ macro_rules! bounding_box_test {
             report.push(check::bounding_box::<Segment, $T>(&$cfg, n));
             report.push(check::bounding_box::<Capsule, $T>(&$cfg, n));
             report.push(check::bounding_box::<Shape2d, $T>(&$cfg, n));
+            report.push(check::bounding_box::<Hitbox, $T>(&$cfg, n));
             report.finish();
         }
     };

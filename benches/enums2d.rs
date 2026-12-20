@@ -9,6 +9,14 @@
 //! Its id says which: `2d/<query>/<moving shape>-<other shape>/<transformation>/Shape2d/
 //! <implementation>`, the shapes being the variants, and the transformation a `Vec2` position or
 //! a turned `Transform2d`.
+//!
+//! A game with polygons and other shapes in one enum makes its own, as `Shape2d` has no polygon:
+//! a ball against a ramp, and two hulls, held in the enum of `Shape2d`'s second example,
+//! `Hitbox`, are timed beside the same pairs by their own types, whose times they are to match:
+//! `2d/<query>/<ball-ramp|hull-hull>/<transformation>/Hitbox/<implementation>`, and the same
+//! without `/Hitbox`. There is no formula: a game's would be the separating axis test, as
+//! auburn's is. The pairs' `b` and a hull's `a` are a polygon of its body's half size, as
+//! `polyhedra3d`'s are, so `diff-loops.py` names their loops by the type, `poly`.
 
 mod common;
 #[allow(dead_code)] // The basic pairs' formulas, of which segments' pairs take some.
@@ -22,7 +30,8 @@ use auburn2d::prelude::*;
 use criterion::{Criterion, criterion_group, criterion_main};
 
 use common::formula;
-use pairs2d::{Kind, Moving, Overlap, pairs, parry, queries, reshaped};
+use formula2d::Body;
+use pairs2d::{Kind, Moving, Overlap, Pair, Queries, auburn, pairs, parry, queries, reshaped};
 
 /// The pairs as `Shape2d`s.
 mod in_shape2d {
@@ -122,6 +131,206 @@ mod in_shape2d {
                 .toi_and_exit(&self.b.at(&self.at_b), self.vel)
         }
     }
+}
+
+/// The pairs held in a game's own enum of a `Shape2d` and a polygon, as `Shape2d`'s second example
+/// is.
+mod in_hitbox {
+    use std::marker::PhantomData;
+
+    use auburn2d::Vec2;
+    use auburn2d::prelude::*;
+    use auburn2d::shape::Primitive;
+
+    use crate::formula2d::Body;
+    use crate::pairs2d::auburn::Place;
+    use crate::pairs2d::{Pair, Queries};
+
+    /// `Shape2d`'s second example: two arms in each of `Shape`'s functions.
+    pub enum Hitbox {
+        Shape(Shape2d),
+        Poly(Poly2d),
+    }
+
+    impl Shape for Hitbox {
+        fn support(&self, dir: Vec2) -> Vec2 {
+            match self {
+                Hitbox::Shape(shape) => shape.support(dir),
+                Hitbox::Poly(poly) => poly.support(dir),
+            }
+        }
+
+        fn primitive(&self) -> Primitive<'_> {
+            match self {
+                Hitbox::Shape(shape) => shape.primitive(),
+                Hitbox::Poly(poly) => poly.primitive(),
+            }
+        }
+    }
+
+    impl From<Ball> for Hitbox {
+        fn from(ball: Ball) -> Self {
+            Hitbox::Shape(Shape2d::Ball(ball))
+        }
+    }
+
+    impl From<Poly2d> for Hitbox {
+        fn from(poly: Poly2d) -> Self {
+            Hitbox::Poly(poly)
+        }
+    }
+
+    /// A pair held in `Hitbox`es, of an `A` and a `B`, which its type names for the benchmark's
+    /// id.
+    pub struct Of<A, B, T> {
+        a: Hitbox,
+        at_a: T,
+        b: Hitbox,
+        at_b: T,
+        vel: Vec2,
+        shapes: PhantomData<(A, B)>,
+    }
+
+    /// The pairs, with the shapes that `make_a` and `make_b` make of their bodies, held.
+    pub fn of_shapes<A: Into<Hitbox>, B: Into<Hitbox>, T: Place>(
+        pairs: &[Pair],
+        make_a: impl Fn(&Body) -> A,
+        make_b: impl Fn(&Body) -> B,
+    ) -> Vec<Of<A, B, T>> {
+        pairs
+            .iter()
+            .map(|pair| Of {
+                a: make_a(&pair.a).into(),
+                at_a: T::place(&pair.a),
+                b: make_b(&pair.b).into(),
+                at_b: T::place(&pair.b),
+                vel: pair.vel,
+                shapes: PhantomData,
+            })
+            .collect()
+    }
+
+    impl<A, B, T: Transformation2d> Queries for Of<A, B, T> {
+        #[inline(always)]
+        fn collides(&self) -> bool {
+            self.a.at(&self.at_a).collides(&self.b.at(&self.at_b))
+        }
+
+        #[inline(always)]
+        fn penetrates(&self) -> Option<Vec2> {
+            self.a.at(&self.at_a).penetrates(&self.b.at(&self.at_b))
+        }
+
+        #[inline(always)]
+        fn toi(&self) -> Option<f32> {
+            self.a.at(&self.at_a).toi(&self.b.at(&self.at_b), self.vel)
+        }
+
+        #[inline(always)]
+        fn cast(&self) -> Option<CastHit> {
+            self.a.at(&self.at_a).cast(&self.b.at(&self.at_b), self.vel)
+        }
+
+        #[inline(always)]
+        fn toi_and_exit(&self) -> Option<(f32, f32)> {
+            self.a
+                .at(&self.at_a)
+                .toi_and_exit(&self.b.at(&self.at_b), self.vel)
+        }
+    }
+}
+
+/// A kind of polygon, made of a body's half size.
+#[derive(Clone, Copy)]
+enum Polygon {
+    /// The triangle that fills the body's box below the diagonal from its bottom at -x to its top
+    /// at +x: a ramp rising along +x.
+    Ramp,
+    /// A pentagon in the body's box, its corners a fifth of a turn apart on the ellipse in it, the
+    /// first at its top: a hull.
+    Hull,
+}
+
+impl Polygon {
+    /// Its vertices, counterclockwise, in its body's frame.
+    fn points(self, body: &Body) -> Vec<Vec2> {
+        let h = body.half_size;
+        match self {
+            Polygon::Ramp => vec![Vec2::new(-h.x, -h.y), Vec2::new(h.x, -h.y), h],
+            Polygon::Hull => Poly2d::regular(5, 1.0)
+                .points
+                .iter()
+                .map(|&p| p * h)
+                .collect(),
+        }
+    }
+
+    fn auburn(self) -> impl Fn(&Body) -> Poly2d {
+        move |body: &Body| Poly2d::new(self.points(body))
+    }
+
+    fn parry(self) -> impl Fn(&Body) -> parry2d::shape::ConvexPolygon {
+        move |body: &Body| {
+            let points: Vec<_> = self
+                .points(body)
+                .iter()
+                .map(|p| parry2d::math::Vector::new(p.x, p.y))
+                .collect();
+            parry2d::shape::ConvexPolygon::from_convex_hull(&points).expect("a polygon of area")
+        }
+    }
+}
+
+/// The five queries of one kind of pair, with no formula.
+fn without_formula(
+    c: &mut Criterion,
+    id: &str,
+    pairs: &[Pair],
+    auburn: &[impl Queries],
+    parry: &[impl Queries],
+) {
+    queries(
+        c,
+        id,
+        pairs,
+        auburn,
+        parry,
+        None::<Overlap<bool>>,
+        None::<Overlap<Option<Vec2>>>,
+        None::<Moving<Option<f32>>>,
+        None::<Moving<Option<CastHit>>>,
+        None::<Moving<Option<(f32, f32)>>>,
+    );
+}
+
+/// A ball against a ramp, and two hulls, under `T`: held in `Hitbox`es, and by their own types.
+fn polygons<T: auburn::Place + Transformation2d>(c: &mut Criterion, turned: bool, at: &str) {
+    use auburn::Make as _;
+    use parry::Make as _;
+    use parry2d::shape::Ball as ParryBall;
+    let pairs = &pairs(turned);
+    let (ramp, parry_ramp) = (&Polygon::Ramp.auburn(), &Polygon::Ramp.parry());
+    let (hull, parry_hull) = (&Polygon::Hull.auburn(), &Polygon::Hull.parry());
+
+    let id = format!("ball-ramp/{at}");
+    let parry = &parry::of_shapes(pairs, ParryBall::make, parry_ramp);
+    let held = &in_hitbox::of_shapes::<_, _, T>(pairs, Ball::make, ramp);
+    without_formula(c, &format!("{id}/Hitbox"), pairs, held, parry);
+    let own = &auburn::of_shapes::<_, _, T>(pairs, Ball::make, ramp);
+    without_formula(c, &id, pairs, own, parry);
+
+    let id = format!("hull-hull/{at}");
+    let parry = &parry::of_shapes(pairs, parry_hull, parry_hull);
+    let held = &in_hitbox::of_shapes::<_, _, T>(pairs, hull, hull);
+    without_formula(c, &format!("{id}/Hitbox"), pairs, held, parry);
+    let own = &auburn::of_shapes::<_, _, T>(pairs, hull, hull);
+    without_formula(c, &id, pairs, own, parry);
+}
+
+/// Polygons at `Vec2` positions, which don't turn, and turned by a `Transform2d`.
+fn held_polygons(c: &mut Criterion) {
+    polygons::<Vec2>(c, false, "Vec2");
+    polygons::<Transform2d>(c, true, "Transform2d");
 }
 
 /// Shapes at `Vec2` positions, which don't turn.
@@ -457,6 +666,6 @@ fn turned(c: &mut Criterion) {
 criterion_group! {
     name = benches;
     config = common::criterion();
-    targets = at_positions, turned
+    targets = at_positions, turned, held_polygons
 }
 criterion_main!(benches);
