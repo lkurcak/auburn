@@ -41,24 +41,33 @@ default branch, so it has to be true there.
   before un-ignoring anything:
   `AUBURN_RANDOMIZED_SCALE=20 cargo test --profile randomized --all-features -- --ignored`.
   The profile is release's with debug assertions on, which turns off the forced inlining
-  below and checks auburn's `debug_assert`s: each suite builds in 145 s, 2D's at 2.9 GB and
-  3D's at 2.6 GB (fourteenth review), where in release 2D's took about 11 minutes and 17 GB
-  when it built in 86 s here (seventh review). They run as fast as in release, and give the
-  same answers, since Rust doesn't let inlining change a float's result.
+  below and checks auburn's `debug_assert`s: 2D's suite builds in 51 s at 1.7 GB, and 3D's in
+  56 s at 1.5 GB (#208), where in release 2D's took about 11 minutes and 17 GB when it built
+  in 86 s here (seventh review). They run as fast as in release, and give the same answers,
+  since Rust doesn't let inlining change a float's result.
 - auburn forces inlining by `#[cfg_attr(not(debug_assertions), inline(always))]`, never
   `#[inline(always)]` alone. The randomized suites use each query for every pair under every
-  transformation, and in an unoptimized build nothing folds away the arms a pair never takes,
-  so each use carried them all. 2D's suite took 31 s and 10.8 GB to compile before capsules,
-  and 107 s and 27 GB with them, more than CI's runners have: built as CI builds it, it takes
-  26 s and 5.3 GB now, and 3D's 20 s and 4.0 GB (fourteenth review). The benchmarks' profile
-  has no debug assertions, and their code is the same to the byte (#76).
+  transformation, and in an unoptimized build nothing folded away the arms a pair never takes,
+  so each use carried them all: 2D's suite took 31 s and 10.8 GB to compile before capsules,
+  and 107 s and 27 GB with them, more than CI's runners have. rustc leaves out the arms behind
+  a hidden constant itself since #206, and the inlining hasn't been forced there again. Built
+  as CI builds it, 2D's suite takes 11 s and 2.7 GB now, and 3D's 8 s and 1.7 GB (#208). The
+  benchmarks' profile has no debug assertions, and their code is the same to the byte (#76).
 - A function that is generic over the pair, or its support functions, is in a suite's build once
   for each pair under each transformation, and as CI builds it each copy is compiled whole,
-  whether the pair ever runs it: the steps at a curve took 2D's suite from 2.8 GB to 5.0 (#185
-  to #189), a copy for every pair, of which few can curve. After a change to the casts through
-  the support functions, or to the suites' own checks, `python3 tools/ir-lines.py auburn2d`
-  lists the suite's functions by their lines of LLVM IR and their copies: put what grew in the
-  pull request.
+  whether the pair ever runs it: the steps at a curve, a copy for every pair, of which few can
+  curve, took 2D's suite from 2.8 GB to 5.0 (#185 to #189), until the pair's types said which
+  (#207). After a change to the casts through the support functions, or to the suites' own
+  checks, `python3 tools/ir-lines.py auburn2d` lists the suite's functions by their lines of
+  LLVM IR and their copies: put what grew in the pull request.
+- The suites' checks are compiled once (#208): each takes a `check::Pair`, which draws it scenes
+  with their types forgotten, a `dyn Overlaps` or a `dyn Casts`, and only those traits' methods
+  are compiled for each pair. Generic over the pair, and the casts' over a closure for each
+  test, they were a third of each suite. A trait for each kind of query, as every method of a
+  trait is compiled for a pair, called or not: in one, every pair of the casts' checks had
+  `collides` and `penetrates` too, both ways round. A change to the checks has to draw the same
+  cases: print each `Outcome`'s counts in `Report::push`, before it and after, at 20 times the
+  cases, and compare.
 
 ## Benchmarks
 
