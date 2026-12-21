@@ -57,8 +57,13 @@ const OUT_HALVINGS: usize = 8;
 const TILT: f32 = 1e-4;
 const MAX_TILT: f32 = 4e-4;
 /// How far, in radians, the normal where `a` leaves can turn from the way out along which it
-/// does, for [`out_along`] to stop: a few roundings of a unit vector.
-const OUT_TOLERANCE: f32 = 4.0 * f32::EPSILON;
+/// does, for [`out_along`] to stop: a tenth of the slack the randomized suites hold a contact
+/// to, of the shapes' size, as 3D's notes say. At a few roundings of a unit vector, as it was,
+/// two of a game's own balls took 43 tries of a way out in 3D, where they take 11.
+const OUT_TOLERANCE: f32 = 1e-4;
+/// How far apart, as a fraction of it, [`out_along`] takes two ways out to reach as far: a few
+/// roundings of the reach.
+const REACH_ROUNDING: f32 = 4.0 * f32::EPSILON;
 /// The most Newton steps [`Simplex::align`] takes.
 const ALIGN_STEPS: usize = 6;
 /// How far, in radians, [`Simplex::align`] tilts the normal either way to measure how fast the
@@ -221,8 +226,9 @@ where
 /// the radius of curvature, and the point where `a` leaves along it off by the depth times that.
 /// The shortest way out is the one along which the set reaches least, where the set's normal
 /// where `a` leaves is the way out, so the way out is moved, up to [`OUT_STEPS`] times, by
-/// Newton's method on how far that normal turns from it, and kept only where the set reaches
-/// less far along it, or as far within a rounding and the normal turns less. The normal is the
+/// Newton's method on how far that normal turns from it, until it turns by [`OUT_TOLERANCE`] at
+/// most, and kept only where the set reaches less far along it, or as far within a rounding and
+/// the normal turns less. The normal is the
 /// way out, and the point where `a` leaves along it.
 ///
 /// `support_a` and `support_b` are as for [`rounded_shape_cast`].
@@ -253,7 +259,7 @@ where
     let turned = |dir: Vec2, hit: RayHit| (hit.normal - dir).length_squared();
     let mut best = (reach(dir), turned(dir, hit), dir, hit);
     let better = |reach: f32, turned: f32, best: &(f32, f32, Vec2, RayHit)| {
-        let rounding = OUT_TOLERANCE * best.0.abs() + radii.rounding;
+        let rounding = REACH_ROUNDING * best.0.abs() + radii.rounding;
         reach < best.0 - rounding || (reach <= best.0 + rounding && turned < best.1)
     };
     for _ in 0..OUT_STEPS {
