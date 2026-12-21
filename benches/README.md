@@ -25,6 +25,13 @@ positions and turned by a `Transform2d`/`Transform3d`.
   capsule's segment, and GJK's distance where that isn't in the polyhedron (#123), and their
   casts sweep the center or the segment across the slabs of the faces, widened by the radius, and
   onto the edges and corners, rounded by it (#134).
+- `own2d` and `own3d` time a game's own shapes, which auburn takes by their support functions
+  alone: a ball and a box, against a box and against each other. They take GJK, EPA and the
+  ray cast, and since #185 the steps at a curve, as auburn takes any shape of the game's own as
+  one that can be curved, which no other benchmark's pairs take. parry takes the same shapes by
+  its `SupportMap`, and there is no formula: a game that has one has a built-in shape, as
+  `queries2d`'s and `queries3d`'s are. Their ids name the game's own shapes `own_ball` and
+  `own_box`, and the built-in box `box`.
 - `slide2d` and `slide3d` time `move_and_slide`, as a game moves its player on every step: a
   box, a ball or an upright capsule running on a floor of 1, 4 or 16 tiles, under gravity, and in
   3D a ball and an upright capsule running on a slope of 2, 8 or 32 prisms, as a game's land of
@@ -68,6 +75,9 @@ or one move.
   and 31 faces. A polyhedron against another is two of a kind. The ramp's and the rock's pairs
   are the same code, of the same types: [`diff-loops.py`](diff-loops.py) names their loops
   `poly`.
+- **A game's own shapes** are the same bodies: a ball of its body's radius, whose support
+  function is `dir.normalize_or_zero() * radius`, as the randomized suites' `Round`'s is, and a
+  box of its half size, whose support is the half size with the signs of `dir`.
 - **Segments and capsules** are the same bodies, each with its core, the box of no width along
   it, as its half size along one axis of its frame, so that it is its box's size. At positions,
   a segment lies along x or y, or z, drawn for each, as a level's floors and walls, and a
@@ -94,11 +104,12 @@ or one move.
 - **parry** 0.31 through its public query functions: `intersection_test`, `contact`, and
   `cast_shapes` for `toi` and `cast`, or a point query and a ray cast for a point, as parry
   has no point shape, and its `Segment`, `Capsule`, `ConvexPolygon` and `ConvexPolyhedron`, the
-  hull of the same points. It has no exit, so its `toi_and_exit` is
-  two casts: the second one back
-  from where the moving shape is past the other one. They choose the algorithm at run time
-  from the shapes, as they would in a game. Every answer is turned into auburn's terms, which
-  costs a move or two.
+  hull of the same points. It has no exit, so its `toi_and_exit` is two casts: the second one
+  back from where the moving shape is past the other one. They choose the algorithm at run time
+  from the shapes, as they would in a game. A game's own shape is its `SupportMap`, through the
+  queries of two support maps in `query::details`, which its dispatcher calls for two shapes
+  that it has no formula for, with the poses taken as its query functions take them. Every
+  answer is turned into auburn's terms, which costs a move or two.
 - **The formula** in [`formula2d.rs`](formula2d.rs) and [`formula3d.rs`](formula3d.rs): each
   pair as a point against a shape at the origin, as a game would write it. A turned box works
   in its own frame. A 3D ball against a box is a point against a box rounded at its edges as
@@ -139,6 +150,13 @@ kind shows, checked in `f64`:
 - Its casts of a ball or a capsule against a polyhedron hit up to 5e-4 late or 1.7e-4 early,
   with the normal off by up to 0.05, on 13 pairs, and two ramps at `Vec3`, whose faces are
   parallel, touch 1.2e-3 early, in pair 765.
+- Through its queries of two support maps, as for a game's own shapes, its `penetrates` of two
+  3D balls gives no way out, a zero vector, on 92 pairs at `Vec3` and 116 under `Transform3d`,
+  and of a 2D ball against a box one too short, on 3 pairs at `Vec2` and 1 under `Transform2d`:
+  0.33 long where the ball is 0.44 deep, in pair 25, and 0.085 where it is 0.141, in pair 946.
+  Its casts of two 3D balls hit late, on 3 pairs at `Vec3`, by 2.3e-4 in pair 443, with the
+  normal off by 0.023, and it takes two 2D boxes 2.1e-4 apart as touching, in pair 514 under
+  `Transform2d`.
 
 `move_and_slide`'s checks that each scene goes as a step of running does: it hits only the
 floor's top, and runs on along it for the whole step, at its speed.
@@ -153,7 +171,8 @@ pairs' code can't: a query takes the basic pairs by a path of their own, which l
 (`Shape::BASIC`). [`diff-loops.py`](diff-loops.py) builds the assembly of the seven benchmarks
 of the queries for two versions of the code, and diffs the loop that times each benchmark with
 the other version's. It leaves out `slide2d` and `slide3d`, whose loops call `move_and_slide` out
-of line: time those.
+of line, and `own2d` and `own3d`, whose queries take microseconds in GJK, EPA and the ray cast,
+which a loop's instructions don't tell: time those.
 
 ```sh
 python3 benches/diff-loops.py                     # the working tree against main

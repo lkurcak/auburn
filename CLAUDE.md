@@ -79,6 +79,9 @@ default branch, so it has to be true there.
   to a query's speed, or a move's, run the benchmarks it touches before and after it
   (`-- --save-baseline before`, then `-- --baseline before`) and put the numbers in the pull
   request.
+- A change to GJK, EPA, the ray cast or the steps at a curve runs `own2d` and `own3d`, a game's
+  own shapes, which no other benchmark's pairs take all of: untimed, the steps at a curve took a
+  game's own ball's `cast` in 3D from 1.1 to 1.7 times parry's time to 11 to 27 (#185 to #194).
 - Run them on a quiet machine, `cat /proc/loadavg` first: another busy process inflates every time.
   Compare times taken on one machine, ratios to the formula too, as both move from one machine to
   another (eleventh review). The server is a Zen 2, `llvm-mca -mcpu=znver2`.

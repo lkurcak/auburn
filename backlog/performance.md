@@ -7,9 +7,9 @@ game has most of segments and capsules, whose casts against a shape turned anoth
 support functions, but a 3D capsule's against a box (#161), a segment or a capsule (#165), and
 since #120 a polyhedron's, which all did until its separating axis test
 (#121), and a ball's and a capsule's casts until a sweep of their own (#134), and two rocks still
-do. Time a change here to any
-other pair, as a polygon's or a shape of the game's own, with a benchmark of the pair it speeds
-up.
+do. `own2d` and `own3d` time a
+game's own ball and box, which take GJK, EPA, the ray cast and the steps at a curve. Time a
+change here to any other pair, as a polygon's, with a benchmark of the pair it speeds up.
 
 - Poly2d casts under a rotation or a scale collect the polygon's turned vertices into a `Vec`
   on every call. Under a translation alone they don't.

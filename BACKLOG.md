@@ -2,13 +2,14 @@
 
 ## Now
 
+1. Deep: [A game's own shapes' `cast`, as fast as before the steps at a curve](backlog/own-shapes-time.md):
+   `own3d` times a game's own ball's `cast` at 9.2 to 15.4 times its time on 0.7.29, 11 to 27
+   times parry's, and its box's at 1.9 to 2.1, where its other queries take what they took.
+
 ## Later
 
 ### Base layer and upkeep
 
-- Deep: [A game's own shapes, timed](backlog/own-shapes-time.md): no benchmark has one, and the
-  steps at a curve (#185 to #194), which no pull request timed, made a game's own ball's `cast`
-  take 7.6 times its time on 0.7.29 in 3D, and 15 times, 116 µs, where it overlaps the other now.
 - `CLAUDE.md` is growing back: 51.6 KB, from the 39.2 KB #179 cut it to six days ago. Contacts at
   a curve, 7.1 KB, seven times the median note, says how `align`, `by_shapes`, `refresh` and
   `out_along` work and what each case was, as `toi.rs` does, and Tests doubled with each pull
@@ -249,6 +250,7 @@
 
 ## Done
 
+- `own2d` and `own3d` time a game's own shapes, a ball and a box by their support functions alone, against a box and against each other, beside parry's queries of two support maps with the same shapes: the steps at a curve, which no benchmark had timed, take the ball's `cast` 9.2 to 15.4 times its time on 0.7.29 in 3D and 4.2 to 12.1 in 2D, and the box's 1.9 to 2.1, where every other query takes 0.92 to 1.02 times what it took; parry's `penetrates` of two such balls in 3D gives no way out on 92 pairs of 1024
 - `out_along` no longer doubles a step by the turn while the set reaches less far along it (`OUT_REACH`, #189), which changed no answer once the way out was the one along which the set reaches least (#192): both randomized suites pass whole at 1000 times the cases without it, its copies in the suites' builds are 0.81 times the lines of LLVM IR in 2D and 0.82 in 3D, and the benchmarks' loops are the same; 2D keeps `refresh`'s second tilt and `align`'s bisection, which only 3D's suite still needs, so that the two crates take one method
 - A review of auburn since the last (#176), of its dependencies, code, docs, tests and repo: it left five findings, under Later, one of them in the item on stale docs
 - Released 0.7.39 on crates.io, which breaks nothing: a cast through the support functions has one copy of the ray cast for each pair, where it had one for the entry and one for the exit, so an optimized build of the randomized suites takes 0.63 times as long, and a game's binary that casts its own curved shapes is 0.93 times the size; no answer changes, and the casts take what they took (#211)
@@ -258,4 +260,3 @@
 - Released 0.7.37 on crates.io, which breaks nothing: a polygon held in a game's enum takes its own type's path, so in every query it takes 0.95 to 1.10 times its own type's time, where it took up to 1.42; a `Shape2d`'s queries call the same functions as on 0.7.36, and the basic pairs' loops are the same (#204)
 - A polygon held in a game's enum takes its own type's path, as a `Shape2d`'s shapes do: in every query it takes 0.95 to 1.10 times its own type's time, where it took up to 1.42, and under a `Transform2d` its `collides` and `penetrates` 0.70 to 0.84 times as long as before; 2D's randomized suite holds a polygon in a game's enum, against every shape, and `enums2d` times a ball against a ramp and two hulls held so, beside their own types
 - The fourteenth review, of the API and what #192 to #200 chose: nothing a game sees changed since 0.7.32, by `tools/api-diff.py`, and 0.8.0 isn't due; both randomized suites pass whole at 1000 times the cases, and two rocks' casts take 1.00 to 1.03 times their time on 0.7.33; a game on glam still builds auburn with glam alone, and the bevy example and 150 tests from the playground's Copy as test build and pass; a polygon held in a game's enum takes up to 1.7 times its own type's time, under Now; the suites' builds take about twice the memory `CLAUDE.md` had, over half of what they grew by the steps at a curve compiled for every pair, under Now too, with `tools/ir-lines.py` to watch them; of the constants of the contacts at a curve, `out_along`'s doubling could go, under Later
-- Released 0.7.36 on crates.io, which breaks nothing: through a `Shape2d` or a game's enum, a segment's or a capsule's pairs take their own types' path, so at `Vec2` their casts take 1.1 to 1.7 times their own types' time, where they took 1.1 to 4.1, and `collides` and `penetrates` up to 4.0, where they took up to 10; the basic pairs' own types' loops are the same as on 0.7.35 (#200)
