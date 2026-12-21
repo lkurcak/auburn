@@ -15,8 +15,8 @@ dependencies, docs and tests, not of these. It changes no code: its findings go 
 ## What the pull requests since #203 chose, against what came of it
 
 - Both randomized suites whole at 1000 times the cases, as `CLAUDE.md`'s Reviews says, with the
-  `deep` tests now among them: how many of 3D's own pairs' casts are wrong, against the 19
-  that Design's Contacts at a curve has for `main`.
+  `deep` tests now among them: on the change that added them, 2D's passed whole, and 3D's but
+  for 5 of the `deep` tests' 8 million cases, under Later.
 - #213 took `out_along`'s doubled step out, as no answer changed at 1000 times the cases, and
   57% of one case's nudges were then past the slack, where 3.6% had been. Which other rules
   under Design rest on "no answer changed" at 1000 times alone, where the suites draw few of the

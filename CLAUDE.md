@@ -334,7 +334,9 @@ Contacts at a curve through the support functions (#185, #187, #189, thirteenth 
   above go down to the nearest face's normal from where EPA stops, and stay, so only EPA tells
   apart two faces that are nearly as near. `penetrates`, held to 1% of the depth, keeps 64:
   ordinary overlaps of two balls come within EPA's tolerance at about 64, and take longer with
-  more. 2D's 64 around a circle are right to 1e-6, and its EPA is as it was.
+  more. 2D's 64 around a circle are right to 1e-6, and its EPA is as it was. More steps are no
+  rule for the cases left at 1000 times the cases (Later): each doubling costs four times the
+  scan for the closest face.
 - The suites' `deep` tests put a `Round`'s or a `Pill`'s middle within 2% of the shapes' reach
   of the other's, against every shape, and hold `cast`'s contact to the casts' slack: the other
   checks draw few this deep, and passed one by rounding at 1000 times the cases, whose nudges
