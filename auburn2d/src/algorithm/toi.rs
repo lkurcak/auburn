@@ -22,6 +22,8 @@
 //! the normal where `a` leaves is the way out, each by Newton's method, and the point where the
 //! shapes touch is taken from the set's side that holds the cores' point, or from a shape whose
 //! side along the normal is one point.
+//! A few support points do all of that where the set is a side or a point of a curve there, by
+//! [`Simplex::quick`], and the steps for where a curve meets a side come only after it.
 //!
 //! Its tolerances are relative to the shapes, so it works the same for tiny and huge ones.
 
@@ -64,6 +66,14 @@ const OUT_TOLERANCE: f32 = 1e-4;
 /// How far apart, as a fraction of it, [`out_along`] takes two ways out to reach as far: a few
 /// roundings of the reach.
 const REACH_ROUNDING: f32 = 4.0 * f32::EPSILON;
+/// The most Newton steps [`Simplex::quick`] takes.
+const QUICK_STEPS: usize = 3;
+/// The furthest, in radians, one of them turns the normal: further off, the set's shape where
+/// the normal is says little of it where the normal should be.
+const QUICK_REACH: f32 = 5e-2;
+/// How far, in radians, the normal can still have to turn for [`Simplex::quick`] to stop, a
+/// tenth of [`OUT_TOLERANCE`].
+const QUICK_TOLERANCE: f32 = 1e-5;
 /// The most Newton steps [`Simplex::align`] takes.
 const ALIGN_STEPS: usize = 6;
 /// How far, in radians, [`Simplex::align`] tilts the normal either way to measure how fast the
@@ -225,11 +235,26 @@ where
 /// within its tolerance, which on a curve leaves its normal off by the square root of that over
 /// the radius of curvature, and the point where `a` leaves along it off by the depth times that.
 /// The shortest way out is the one along which the set reaches least, where the set's normal
-/// where `a` leaves is the way out, so the way out is moved, up to [`OUT_STEPS`] times, by
-/// Newton's method on how far that normal turns from it, until it turns by [`OUT_TOLERANCE`] at
-/// most, and kept only where the set reaches less far along it, or as far within a rounding and
-/// the normal turns less. The normal is the
-/// way out, and the point where `a` leaves along it.
+/// where `a` leaves is the way out: the set's side along it then holds the point straight out
+/// from the origin, as its side along a ray's normal holds the ray's point. So the way out is
+/// found as that normal is, from `dir`, with the origin for the ray's point.
+///
+/// First by [`Simplex::quick`], a few support points, where the set there is a side or a point
+/// of a curve: kept where the set reaches no further along it than along `dir`, with the point
+/// by its side. Each try of a way out below is a ray cast and the contact where it ends, and a
+/// game's own ball took 3 to 11 of them for each `cast` of shapes that overlap.
+///
+/// Where that finds none, by [`Simplex::align`], kept only where the set's normal where `a`
+/// leaves along it, by a ray cast, turns from it by [`OUT_TOLERANCE`] at most: `align` is for
+/// a normal that is nearly right, and EPA's can be far enough off for Newton's step to go past
+/// the normals of a corner, as in 3D.
+///
+/// Otherwise the way out is moved from `dir`, up to [`OUT_STEPS`] times, by Newton's method on
+/// how far the normal where `a` leaves turns from it, until it turns by [`OUT_TOLERANCE`] at
+/// most, and kept only where the set reaches less far along it, or as far within a rounding
+/// and the normal turns less. Each of those tries takes the normal where `a` leaves by the
+/// steps at a curve alone, as [`Reached::touch`] says. The normal is the way out, and the point
+/// where `a` leaves along it.
 ///
 /// `support_a` and `support_b` are as for [`rounded_shape_cast`].
 pub(crate) fn out_along<C, F1, F2>(
@@ -244,10 +269,44 @@ where
     F2: Fn(Vec2) -> Vec2 + Copy,
 {
     let out = |dir| exit_along::<C, _, _>(support_a, support_b, radii, dir);
-    let (dir, hit) = (dir, out(dir)?);
     if !(C::CAN_CURVE && radii.curved) {
-        return Some(RayHit { normal: dir, ..hit });
+        return Some(RayHit { normal: dir, ..out(dir)? });
     }
+    let reach = |dir: Vec2| Point::of(support_a, support_b, dir).at.dot(dir) + radii.sum();
+    let turned = |dir: Vec2, hit: RayHit| (hit.normal - dir).length_squared();
+    // The sweep's support function, which measures the set from `start`: one type with the ray
+    // casts', so that a build has no second copy of the steps for the way out.
+    let sweep = Sweep::new(support_a, support_b, radii, dir);
+    let (support, origin, radius) = (sweep.supports(), -sweep.start, radii.sum());
+    let (extent, first_reach) = (sweep.hi - sweep.lo, sweep.middle + sweep.hi);
+    let rounding = REACH_ROUNDING * first_reach.abs() + radii.rounding;
+    if let Some((normal, face)) =
+        Simplex::quick(&support, dir, origin, radius, extent, radii.rounding)
+    {
+        let reach = face.reach(origin, normal);
+        if reach + radius <= first_reach + rounding {
+            return Some(RayHit {
+                t: reach + radius,
+                normal,
+                point: face.witness(origin + normal * reach) + normal * radii.b,
+            });
+        }
+    }
+    // GJK's nearest point from just outside the set along `dir`, as [`Reached::hit`] takes it:
+    // on a side, its normal is the side's.
+    let mut simplex = Simplex::new(sweep.front);
+    let x = origin + dir * first_reach;
+    let size = simplex.size(x).max(extent);
+    let from = if radius > 0.0 { x } else { x + dir * (STEP_OUT * size) };
+    let near = simplex.settle(&support, from);
+    let next = simplex.align(&support, unit(-near).unwrap_or(dir), origin, radius);
+    if reach(next) <= first_reach + rounding
+        && let Some(hit) = out(next)
+        && turned(next, hit) <= OUT_TOLERANCE * OUT_TOLERANCE
+    {
+        return Some(RayHit { normal: next, ..hit });
+    }
+    let hit = sweep.exit::<C>().or_else(|| sweep.entry::<C>())?;
     // The best way out yet, how far the set reaches along it, and how far its normal where `a`
     // leaves turned from it: the shortest way out is the one along which the set reaches least,
     // as far as that is told apart from a rounding, and past that, the one whose normal turned
@@ -255,8 +314,6 @@ where
     // to a rounding, where `a`'s exit is good only to the ray cast's tolerance, and past the
     // normals of a curve's end, `a` still leaves on the curve, and only the reach grows, as 3D's
     // notes say.
-    let reach = |dir: Vec2| Point::of(support_a, support_b, dir).at.dot(dir) + radii.sum();
-    let turned = |dir: Vec2, hit: RayHit| (hit.normal - dir).length_squared();
     let mut best = (reach(dir), turned(dir, hit), dir, hit);
     let better = |reach: f32, turned: f32, best: &(f32, f32, Vec2, RayHit)| {
         let rounding = REACH_ROUNDING * best.0.abs() + radii.rounding;
@@ -387,6 +444,23 @@ where
         Some(self.along(hit))
     }
 
+    /// Where [`entry`](Self::entry)'s ray reached the set, with how the shapes touch there left
+    /// to [`touch`](Self::touch): where they overlap now, a cast takes the way out instead.
+    pub(crate) fn enter(&self) -> Option<Entry> {
+        let reached = self.reach_entry()?;
+        Some(Entry {
+            distance: self.middle + reached.t,
+            reached,
+        })
+    }
+
+    /// How the shapes touch where the sweep's ray of entry reached the set, by
+    /// [`Reached::touch`].
+    pub(crate) fn touch<C: Cores>(&self, entry: Entry) -> RayHit {
+        let hit = entry.reached.touch::<C>(self.supports(), self.radii, self.dir);
+        self.along(hit)
+    }
+
     /// [`entry`](Self::entry)'s distance alone, with no contact.
     pub(crate) fn entry_distance(&self) -> Option<f32> {
         Some(self.middle + self.reach_entry()?.t)
@@ -436,6 +510,15 @@ where
             ..hit
         }
     }
+}
+
+/// Where a [`Sweep`]'s ray of entry reached the set, by [`Sweep::enter`], for
+/// [`Sweep::touch`]. It has none of the sweep's types, so that a build has one copy of what
+/// handles it, not one for each pair.
+pub(crate) struct Entry {
+    /// How far along the sweep, from where `a` is now: 0 if the shapes overlap now.
+    pub(crate) distance: f32,
+    reached: Reached,
 }
 
 /// The point of the cores' Minkowski difference `b - a` nearest to the origin, as a point of
@@ -588,6 +671,37 @@ impl Reached {
     /// The set's size, as the ray cast measures it.
     fn size(&self) -> f32 {
         self.simplex.size(self.x).max(self.extent)
+    }
+
+    /// [`hit`](Self::hit), for a cast's hit from outside: a curved set's normal and point come
+    /// first by [`Simplex::quick`], from the last separating line's normal, where the set there
+    /// is a side or a point of a curve, as the set of a game's own ball or box is nearly
+    /// everywhere, and `hit`'s steps are for where it finds none, as where a curve meets a side.
+    ///
+    /// Not for the tries of a way out, in [`out_along`]: what `quick` keeps is good to
+    /// [`QUICK_TOLERANCE`], and Newton's method there goes by how the normal where `a` leaves
+    /// changes with the way out, a small part of the tilt where the shapes are deep in each
+    /// other, as in 3D.
+    fn touch<C: Cores>(
+        self,
+        support: impl Fn(Vec2) -> Point,
+        radii: Radii,
+        dir: Vec2,
+    ) -> RayHit {
+        if C::CAN_CURVE && radii.curved {
+            let normal = unit(self.normal).unwrap_or(-dir);
+            let (radius, size) = (radii.sum(), self.size());
+            let quick = Simplex::quick(&support, normal, self.x, radius, size, radii.rounding);
+            if let Some((normal, face)) = quick {
+                let core = self.x - normal * radius;
+                return RayHit {
+                    t: self.t,
+                    normal,
+                    point: face.witness(core) + normal * radii.b,
+                };
+            }
+        }
+        self.hit::<C>(support, radii, dir)
     }
 
     /// Where the ray reached the set, with the set's normal there and the point where the
@@ -838,6 +952,81 @@ impl Simplex {
         (near.dot(normal.perp()), near.dot(normal))
     }
 
+    /// The set's normal at `x`, on the set rounded by `radius`, from `normal`, with the points of
+    /// its face along it, which hold the cores' point below `x`: where the set there is a side
+    /// or a point of a curve, which a few support points tell, and `None` where it is neither as
+    /// far as those tell, as where a curve meets a side, which is [`align`](Self::align)'s.
+    /// `size` is the set's, and `rounding` its support functions'.
+    ///
+    /// The side along `normal`, from its support point to the one along it tilted by [`TILT`]
+    /// toward the cores' point, holds that point already on a polygon's side, and `normal` is
+    /// the set's. Otherwise the support point is a curve's, and Newton's method brings it to the
+    /// cores' point, by how it moves as the normal tilts by [`PROBE`] toward that point,
+    /// measured once. The normal is kept once its support point is within a rounding and
+    /// [`RELATIVE_TOLERANCE`] of `size` of the cores' point, and it has [`QUICK_TOLERANCE`] left
+    /// to turn at most, by how far the miss came for the last step, as in 3D.
+    fn quick(
+        support: impl Fn(Vec2) -> Point,
+        normal: Vec2,
+        x: Vec2,
+        radius: f32,
+        size: f32,
+        rounding: f32,
+    ) -> Option<(Vec2, Self)> {
+        // How far the support point `p` along `normal` misses the cores' point across the
+        // normal, toward `normal.perp()`, and how far out along it it is from there.
+        let miss_of = |p: Point, normal: Vec2| {
+            let from = p.at - (x - normal * radius);
+            (from.dot(normal.perp()), from.dot(normal))
+        };
+        let top = support(normal);
+        let (mut miss, out) = miss_of(top, normal);
+        let mut face = Self::new(top);
+        let held = face.rounding(x - normal * radius, 0.0);
+        if miss.abs() <= held {
+            return Some((normal, face));
+        }
+        // Across the normal, toward the cores' point: a side that holds it ends past it.
+        let toward = normal.perp() * -miss.signum();
+        let end = support(normal + toward * TILT);
+        if miss_of(end, normal).0 * miss.signum() <= held {
+            face.push(end);
+            return Some((normal, face));
+        }
+        // The miss changes by how the support point moves, less how far the cores' point is
+        // below it, as in `align`.
+        let moved = (support(normal + toward * PROBE).at - top.at).dot(toward) / PROBE;
+        let rate = moved + radius - out;
+        let shrinks = rate > 0.0;
+        if !shrinks {
+            return None;
+        }
+        let mut normal = normal;
+        for _ in 0..QUICK_STEPS {
+            let by = -miss / rate;
+            let near = by.abs() <= QUICK_REACH;
+            if !near {
+                return None;
+            }
+            let next = unit(normal + normal.perp() * by)?;
+            let p = support(next);
+            let (next_miss, _) = miss_of(p, next);
+            let (before, length) = (miss.abs(), next_miss.abs());
+            let nearer = length < before;
+            if !nearer {
+                return None;
+            }
+            let left = by.abs() * length / (before - length);
+            (normal, miss) = (next, next_miss);
+            let face = Self::new(p);
+            let slack = face.rounding(x, radius) + rounding + RELATIVE_TOLERANCE * size;
+            if length <= slack && left <= QUICK_TOLERANCE {
+                return Some((normal, face));
+            }
+        }
+        None
+    }
+
     /// The set's normal at `x`, on the set rounded by `radius`, by Newton's method on where its
     /// support points are, from `normal`.
     fn align(
@@ -986,6 +1175,13 @@ impl Simplex {
             }
         }
         near
+    }
+
+    /// How far out along `normal` the simplex's points are from `origin`, at most.
+    fn reach(&self, origin: Vec2, normal: Vec2) -> f32 {
+        let points = self.points[..self.len].iter();
+        let out = points.map(|&p| (p - origin).dot(normal));
+        out.fold(f32::NEG_INFINITY, f32::max)
     }
 
     /// How far the simplex's points are from `x`, at most.

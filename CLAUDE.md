@@ -297,6 +297,31 @@ Contacts at a curve through the support functions (#185, #187, #189, thirteenth 
   it to where the support points hold the ray's point by `Simplex::align`, and where the shapes
   overlap now, moving or not, `out_along` brings the way out to where the normal where `a` leaves
   is the way out, each by Newton's method, as their docs say.
+- A few support points come first, by `Simplex::quick`: where the set at the ray's point is a
+  face, an edge or a point of a curve, as a game's own ball's or box's is nearly everywhere,
+  they give the normal and the point, and `align`, `face`, `by_shapes` and `refresh` are for
+  where it finds none, as where a curve meets a face. It keeps a normal only once its face holds
+  the cores' point within a rounding and 1e-5 of the set's size, with 1e-5 rad left to turn by
+  how far the miss came for its last step: not by the probes' rate, which a probe across a
+  face's end takes for too high.
+- The way out of shapes that overlap is the same question with the origin for the ray's point,
+  as the set's face along the shortest way out holds the point straight out from the origin. So
+  `out_along` asks `quick`, then `align`, and only then moves the way out by Newton's method on
+  the turn, each try a ray cast and a contact. `align`'s answer is kept only where the set's
+  normal where `a` leaves along it, by a ray cast, is the way out: `align` is for a normal that
+  is nearly right, and from EPA's, 0.13 rad off where two capsules are deep in each other, its
+  step went past an edge's normals and it stopped where it started. Kept as it was, 50 casts
+  of 3 million were wrong at 200 times the cases.
+- Only a cast's hit from outside and the way out's first try take `quick`, by `Reached::touch`
+  and from the origin. Each try of Newton's method on the turn takes the normal where `a`
+  leaves by the steps alone, `Reached::hit`: the turn changes by the tilt times the distance to
+  the set's middle over its radius, 2e-3 of it where a ball's center was 96 from a capsule's
+  core, 51,610 deep, and by `quick`'s normals, good to 1e-5 rad, the method found no slope and
+  stopped 0.76 rad short: 2 casts were wrong at 1000 times the cases, and none at 200.
+- A cast works out its entry's contact only once it is ahead, by `Sweep::enter` and
+  `Sweep::touch`: where the shapes overlap now, it takes the way out's, and the entry's was
+  thrown away. `Entry` has none of the sweep's types, so that what handles it is in a build
+  once, not for each pair.
 - The steps are in a pair's code only where its types say that a core can curve, by
   `Cores::CAN_CURVE` (#207): a shape that can be a game's own, by `Shape::OWN`, or one that can
   be a ball or a capsule, by `CURVED`, under a transformation that can stretch it, by `STRETCHES`,
@@ -363,11 +388,11 @@ Contacts at a curve through the support functions (#185, #187, #189, thirteenth 
 - `out_along` stops once the normal where `a` leaves turns from the way out by 1e-4 rad at
   most, a tenth of the suites' slack: at a few roundings of a unit vector, which the normal's own
   rounding seldom let it reach, it ended on a step that found nothing better, and two of a
-  game's own balls took 43 tries of a way out, each a ray cast and `align`, where they take 11.
-  Against two balls' exact way out, the normals are as far off either way, 1.3e-4 rad at the
-  median and 2e-3 at most, where the centers nearly meet: the turn changes by the distance
-  between them over the radius. The suites pass at 1e-3 at 100 times the cases, and fail at
-  1e-2.
+  game's own balls took 43 tries of a way out, each a ray cast and `align`, where they took 11,
+  and take none since `quick` finds it. Against two balls' exact way out, the normals are as
+  far off either way, 1.3e-4 rad at the median and 2e-3 at most, where the centers nearly meet:
+  the turn changes by the distance between them over the radius. The suites pass at 1e-3 at 100
+  times the cases, and fail at 1e-2.
 - 2D keeps `refresh`'s second tilt and `align`'s bisection of a side's normal, though only 3D's
   suite still needs them (fourteenth review): the two crates take one method, which a change to
   either reads once, and 2D's bisection came for a `Pill`'s side of its own, from far away.

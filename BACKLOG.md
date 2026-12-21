@@ -2,18 +2,17 @@
 
 ## Now
 
-1. Deep: [A game's own shapes' `cast`, as fast as before the steps at a curve](backlog/own-shapes-time.md):
-   `own3d` times a game's own ball's `cast` at 2.9 to 6.0 times its time on 0.7.29, 3.7 to 10.3
-   times parry's, and its box's at 1.9 to 2.1, where its other queries take what they took.
-
 ## Later
 
 ### Base layer and upkeep
 
-- `CLAUDE.md` is growing back: 51.6 KB, from the 39.2 KB #179 cut it to six days ago. Contacts at
-  a curve, 7.1 KB, seven times the median note, says how `align`, `by_shapes`, `refresh` and
-  `out_along` work and what each case was, as `toi.rs` does, and Tests doubled with each pull
-  request's build times: cut both to their rules. forge-config's Later has a size check.
+- `CLAUDE.md` is growing back: 55.2 KB, from the 39.2 KB #179 cut it to on 15 Dec. Contacts at
+  a curve, 10.4 KB, ten times the median note, says how `quick`, `align`, `by_shapes`, `refresh`
+  and `out_along` work and what each case was, as `toi.rs` does, and Tests doubled with each
+  pull request's build times: cut both to their rules. forge-config's Later has a size check.
+- [A polyhedron's `cast` onto a capsule, wrong at 200 times the cases](backlog/poly-capsule-normal.md):
+  1 of 59,934 in 3D's `cast::vec3_and_transform3d`, its normal 1.04 times the slack off, on
+  0.7.40 too, where 20 times and 1000 pass, as they don't draw the same cases.
 - Light: three docs that no longer say what the code does: the root README's list has the
   benchmarks time the basic queries, where they time segments, capsules, enums of shapes,
   polyhedra and `move_and_slide` too; 2D's `ball_ball_collides_2` (`tests/basic.rs`) allows for
@@ -250,6 +249,7 @@
 
 ## Done
 
+- A game's own shapes' `cast` takes what it took before the steps at a curve: in `own3d` a game's own ball's takes 0.87 to 1.04 times its time on 0.7.29, where it took 2.9 to 5.8, and its box's 0.84 to 0.88, where it took 1.9 to 2.1, and in `own2d` 0.84 to 0.89 and 0.88 to 0.91, which is 0.18 to 0.47 times their time on 0.7.40 and 0.92 to 1.78 times parry's; a few support points give the normal and the point where the set is a face, an edge or a point of a curve, by `Simplex::quick`, before the steps at a curve, and the way out of shapes that overlap is the same question from the origin; against two balls' exact contact, a hit's normal is 9e-7 rad off at the median in 3D and 1.2e-7 in 2D, where it was 1e-4, and both randomized suites pass whole at 1000 times the cases
 - Released 0.7.40 on crates.io, which breaks nothing: a game's own ball's `cast` takes 0.25 to 0.48 times as long in 3D and 0.40 to 0.56 in 2D, as `out_along` stops at a turn of 1e-4 rad; only where a game's own curved shapes overlap does an answer move, by 2e-3 rad at most, as far from the exact way out as before, and every other query and pair answers the same (#217)
 - `out_along` stops once the normal where `a` leaves turns from the way out by 1e-4 rad, where it stopped at a few roundings of a unit vector, which that normal's own rounding seldom let it reach: a game's own ball's `cast` takes 0.25 to 0.48 times as long in 3D and 0.40 to 0.56 in 2D, and two of them take 11 tries of a way out, where they took 43; against two balls' exact way out, their normals are as far off as they were, and both randomized suites pass whole at 1000 times the cases
 - `own2d` and `own3d` time a game's own shapes, a ball and a box by their support functions alone, against a box and against each other, beside parry's queries of two support maps with the same shapes: the steps at a curve, which no benchmark had timed, take the ball's `cast` 9.2 to 15.4 times its time on 0.7.29 in 3D and 4.2 to 12.1 in 2D, and the box's 1.9 to 2.1, where every other query takes 0.92 to 1.02 times what it took; parry's `penetrates` of two such balls in 3D gives no way out on 92 pairs of 1024
@@ -259,4 +259,3 @@
 - A sweep's entry and exit hand the ray cast one closure, so that `first_along`, `Reached::hit` and what they call are in a build once for each pair, where they were twice: the randomized suites' builds are 0.87 times the lines of LLVM IR in 2D and 0.88 in 3D, and take 10 s and 2.0 GB in 2D, where they took 11 s and 2.7 GB, and 7 s and 1.5 GB in 3D, where they took 8 s and 1.8, and in the `randomized` profile 32 s and 35, where they took 51 and 56; a game's binary that casts its own curved shapes is 0.93 times the size; no answer changes, and the casts through the support functions take what they took, 0.89 to 1.06 times, as their loops land
 - Released 0.7.38 on crates.io, which breaks nothing: an unoptimized build, as a game's debug build is, compiles only the arms of each query that a pair's types can take, so the library's part of the randomized suites' builds is 0.67 times the lines of LLVM IR in 2D and 0.65 in 3D; and a cast through the support functions holds its steps at a curve only where the types say that a core can curve, which takes 2.5 to 7% of the code out of five of the benchmarks' binaries; no answer changes, and the benchmarks' loops take what they took, to where their code lands (#206, #207)
 - The randomized suites' builds are 0.41 times the code, by their lines of LLVM IR as CI builds them, and take 11 s and 2.7 GB in 2D, where they took 28 s and 5.4 GB, and 8 s and 1.7 GB in 3D, where they took 20 s and 3.9: every `if` on a hidden constant is on an inline `const`, the only kind whose other arm rustc leaves out itself, where an unoptimized build compiled both (#206); a cast through the support functions has its steps at a curve only where the pair's types say that a core can curve, by `Shape::CURVED` and `OWN` and a transformation's `STRETCHES`, hidden and sealed (#207); and the suites' checks are compiled once, each taking its scenes as a `dyn Overlaps` or a `dyn Casts`, and draw the same cases; no answer changes, and both suites pass whole at 1000 times the cases
-- Released 0.7.37 on crates.io, which breaks nothing: a polygon held in a game's enum takes its own type's path, so in every query it takes 0.95 to 1.10 times its own type's time, where it took up to 1.42; a `Shape2d`'s queries call the same functions as on 0.7.36, and the basic pairs' loops are the same (#204)
