@@ -261,6 +261,10 @@
 
 ## Done
 
+- Released 0.7.42 on crates.io, which breaks nothing: where a shape of a game's own, or a ball or
+  a capsule under an uneven scale, is deep in another, `cast`'s way out is the shortest, where
+  near the other's middle it went up to 0.3% of the depth past it; no time changes, and every
+  other query and pair answers the same (#222)
 - The way out of shapes deep in each other goes down how far the set reaches, by its support
   points, before Newton's method on the turn, which has no slope near the middle of a set that is
   nearly a ball: of 8000 nudges of a game's own ball 51,610 deep in its capsule, none is more
@@ -276,5 +280,3 @@
 - `out_along` no longer doubles a step by the turn while the set reaches less far along it (`OUT_REACH`, #189), which changed no answer once the way out was the one along which the set reaches least (#192): both randomized suites pass whole at 1000 times the cases without it, its copies in the suites' builds are 0.81 times the lines of LLVM IR in 2D and 0.82 in 3D, and the benchmarks' loops are the same; 2D keeps `refresh`'s second tilt and `align`'s bisection, which only 3D's suite still needs, so that the two crates take one method
 - A review of auburn since the last (#176), of its dependencies, code, docs, tests and repo: it left five findings, under Later, one of them in the item on stale docs
 - Released 0.7.39 on crates.io, which breaks nothing: a cast through the support functions has one copy of the ray cast for each pair, where it had one for the entry and one for the exit, so an optimized build of the randomized suites takes 0.63 times as long, and a game's binary that casts its own curved shapes is 0.93 times the size; no answer changes, and the casts take what they took (#211)
-- A sweep's entry and exit hand the ray cast one closure, so that `first_along`, `Reached::hit` and what they call are in a build once for each pair, where they were twice: the randomized suites' builds are 0.87 times the lines of LLVM IR in 2D and 0.88 in 3D, and take 10 s and 2.0 GB in 2D, where they took 11 s and 2.7 GB, and 7 s and 1.5 GB in 3D, where they took 8 s and 1.8, and in the `randomized` profile 32 s and 35, where they took 51 and 56; a game's binary that casts its own curved shapes is 0.93 times the size; no answer changes, and the casts through the support functions take what they took, 0.89 to 1.06 times, as their loops land
-- Released 0.7.38 on crates.io, which breaks nothing: an unoptimized build, as a game's debug build is, compiles only the arms of each query that a pair's types can take, so the library's part of the randomized suites' builds is 0.67 times the lines of LLVM IR in 2D and 0.65 in 3D; and a cast through the support functions holds its steps at a curve only where the types say that a core can curve, which takes 2.5 to 7% of the code out of five of the benchmarks' binaries; no answer changes, and the benchmarks' loops take what they took, to where their code lands (#206, #207)
