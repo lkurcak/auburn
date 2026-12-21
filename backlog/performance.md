@@ -69,7 +69,13 @@ change here to any other pair, as a polygon's, with a benchmark of the pair it s
 - 3D EPA looks for the closest face by scanning every face, removed ones too; a heap would
   do. Balls take 20 to 60 iterations to converge, and 2.6% of the randomized cases stopped at
   the cap of 64. Built-in balls no longer go through it, only those under an uneven scale or
-  against a shape of the game's own.
+  against a shape of the game's own. A cast's way out of a curved pair takes up to 128 since
+  the suites' `deep` tests, which two of a game's own balls' `cast` pays 1.05 times its time
+  for under a `Transform3d` in `own3d`, as their overlaps come within the tolerance at about
+  64: with 128 for `penetrates` too, that took 1.09 times. The scan grows with the square of
+  the steps.
+  Not tried: a looser tolerance than 1e-5 for that way out, as `out_along` brings EPA's normal
+  the rest of the way.
 - 2D EPA scans every edge too. Nearly concentric balls (centers less than about 1% of the
   radii apart) use most or all of its 64 iterations: a near-circle is refined evenly, so
   the closest edge never gets within the tolerance, though the answer is right to about

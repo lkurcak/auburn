@@ -631,6 +631,71 @@ fn a_huge_pill_goes_out_of_a_pill_it_is_deep_in_the_shortest_way() {
     assert!(further < 10.0, "{hit:?}, the set reaches {further} further");
 }
 
+/// A `Round` 51,610 deep in a `Pill`, its center 96 from the capsule's core, so that the set of
+/// the moves that put one onto the other is nearly a ball about the origin: every way out is
+/// within 192 of the shortest, and EPA stops on one 1.9 rad off. From there the way out went by
+/// Newton's method on how far the normal where `a` leaves turns from it, which changes by 2e-3
+/// of the tilt there, within that normal's rounding: with `b` nudged by 0.01, it stopped more
+/// than the `huge` tests' slack of 20 past the shortest way, 122 at most, on 57% of 2000
+/// nudges, and on 3.6% while a step that found no slope was doubled (#189 to #213). The case as
+/// drawn, found by the randomized suites at 1000 times the cases, passed by rounding on x86-64
+/// and failed on macOS, 21.75 past (#219). The way out now goes down how far the set reaches,
+/// by its support points: of 2000 nudges each of 0.01, 1, 30 and 300, the furthest is 0.21
+/// past the shortest way, so the test allows 2, a tenth of the slack, over 50 of each: in a
+/// debug build, EPA checks its polytope at every step, and each cast takes 6 ms.
+#[test]
+fn a_round_deep_in_a_pill_near_its_core_goes_out_the_shortest_way() {
+    let a = Pill(Capsule::new(
+        Vec3::new(2_377.381_8, -5_327.553, -1_207.723_4),
+        Vec3::new(1_363.963_9, -6_186.250_5, 399.206_85),
+        15_810.473,
+    ));
+    let ta = at(
+        [-21_017.656, 15_132.172, 2_091.412],
+        [-0.936_760_66, 0.244_532_84, -0.248_671_03, 0.029_081_438],
+        1.983_877_9,
+    );
+    let (b, scale) = (Round(10_398.621), 1.956_078_3);
+    let vel = Vec3::splat(63_752.34);
+    let ends = [a.0.a, a.0.b].map(|p| (ta.translation + ta.rotation * (p * ta.scale)).as_dvec3());
+    let radii = f64::from(a.0.radius * ta.scale) + f64::from(b.0 * scale);
+    // Each nudge's coordinates are drawn from -1 to 1, by a xorshift.
+    let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+    let mut draw = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        ((state >> 40) as f32 / (1u64 << 24) as f32) * 2.0 - 1.0
+    };
+    for nudge in [0.01, 1.0, 30.0, 300.0] {
+        for _ in 0..50 {
+            let center = Vec3::new(-13_378.637, 23_753.441, 6_169.086)
+                + Vec3::new(draw(), draw(), draw()) * nudge;
+            let tb = at(
+                center.into(),
+                [0.0, 0.0, 0.707_106_77, -0.707_106_77],
+                scale,
+            );
+            let hit = a.at(&ta).cast(&b.at(&tb), vel).expect("they overlap");
+            assert_eq!(hit.time, 0.0, "{hit:?}");
+            // How far the set of the moves that put `a` onto `b` reaches along the way out,
+            // and how deep they are, which is how far it reaches along the shortest: the radii
+            // less how far `b`'s center is from `a`'s core.
+            let c = center.as_dvec3();
+            let n = hit.normal.as_dvec3();
+            let reach = (c - ends[0]).dot(n).max((c - ends[1]).dot(n)) + radii;
+            let along = ends[1] - ends[0];
+            let s = ((c - ends[0]).dot(along) / along.length_squared()).clamp(0.0, 1.0);
+            let depth = radii - (ends[0] + along * s - c).length();
+            let further = reach - depth;
+            assert!(
+                further < 2.0,
+                "`b` at {center:?}: {hit:?}, the set reaches {further} further than {depth}"
+            );
+        }
+    }
+}
+
 /// Two boxes turned different ways went through the GJK ray cast, which stalled short of the set
 /// and took what it reached for the exit: 0.4796, 0.06 further along the path than where they
 /// part. They have the separating axis test now.

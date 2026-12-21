@@ -614,6 +614,61 @@ pub fn far(pair: &Pair<dyn Casts>, cfg: &Config, n: usize, slack: Slack) -> Outc
     out
 }
 
+/// How near [`deep`] puts `a`'s middle to `b`'s, at most, as a fraction of how far the two shapes
+/// reach together.
+const DEEP: f64 = 0.02;
+
+/// Deep in each other, `cast` takes the shortest way out: with `a`'s middle within [`DEEP`] of
+/// `b`'s, it hits now, as `toi` does, and its contact is the one `a` has once it has moved out by
+/// the depth, by the truth, within the casts' tolerance. `a` is at rest half the time. Both shapes
+/// are placed by a `T`.
+///
+/// The other checks draw shapes within a few sizes of each other, so few of theirs are this deep.
+/// The set of the moves that put a ball onto another shape is that shape, rounded, and with their
+/// middles this near, it is nearly a ball about the origin where the other is small, or a
+/// capsule whose core passes near it: every way out is then nearly as short, and the shortest
+/// shows only in how far the set reaches, as 3D's check says.
+pub fn deep(pair: &Pair<dyn Casts>, cfg: &Config, n: usize) -> Outcome {
+    let label = pair.label("deep", cfg);
+    let mut rng = Rng::from_label(&label);
+    let mut out = Outcome::new(label, n);
+    let tol = cfg.tolerance();
+    let narrow = |p: DVec2| Vec2::new(p.x as f32, p.y as f32);
+    for _ in 0..n {
+        let mut s = (pair.draw)(&mut rng, cfg);
+        let (ga, gb) = (s.a(), s.b());
+        let off =
+            wide(rng.direction()) * (DEEP * (ga.reach() + gb.reach()) * f64::from(rng.unit()));
+        s.move_a_to(narrow(gb.center() - (ga.center() - s.origin()) + off));
+        let vel = if rng.chance(0.5) {
+            Vec2::new(rng.zero(), rng.zero())
+        } else {
+            rng.direction() * rng.range(0.2, 1.0) * cfg.max_speed
+        };
+        let a = s.a();
+        let truth = Truth::new(&a, &gb);
+        let depth = truth.depth(DVec2::ZERO);
+        if depth < tol {
+            out.skipped += 1;
+            continue;
+        }
+        out.cases += 1;
+        let (hit, toi) = (s.cast(vel), s.toi(vel));
+        let error = match hit {
+            Some(hit) if hit.time == 0.0 => contact_error(hit, vel, &truth, (&a, &gb), tol),
+            _ => Some("no hit now".into()),
+        };
+        if toi != Some(0.0) || error.is_some() {
+            out.fail(format!(
+                "{}, vel = {vel:?}: cast {hit:?}, toi {toi:?}, depth {depth:.6}{}",
+                s.describe(),
+                error.map_or(String::new(), |e| format!(": {e}"))
+            ));
+        }
+    }
+    out
+}
+
 /// `bounding_box` reaches as far as the shape does along each way of each axis: no less, so that
 /// it holds the shape, and no more, within a few roundings of where the shape is and of its size,
 /// far tighter than the queries' tolerance.

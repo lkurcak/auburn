@@ -923,9 +923,14 @@ where
         return unit(-near);
     }
     // Otherwise EPA has the way out of the cores, unless they only touch and GJK and EPA find
-    // no direction.
+    // no direction: after more steps where a core is curved, as its limit says.
+    let steps = if C::CAN_CURVE && radii.curved {
+        epa::EPA_CURVED_ITERATIONS
+    } else {
+        epa::EPA_MAX_ITERATIONS
+    };
     gjk(core_a, core_b)
-        .and_then(|simplex| epa::penetration(simplex, core_a, core_b))
+        .and_then(|simplex| epa::penetration(simplex, core_a, core_b, steps))
         // EPA's normal pushes `b` away from `a`.
         .map(|(normal, _)| -normal)
         .or_else(|| across_middles::<C, _, _>(core_a, core_b, radii))

@@ -25,6 +25,7 @@ use sample::{Config, Hitbox, Pill, Round};
 const STATIC_CASES: usize = 1000;
 const CAST_CASES: usize = 300;
 const FAR_CASES: usize = 100;
+const DEEP_CASES: usize = 100;
 
 /// `static_test!(name: check @ T, config, [A-B, ...])` runs `check::check` on each pair,
 /// with both shapes placed by a `T`.
@@ -510,6 +511,32 @@ mod far {
     own_pairs!(far_test!(own_transform2d @ Transform2d, Config::BASE, Slack::EXACT,));
     held_pairs!(far_test!(held_vec2 @ Vec2, Config::BASE, Slack::EXACT,));
     held_pairs!(far_test!(held_transform2d @ Transform2d, Config::BASE, Slack::EXACT,));
+}
+
+/// `deep_test!(name @ T, config, [A-B, ...])` runs `check::deep` on each pair, with both shapes
+/// placed by a `T`.
+macro_rules! deep_test {
+    ($(#[$attr:meta])* $name:ident @ $T:ty, $cfg:expr, [$($A:ident-$B:ident),* $(,)?]) => {
+        $(#[$attr])*
+        #[test]
+        fn $name() {
+            let mut report = Report::default();
+            $(
+                let pair = check::casts::<$A, $B, $T, $T>();
+                report.push(check::deep(&pair, &$cfg, cases(DEEP_CASES)));
+            )*
+            report.finish();
+        }
+    };
+}
+
+mod deep {
+    use super::*;
+    own_pairs!(deep_test!(own_vec2 @ Vec2, Config::BASE,));
+    own_pairs!(deep_test!(own_transform2d @ Transform2d, Config::BASE,));
+    own_pairs!(deep_test!(own_transform2d_tiny @ Transform2d, Config::TINY,));
+    own_pairs!(deep_test!(own_transform2d_huge @ Transform2d, Config::HUGE,));
+    own_pairs!(deep_test!(own_transform2d_far @ Transform2d, Config::FAR,));
 }
 
 /// `bounding_box_test!(name @ T, config)` checks the bounding box of every shape the checks
