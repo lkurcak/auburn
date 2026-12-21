@@ -6,6 +6,9 @@
    since #213 (0.7.40), a game's own ball whose center is near a capsule's core, deep in it, goes
    out past the shortest way by more than the suites' slack on 57% of 2000 nudges of one case,
    where it did on 3.6%. The suites pass at 1000 times the cases there by rounding.
+1. Owner: [Rotate almanac's token](backlog/almanac-token.md): #216 committed two core dumps to
+   this repo, which is public, and they hold a session's environment. The files are out of the
+   tree, not out of the history.
 
 ## Later
 
