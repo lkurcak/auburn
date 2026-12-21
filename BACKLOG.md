@@ -2,10 +2,8 @@
 
 ## Now
 
-1. Deep: [The way out where the set is nearly a ball about the origin](backlog/deep-way-out.md):
-   since #213 (0.7.40), a game's own ball whose center is near a capsule's core, deep in it, goes
-   out past the shortest way by more than the suites' slack on 57% of 2000 nudges of one case,
-   where it did on 3.6%. The suites pass at 1000 times the cases there by rounding.
+1. Deep: [The fifteenth review](backlog/fifteenth-review.md): the public API since 0.7.36, and
+   what the pull requests since the fourteenth (#203) chose, against what came of it.
 1. Owner: [Rotate almanac's token](backlog/almanac-token.md): #216 committed two core dumps to
    this repo, which is public, and they hold a session's environment. The files are out of the
    tree, not out of the history.
@@ -18,6 +16,12 @@
   a curve, 10.4 KB, ten times the median note, says how `quick`, `align`, `by_shapes`, `refresh`
   and `out_along` work and what each case was, as `toi.rs` does, and Tests doubled with each
   pull request's build times: cut both to their rules. forge-config's Later has a size check.
+- A game's own ball about a box's or a polyhedron's middle, where two of its faces are nearly as
+  near, goes out by the further at 1000 times the cases: 5 of the `deep` tests' 8 million in 3D,
+  a `Round` against a `Box3d` or a `Poly3d` under a `Transform3d`, 1.6 to 2.8 times the slack
+  past the shortest way, where they pass at 200 times. EPA stops on the further face's side
+  after its 128 steps, as it did in 34 of 400,000 after 64, and each doubling costs four times
+  the scan for its closest face: a heap for that first ([Performance](backlog/performance.md)).
 - [A polyhedron's `cast` onto a capsule, wrong at 200 times the cases](backlog/poly-capsule-normal.md):
   1 of 59,934 in 3D's `cast::vec3_and_transform3d`, its normal 1.04 times the slack off, on
   0.7.40 too, where 20 times and 1000 pass, as they don't draw the same cases.
@@ -257,6 +261,13 @@
 
 ## Done
 
+- The way out of shapes deep in each other goes down how far the set reaches, by its support
+  points, before Newton's method on the turn, which has no slope near the middle of a set that is
+  nearly a ball: of 8000 nudges of a game's own ball 51,610 deep in its capsule, none is more
+  than 0.21 past the shortest way out, where 57% were more than the slack of 20 past it. The
+  suites' `deep` tests draw such pairs, none wrong of 1.6 million at 200 times the cases in 3D,
+  where about 270 of 160,000 were at 20, and 3D's EPA takes 128 steps for a curved pair's way
+  out.
 - Released 0.7.41 on crates.io, which breaks nothing: a game's own shapes' `cast` takes 0.18 to 0.47 times as long, what it took before the steps at a curve, as a few support points find most of their contacts; where two of a game's own balls touch, the normal is 1e-6 rad from the exact one in 3D, where it was 1e-4, and no time changes; a capsule's casts through the support functions under a `Transform2d` take 0.86 to 0.90 times as long, and every other query and pair answers the same (#219)
 - A game's own shapes' `cast` takes what it took before the steps at a curve: in `own3d` a game's own ball's takes 0.87 to 1.04 times its time on 0.7.29, where it took 2.9 to 5.8, and its box's 0.84 to 0.88, where it took 1.9 to 2.1, and in `own2d` 0.84 to 0.89 and 0.88 to 0.91, which is 0.18 to 0.47 times their time on 0.7.40 and 0.92 to 1.78 times parry's; a few support points give the normal and the point where the set is a face, an edge or a point of a curve, by `Simplex::quick`, before the steps at a curve, and the way out of shapes that overlap is the same question from the origin; against two balls' exact contact, a hit's normal is 9e-7 rad off at the median in 3D and 1.2e-7 in 2D, where it was 1e-4, and both randomized suites pass whole at 1000 times the cases
 - Released 0.7.40 on crates.io, which breaks nothing: a game's own ball's `cast` takes 0.25 to 0.48 times as long in 3D and 0.40 to 0.56 in 2D, as `out_along` stops at a turn of 1e-4 rad; only where a game's own curved shapes overlap does an answer move, by 2e-3 rad at most, as far from the exact way out as before, and every other query and pair answers the same (#217)

@@ -66,6 +66,19 @@ const OUT_TOLERANCE: f32 = 1e-4;
 /// How far apart, as a fraction of it, [`out_along`] takes two ways out to reach as far: a few
 /// roundings of the reach.
 const REACH_ROUNDING: f32 = 4.0 * f32::EPSILON;
+/// The most times [`out_along`] takes the way out to one along which the set reaches less far:
+/// the other way round, or down the reach by [`Simplex::lower`].
+const LOWER_STEPS: usize = 8;
+/// How far [`Simplex::lower`] first tilts the way out, as the tangent of half the tilt, to look
+/// for where the reach stops falling, and the most times it then looks four times as far, as
+/// in 3D.
+const LOWER_PROBE: f32 = 1e-2;
+const LOWER_WIDENINGS: usize = 6;
+/// How narrow [`Simplex::lower`] leaves the tilts between which the reach stops falling, a tenth
+/// of [`TILT`], so that where it stops at a side's normal, the side along the way out is that
+/// side, and the most times it narrows them.
+const LOWER_WIDTH: f32 = 1e-5;
+const LOWER_NARROWINGS: usize = 24;
 /// The most Newton steps [`Simplex::quick`] takes.
 const QUICK_STEPS: usize = 3;
 /// The furthest, in radians, one of them turns the normal: further off, the set's shape where
@@ -244,12 +257,21 @@ where
 /// by its side. Each try of a way out below is a ray cast and the contact where it ends, and a
 /// game's own ball took 3 to 11 of them for each `cast` of shapes that overlap.
 ///
-/// Where that finds none, by [`Simplex::align`], kept only where the set's normal where `a`
-/// leaves along it, by a ray cast, turns from it by [`OUT_TOLERANCE`] at most: `align` is for
-/// a normal that is nearly right, and EPA's can be far enough off for Newton's step to go past
-/// the normals of a corner, as in 3D.
+/// Where that keeps none, the way out goes down how far the set reaches, by
+/// [`Simplex::lower`], and `quick` is asked again from there, up to [`LOWER_STEPS`] times, and
+/// before either, where the set reaches less far the other way, which the sweep along `dir` has
+/// for nothing, the way out is that one, as in 3D, whose suite needs them: deep in a set that
+/// is nearly a ball about the origin, every way out is nearly as short, and what follows goes
+/// by how the normal where `a` leaves turns with the way out, which near the set's middle is
+/// within that normal's rounding. 2D's suite passes without them, at 1000 times the cases of
+/// its `deep` tests too, and has them so that the two crates take one method.
 ///
-/// Otherwise the way out is moved from `dir`, up to [`OUT_STEPS`] times, by Newton's method on
+/// Where `quick` keeps none from there either, by [`Simplex::align`], kept only where the set's
+/// normal where `a` leaves along it, by a ray cast, turns from it by [`OUT_TOLERANCE`] at most:
+/// `align` is for a normal that is nearly right, and EPA's can be far enough off for Newton's
+/// step to go past the normals of a corner, as in 3D.
+///
+/// Otherwise the way out is moved from there, up to [`OUT_STEPS`] times, by Newton's method on
 /// how far the normal where `a` leaves turns from it, until it turns by [`OUT_TOLERANCE`] at
 /// most, and kept only where the set reaches less far along it, or as far within a rounding
 /// and the normal turns less. Each of those tries takes the normal where `a` leaves by the
@@ -274,24 +296,44 @@ where
     }
     let reach = |dir: Vec2| Point::of(support_a, support_b, dir).at.dot(dir) + radii.sum();
     let turned = |dir: Vec2, hit: RayHit| (hit.normal - dir).length_squared();
-    // The sweep's support function, which measures the set from `start`: one type with the ray
-    // casts', so that a build has no second copy of the steps for the way out.
-    let sweep = Sweep::new(support_a, support_b, radii, dir);
+    let (mut dir, mut lowered) = (dir, 0);
+    let sweep = loop {
+        // The sweep's support function, which measures the set from `start`: one type with the
+        // ray casts', so that a build has no second copy of the steps for the way out.
+        let sweep = Sweep::new(support_a, support_b, radii, dir);
+        let next = {
+            let (support, origin, radius) = (sweep.supports(), -sweep.start, radii.sum());
+            let (extent, first_reach) = (sweep.hi - sweep.lo, sweep.middle + sweep.hi);
+            let rounding = REACH_ROUNDING * first_reach.abs() + radii.rounding;
+            if lowered < LOWER_STEPS && -(sweep.middle + sweep.lo) < first_reach - rounding {
+                // The other way: the sweep has how far the set reaches along both.
+                Some(-dir)
+            } else {
+                if let Some((normal, face)) =
+                    Simplex::quick(&support, dir, origin, radius, extent, radii.rounding)
+                {
+                    let reach = face.reach(origin, normal);
+                    if reach + radius <= first_reach + rounding {
+                        return Some(RayHit {
+                            t: reach + radius,
+                            normal,
+                            point: face.witness(origin + normal * reach) + normal * radii.b,
+                        });
+                    }
+                }
+                (lowered < LOWER_STEPS)
+                    .then(|| Simplex::lower(&support, dir, origin, radius, rounding))
+                    .flatten()
+            }
+        };
+        let Some(next) = next else {
+            break sweep;
+        };
+        (dir, lowered) = (next, lowered + 1);
+    };
     let (support, origin, radius) = (sweep.supports(), -sweep.start, radii.sum());
     let (extent, first_reach) = (sweep.hi - sweep.lo, sweep.middle + sweep.hi);
     let rounding = REACH_ROUNDING * first_reach.abs() + radii.rounding;
-    if let Some((normal, face)) =
-        Simplex::quick(&support, dir, origin, radius, extent, radii.rounding)
-    {
-        let reach = face.reach(origin, normal);
-        if reach + radius <= first_reach + rounding {
-            return Some(RayHit {
-                t: reach + radius,
-                normal,
-                point: face.witness(origin + normal * reach) + normal * radii.b,
-            });
-        }
-    }
     // GJK's nearest point from just outside the set along `dir`, as [`Reached::hit`] takes it:
     // on a side, its normal is the side's.
     let mut simplex = Simplex::new(sweep.front);
@@ -681,7 +723,8 @@ impl Reached {
     /// Not for the tries of a way out, in [`out_along`], which keep `hit`'s steps alone, so
     /// that where `quick` and `align` find no way out, Newton's method on the turn finds the one
     /// it found without them, to the bit: near the middle of a set that is nearly a ball,
-    /// whether it finds a slope goes by rounding, as in 3D.
+    /// whether it finds a slope goes by rounding, as in 3D, where the way out goes down the
+    /// reach before that method starts now.
     fn touch<C: Cores>(
         self,
         support: impl Fn(Vec2) -> Point,
@@ -1025,6 +1068,108 @@ impl Simplex {
             }
         }
         None
+    }
+
+    /// A way out along which the set reaches less far from `origin` than along `normal`, by more
+    /// than `rounding`, if there is one down the way across `normal` in which the reach falls:
+    /// where it stops falling along that way. `None` where the set's side along `normal` holds
+    /// the point straight out from `origin`, as [`quick`](Self::quick) takes it, with `radius`
+    /// for the rounding alone.
+    ///
+    /// As in 3D: the reach falls, as the way out tilts, by how far across it the support point is
+    /// from the point straight out from `origin`, for each radian, and stops falling where the
+    /// support point is no longer behind the way out, first looked for [`LOWER_PROBE`] along,
+    /// then four times as far while the reach still falls, and then between the last two of
+    /// those by a secant on how far behind it is, with the end that it keeps twice counted for
+    /// half as much, so that both ends close in where the support point jumps, across a side.
+    /// It needs no ray cast, and no slope of the normal where `a` leaves, which near the middle
+    /// of a set that is nearly a ball is within that normal's rounding.
+    fn lower(
+        support: impl Fn(Vec2) -> Point,
+        normal: Vec2,
+        origin: Vec2,
+        radius: f32,
+        rounding: f32,
+    ) -> Option<Vec2> {
+        let top = support(normal);
+        let from = top.at - origin;
+        let (reach, miss) = (from.dot(normal), from.dot(normal.perp()));
+        let held = Self::new(top).rounding(origin - normal * radius, 0.0);
+        if miss.abs() <= held {
+            return None;
+        }
+        // Across the normal, toward the point straight out: a side that holds it ends past it.
+        let way = normal.perp() * -miss.signum();
+        let end = support(normal + way * TILT).at - origin;
+        if end.dot(normal.perp()) * miss.signum() <= held {
+            return None;
+        }
+        // The way out tilted from `normal` along `way`, by twice the angle whose tangent is `t`:
+        // how far the set reaches along it, how far ahead of it the support point is, which is
+        // how the reach changes with `t` but for a positive factor, and the way out.
+        let at = |t: f32| {
+            let dir = unit(normal * (1.0 - t * t) + way * (2.0 * t))?;
+            let p = support(dir).at - origin;
+            Some((p.dot(dir), p.dot(way * (1.0 - t * t) - normal * (2.0 * t)), dir))
+        };
+        // The tilts between which the reach stops falling: behind the way out at `lo`, and no
+        // longer at `hi`, once one is found, with the reach and the way out there.
+        let (mut lo, mut behind) = (0.0, -miss.abs());
+        let mut hi = None;
+        let mut lowest = (reach, None);
+        let mut t = LOWER_PROBE;
+        for _ in 0..LOWER_WIDENINGS {
+            let (reached, ahead, dir) = at(t)?;
+            let lower = reached < lowest.0;
+            if lower {
+                lowest = (reached, Some(dir));
+            }
+            if ahead >= 0.0 {
+                hi = Some((t, ahead, reached, dir));
+                break;
+            }
+            // Past a rise, where it falls again, is another way out.
+            if !lower {
+                break;
+            }
+            (lo, behind) = (t, ahead);
+            t *= 4.0;
+        }
+        if let Some((mut hi, mut ahead, mut hi_reached, mut hi_dir)) = hi {
+            let mut kept_hi = None;
+            for _ in 0..LOWER_NARROWINGS {
+                let width = hi - lo;
+                if width <= LOWER_WIDTH || ahead <= 0.0 {
+                    break;
+                }
+                let t = lo + width * (behind / (behind - ahead));
+                let t = t.clamp(lo + 0.01 * width, hi - 0.01 * width);
+                let (reached, slope, dir) = at(t)?;
+                if reached < lowest.0 {
+                    lowest = (reached, Some(dir));
+                }
+                if slope < 0.0 {
+                    (lo, behind) = (t, slope);
+                    if kept_hi == Some(true) {
+                        ahead *= 0.5;
+                    }
+                    kept_hi = Some(true);
+                } else {
+                    (hi, ahead, hi_reached, hi_dir) = (t, slope, reached, dir);
+                    if kept_hi == Some(false) {
+                        behind *= 0.5;
+                    }
+                    kept_hi = Some(false);
+                }
+            }
+            // Where it stops falling, unless the reach there is not the lowest found, within a
+            // rounding, as where it rises and falls between the two.
+            if hi_reached <= lowest.0 + rounding {
+                lowest = (hi_reached, Some(hi_dir));
+            }
+        }
+        let (lowest, dir) = lowest;
+        dir.filter(|_| lowest < reach - rounding)
     }
 
     /// The set's normal at `x`, on the set rounded by `radius`, by Newton's method on where its

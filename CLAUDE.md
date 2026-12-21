@@ -45,6 +45,11 @@ default branch, so it has to be true there.
   35 s at 1.4 GB (#211), where in release 2D's took about 11 minutes and 17 GB when it built
   in 86 s here (seventh review). They run as fast as in release, and give the same answers,
   since Rust doesn't let inlining change a float's result.
+- A case the randomized suites found can pass by rounding alone. Before it becomes a regression
+  test, run it with one shape's position nudged, 2000 times each by 0.01, 1 and 30 for a `huge`
+  case, on the branch and on `main`, and set the test's threshold above the worst nudge, as
+  3D's `a_round_deep_in_a_pill_near_its_core_goes_out_the_shortest_way` does: as drawn, that
+  case passed on x86-64 and failed on macOS (#219), and 57% of its nudges were wrong on `main`.
 - auburn forces inlining by `#[cfg_attr(not(debug_assertions), inline(always))]`, never
   `#[inline(always)]` alone. The randomized suites use each query for every pair under every
   transformation, and in an unoptimized build nothing folded away the arms a pair never takes,
@@ -312,6 +317,30 @@ Contacts at a curve through the support functions (#185, #187, #189, thirteenth 
   is nearly right, and from EPA's, 0.13 rad off where two capsules are deep in each other, its
   step went past an edge's normals and it stopped where it started. Kept as it was, 50 casts
   of 3 million were wrong at 200 times the cases.
+- Deep in a set that is nearly a ball about the origin, every way out is nearly as short: EPA
+  stops on any, and Newton's method on the turn has no slope to go by. So before `align`,
+  `out_along` takes the way out down how far the set reaches, by `Simplex::lower`, a search by
+  the support points alone along the way the reach falls fastest, and asks `quick` again where
+  it stops; and first of all, the other way round where the set reaches less far that way,
+  which the sweep has for nothing, as the reach is level on the far side too, and on the
+  further face of a flat set, as two capsules', where `quick` kept it. Each part of `lower` is
+  there for a case: its way squared to the way out again at unit length, as the miss rounds by
+  the reach, which read as the reach rising; along a crease, the edge's ends found again tilted
+  along it, as `toward`'s are the radius times its tilt off; and the tilt by its half angle's
+  tangent, four times as far at a time, so that one search comes round from the far side.
+  Looking either way where the face holds the point found nothing the other way's reach doesn't.
+- 3D's EPA takes 128 steps, not 64, for a cast's way out of shapes that can be curved, by
+  `way_out`: where a ball of a game's own is about a box's or a polyhedron's middle, the steps
+  above go down to the nearest face's normal from where EPA stops, and stay, so only EPA tells
+  apart two faces that are nearly as near. `penetrates`, held to 1% of the depth, keeps 64:
+  ordinary overlaps of two balls come within EPA's tolerance at about 64, and take longer with
+  more. 2D's 64 around a circle are right to 1e-6, and its EPA is as it was. More steps are no
+  rule for the cases left at 1000 times the cases (Later): each doubling costs four times the
+  scan for the closest face.
+- The suites' `deep` tests put a `Round`'s or a `Pill`'s middle within 2% of the shapes' reach
+  of the other's, against every shape, and hold `cast`'s contact to the casts' slack: the other
+  checks draw few this deep, and passed one by rounding at 1000 times the cases, whose nudges
+  a regression test holds. 2D's pass without `lower`, at 1000 times the cases too.
 - Only a cast's hit from outside and the way out's first try take `quick`, by `Reached::touch`
   and from the origin. Each try of Newton's method on the turn keeps the steps alone,
   `Reached::hit`, so that where `quick` and `align` find nothing, the way out is the one it was,
@@ -319,7 +348,8 @@ Contacts at a curve through the support functions (#185, #187, #189, thirteenth 
   cases that are right with the steps', and none at 200. Both by rounding: the method is at its
   limit near the middle of a set that is nearly a ball, where the turn changes by the tilt times
   the distance to the middle over the radius, 2e-3 of it where a ball's center was 96 from a
-  capsule's core, 51,610 deep, and nudged by 0.01, that case is wrong either way (#219).
+  capsule's core, 51,610 deep, and nudged by 0.01, that case was wrong either way (#219), until
+  the way out went down the reach before that method starts.
 - A cast works out its entry's contact only once it is ahead, by `Sweep::enter` and
   `Sweep::touch`: where the shapes overlap now, it takes the way out's, and the entry's was
   thrown away. `Entry` has none of the sweep's types, so that what handles it is in a build
@@ -384,8 +414,10 @@ Contacts at a curve through the support functions (#185, #187, #189, thirteenth 
   where 3D's determinant isn't positive, or takes `a` out no sooner, the step is the turn itself,
   not doubled: #189 doubled it while the set reached less far, as along a flat way the turn is
   the depth over the radius whatever the way out, which changed no answer at 1000 times the
-  cases once the way out was the one along which the set reaches least (#192). 3D takes 10
-  steps, where 6 stopped short. Its normal is the way out, not the normal where `a` leaves, as
+  cases once the way out was the one along which the set reaches least (#192), though near a
+  set's middle it had kept the method going: without it, 57% of one case's nudges were past the
+  slack, where 3.6% were (#213), and put back, 180 of the `deep` tests' cases at 20 times were,
+  where 270 were, and none are by `lower`. 3D takes 10 steps, where 6 stopped short. Its normal is the way out, not the normal where `a` leaves, as
   the suites look for the point along it.
 - `out_along` stops once the normal where `a` leaves turns from the way out by 1e-4 rad at
   most, a tenth of the suites' slack: at a few roundings of a unit vector, which the normal's own
@@ -396,8 +428,9 @@ Contacts at a curve through the support functions (#185, #187, #189, thirteenth 
   the turn changes by the distance between them over the radius. The suites pass at 1e-3 at 100
   times the cases, and fail at 1e-2.
 - 2D keeps `refresh`'s second tilt and `align`'s bisection of a side's normal, though only 3D's
-  suite still needs them (fourteenth review): the two crates take one method, which a change to
-  either reads once, and 2D's bisection came for a `Pill`'s side of its own, from far away.
+  suite still needs them (fourteenth review), and has `lower`, which its suite passes without:
+  the two crates take one method, which a change to either reads once, and 2D's bisection came
+  for a `Pill`'s side of its own, from far away.
 - The shortest way out is the one along which the set reaches least, by its support, exact to a
   rounding, and within a rounding, the one whose normal turns less. By where `a` leaves, good only
   to the ray cast's tolerance of the set's length, exits 3e-5 sooner by it swung a `Pill`'s way
