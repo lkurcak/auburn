@@ -360,6 +360,14 @@ Contacts at a curve through the support functions (#185, #187, #189, thirteenth 
   cases once the way out was the one along which the set reaches least (#192). 3D takes 10
   steps, where 6 stopped short. Its normal is the way out, not the normal where `a` leaves, as
   the suites look for the point along it.
+- `out_along` stops once the normal where `a` leaves turns from the way out by 1e-4 rad at
+  most, a tenth of the suites' slack: at a few roundings of a unit vector, which the normal's own
+  rounding seldom let it reach, it ended on a step that found nothing better, and two of a
+  game's own balls took 43 tries of a way out, each a ray cast and `align`, where they take 11.
+  Against two balls' exact way out, the normals are as far off either way, 1.3e-4 rad at the
+  median and 2e-3 at most, where the centers nearly meet: the turn changes by the distance
+  between them over the radius. The suites pass at 1e-3 at 100 times the cases, and fail at
+  1e-2.
 - 2D keeps `refresh`'s second tilt and `align`'s bisection of a side's normal, though only 3D's
   suite still needs them (fourteenth review): the two crates take one method, which a change to
   either reads once, and 2D's bisection came for a `Pill`'s side of its own, from far away.
