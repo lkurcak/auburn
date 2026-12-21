@@ -313,11 +313,13 @@ Contacts at a curve through the support functions (#185, #187, #189, thirteenth 
   step went past an edge's normals and it stopped where it started. Kept as it was, 50 casts
   of 3 million were wrong at 200 times the cases.
 - Only a cast's hit from outside and the way out's first try take `quick`, by `Reached::touch`
-  and from the origin. Each try of Newton's method on the turn takes the normal where `a`
-  leaves by the steps alone, `Reached::hit`: the turn changes by the tilt times the distance to
-  the set's middle over its radius, 2e-3 of it where a ball's center was 96 from a capsule's
-  core, 51,610 deep, and by `quick`'s normals, good to 1e-5 rad, the method found no slope and
-  stopped 0.76 rad short: 2 casts were wrong at 1000 times the cases, and none at 200.
+  and from the origin. Each try of Newton's method on the turn keeps the steps alone,
+  `Reached::hit`, so that where `quick` and `align` find nothing, the way out is the one it was,
+  to the bit: with `quick`'s normals there, 2 of the suites' casts were wrong at 1000 times the
+  cases that are right with the steps', and none at 200. Both by rounding: the method is at its
+  limit near the middle of a set that is nearly a ball, where the turn changes by the tilt times
+  the distance to the middle over the radius, 2e-3 of it where a ball's center was 96 from a
+  capsule's core, 51,610 deep, and nudged by 0.01, that case is wrong either way (#219).
 - A cast works out its entry's contact only once it is ahead, by `Sweep::enter` and
   `Sweep::touch`: where the shapes overlap now, it takes the way out's, and the entry's was
   thrown away. `Entry` has none of the sweep's types, so that what handles it is in a build

@@ -678,10 +678,10 @@ impl Reached {
     /// is a side or a point of a curve, as the set of a game's own ball or box is nearly
     /// everywhere, and `hit`'s steps are for where it finds none, as where a curve meets a side.
     ///
-    /// Not for the tries of a way out, in [`out_along`]: what `quick` keeps is good to
-    /// [`QUICK_TOLERANCE`], and Newton's method there goes by how the normal where `a` leaves
-    /// changes with the way out, a small part of the tilt where the shapes are deep in each
-    /// other, as in 3D.
+    /// Not for the tries of a way out, in [`out_along`], which keep `hit`'s steps alone, so
+    /// that where `quick` and `align` find no way out, Newton's method on the turn finds the one
+    /// it found without them, to the bit: near the middle of a set that is nearly a ball,
+    /// whether it finds a slope goes by rounding, as in 3D.
     fn touch<C: Cores>(
         self,
         support: impl Fn(Vec2) -> Point,

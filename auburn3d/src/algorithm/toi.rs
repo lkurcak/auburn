@@ -695,12 +695,15 @@ impl Reached {
     /// a face. With `hit` alone, a hit from outside took a game's own ball and box 1.6 to 2.2
     /// times as long as with the normal as GJK left it.
     ///
-    /// Not for the tries of a way out, in [`out_along`]: what `quick` keeps is good to
-    /// [`QUICK_TOLERANCE`], and Newton's method there goes by how the normal where `a` leaves
+    /// Not for the tries of a way out, in [`out_along`], which keep `hit`'s steps alone, so
+    /// that where `quick` and `align` find no way out, Newton's method on the turn finds the one
+    /// it found without them, to the bit. That method goes by how the normal where `a` leaves
     /// changes with the way out, which is the tilt times the distance from the origin to the
     /// set's middle over its radius, 2e-3 of it where a ball's center was 96 from a capsule's
-    /// core, 51,610 deep: by `quick`'s normals the method found no slope, and stopped 0.76 rad
-    /// short, with the set reaching 1.3 times the `huge` tests' slack further.
+    /// core, 51,610 deep. So near the middle of a set that is nearly a ball, whether it finds a
+    /// slope goes by rounding: with `quick`'s normals, it stopped 0.76 rad short there, with the
+    /// set reaching 1.3 times the `huge` tests' slack further, where with the steps' it came
+    /// within 0.12, and with `b` nudged by 0.01 it stops short with either.
     fn touch<C: Cores>(
         self,
         support: impl Fn(Vec3) -> Point,

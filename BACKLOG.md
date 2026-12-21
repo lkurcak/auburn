@@ -2,6 +2,11 @@
 
 ## Now
 
+1. Deep: [The way out where the set is nearly a ball about the origin](backlog/deep-way-out.md):
+   since #213 (0.7.40), a game's own ball whose center is near a capsule's core, deep in it, goes
+   out past the shortest way by more than the suites' slack on 57% of 2000 nudges of one case,
+   where it did on 3.6%. The suites pass at 1000 times the cases there by rounding.
+
 ## Later
 
 ### Base layer and upkeep
