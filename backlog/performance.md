@@ -11,6 +11,17 @@ do. `own2d` and `own3d` time a
 game's own ball and box, which take GJK, EPA, the ray cast and the steps at a curve. Time a
 change here to any other pair, as a polygon's, with a benchmark of the pair it speeds up.
 
+- A game's own shapes' `cast` (`own2d`, `own3d`), since `Simplex::quick` took the steps at a
+  curve off most of their contacts: by scene, which the benchmarks don't tell apart, a hit from
+  outside takes 1.06 to 1.14 times its time on 0.7.29 for a game's own ball in 3D, 5.3 µs to 4.9
+  against a box at `Vec3`, and 1.18 to 1.36 for its box, 1.05 µs to 0.78, where shapes that
+  overlap now take 0.75 to 1.02. By support points, the ball's hit takes 47 to 0.7.29's 33, and
+  the box's 17 to 11: `quick` asks for the set's face along the normal, 3 points on a box's face,
+  where the ray cast's simplex may hold the point already. Where two balls overlap, EPA takes
+  about 60 of their 111 support points, and the cast runs GJK three times, for the entry's ray
+  from inside, `nearest_to_origin` and EPA's start. A benchmark by scene, a miss, a hit and an
+  overlap apart, with the support points counted, would say which of them a change moves: two
+  sessions wrote that example from scratch.
 - Poly2d casts under a rotation or a scale collect the polygon's turned vertices into a `Vec`
   on every call. Under a translation alone they don't.
 - In a move, a box's casts against a segment turned another way go through the support

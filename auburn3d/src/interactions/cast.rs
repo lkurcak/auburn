@@ -884,13 +884,15 @@ where
         // As `rounded_shape_toi` has it, so that the time is `toi`'s: from now on, by one ray
         // cast, which hits at once where they overlap now.
         let (dir, speed) = direction_and_speed(vel);
-        let entry = Sweep::new(core_a, core_b, radii, dir).entry::<C>()?;
-        let time = entry.t / speed;
+        let sweep = Sweep::new(core_a, core_b, radii, dir);
+        let entry = sweep.enter()?;
+        let time = entry.distance / speed;
         if time > 0.0 {
+            let hit = sweep.touch::<C>(entry);
             return Some(CastHit {
                 time,
-                normal: entry.normal,
-                point: entry.point,
+                normal: hit.normal,
+                point: hit.point,
             });
         }
     }

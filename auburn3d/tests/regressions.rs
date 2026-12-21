@@ -583,6 +583,54 @@ fn a_pill_goes_out_of_a_pill_square_to_where_their_cores_are_nearest() {
     );
 }
 
+/// Two capsules 99,216 deep in each other, 2,160 short of where their cores cross, so that the
+/// set of the moves that put one onto the other is nearly a ball about the origin, and EPA
+/// stops on a way out 0.13 rad off. The way out is brought from there to where the set's face
+/// along it holds the point straight out from the origin, by Newton's method on where the
+/// support points are: its step went past the normals of the edge that the way out is square
+/// on to, where the support point jumps to the edge's other end, and it stopped where it
+/// started, with the set reaching 25 further, 1.3 times the `huge` tests' slack. Kept only
+/// where the set's normal where `a` leaves is the way out, as it is now, the way out is found
+/// from EPA's as it was before. Found by the randomized suites at 20 times the cases, before
+/// that check. With `b` nudged by 0.01 to 30, the way out it finds reaches 6 further at most,
+/// of 2000 nudges each, so the test allows half the slack: a platform rounds otherwise.
+#[test]
+fn a_huge_pill_goes_out_of_a_pill_it_is_deep_in_the_shortest_way() {
+    let a = Pill(Capsule::new(
+        Vec3::new(-3_038.703_1, 2_408.952_4, -9_334.449),
+        Vec3::new(611.090_94, 4_141.684_6, 12_895.625),
+        19_076.012,
+    ));
+    let ta = at(
+        [-5_661.144_5, -24_408.768, 26_130.16],
+        [0.0, 0.0, 0.707_106_77, 0.707_106_77],
+        2.953_656_2,
+    );
+    let b = Pill(Capsule::new(
+        Vec3::new(-7_248.642_6, -1_115.269_5, 2_679.734_9),
+        Vec3::new(9_290.443, 11_080.479, 6_648.667_5),
+        15_158.553,
+    ));
+    let tb = at(
+        [-15_738.348, -13_973.071, -12_160.797],
+        [-0.563_818_75, -0.733_075_86, 0.231_227_43, -0.302_062_87],
+        2.970_693_6,
+    );
+    let vel = Vec3::new(-20_903.492, 17_483.508, -49_932.074);
+    let hit = a.at(&ta).cast(&b.at(&tb), vel).expect("they overlap");
+    // How far the set of the moves that put `a` onto `b` reaches along `n`, which along the
+    // shortest way out, from where their cores are nearest, is how deep they are.
+    let reach = |n: Vec3| {
+        let ends = |c: Capsule, t: &Transform3d| {
+            [c.a, c.b].map(|p| (t.translation + t.rotation * (p * t.scale)).dot(n))
+        };
+        let (on_a, on_b) = (ends(a.0, &ta), ends(b.0, &tb));
+        on_b[0].max(on_b[1]) + b.0.radius * tb.scale - on_a[0].min(on_a[1]) + a.0.radius * ta.scale
+    };
+    let further = reach(hit.normal) - reach(Vec3::new(0.277_786_2, 0.646_063, 0.710_941_2));
+    assert!(further < 10.0, "{hit:?}, the set reaches {further} further");
+}
+
 /// Two boxes turned different ways went through the GJK ray cast, which stalled short of the set
 /// and took what it reached for the exit: 0.4796, 0.06 further along the path than where they
 /// part. They have the separating axis test now.
