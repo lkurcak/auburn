@@ -6,10 +6,25 @@
 
 ### Base layer and upkeep
 
-- Two docs that no longer say what the code does: the root README's list has the benchmarks
-  time the basic queries, where they time segments, capsules, enums of shapes, polyhedra and
-  `move_and_slide` too, and 2D's `ball_ball_collides_2` (`tests/basic.rs`) allows for GJK and EPA,
-  which balls haven't taken since they had a formula (thirteenth review).
+- Deep: [A game's own shapes, timed](backlog/own-shapes-time.md): no benchmark has one, and the
+  steps at a curve (#185 to #194), which no pull request timed, made a game's own ball's `cast`
+  take 7.6 times its time on 0.7.29 in 3D, and 15 times, 116 µs, where it overlaps the other now.
+- `CLAUDE.md` is growing back: 51.6 KB, from the 39.2 KB #179 cut it to six days ago. Contacts at
+  a curve, 7.1 KB, seven times the median note, says how `align`, `by_shapes`, `refresh` and
+  `out_along` work and what each case was, as `toi.rs` does, and Tests doubled with each pull
+  request's build times: cut both to their rules. forge-config's Later has a size check.
+- Light: three docs that no longer say what the code does: the root README's list has the
+  benchmarks time the basic queries, where they time segments, capsules, enums of shapes,
+  polyhedra and `move_and_slide` too; 2D's `ball_ball_collides_2` (`tests/basic.rs`) allows for
+  GJK and EPA, which balls haven't taken since they had a formula (thirteenth review); and
+  auburn3d's `Shape` sends a game's own shape through GJK, EPA and a ray cast "as with a
+  `Poly3d`", which has had tests of its own since #121 and #134.
+- Light: the randomized suites' f64 vectors from glam 0.32, a dependency already, not `bevy_math`,
+  which brings 17 more crates to `cargo test` with the default features, derive_more and two
+  versions of syn among them. Both suites pass on glam's, with the default features and with
+  `bevy` alone, though the build takes as long, 12.5 s here.
+- Light: `tools/api-diff.py` strips rustdoc's `span` keys, but not the spans it writes into an
+  attribute's text, so a line moved above `Shape2d`'s `cfg_attr` lists `Shape2d` as changed.
 - [Performance](backlog/performance.md): GJK, EPA and the casts that have no formula.
 - A game's debug build builds auburn with debug assertions, so without its forced inlining, which
   goes by them (`CLAUDE.md`, Tests): with the game's crate at opt-level 1 and its dependencies at
@@ -17,8 +32,9 @@
   inlining forced in a copy of auburn, and 17.8 and 11.8 without the assertions, as the docs
   suggest since #127. A switch of its own, off in the randomized suites' debug builds, would keep
   a game's checks, but forced at opt-level 0, each use carries every arm its pair never takes.
-  No game of the owner's needs it: in the city's debug build, the assertions cost its walker
-  0.18 µs a step at most (eighth review).
+  In the city's debug build, the assertions cost its walker 0.18 µs a step at most (eighth
+  review). rpg, since 20 Dec, builds auburn2d without them, as the docs suggest, and so without
+  its checks of what it is given, as a `Poly2d`'s convexity: a switch would give it both.
 - Playground: step through GJK and EPA, drawing the simplex and the polytope at each
   iteration. Needs hooks in the algorithms.
 - Playground in 3D. Drawing a `Poly3d` takes its faces, which its hull finds and doesn't keep
@@ -234,6 +250,7 @@
 ## Done
 
 - `out_along` no longer doubles a step by the turn while the set reaches less far along it (`OUT_REACH`, #189), which changed no answer once the way out was the one along which the set reaches least (#192): both randomized suites pass whole at 1000 times the cases without it, its copies in the suites' builds are 0.81 times the lines of LLVM IR in 2D and 0.82 in 3D, and the benchmarks' loops are the same; 2D keeps `refresh`'s second tilt and `align`'s bisection, which only 3D's suite still needs, so that the two crates take one method
+- A review of auburn since the last (#176), of its dependencies, code, docs, tests and repo: it left five findings, under Later, one of them in the item on stale docs
 - Released 0.7.39 on crates.io, which breaks nothing: a cast through the support functions has one copy of the ray cast for each pair, where it had one for the entry and one for the exit, so an optimized build of the randomized suites takes 0.63 times as long, and a game's binary that casts its own curved shapes is 0.93 times the size; no answer changes, and the casts take what they took (#211)
 - A sweep's entry and exit hand the ray cast one closure, so that `first_along`, `Reached::hit` and what they call are in a build once for each pair, where they were twice: the randomized suites' builds are 0.87 times the lines of LLVM IR in 2D and 0.88 in 3D, and take 10 s and 2.0 GB in 2D, where they took 11 s and 2.7 GB, and 7 s and 1.5 GB in 3D, where they took 8 s and 1.8, and in the `randomized` profile 32 s and 35, where they took 51 and 56; a game's binary that casts its own curved shapes is 0.93 times the size; no answer changes, and the casts through the support functions take what they took, 0.89 to 1.06 times, as their loops land
 - Released 0.7.38 on crates.io, which breaks nothing: an unoptimized build, as a game's debug build is, compiles only the arms of each query that a pair's types can take, so the library's part of the randomized suites' builds is 0.67 times the lines of LLVM IR in 2D and 0.65 in 3D; and a cast through the support functions holds its steps at a curve only where the types say that a core can curve, which takes 2.5 to 7% of the code out of five of the benchmarks' binaries; no answer changes, and the benchmarks' loops take what they took, to where their code lands (#206, #207)
@@ -242,4 +259,3 @@
 - A polygon held in a game's enum takes its own type's path, as a `Shape2d`'s shapes do: in every query it takes 0.95 to 1.10 times its own type's time, where it took up to 1.42, and under a `Transform2d` its `collides` and `penetrates` 0.70 to 0.84 times as long as before; 2D's randomized suite holds a polygon in a game's enum, against every shape, and `enums2d` times a ball against a ramp and two hulls held so, beside their own types
 - The fourteenth review, of the API and what #192 to #200 chose: nothing a game sees changed since 0.7.32, by `tools/api-diff.py`, and 0.8.0 isn't due; both randomized suites pass whole at 1000 times the cases, and two rocks' casts take 1.00 to 1.03 times their time on 0.7.33; a game on glam still builds auburn with glam alone, and the bevy example and 150 tests from the playground's Copy as test build and pass; a polygon held in a game's enum takes up to 1.7 times its own type's time, under Now; the suites' builds take about twice the memory `CLAUDE.md` had, over half of what they grew by the steps at a curve compiled for every pair, under Now too, with `tools/ir-lines.py` to watch them; of the constants of the contacts at a curve, `out_along`'s doubling could go, under Later
 - Released 0.7.36 on crates.io, which breaks nothing: through a `Shape2d` or a game's enum, a segment's or a capsule's pairs take their own types' path, so at `Vec2` their casts take 1.1 to 1.7 times their own types' time, where they took 1.1 to 4.1, and `collides` and `penetrates` up to 4.0, where they took up to 10; the basic pairs' own types' loops are the same as on 0.7.35 (#200)
-- Through a `Shape2d` or a game's enum, a segment's or a capsule's pairs take their own types' path, as the basic pairs did: each query hands any pair but two points, balls or boxes to a copy of itself out of line, which hands each shape on as its own type, so at `Vec2` they take 1.1 to 1.7 times their own types' time in the casts, where they took 1.1 to 4.1, and the basic pairs' casts 0.88 to 1.04 of theirs; `enums2d` holds `segments2d`'s pairs too
