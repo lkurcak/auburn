@@ -1,3 +1,4 @@
 /target
 /playground/dist
 __pycache__/
+/core.[0-9]*
