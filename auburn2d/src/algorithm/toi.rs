@@ -52,9 +52,6 @@ const OUT_STEPS: usize = 6;
 const OUT_PROBE: f32 = 3e-3;
 /// The most times [`out_along`] halves a step along which the set reaches no less far.
 const OUT_HALVINGS: usize = 8;
-/// How many times as far as the turn [`out_along`] doubles a step by it, at most, while the
-/// set reaches less far along it.
-const OUT_REACH: f32 = 256.0;
 /// How far, in radians, [`Simplex::refresh`] first tilts the normal toward a point it finds
 /// again, and the furthest it does.
 const TILT: f32 = 1e-4;
@@ -280,8 +277,7 @@ where
         // Newton's step, and then the turn itself, each halved up to [`OUT_HALVINGS`] times
         // while the set reaches no less far along it, as from a capsule's end onto its side.
         let mut moved = false;
-        let steps = newton.map(|step| (step, false)).into_iter().chain([(turn, true)]);
-        'steps: for (step, by_turn) in steps {
+        'steps: for step in newton.into_iter().chain([turn]) {
             let mut k = 1.0;
             for _ in 0..OUT_HALVINGS {
                 if let Some(next) = unit(dir + step * k)
@@ -291,25 +287,6 @@ where
                     if better(reached, turned_by, &best) {
                         best = (reached, turned_by, next, hit);
                         moved = true;
-                        // The turn is as far as the normal turns, which along a flat way
-                        // where `a` touches an edge or an end is the depth over the radius
-                        // whatever the way out: so the step doubles while the set reaches less far.
-                        // From a sliver, a `Round` whose center was 2e-6 from its edge went
-                        // out 0.24 rad off the shortest way, 4.8e-7 further, still stepping.
-                        while by_turn && k < OUT_REACH {
-                            k *= 2.0;
-                            let Some(next) = unit(dir + step * k) else {
-                                break;
-                            };
-                            let Some(hit) = out(next) else {
-                                break;
-                            };
-                            let (reached, turned_by) = (reach(next), turned(next, hit));
-                            if !better(reached, turned_by, &best) {
-                                break;
-                            }
-                            best = (reached, turned_by, next, hit);
-                        }
                         break 'steps;
                     }
                 }

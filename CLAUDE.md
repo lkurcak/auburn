@@ -352,9 +352,14 @@ Contacts at a curve through the support functions (#185, #187, #189, thirteenth 
 - 3D's `out_along` steps across the way out both ways at once, as a secant along one line went
   out to a capsule's end, and 2D's along its one way across. Where Newton's step goes nowhere, as
   where 3D's determinant isn't positive, or takes `a` out no sooner, the step is the turn itself,
-  doubled while `a` goes out sooner, as along a flat way the turn is the depth over the radius
-  whatever the way out. 3D takes 10 steps, where 6 stopped short. Its normal is the way out, not
-  the normal where `a` leaves, as the suites look for the point along it.
+  not doubled: #189 doubled it while the set reached less far, as along a flat way the turn is
+  the depth over the radius whatever the way out, which changed no answer at 1000 times the
+  cases once the way out was the one along which the set reaches least (#192). 3D takes 10
+  steps, where 6 stopped short. Its normal is the way out, not the normal where `a` leaves, as
+  the suites look for the point along it.
+- 2D keeps `refresh`'s second tilt and `align`'s bisection of a side's normal, though only 3D's
+  suite still needs them (fourteenth review): the two crates take one method, which a change to
+  either reads once, and 2D's bisection came for a `Pill`'s side of its own, from far away.
 - The shortest way out is the one along which the set reaches least, by its support, exact to a
   rounding, and within a rounding, the one whose normal turns less. By where `a` leaves, good only
   to the ray cast's tolerance of the set's length, exits 3e-5 sooner by it swung a `Pill`'s way

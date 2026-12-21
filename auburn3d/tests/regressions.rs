@@ -191,7 +191,8 @@ fn a_round_touches_past_a_faces_edge_from_far_away() {
 /// shortest way, 4.8e-7 further, where the turn of the normal where it left stepped by 6e-3 rad
 /// at a time: along a flat way where `a` touches an edge, the normal turns by the depth over
 /// the radius, whatever the way out. Found by the randomized suites' `tiny` tests at 100 times
-/// the cases.
+/// the cases, and fixed by doubling a step by the turn while the set reached less far along it,
+/// which it no longer needs.
 #[test]
 fn a_round_goes_out_of_a_sliver_the_shortest_way() {
     let ta = at(
