@@ -4,9 +4,6 @@
 
 1. Deep: [The fifteenth review](backlog/fifteenth-review.md): the public API since 0.7.36, and
    what the pull requests since the fourteenth (#203) chose, against what came of it.
-1. Owner: [Rotate almanac's token](backlog/almanac-token.md): #216 committed two core dumps to
-   this repo, which is public, and they hold a session's environment. The files are out of the
-   tree, not out of the history.
 
 ## Later
 
@@ -261,6 +258,8 @@
 
 ## Done
 
+- almanac's token, which two core dumps in #216 held, is changed, and the runner's container writes
+  no more of them; the files stay in the history.
 - Released 0.7.42 on crates.io, which breaks nothing: where a shape of a game's own, or a ball or
   a capsule under an uneven scale, is deep in another, `cast`'s way out is the shortest, where
   near the other's middle it went up to 0.3% of the depth past it; no time changes, and every
@@ -279,4 +278,3 @@
 - `own2d` and `own3d` time a game's own shapes, a ball and a box by their support functions alone, against a box and against each other, beside parry's queries of two support maps with the same shapes: the steps at a curve, which no benchmark had timed, take the ball's `cast` 9.2 to 15.4 times its time on 0.7.29 in 3D and 4.2 to 12.1 in 2D, and the box's 1.9 to 2.1, where every other query takes 0.92 to 1.02 times what it took; parry's `penetrates` of two such balls in 3D gives no way out on 92 pairs of 1024
 - `out_along` no longer doubles a step by the turn while the set reaches less far along it (`OUT_REACH`, #189), which changed no answer once the way out was the one along which the set reaches least (#192): both randomized suites pass whole at 1000 times the cases without it, its copies in the suites' builds are 0.81 times the lines of LLVM IR in 2D and 0.82 in 3D, and the benchmarks' loops are the same; 2D keeps `refresh`'s second tilt and `align`'s bisection, which only 3D's suite still needs, so that the two crates take one method
 - A review of auburn since the last (#176), of its dependencies, code, docs, tests and repo: it left five findings, under Later, one of them in the item on stale docs
-- Released 0.7.39 on crates.io, which breaks nothing: a cast through the support functions has one copy of the ray cast for each pair, where it had one for the entry and one for the exit, so an optimized build of the randomized suites takes 0.63 times as long, and a game's binary that casts its own curved shapes is 0.93 times the size; no answer changes, and the casts take what they took (#211)
