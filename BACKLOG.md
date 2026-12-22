@@ -2,23 +2,37 @@
 
 ## Now
 
-1. Deep: [The fifteenth review](backlog/fifteenth-review.md): the public API since 0.7.36, and
-   what the pull requests since the fourteenth (#203) chose, against what came of it.
+1. Deep: [A cast's contact from far away](backlog/far-contacts.md): the `far` tests hold its
+   times alone, and from 1000 away or more the point of two shapes with corners is past their
+   slack on 0.36% of 3D's casts and 0.04% of 2D's, up to 5.9 outside the moving shape.
+1. Deep: Cut `CLAUDE.md` to its rules: it is 61 KB, from the 39.2 KB #179 left on 15 Dec.
+   Contacts at a curve, 14 KB, fourteen times the median note, says how `toi.rs`'s steps work
+   and what each case was, as the module does, and Tests grew with each pull request's build
+   times. forge-config's Later has a size check.
+1. A benchmark by scene for `own2d` and `own3d`, a miss, a hit from outside and an overlap
+   apart, with the support points counted ([Performance](backlog/performance.md)): what
+   changes the way out shows only in the overlaps, two sessions wrote that example from
+   scratch, and the fifteenth review timed EPA's and Newton's steps on loops that mix the three.
+1. [The way out's normal, which the suites can't see](backlog/way-out-normal.md): a check of
+   its angle from the shortest way, then by it 3D's `OUT_STEPS` 6, `OUT_HALVINGS` 4, the tries
+   with `quick` and a probe of 1e-2, none of which the suites' answers tell apart.
 
 ## Later
 
 ### Base layer and upkeep
 
-- `CLAUDE.md` is growing back: 55.2 KB, from the 39.2 KB #179 cut it to on 15 Dec. Contacts at
-  a curve, 10.4 KB, ten times the median note, says how `quick`, `align`, `by_shapes`, `refresh`
-  and `out_along` work and what each case was, as `toi.rs` does, and Tests doubled with each
-  pull request's build times: cut both to their rules. forge-config's Later has a size check.
+- [No check casts a ball or a capsule under an uneven scale](backlog/uneven-scales.md), the
+  second kind of core the steps at a curve are for: the suites give bevy's `Transform` one
+  number. By a scratch test, a ball stretched up to 3 times against a box is within the slack,
+  its worst point at 0.9 of it, and up to 10 times, 1.0% of its points are past it.
 - A game's own ball about a box's or a polyhedron's middle, where two of its faces are nearly as
   near, goes out by the further at 1000 times the cases: 5 of the `deep` tests' 8 million in 3D,
   a `Round` against a `Box3d` or a `Poly3d` under a `Transform3d`, 1.6 to 2.8 times the slack
   past the shortest way, where they pass at 200 times. EPA stops on the further face's side
   after its 128 steps, as it did in 34 of 400,000 after 64, and each doubling costs four times
-  the scan for its closest face: a heap for that first ([Performance](backlog/performance.md)).
+  the scan for its closest face, which a heap doesn't take back
+  ([Performance](backlog/performance.md)). Newton's method on the turn, `align` and `quick`
+  in its tries change none of the 5 (fifteenth review).
 - [A polyhedron's `cast` onto a capsule, wrong at 200 times the cases](backlog/poly-capsule-normal.md):
   1 of 59,934 in 3D's `cast::vec3_and_transform3d`, its normal 1.04 times the slack off, on
   0.7.40 too, where 20 times and 1000 pass, as they don't draw the same cases.
@@ -258,6 +272,12 @@
 
 ## Done
 
+- The fifteenth review, of the API since 0.7.36 and of what the pull requests since #203 chose:
+  nothing a game can name changed, and 0.8.0 isn't due; both suites ran at 1000 times the cases,
+  2D's whole and 3D's but for the 5 `deep` cases under Later; the suites hold neither a cast's
+  contact from far away, where two polytopes' point is wrong, nor a way out's normal, which
+  Newton's method on the turn is for, and none draws an uneven scale: four items under Now and
+  one under Later
 - almanac's token, which two core dumps in #216 held, is changed, and the runner's container writes
   no more of them; the files stay in the history.
 - Released 0.7.42 on crates.io, which breaks nothing: where a shape of a game's own, or a ball or
@@ -277,4 +297,3 @@
 - `out_along` stops once the normal where `a` leaves turns from the way out by 1e-4 rad, where it stopped at a few roundings of a unit vector, which that normal's own rounding seldom let it reach: a game's own ball's `cast` takes 0.25 to 0.48 times as long in 3D and 0.40 to 0.56 in 2D, and two of them take 11 tries of a way out, where they took 43; against two balls' exact way out, their normals are as far off as they were, and both randomized suites pass whole at 1000 times the cases
 - `own2d` and `own3d` time a game's own shapes, a ball and a box by their support functions alone, against a box and against each other, beside parry's queries of two support maps with the same shapes: the steps at a curve, which no benchmark had timed, take the ball's `cast` 9.2 to 15.4 times its time on 0.7.29 in 3D and 4.2 to 12.1 in 2D, and the box's 1.9 to 2.1, where every other query takes 0.92 to 1.02 times what it took; parry's `penetrates` of two such balls in 3D gives no way out on 92 pairs of 1024
 - `out_along` no longer doubles a step by the turn while the set reaches less far along it (`OUT_REACH`, #189), which changed no answer once the way out was the one along which the set reaches least (#192): both randomized suites pass whole at 1000 times the cases without it, its copies in the suites' builds are 0.81 times the lines of LLVM IR in 2D and 0.82 in 3D, and the benchmarks' loops are the same; 2D keeps `refresh`'s second tilt and `align`'s bisection, which only 3D's suite still needs, so that the two crates take one method
-- A review of auburn since the last (#176), of its dependencies, code, docs, tests and repo: it left five findings, under Later, one of them in the item on stale docs

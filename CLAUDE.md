@@ -41,10 +41,10 @@ default branch, so it has to be true there.
   before un-ignoring anything:
   `AUBURN_RANDOMIZED_SCALE=20 cargo test --profile randomized --all-features -- --ignored`.
   The profile is release's with debug assertions on, which turns off the forced inlining
-  below and checks auburn's `debug_assert`s: 2D's suite builds in 32 s at 1.5 GB, and 3D's in
-  35 s at 1.4 GB (#211), where in release 2D's took about 11 minutes and 17 GB when it built
-  in 86 s here (seventh review). They run as fast as in release, and give the same answers,
-  since Rust doesn't let inlining change a float's result.
+  below and checks auburn's `debug_assert`s: 2D's suite builds in 36 s at 1.5 GB, and 3D's in
+  39 s at 1.4 GB (fifteenth review), where in release 2D's took about 11 minutes and 17 GB when
+  it built in 86 s here (seventh review). They run as fast as in release, and give the same
+  answers, since Rust doesn't let inlining change a float's result.
 - A case the randomized suites found can pass by rounding alone. Before it becomes a regression
   test, run it with one shape's position nudged, 2000 times each by 0.01, 1 and 30 for a `huge`
   case, on the branch and on `main`, and set the test's threshold above the worst nudge, as
@@ -56,8 +56,9 @@ default branch, so it has to be true there.
   so each use carried them all: 2D's suite took 31 s and 10.8 GB to compile before capsules,
   and 107 s and 27 GB with them, more than CI's runners have. rustc leaves out the arms behind
   a hidden constant itself since #206, and the inlining hasn't been forced there again. Built
-  as CI builds it, 2D's suite takes 10 s and 2.0 GB now, and 3D's 7 s and 1.5 GB (#211). The
-  benchmarks' profile has no debug assertions, and their code is the same to the byte (#76).
+  as CI builds it, 2D's suite takes 10 s and 2.6 GB now, and 3D's 8 s and 1.6 GB (fifteenth
+  review). The benchmarks' profile has no debug assertions, and their code is the same to the
+  byte (#76).
 - A function that is generic over the pair, or its support functions, is in a suite's build once for
   each pair under each transformation, and as CI builds it each copy is compiled whole, whether the
   pair ever runs it: the steps at a curve, a copy for every pair, of which few can curve, took 2D's
@@ -344,7 +345,9 @@ Contacts at a curve through the support functions (#185, #187, #189, thirteenth 
   ordinary overlaps of two balls come within EPA's tolerance at about 64, and take longer with
   more. 2D's 64 around a circle are right to 1e-6, and its EPA is as it was. More steps are no
   rule for the cases left at 1000 times the cases (Later): each doubling costs four times the
-  scan for the closest face.
+  scan for the closest face, and a binary heap for that face, the removed ones left in it, is
+  no way round: with one, `own3d`'s `cast` took 1.08 to 1.19 times as long and `penetrates`
+  1.20 to 1.33 (fifteenth review).
 - The suites' `deep` tests put a `Round`'s or a `Pill`'s middle within 2% of the shapes' reach
   of the other's, against every shape, and hold `cast`'s contact to the casts' slack: the other
   checks draw few this deep, and passed one by rounding at 1000 times the cases, whose nudges
@@ -357,7 +360,9 @@ Contacts at a curve through the support functions (#185, #187, #189, thirteenth 
   limit near the middle of a set that is nearly a ball, where the turn changes by the tilt times
   the distance to the middle over the radius, 2e-3 of it where a ball's center was 96 from a
   capsule's core, 51,610 deep, and nudged by 0.01, that case was wrong either way (#219), until
-  the way out went down the reach before that method starts.
+  the way out went down the reach before that method starts. Since then the suites answer the
+  same with `quick` in the tries, at 1000 times the cases, and the ways out turn as little from
+  the shortest: the rule stays until a check holds that turn (fifteenth review).
 - A cast works out its entry's contact only once it is ahead, by `Sweep::enter` and
   `Sweep::touch`: where the shapes overlap now, it takes the way out's, and the entry's was
   thrown away. `Entry` has none of the sweep's types, so that what handles it is in a build
@@ -367,11 +372,13 @@ Contacts at a curve through the support functions (#185, #187, #189, thirteenth 
   be a ball or a capsule, by `CURVED`, under a transformation that can stretch it, by `STRETCHES`,
   as bevy's `Transform` and a game's own can. The casts hand the pair's types on as a tuple,
   `support_hit::<(S1, S2, T1, T2), _, _>`, as on stable a constant reaches `Reached::hit` only as
-  a constant of a type parameter. Each step is generic over the support functions, so a build
-  has a copy for each pair under each pair of transformations, which few can run: built as CI
-  builds the suites, a fifth of 2D's and a quarter of 3D's. Not tried: one copy for every pair,
-  out of line, with the support functions as `&dyn Fn`, a call for each support point of a game's
-  own shape.
+  a constant of a type parameter. `out_along`'s `if` on `C::CAN_CURVE && radii.curved` leaves
+  `lower` and the loop around `quick` out of the other pairs too, as rustc drops the arm behind
+  an `&&` that such a constant starts (fifteenth review). Each step is generic over the support
+  functions, so a build has a copy for each pair under each pair of transformations, which few
+  can run: built as CI builds the suites, a fifth of 2D's and a quarter of 3D's. Not tried: one
+  copy for every pair, out of line, with the support functions as `&dyn Fn`, a call for each
+  support point of a game's own shape.
 - `align` tells a curve from a face by the support point tilted 1e-2 rad and a quarter of that,
   either way, and each of its tests is there for a case: the near probes, as a parallelogram's
   face jumps as far either way, so symmetry alone missed it; a jump ahead is past a face's end
@@ -425,8 +432,9 @@ Contacts at a curve through the support functions (#185, #187, #189, thirteenth 
   cases once the way out was the one along which the set reaches least (#192), though near a
   set's middle it had kept the method going: without it, 57% of one case's nudges were past the
   slack, where 3.6% were (#213), and put back, 180 of the `deep` tests' cases at 20 times were,
-  where 270 were, and none are by `lower`. 3D takes 10 steps, where 6 stopped short. Its normal is the way out, not the normal where `a` leaves, as
-  the suites look for the point along it.
+  where 270 were, and none are by `lower`. 3D takes 10 steps, where 6 stopped short, which
+  since `lower` they no longer do (fifteenth review). Its normal is the way out, not the normal
+  where `a` leaves, as the suites look for the point along it.
 - `out_along` stops once the normal where `a` leaves turns from the way out by 1e-4 rad at
   most, a tenth of the suites' slack: at a few roundings of a unit vector, which the normal's own
   rounding seldom let it reach, it ended on a step that found nothing better, and two of a
@@ -675,6 +683,20 @@ The randomized suites' truth (#117, #126):
   support functions' cast is the same for every pair: no other check sampled a curved shape with
   no radius to round by (#183).
 
+What the suites don't hold (fifteenth review):
+
+- A way out is held by its length: by how far the plane across its normal cuts into the shapes
+  once `a` has moved out by the depth, which grows with the square of the normal's angle from
+  the shortest way, so that 0.06 rad off is within the slack on a curve of radius 1. So "no
+  answer changed", at any number of cases, is no leave to take out or keep a step that turns a
+  normal: with no step of Newton's method on the turn, both suites answer as they do with it
+  at 1000 times the cases, and 3% of the ways out of a game's own shapes are more than 3e-3 rad
+  from the shortest, where 0.15% are. Until a check holds that angle, measure it for such a
+  change, by a search from the way out for the least reach with the truth's support functions.
+- Before a step goes or stays on what the suites answer, count the cases that take it, and ask
+  which check would show what it does: the `far` tests hold a cast's times from far away, not
+  its contact, and no check draws an uneven scale (Now, Later).
+
 Neither glam nor bevy (#111):
 
 - A crate built with neither fails by one `compile_error!`, by `with_vectors!` in `lib.rs`, which
@@ -761,12 +783,15 @@ The fifth to eleventh reviews (#99, #109, #124, #133, #145, #156, #167):
   timings it checked, which its pull request keeps. Put the next one in when it is due.
 - A review runs both randomized suites whole at 1000 times the cases, which a pull request's 20
   times can't reach: `AUBURN_RANDOMIZED_SCALE=1000 cargo test --profile randomized
-  --all-features -p auburn3d --test randomized`, and `-p auburn2d`. 3D's takes 4.3 hours of CPU
-  since a game's own shapes came in (#183), and 2D's 2.7: on the 16 CPUs of the runner's
-  container, 35 minutes side by side, each `-- --test-threads=8` (thirteenth review). The tenth
-  review's found 12 wrong casts of 3 million there, older than #146, that 100 times had missed.
+  --all-features -p auburn3d --test randomized`, and `-p auburn2d`. 3D's takes 5.0 hours of CPU
+  since the `deep` tests (#222), and 2D's 3.7, with 1.3 more in the kernel: on the 48 CPUs the
+  runner's container has by `/sys/fs/cgroup/cpu.max`, 16 minutes side by side, each
+  `-- --test-threads=22` (fifteenth review). The tenth review's found 12 wrong casts of 3
+  million there, older than #146, that 100 times had missed.
 - To try a constant's values, a scratch build reads it from the environment, one build for every
-  value, as the twelfth review tried `FEW` and the thirteenth the curve's.
+  value, as the twelfth review tried `FEW` and the thirteenth the curve's. A switch for each
+  step, and a count of the casts that take it, printed as the process ends, say which steps
+  still run and what each is for (fifteenth review).
 - `python3 tools/api-diff.py v0.7.36`, with the last review's release, says which public items
   came, went or changed since, their docs too, by rustdoc's JSON with every feature and the
   hidden items.
