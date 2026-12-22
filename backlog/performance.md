@@ -21,7 +21,7 @@ change here to any other pair, as a polygon's, with a benchmark of the pair it s
   about 60 of their 111 support points, and the cast runs GJK three times, for the entry's ray
   from inside, `nearest_to_origin` and EPA's start. A benchmark by scene, a miss, a hit and an
   overlap apart, with the support points counted, would say which of them a change moves: two
-  sessions wrote that example from scratch.
+  sessions wrote that example from scratch (under Now).
 - Poly2d casts under a rotation or a scale collect the polygon's turned vertices into a `Vec`
   on every call. Under a translation alone they don't.
 - In a move, a box's casts against a segment turned another way go through the support
@@ -66,16 +66,27 @@ change here to any other pair, as a polygon's, with a benchmark of the pair it s
   the distance and 6.9e-4 rad, and it stops there with its answer: so it would go back to the
   simplex it had where none of the new faces is nearer, which the test that stops it finds out
   anyway.
-- 3D EPA looks for the closest face by scanning every face, removed ones too; a heap would
-  do. Balls take 20 to 60 iterations to converge, and 2.6% of the randomized cases stopped at
-  the cap of 64. Built-in balls no longer go through it, only those under an uneven scale or
-  against a shape of the game's own. A cast's way out of a curved pair takes up to 128 since
-  the suites' `deep` tests, which two of a game's own balls' `cast` pays 1.05 times its time
-  for under a `Transform3d` in `own3d`, as their overlaps come within the tolerance at about
-  64: with 128 for `penetrates` too, that took 1.09 times. The scan grows with the square of
-  the steps.
-  Not tried: a looser tolerance than 1e-5 for that way out, as `out_along` brings EPA's normal
-  the rest of the way.
+- 3D EPA looks for the closest face by scanning every face, removed ones too. A binary heap in
+  its place, the removed faces left in it until they come up, is slower: `own3d`'s `cast` took
+  1.08 to 1.19 times as long with one, and `penetrates` 1.20 to 1.33, as the scan is over a few
+  hundred floats at most (fifteenth review). Balls take 20 to 60 iterations to converge, and
+  2.6% of the randomized cases stopped at the cap of 64. Built-in balls no longer go through
+  it, only those under an uneven scale or against a shape of the game's own. A cast's way out
+  of a curved pair takes up to 128 since the suites' `deep` tests, which two of a game's own
+  balls' `cast` pays 1.06 times its time for under a `Transform3d` in `own3d`, as their
+  overlaps come within the tolerance at about 64: with 128 for `penetrates` too, that took 1.09
+  times. The scan grows with the square of the steps.
+- A looser tolerance than 1e-5 for that way out alone takes the 128 steps' time back, and
+  more, as `out_along` brings EPA's normal most of the rest of the way (fifteenth review, in a
+  scratch copy that reads it from the environment). At 3e-5, two of a game's own balls' `cast`
+  takes 0.91 to 0.92 times as long in `own3d` and a ball's against a box 0.95 to 0.99; at
+  1e-4, 0.81 to 0.85 and 0.94 to 0.98. At 1000 times the cases, the suites' tests of a game's
+  own shapes answer the same at 3e-5, and at 1e-4 one more is wrong, a `Round`'s cast against
+  a polyhedron in `huge`; at 1e-3, 59 are at 100 times. The ways out come nearer the slack,
+  though: of `cast::own`'s 171,274 at 20 times the cases, 1 is more than a tenth of the slack
+  longer than the shortest at 1e-5, 249 at 3e-5, and 2481 at 1e-4, 49 of them more than three
+  tenths, and 250, 407 and 680 turn more than 3e-3 rad from it. So hold the normal first
+  ([the way out's normal](way-out-normal.md)), and time it by scene (Now) before choosing.
 - 2D EPA scans every edge too. Nearly concentric balls (centers less than about 1% of the
   radii apart) use most or all of its 64 iterations: a near-circle is refined evenly, so
   the closest edge never gets within the tolerance, though the answer is right to about
