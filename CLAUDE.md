@@ -149,6 +149,14 @@ default branch, so it has to be true there.
   between two vectors a branch, splits `all()` and `&&` into a branch for each part, tested in the
   order their inputs are ready, puts alike comparisons into one vector comparison and branches on
   each lane of it, and `f32::min` adds a fixup for NaN. Count the loop's jumps after each change.
+- Where the machine won't go quiet, take turns: for each pair, `main`'s binary and the branch's
+  one after the other, two or three rounds at `--warm-up-time 0.5 --measurement-time 2`, and
+  compare each one's best, by its ratio to the formula in the same run. At loads of 2 to 83 that
+  gave what a quiet run did, to about 1 ns (#141). The load average lags a burst, so time again
+  anything that moved by more than 5%.
+- To learn whether a rare path runs on the benchmarks' pairs, put an `eprintln!` in it for a
+  moment and run the benchmark with `--test`: its check against parry goes over all 1024 pairs
+  (#146).
 - To time `main` beside a branch, give a worktree of `main` a target dir of its own: cargo hashes a
   workspace's crates by their path within it, and took the build of one checkout as fresh for the
   other's, so that both runs timed `main`.
