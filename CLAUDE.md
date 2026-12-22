@@ -785,3 +785,5 @@ The fifth to eleventh reviews (#99, #109, #124, #133, #145, #156, #167):
   questions (owner, 27 Nov 2026).
 - Releases are up to the agent (owner, 27 Nov 2026). Merging a version bump releases it
   (`.github/workflows/release.yml`), so a bump goes in a pull request of its own.
+- The two core dumps #216 committed stay in the history: the token they held is changed and
+  opens nothing, and a rewrite would break the tags and every clone (owner, 22 Dec 2026).
