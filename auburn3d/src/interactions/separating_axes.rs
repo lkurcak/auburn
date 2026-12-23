@@ -17,6 +17,10 @@
 //! axis. Two parallel edges give an axis of zero, along which the shapes always overlap, and the
 //! faces' axes test them.
 //!
+//! A cast whose shapes touch far along its path takes its contact again from nearby, by
+//! [`from_nearby`]: its time is good to a rounding of how far `a` came, which is more than the
+//! features that face each other are found by.
+//!
 //! Two turned boxes' tests, and the helpers that they share with a segment's, are
 //! `#[inline(always)]`. The queries take two boxes turned different ways first, and only for
 //! shapes and transformations that [can be](super::cast::can_be_turned_boxes) such boxes, so
@@ -26,7 +30,7 @@
 //! long. A segment's tests stay out of line, as only a segment needs them, with the helpers
 //! inlined into them: its `toi` against a box took 77.7 ns instead of 80.7.
 
-use crate::cast::{CastHit, against, is_at_rest, unit};
+use crate::cast::{CastHit, against, direction_and_speed, is_at_rest, unit};
 use crate::interactions::cast::{Cuboid, Segment};
 use crate::interactions::generic::length_and_direction;
 use crate::{Mat3, Vec2, Vec3, Vec3Swizzles};
@@ -68,7 +72,7 @@ pub(super) fn span(a: &Cuboid, b: &Cuboid, vel: Vec3) -> Option<(f32, f32)> {
 /// by the shortest move instead.
 #[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn hit(a: &Cuboid, b: &Cuboid, vel: Vec3) -> Option<CastHit> {
-    let (hit, _) = hit_by_slabs::<Pair>(a, b, vel, |shift, normal| {
+    let (hit, _) = hit_by_slabs::<Pair>(a, b, vel, |a, shift, normal| {
         contact_point(a, b, shift, normal)
     })?;
     Some(hit)
@@ -95,7 +99,7 @@ pub(super) fn segment_span(a: &Segment, b: &Cuboid, vel: Vec3) -> Option<(f32, f
 /// [`hit`], for segment `a`, moving at `vel`, against box `b`: with how far `a` has moved where
 /// they touch, by then or out along the normal.
 pub(super) fn segment_hit(a: &Segment, b: &Cuboid, vel: Vec3) -> Option<(CastHit, Vec3)> {
-    hit_by_slabs::<SegmentInBox>(a, b, vel, |shift, normal| {
+    hit_by_slabs::<SegmentInBox>(a, b, vel, |a, shift, normal| {
         segment_contact_point(a, b, shift, normal)
     })
 }
@@ -160,27 +164,137 @@ pub(super) fn hit_by_slabs<P: Axes>(
     a: &P::A,
     b: &P::B,
     vel: Vec3,
-    contact_point: impl Fn(Vec3, Vec3) -> Vec3,
+    contact_point: impl Fn(&P::A, Vec3, Vec3) -> Vec3,
 ) -> Option<(CastHit, Vec3)> {
     let span = slabs::<P>(a, b, vel).filter(|span| span.exit >= 0.0)?;
     let (time, normal, shift) = if span.entry > 0.0 {
+        let shift = span.entry * vel;
+        // A point touches where it is, whichever of the slabs it enters at once is the last.
+        if const { !<P::A as Placed>::POINT }
+            && is_far(shift, a.size() + b.size())
+            && let Some((normal, point)) = from_nearby::<P>(a, b, vel, shift, &contact_point)
+        {
+            let hit = CastHit {
+                time: span.entry,
+                normal,
+                point,
+            };
+            return Some((hit, shift));
+        }
         let normal = match unit(span.normal) {
             Some(normal) => b.in_world(normal),
             None => against(vel),
         };
-        (span.entry, normal, span.entry * vel)
+        (span.entry, normal, shift)
     } else {
         let (normal, depth) = least_overlap::<P>(a, b);
         let normal = b.in_world(normal);
         (0.0, normal, depth * normal)
     };
-    let point = contact_point(shift, normal);
+    let point = contact_point(a, shift, normal);
     let hit = CastHit {
         time,
         normal,
         point,
     };
     Some((hit, shift))
+}
+
+/// How many times the shapes' size a cast's path to where they touch is, from which the
+/// separating axis tests take its contact again from nearby, by [`from_nearby`], as 2D's do.
+///
+/// A rounding of a path that long is a twentieth of [`TOLERANCE`], which finds the features
+/// that face each other. At all of it, from 84 sizes away, they were found short, and at a
+/// sixth, from 7, a segment that met a box's edge beside a face 7e-5 rad from it was 3e-3 off
+/// on a quarter of 2000 nudges.
+pub(super) const FAR: f32 = 4.0;
+
+/// Whether shapes of `size` that touch once `a` has moved by `shift` do so from far away: from
+/// more than [`FAR`] times their size.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn is_far(shift: Vec3, size: f32) -> bool {
+    shift.length_squared() > (FAR * size) * (FAR * size)
+}
+
+/// How `a`, moving at `vel`, touches `b` once it has moved by `shift`, from far away: the
+/// contact's unit normal, out of `b`, and where they touch, by the same test from where `a` is
+/// their size short of that. `None` if it doesn't first touch `b` from there, by rounding: the
+/// contact is then the far test's.
+///
+/// A cast's time is good to a rounding of how far `a` came, and so is where `shift` puts it. So
+/// the slab it enters last is picked by rounding among those it enters within that, each a
+/// normal of its own, and the features that face each other, found within [`TOLERANCE`] of the
+/// shapes' size, are found short once a rounding of the path is that much: a box's face that a
+/// segment lies along, from 100 away, took the cross product of the segment and one of its
+/// edges for the normal, 2e-5 rad from the face's, and the point was the box's corner, 0.40 off
+/// the segment, on 85% of 2000 nudges of the box. From 1000 away or more, the point of 2.1% of
+/// the randomized suite's casts between boxes, segments and polyhedra was past its slack, up to
+/// 5.9 outside the moving shape, and of none from here, where the path's rounding is one of
+/// the shapes' size. The time stays the far test's, which `toi` has too.
+#[cold]
+#[inline(never)]
+fn from_nearby<P: Axes>(
+    a: &P::A,
+    b: &P::B,
+    vel: Vec3,
+    shift: Vec3,
+    contact_point: &impl Fn(&P::A, Vec3, Vec3) -> Vec3,
+) -> Option<(Vec3, Vec3)> {
+    let (dir, _) = direction_and_speed(vel);
+    let a = a.moved(shift - (a.size() + b.size()) * dir);
+    let near = slabs::<P>(&a, b, vel).filter(|near| near.entry > 0.0 && near.exit >= 0.0)?;
+    let normal = b.in_world(unit(near.normal)?);
+    Some((normal, contact_point(&a, near.entry * vel, normal)))
+}
+
+/// A shape where its transformation puts it, which a cast from far away moves nearer, by
+/// [`from_nearby`].
+pub(super) trait Placed: Sized {
+    /// Whether it is a point, which touches where it is.
+    const POINT: bool = false;
+
+    /// The shape moved by `shift`.
+    fn moved(&self, shift: Vec3) -> Self;
+
+    /// How far it reaches from where it is measured, along the axis of its frame it reaches the
+    /// furthest along.
+    fn size(&self) -> f32;
+}
+
+impl Placed for Vec3 {
+    const POINT: bool = true;
+
+    fn moved(&self, shift: Vec3) -> Self {
+        *self + shift
+    }
+
+    fn size(&self) -> f32 {
+        0.0
+    }
+}
+
+impl Placed for Cuboid {
+    fn moved(&self, shift: Vec3) -> Self {
+        self.shifted(shift)
+    }
+
+    fn size(&self) -> f32 {
+        self.half.max_element()
+    }
+}
+
+impl Placed for Segment {
+    fn moved(&self, shift: Vec3) -> Self {
+        Self {
+            origin: self.origin + shift,
+            ..*self
+        }
+    }
+
+    fn size(&self) -> f32 {
+        let [p, q] = self.ends;
+        p.abs().max(q.abs()).max_element()
+    }
 }
 
 /// When `a`, moving at `vel`, overlaps `b`, over all of time.
@@ -261,9 +375,9 @@ fn contact_point(a: &Cuboid, b: &Cuboid, shift: Vec3, normal: Vec3) -> Vec3 {
 /// LLVM ordered the rest of it otherwise.
 pub(super) trait Axes {
     /// The shape that is `a`.
-    type A;
+    type A: Placed;
     /// The shape that is `b`, in whose frame the axes are.
-    type B: Frame;
+    type B: Frame + Placed;
 
     fn new(a: &Self::A, b: &Self::B) -> Self;
 

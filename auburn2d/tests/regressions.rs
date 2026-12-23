@@ -6,6 +6,7 @@
 
 use auburn2d::prelude::*;
 use auburn2d::transformation::Transformation2d;
+use bevy_math::DVec2;
 
 fn near(got: Option<f32>, want: f32) -> bool {
     got.is_some_and(|t| (t - want).abs() < 1e-3)
@@ -248,6 +249,180 @@ fn small_polygon_casts() {
         .at(&z)
         .toi_and_exit(&square.at(&b), Vec2::new(1e-5, 4e-7));
     assert!(near_span(r, (80.0, 120.0)), "poly {r:?}");
+}
+
+/// How far `p` is outside the hull of `points`, in `f64`, by brute force: as far as from the
+/// nearest of the segments between two of them, or not at all, if no line through two of them
+/// that has the rest on one side has `p` on the other.
+fn outside(p: DVec2, points: &[DVec2]) -> f64 {
+    let mut nearest = f64::INFINITY;
+    // Fewer than three are a segment, with no inside.
+    let mut cut_off = points.len() < 3;
+    for (i, &a) in points.iter().enumerate() {
+        for &b in &points[i + 1..] {
+            let along = ((p - a).dot(b - a) / (b - a).length_squared()).clamp(0.0, 1.0);
+            nearest = nearest.min((a + (b - a) * along - p).length());
+            let side = |q: DVec2| (b - a).perp_dot(q - a);
+            let (lo, hi) = points.iter().fold((0.0_f64, 0.0_f64), |(lo, hi), &q| {
+                (lo.min(side(q)), hi.max(side(q)))
+            });
+            cut_off |= (lo > -1e-9 && side(p) < 0.0) || (hi < 1e-9 && side(p) > 0.0);
+        }
+    }
+    if cut_off { nearest } else { 0.0 }
+}
+
+fn wide(v: Vec2) -> DVec2 {
+    DVec2::new(v.x.into(), v.y.into())
+}
+
+/// `points`, in a shape's frame, where `t` puts them, in `f64`.
+fn placed(points: &[Vec2], t: &Transform2d) -> Vec<DVec2> {
+    let (cos, sin) = t.rotation.to_cos_sin();
+    let (cos, sin) = (f64::from(cos), f64::from(sin));
+    let place = |p: &Vec2| {
+        let p = wide(*p) * f64::from(t.scale);
+        wide(t.translation) + DVec2::new(cos * p.x - sin * p.y, sin * p.x + cos * p.y)
+    };
+    points.iter().map(place).collect()
+}
+
+/// A box's corners, in its frame.
+fn corners(half: Vec2) -> [Vec2; 4] {
+    [
+        half,
+        half * Vec2::new(-1.0, 1.0),
+        -half,
+        half * Vec2::new(1.0, -1.0),
+    ]
+}
+
+/// The furthest that a cast's point is outside either shape, in `f64`, once `a` has moved at
+/// `vel` for the hit's time, over 200 starts each with `a` nudged by up to 0.01 and by up to 1
+/// along each axis, drawn by a xorshift: `cast` takes the nudge and gives `a`'s corners where
+/// it starts and the hit, if it hits, and `b` is `b`'s corners.
+fn furthest_outside(
+    vel: Vec2,
+    b: &[DVec2],
+    cast: impl Fn(Vec2) -> (Vec<DVec2>, Option<CastHit>),
+) -> f64 {
+    let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+    let mut draw = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        ((state >> 40) as f32 / (1u64 << 24) as f32) * 2.0 - 1.0
+    };
+    let mut furthest = 0.0_f64;
+    for nudge in [0.01, 1.0] {
+        for _ in 0..200 {
+            let (a, hit) = cast(Vec2::new(draw(), draw()) * nudge);
+            let Some(hit) = hit else { continue };
+            let moved = wide(vel) * f64::from(hit.time);
+            let a: Vec<DVec2> = a.iter().map(|&q| q + moved).collect();
+            let p = wide(hit.point);
+            furthest = furthest.max(outside(p, &a)).max(outside(p, b));
+        }
+    }
+    furthest
+}
+
+/// A cast's time is good to a rounding of how far the shape came, so the polygons' test picked
+/// the slab it enters last among those it enters within that, and found the sides that face
+/// each other with the shapes a rounding of the path from where they touch. From 1000 away, a
+/// polygon whose corner lands on another's side took the normal of its own side beside the
+/// corner, 1.1e-3 rad from the other's, and the two then missed each other: the point was the
+/// other's corner, 0.04 from where they touch, and 0.03 outside the moving polygon on 18% of
+/// 2000 nudges of it by 0.01 (the fifteenth review, by the randomized suite's `far` test with
+/// the contact held). The contact is taken again from where the polygon is the shapes' size
+/// short of that: of 2000 nudges each by 0.01 and by 1, the furthest point is 2.2e-4 outside
+/// either shape, so the test allows 2e-3.
+#[test]
+fn polygons_touch_on_both_from_far_away() {
+    let points_a = [
+        Vec2::new(1.335_985_2, 0.868_279_7),
+        Vec2::new(-1.345_182_2, -1.158_307_3),
+        Vec2::new(-0.586_995_9, -1.986_068),
+        Vec2::new(1.676_389_2, -1.071_920_2),
+    ];
+    let points_b = [
+        Vec2::new(-1.004_086_4, -0.095_273_11),
+        Vec2::new(-0.518_175_24, -0.626_955),
+        Vec2::new(-0.179_284_86, -0.779_391_8),
+        Vec2::new(-0.058_673_44, 0.231_778_71),
+    ];
+    let (a, b) = (
+        Poly2d::new(points_a.to_vec()),
+        Poly2d::new(points_b.to_vec()),
+    );
+    let start = Vec2::new(-510.391_24, -860.466_8);
+    let tb = Vec2::new(-0.369_560_72, -0.404_159_07);
+    let vel = Vec2::new(3.922_586, 6.627_981_7);
+    let still = |p: Vec2| at(p.x, p.y, 1.0, 0.0, 1.0);
+    let furthest = furthest_outside(vel, &placed(&points_b, &still(tb)), |nudge| {
+        let ta = start + nudge;
+        (
+            placed(&points_a, &still(ta)),
+            a.at(&ta).cast(&b.at(&tb), vel),
+        )
+    });
+    assert!(furthest < 2e-3, "{furthest}");
+}
+
+/// The same, for two boxes turned different ways from 1e5 away: the point was 1.4 outside the
+/// box at rest, and past 0.1 on every one of 2000 nudges of the other by 0.01 and by 1. Now
+/// the furthest of them is 8.1e-3, where a rounding of the path is 1.2e-2, so the test allows
+/// 0.05.
+#[test]
+fn turned_boxes_touch_on_both_from_far_away() {
+    let half_a = Vec2::new(1.990_397_8, 0.181_418_66);
+    let half_b = Vec2::new(0.450_379_4, 1.003_915);
+    let (a, b) = (Box2d::new(half_a), Box2d::new(half_b));
+    let start = Vec2::new(99_024.445, -13_924.069);
+    let tb = at(
+        -1.418_209_1,
+        -0.069_092_27,
+        -0.806_513,
+        0.591_216_3,
+        1.839_608_2,
+    );
+    let vel = Vec2::new(-7.353_210_4, 1.033_932_9);
+    let furthest = furthest_outside(vel, &placed(&corners(half_b), &tb), |nudge| {
+        let p = start + nudge;
+        let ta = at(p.x, p.y, 0.590_610_8, 0.806_956_6, 2.020_184);
+        (
+            placed(&corners(half_a), &ta),
+            a.at(&ta).cast(&b.at(&tb), vel),
+        )
+    });
+    assert!(furthest < 0.05, "{furthest}");
+}
+
+/// The same, for two segments from 1e5 away, which touch where they cross: the point was 0.23
+/// off the moving one, and past 0.1 on 47% of 2000 nudges of it by 0.01 (the randomized
+/// suite's `far` test at 1000 times the cases, with the contact held). Now the furthest of
+/// them, and of 2000 by 1, is 1.1e-2, so the test allows 0.05.
+#[test]
+fn segments_touch_on_both_from_far_away() {
+    let ends_a = [
+        Vec2::new(-1.410_606_7, 0.433_994_77),
+        Vec2::new(0.421_777_76, 0.433_994_77),
+    ];
+    let ends_b = [
+        Vec2::new(0.319_459_6, 0.190_143_6),
+        Vec2::new(-0.534_774_07, -0.284_514_3),
+    ];
+    let a = Segment::new(ends_a[0], ends_a[1]);
+    let b = Segment::new(ends_b[0], ends_b[1]);
+    let start = Vec2::new(90_493.51, -42_556.598);
+    let tb = Vec2::new(-1.135_677_7, -2.744_497);
+    let vel = Vec2::new(-6.610_928_5, 3.108_675_7);
+    let still = |p: Vec2| at(p.x, p.y, 1.0, 0.0, 1.0);
+    let furthest = furthest_outside(vel, &placed(&ends_b, &still(tb)), |nudge| {
+        let ta = start + nudge;
+        (placed(&ends_a, &still(ta)), a.at(&ta).cast(&b.at(&tb), vel))
+    });
+    assert!(furthest < 0.05, "{furthest}");
 }
 
 /// The slab across `a`'s long side is the last that `a` enters, by a rounding, where `a`'s corner

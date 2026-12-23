@@ -464,7 +464,7 @@ impl Geometry {
     }
 
     /// How far it is rounded: a sphere's or a capsule's radius.
-    fn radius(&self) -> f64 {
+    pub fn radius(&self) -> f64 {
         match self {
             Geometry::Sphere { radius, .. } | Geometry::Capsule { radius, .. } => *radius,
             Geometry::Box { .. } | Geometry::Polyhedron(_) => 0.0,

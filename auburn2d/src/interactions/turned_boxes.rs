@@ -29,9 +29,9 @@
 
 use crate::Rotation2d;
 use crate::Vec2;
-use crate::cast::{CastHit, is_at_rest};
+use crate::cast::{CastHit, direction_and_speed, is_at_rest};
 use crate::interactions::cast::{
-    FACING_TOLERANCE, Form, Rect, Touch, later, slab_times, unbounded,
+    FACING_TOLERANCE, Form, Rect, Touch, is_far, later, slab_times, unbounded,
 };
 use crate::interactions::generic::nearest_side;
 use crate::shape::Shape;
@@ -134,11 +134,19 @@ pub(super) fn touch(a: &Rect, b: &Rect, vel: Vec2) -> Option<Touch> {
 #[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn hit(a: &Rect, b: &Rect, vel: Vec2) -> Option<CastHit> {
     Some(match touch(a, b, vel)? {
-        Touch::At { time, normal } => CastHit {
-            time,
-            normal,
-            point: contact_point(a, b, time * vel, normal),
-        },
+        Touch::At { time, normal } => {
+            let shift = time * vel;
+            let (normal, point) = if is_far(shift, size(a, b)) {
+                from_nearby(a, b, vel, shift, normal)
+            } else {
+                (normal, contact_point(a, b, shift, normal))
+            };
+            CastHit {
+                time,
+                normal,
+                point,
+            }
+        }
         Touch::Overlapping => {
             let (normal, depth) = penetration(a, b);
             CastHit {
@@ -148,6 +156,33 @@ pub(super) fn hit(a: &Rect, b: &Rect, vel: Vec2) -> Option<CastHit> {
             }
         }
     })
+}
+
+/// The size of boxes `a` and `b` together: no less than how far they reach from their centers
+/// along x or along y.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn size(a: &Rect, b: &Rect) -> f32 {
+    let half = a.half + b.half;
+    half.x + half.y
+}
+
+/// How box `a`, moving at `vel`, touches box `b`, turned a different way, once it has moved by
+/// `shift`, from far away: the contact's unit normal, out of `b`, and where they touch, by the
+/// same test from where `a` is their size short of that, and by `normal`, the far test's, only
+/// if it doesn't first touch `b` from there, by rounding. As the polygons' test has it, past
+/// the same [`FAR`](crate::interactions::cast::FAR): from 1e5 away, the point of two boxes was
+/// 1.4 outside the one at rest, and past 0.1 on every one of 2000 nudges of the other.
+#[cold]
+#[inline(never)]
+fn from_nearby(a: &Rect, b: &Rect, vel: Vec2, shift: Vec2, normal: Vec2) -> (Vec2, Vec2) {
+    let (dir, _) = direction_and_speed(vel);
+    let near = a.shifted(shift - size(a, b) * dir);
+    match touch(&near, b, vel) {
+        Some(Touch::At { time, normal }) if time > 0.0 => {
+            (normal, contact_point(&near, b, time * vel, normal))
+        }
+        _ => (normal, contact_point(a, b, shift, normal)),
+    }
 }
 
 /// When box `a`, moving at `vel`, first touches box `b`, turned a different way, from now on,

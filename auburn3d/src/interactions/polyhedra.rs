@@ -30,7 +30,7 @@ use crate::cast::{CastHit, direction_and_speed, from_span, is_at_rest, unit};
 use crate::collider::Collider;
 use crate::interactions::cast::{Cuboid, Form, Segment};
 use crate::interactions::generic::length_and_direction;
-use crate::interactions::separating_axes::{self, Axes, Facing, Frame, TOLERANCE};
+use crate::interactions::separating_axes::{self, Axes, Facing, Frame, Placed, TOLERANCE};
 use crate::shape::poly3d::{self, Features, LANES};
 use crate::shape::{Poly3d, Primitive, Shape};
 use crate::transformation::Transformation3d;
@@ -194,7 +194,7 @@ where
         b: &Polyhedron<'a>,
         vel: Vec3,
     ) -> Option<(CastHit, Vec3)> {
-        separating_axes::hit_by_slabs::<InPoly<'a, A>>(a, b, vel, |shift, normal| {
+        separating_axes::hit_by_slabs::<InPoly<'a, A>>(a, b, vel, |a, shift, normal| {
             contact_point(&A::new(a, b), b, shift, normal)
         })
     }
@@ -318,6 +318,19 @@ impl<'a> Polyhedron<'a> {
                 points.push(self.scale * f.vertex(i));
             }
         }
+    }
+}
+
+impl Placed for Polyhedron<'_> {
+    fn moved(&self, shift: Vec3) -> Self {
+        Self {
+            origin: self.origin + shift,
+            ..*self
+        }
+    }
+
+    fn size(&self) -> f32 {
+        Polyhedron::size(self)
     }
 }
 
@@ -620,7 +633,7 @@ impl<'a, A: InFrame<'a>> InPoly<'a, A> {
 /// A shape in a polyhedron's frame, as the separating axis test takes it.
 trait InFrame<'a>: Sized {
     /// The shape where its transformation puts it.
-    type World;
+    type World: Placed;
 
     /// Whether each of its edges' arcs is the whole circle, as a box's and a segment's are, so
     /// that the other's arc alone says whether they cross.
