@@ -262,7 +262,7 @@ The casts (#49):
   was, so there are no casts over all of time.
 - A query has a name a reader can say: `toi` is the field's own term, `toiae` was not.
 
-Casts from far away (#162, #168, #174, #NNN):
+Casts from far away (#162, #168, #174, #227):
 
 - A cast's times are good only to a rounding of how far it came, so one that picks among slabs or
   crossings by when the path enters them picks by rounding near a tie. So each sweep starts its
