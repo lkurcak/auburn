@@ -285,6 +285,11 @@ Casts from far away (#162, #168, #174, #227):
   casts agree to the bit and `toi` does no more, and a point, which touches where it is, takes
   none of it. At 16 sizes, a segment 7 from a box's edge was 3e-3 off it on a quarter of its
   nudges.
+- No benchmark's pair comes from that far, so what the test costs is where it sits. 2D asks
+  whether a pair comes from far away in `hit_by_forms`, after an `if` on both shapes' types,
+  `can_have_corners`: in `formula_hit`, which every pair's forms share, a ray against a wall
+  took 1.05 times as long. Two turned boxes' `contact_from_nearby` takes the colliders and
+  finds the boxes again: handed the boxes, their `cast` took 1.095 times as long.
 - The suites' `far` tests cast `a` through `b`'s middle from 10 to 1e5 away, every pair, and hold
   each to one slack, 8 roundings of how far it came and 2e-5 of the shapes' reach, by the truth's
   depth, not the time along a normal. A path no deeper than twice the slack is too close to call.

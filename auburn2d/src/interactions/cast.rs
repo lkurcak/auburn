@@ -436,14 +436,30 @@ where
     if const { turned_boxes::can_be::<S1, S2, T1, T2>() }
         && let Some((r, s)) = turned_boxes::of(&x, &y)
     {
-        return turned_boxes::hit(r, s, vel);
+        let mut hit = turned_boxes::hit(r, s, vel)?;
+        // The contact from far away, again from nearby: see `from_nearby`.
+        if turned_boxes::comes_from_far(r, s, vel, hit.time)
+            && let Some((normal, point)) = turned_boxes::contact_from_nearby(a, b, vel, hit.time)
+        {
+            (hit.normal, hit.point) = (normal, point);
+        }
+        return Some(hit);
     }
     let hit = if const { S1::BASIC.0 && S2::BASIC.0 } {
         basic_formula_hit(&x, &y, vel)
     } else if const { can_have_capsule::<S1, S2>() } && with_capsule(&x, &y) {
         return capsule_hit(a, b, &x, &y, vel);
     } else {
-        formula_hit(&x, &y, vel)
+        let mut hit = formula_hit(&x, &y, vel);
+        // The contact from far away, again from nearby: see `from_nearby`.
+        if const { can_have_corners::<S1>() && can_have_corners::<S2>() }
+            && let Some(Some(hit)) = &mut hit
+            && comes_from_far(&x, &y, hit.time * vel)
+            && let Some((normal, point)) = from_nearby(&x, &y, vel, hit.time)
+        {
+            (hit.normal, hit.point) = (normal, point);
+        }
+        hit
     };
     if let Some(hit) = hit {
         return hit;
@@ -599,19 +615,11 @@ fn formula_hit(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<CastHit>>
         return Some(None);
     };
     Some(Some(match touch {
-        Touch::At { time, normal } => {
-            let shift = time * vel;
-            let (normal, point) = if comes_from_far(a, b, shift) {
-                from_nearby(a, b, vel, shift, normal)
-            } else {
-                (normal, contact_point(a, b, shift, normal))
-            };
-            CastHit {
-                time,
-                normal,
-                point,
-            }
-        }
+        Touch::At { time, normal } => CastHit {
+            time,
+            normal,
+            point: contact_point(a, b, time * vel, normal),
+        },
         Touch::Overlapping => {
             let (normal, depth) = penetration(a, b, vel);
             CastHit {
@@ -640,6 +648,17 @@ pub(super) fn is_far(shift: Vec2, size: f32) -> bool {
     shift.length_squared() > (FAR * size) * (FAR * size)
 }
 
+/// Whether shape `S` can be a box, a polygon or a segment, whose casts from far away take
+/// their contact again from nearby: any but a point, a ball and a capsule.
+///
+/// [`hit_by_forms`] tests whether a pair comes from far away only after an `if` on this for
+/// both shapes, in an inline `const`: with the test in [`formula_hit`], which every pair's
+/// forms share, a point's `cast` against a segment, a ray against a wall, took 1.05 times as
+/// long, though a point never takes it.
+const fn can_have_corners<S: Shape>() -> bool {
+    S::BOX.0 || S::SEGMENT.0 || !(S::BASIC.0 || S::CURVED.0)
+}
+
 /// Whether `a` touches `b`, each a box, a polygon or a segment, more than a point, once it has
 /// moved by `shift`, from far away.
 #[cfg_attr(not(debug_assertions), inline(always))]
@@ -653,12 +672,12 @@ fn comes_from_far(a: &Form<'_>, b: &Form<'_>, shift: Vec2) -> bool {
     }
 }
 
-/// How `a`, moving at `vel`, touches `b` once it has moved by `shift`, from far away, each a
+/// How `a`, moving at `vel`, touches `b` once it has moved for `time`, from far away, each a
 /// box, a polygon or a segment: the contact's unit normal, out of `b`, and where they touch, by
-/// the same test from where `a` is their size short of that, and by `normal`, the far test's,
-/// only if it doesn't first touch `b` from there, by rounding.
+/// the same test from where `a` is their size short of that. `None` if it doesn't first touch
+/// `b` from there, by rounding: the contact is then the far test's.
 ///
-/// A cast's time is good to a rounding of how far `a` came, and so is where `shift` puts it. So
+/// A cast's time is good to a rounding of how far `a` came, and so is where it puts `a`. So
 /// the slab it enters last is picked by rounding among those it enters within that, each a
 /// normal of its own, and the sides that face each other across it, found within
 /// [`FACING_TOLERANCE`] of the shapes' size, miss each other: two polygons from 1000 away took
@@ -670,18 +689,18 @@ fn comes_from_far(a: &Form<'_>, b: &Form<'_>, shift: Vec2) -> bool {
 /// test's, which `toi` has too.
 #[cold]
 #[inline(never)]
-fn from_nearby(a: &Form<'_>, b: &Form<'_>, vel: Vec2, shift: Vec2, normal: Vec2) -> (Vec2, Vec2) {
+fn from_nearby(a: &Form<'_>, b: &Form<'_>, vel: Vec2, time: f32) -> Option<(Vec2, Vec2)> {
     let (dir, _) = direction_and_speed(vel);
-    let near = a.moved(shift - (a.size() + b.size()) * dir);
+    let near = a.moved(time * vel - (a.size() + b.size()) * dir);
     let span = match (&near, b) {
         (Form::Segment(s), Form::Segment(t)) => crossing_span(s, t, &near, b, vel),
         _ => separating_axes(&near, b, vel),
     };
-    match Touch::from_span(span, vel) {
-        Some(Touch::At { time, normal }) if time > 0.0 => {
-            (normal, contact_point(&near, b, time * vel, normal))
+    match Touch::from_span(span, vel)? {
+        Touch::At { time, normal } if time > 0.0 => {
+            Some((normal, contact_point(&near, b, time * vel, normal)))
         }
-        _ => (normal, contact_point(a, b, shift, normal)),
+        _ => None,
     }
 }
 
