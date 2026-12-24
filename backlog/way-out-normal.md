@@ -56,6 +56,25 @@ way with the steps and without, as the reach is nearly level there.
 In `own3d`, the steps cost two of a game's own balls' `cast` 7% under a `Transform3d` and 3%
 at `Vec3`, and no other loop of `own2d`'s or `own3d`'s more than 2%, at a load of 8 to 18.
 
+By the support points that `own3d` counts since
+([its README](../benches/README.md#support-points)), only the casts of shapes that overlap move
+with these constants, and only a ball's. With a switch for each, `cast` takes of two of a game's
+own balls, on average and at most:
+
+| | `Vec3` | `Transform3d` |
+| --- | --- | --- |
+| as it is | 59.4 (862) | 62.0 (787) |
+| no steps | 55.7 (269) | 57.0 (261) |
+| `OUT_STEPS` 6 | 59.4 (862) | 62.0 (787) |
+| `OUT_HALVINGS` 4 | 59.3 (862) | 62.4 (968) |
+| both | 59.3 (862) | 62.4 (968) |
+| `OUT_PROBE` 1e-2 | 60.2 (894) | 62.5 (1190) |
+
+So of those three constants none saves a benchmark's pair anything: `OUT_STEPS` 6 and
+`OUT_HALVINGS` 4 would be for less to explain, and the probe for its normals. What there is to
+save is in few pairs: 38 and 41 of the 1024 take more than 100 support points, where the median
+is 49, and no hit from outside takes more than 85.
+
 ## What to do
 
 - A check in both suites that holds the way out's normal by that angle, where the reach rises

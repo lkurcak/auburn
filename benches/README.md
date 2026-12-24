@@ -31,7 +31,9 @@ positions and turned by a `Transform2d`/`Transform3d`.
   one that can be curved, which no other benchmark's pairs take. parry takes the same shapes by
   its `SupportMap`, and there is no formula: a game that has one has a built-in shape, as
   `queries2d`'s and `queries3d`'s are. Their ids name the game's own shapes `own_ball` and
-  `own_box`, and the built-in box `box`.
+  `own_box`, and the built-in box `box`. They time each scene apart, a miss, a hit from outside
+  and an overlap, as each takes steps of its own, and count the support points that each query
+  takes ([below](#support-points)).
 - `slide2d` and `slide3d` time `move_and_slide`, as a game moves its player on every step: a
   box, a ball or an upright capsule running on a floor of 1, 4 or 16 tiles, under gravity, and in
   3D a ball and an upright capsule running on a slope of 2, 8 or 32 prisms, as a game's land of
@@ -40,7 +42,7 @@ positions and turned by a `Transform2d`/`Transform3d`.
   change to it gains.
 
 ```sh
-cargo bench -p auburn-benches                     # all of them, about half an hour
+cargo bench -p auburn-benches                     # all of them, about forty minutes
 cargo bench -p auburn-benches --bench queries2d   # the basic pairs in 2D
 cargo bench -p auburn-benches -- 2d/collides      # those whose id starts so
 cargo bench -p auburn-benches -- --save-baseline before   # then, after a change:
@@ -48,7 +50,8 @@ cargo bench -p auburn-benches -- --baseline before        # each one's change si
 ```
 
 Each benchmark's id is `<2d|3d>/<query>/<moving shape>-<other shape>/<transformation>/<who>`,
-with `auburn`, `parry` or `formula` last. `move_and_slide`'s is
+with `auburn`, `parry` or `formula` last. A game's own shapes have the scene before it, as
+`3d/cast/own_ball-box/Vec3/overlap/auburn`. `move_and_slide`'s is
 `<2d|3d>/move_and_slide/<character>-tiles/<tiles>/auburn`, on the slope
 `3d/move_and_slide/<character>-prisms/<prisms>/auburn`, and on the ramp
 `3d/move_and_slide/<character>-ramp/<tiles>/auburn`. The time criterion gives is for one query,
@@ -77,7 +80,12 @@ or one move.
   `poly`.
 - **A game's own shapes** are the same bodies: a ball of its body's radius, whose support
   function is `dir.normalize_or_zero() * radius`, as the randomized suites' `Round`'s is, and a
-  box of its half size, whose support is the half size with the signs of `dir`.
+  box of its half size, whose support is the half size with the signs of `dir`. There are 1024
+  pairs of each scene, drawn on until there are, so that the branch predictor learns no more of a
+  rare one: the first 1024 of all are the other benchmarks' pairs. Which scene a pair is, the
+  built-in shapes of its bodies say, by their formulas, so that a change to GJK or the ray cast
+  is timed on the same pairs, and a ball meets the built-in box and the game's own in the same
+  ones.
 - **Segments and capsules** are the same bodies, each with its core, the box of no width along
   it, as its half size along one axis of its frame, so that it is its box's size. At positions,
   a segment lies along x or y, or z, drawn for each, as a level's floors and walls, and a
@@ -151,17 +159,52 @@ kind shows, checked in `f64`:
   with the normal off by up to 0.05, on 13 pairs, and two ramps at `Vec3`, whose faces are
   parallel, touch 1.2e-3 early, in pair 765.
 - Through its queries of two support maps, as for a game's own shapes, its `penetrates` of two
-  3D balls gives no way out, a zero vector, on 92 pairs at `Vec3` and 116 under `Transform3d`,
-  and of a 2D ball against a box one too short, on 3 pairs at `Vec2` and 1 under `Transform2d`:
-  0.33 long where the ball is 0.44 deep, in pair 25, and 0.085 where it is 0.141, in pair 946.
-  Its casts of two 3D balls hit late, on 3 pairs at `Vec3`, by 2.3e-4 in pair 443, with the
-  normal off by 0.023, and it takes two 2D boxes 2.1e-4 apart as touching, in pair 514 under
-  `Transform2d`.
+  3D balls that overlap gives no way out, a zero vector or `None`, or one that is off, on 601
+  pairs of 1024 at `Vec3` and 594 under `Transform3d`, and of a 2D ball that overlaps a box one
+  too short, on 5 pairs at `Vec2` and 2 under `Transform2d`: 0.33 long where the ball is 0.44
+  deep, in pair 16, and 0.085 where it is 0.141, in pair 436. Its casts from outside hit up to
+  2.1e-3 early or late, with the normal off by up to 0.04, on 3 to 18 pairs of a 3D ball's, and
+  by 0.18 on one of two boxes' at `Vec3`, and it takes shapes apart as touching on 1 or 2 pairs
+  under a `Transform2d` or a `Transform3d`.
+
+A game's own shapes have the built-in ones' formulas to say who is right. By them, auburn is off
+in two places. Its `penetrates` of two of a game's own 3D balls, EPA's answer, is up to 0.3%
+longer than the shortest way out and turned from it by up to 0.13 rad, in pair 670 at `Vec3`, and
+by 2e-3 at the median. And in pair 817 of the own box's hits on a box under a `Transform3d`, the
+boxes reach each other along two axes within 3e-6 of the same time, and it takes the normal of
+the earlier one, as parry does.
 
 `move_and_slide`'s checks that each scene goes as a step of running does: it hits only the
 floor's top, and runs on along it for the whole step, at its speed.
 
 Times depend on the machine and on what else runs on it, so there are none here: run them.
+
+## Support points
+
+Before a game's own shapes' times, `own2d` and `own3d` print how many support points each query
+takes of a pair in each scene, on average and at most, and how many of the pairs drawn are of that
+scene:
+
+```
+support points, mean (most)               of pairs    collides  penetrates         toi        cast  toi_and_exit
+3d/own_ball-box/Vec3/miss                      58%    2.6 (12)    2.6 (12)    3.9 (21)    3.9 (21)      3.9 (21)
+3d/own_ball-box/Vec3/hit                       14%    3.4 (12)    3.4 (12)   16.1 (37)   23.5 (67)     30.1 (79)
+3d/own_ball-box/Vec3/overlap                   27%    4.7 (14)   19.1 (68)    5.7 (13)  37.3 (132)     19.2 (52)
+```
+
+A support point is one of the pair's Minkowski difference, which asks each shape's support
+function once. The machine's load doesn't move the counts, and they show what no time does, as a
+step that a change saves in 1 pair of 100, or the few pairs that take 20 times the others'. So
+print them first, in a second once it is built, by a filter that no id matches, and `diff` them
+with `main`'s:
+
+```sh
+cargo bench -p auburn-benches --bench own2d --bench own3d -- none
+```
+
+They don't count what a query does between its support points, which grows with them in EPA, as it
+looks over all of its faces for each. So time the scene that moved, too:
+`--bench own3d -- 'cast/.*/overlap/auburn'`.
 
 ## Which loops a change moved
 
