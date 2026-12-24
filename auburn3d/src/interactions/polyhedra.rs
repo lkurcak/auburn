@@ -938,6 +938,8 @@ trait CoreIn<'a>: InFrame<'a> {
     /// and the one nearly opposite, by `tolerance` over the angle between their planes: a capsule's
     /// segment met one 2.4e-3 past such an edge, where the planes are 0.02 rad apart, and the cast
     /// took that for the point, where the capsule touches the edge a little later.
+    ///
+    /// Inlined into its four calls, as called, it read the core back through memory.
     fn meets(&self, b: &Polyhedron<'a>, tolerance: f32, across: Option<(Vec3, usize)>) -> Option<Vec3>;
 
     /// How far it goes along the unit vector `dir`, from now on, until it first comes within

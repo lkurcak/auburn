@@ -141,7 +141,10 @@ impl Radii {
 /// support functions, so a build has a copy of it for every pair of shapes under every pair of
 /// transformations it casts, and only a game's own shape, or a ball or a capsule that its
 /// transformation stretches, runs it. As CI builds the randomized suites, unoptimized, with
-/// each copy compiled whole, the steps were a fifth of 2D's and a quarter of 3D's.
+/// each copy compiled whole, the steps were a fifth of 2D's and a quarter of 3D's. It is a
+/// constant of a type parameter, as on stable no other kind reaches [`Reached::hit`]. Not tried:
+/// one copy of the steps for every pair, out of line, with the support functions as `&dyn Fn`, a
+/// call for each support point of a game's own shape.
 pub(crate) trait Cores {
     /// Whether either core can be curved, with no radius to round it by.
     const CAN_CURVE: bool;
@@ -393,7 +396,10 @@ where
         let det = a * d - b * c;
         // Toward the way out, the turn shrinks either way across it, so its change has a
         // positive determinant: otherwise, as between a capsule's end and its side, Newton's
-        // step goes nowhere, and the turn itself is the step.
+        // step goes nowhere, and the turn itself is the step. Doubled while the set reached less
+        // far (#189 to #213), it kept the method going near the middle of a set that is nearly a
+        // ball, which `lower` takes now: with it, 180 of the `deep` tests' cases were wrong at 20
+        // times the cases, to 270 without, and none are by `lower`.
         let newton = (det > f32::EPSILON * (a * a + b * b + c * c + d * d))
             .then(|| e1 * ((r1 * d - b * r2) / det) + e2 * ((a * r2 - c * r1) / det));
         // Newton's step, and then the turn itself, each halved up to [`OUT_HALVINGS`] times
@@ -748,8 +754,10 @@ impl Reached {
     /// slope goes by rounding: with `quick`'s normals, it stopped 0.76 rad short there, with the
     /// set reaching 1.3 times the `huge` tests' slack further, where with the steps' it came
     /// within 0.12, and with `b` nudged by 0.01 it stopped short with either. The way out
-    /// goes down the reach before that method starts now, by [`Simplex::lower`], and `quick`'s
-    /// normals haven't been tried in the tries since.
+    /// goes down the reach before that method starts now, by [`Simplex::lower`], and with
+    /// `quick`'s normals in the tries since, the suites answer the same at 1000 times the cases,
+    /// and the ways out turn as little from the shortest. The suites don't hold that turn, so the
+    /// tries stay as they are until a check does (`backlog/way-out-normal.md`).
     fn touch<C: Cores>(
         self,
         support: impl Fn(Vec3) -> Point,
@@ -987,6 +995,11 @@ impl Simplex {
     /// a curve, or not at all, as at a corner, each within `slack`, where across a face it jumps as
     /// far for both. Otherwise, from far away, a box's corner held `x` 1e-4 better than a `Round`
     /// touching the box's face, and the point was 5.9e-2 from where they touched.
+    ///
+    /// Tried and worse: taking that shape's own point wherever its face alone is one point,
+    /// without asking whether the simplex then holds `x`, as the other's points from GJK need not
+    /// span where they touch. The point is then off by the radius times the normal's error, 1e-2
+    /// rad from far away, where GJK's points of a face are exact.
     fn by_shapes(
         &mut self,
         support: impl Fn(Vec3) -> Point,
@@ -1035,7 +1048,8 @@ impl Simplex {
     /// The simplex's points found again along `normal`, each tilted by `tilt` away from their
     /// middle, across the normal: tilted away from the ray's point, two points nearly below it,
     /// which can lie any way from it, both came back at one end of a capsule's side, and the
-    /// point was left 5.4e-3 from where a `Round` touched it.
+    /// point was left 5.4e-3 from where a `Round` touched it. So did they each tilted toward its
+    /// own support direction, or toward where it lies, alone.
     fn fresh(&self, support: impl Fn(Vec3) -> Point, normal: Vec3, tilt: f32) -> Self {
         let mut fresh = *self;
         let middle = self.points[..self.len].iter().copied().sum::<Vec3>() / self.len as f32;
@@ -1057,7 +1071,9 @@ impl Simplex {
     /// Newton's method on the miss drifted along it: from far away, a `Round`'s point was left
     /// 4.5e-2 along a capsule's side. By the points found again alone, a part of a polyhedron's
     /// face missed by 8750, where its edge, past which a `Round` touched, was 17 from the point,
-    /// and the method took the face for flat both ways.
+    /// and the method took the face for flat both ways. No part of the miss is left out for being
+    /// along a flat way: left out, a way the support point jumped across a face, 39° from the edge
+    /// that a `Round` touched past, hid the miss along that edge, from far away.
     fn miss(
         &self,
         support: impl Fn(Vec3) -> Point,
@@ -1225,7 +1241,8 @@ impl Simplex {
     /// than `rounding`, if there is one down the way across `normal` in which the reach falls
     /// fastest: where it stops falling along that way. `None` where the set's face along
     /// `normal` holds the point straight out from `origin`, as [`quick`](Self::quick) takes it,
-    /// with `radius` for the rounding alone.
+    /// with `radius` for the rounding alone: looking either way across it from there found nothing
+    /// that the other way round, which [`out_along`] asks first, doesn't.
     ///
     /// How far the set reaches along a way out is how far out along it its support point is,
     /// exact to a rounding, and as the way out tilts, it falls by how far across it the set's
@@ -1356,6 +1373,9 @@ impl Simplex {
     /// The set's normal at `x`, on the set rounded by `radius`, by Newton's method on where its
     /// support points are, from `normal`, and a way along which the set is flat there, if `x`
     /// is on a face of it, as far as the method can tell.
+    ///
+    /// It goes on once the miss is within the slack that its caller holds the point to: from far
+    /// away, its steps below that still mattered.
     fn align(
         &self,
         support: impl Fn(Vec3) -> Point,
@@ -1502,6 +1522,9 @@ impl Simplex {
                 }
             }
             // Found flat twice, or where the normal stays, as the probes would find it again.
+            // Aligning again from the normal tilted toward `x`, where the set is flat both ways but
+            // the face misses it, was worse: at an edge, it found the same flat way twice, and
+            // pulled a right normal onto the face beside.
             return (normal, Some(first));
         }
         (normal, None)
@@ -1594,7 +1617,9 @@ impl Simplex {
     /// Brings the simplex to the set's point nearest to `x` by GJK, and gives the vector from
     /// `x` to it: zero if the set holds `x`. It stops once no point of the set is nearer, as
     /// far as rounding lets it tell: for a polytope, once the support point it finds is one it
-    /// has.
+    /// has. It looks at every face of the simplex after each new point, where the ray cast leaves
+    /// out the one across from it: where rounding has that face the nearer, it stops there, with
+    /// the better answer (`backlog/performance.md`).
     fn settle(&mut self, support: impl Fn(Vec3) -> Point, x: Vec3) -> Vec3 {
         let mut near = self.nearest(x, false);
         for _ in 0..GJK_MAX_ITERATIONS {

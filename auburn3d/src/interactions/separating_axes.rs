@@ -14,8 +14,9 @@
 //! one of them with one of `a`'s edges, or with the segment, is exact. Each span is worked out
 //! along the axis as found: where rounding turns an axis, as it does the cross product of two
 //! edges that are nearly parallel, the test is still one of the shapes as they are, along that
-//! axis. Two parallel edges give an axis of zero, along which the shapes always overlap, and the
-//! faces' axes test them.
+//! axis. So the spans have no padding: the usual one widens the slab of two such edges by the
+//! padding over the sine of their angle, and a cast hits early. Two parallel edges give an axis of
+//! zero, along which the shapes always overlap, and the faces' axes test them.
 //!
 //! A cast whose shapes touch far along its path takes its contact again from nearby, by
 //! [`from_nearby`]: its time is good to a rounding of how far `a` came, which is more than the

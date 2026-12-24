@@ -47,8 +47,8 @@ off than 3e-3 rad and than 1e-2:
 So the method is no leftover: without it 3.1% of 3D's ways out and 2.4% of 2D's are more than
 3e-3 rad off, where 0.15% and 0.04% are. Its first step does most of that. 3D's 10 steps do
 what 6 do, 8 halvings what 4 do, and its tries with `quick`'s normals are as good as with the
-steps' alone, which Design keeps for 2 casts at 1000 times the cases from before `lower`. A
-probe of 1e-2 does a little better than 3e-3 in both crates.
+steps' alone, which `Reached::touch` keeps for 2 casts at 1000 times the cases from before
+`lower`. A probe of 1e-2 does a little better than 3e-3 in both crates.
 
 In the `deep` tests the angle says nothing: 2% of their ways out are 0.1 rad or more from that
 way with the steps and without, as the reach is nearly level there.
