@@ -60,7 +60,9 @@ use std::hint::select_unpredictable;
 ///
 /// Two points, balls or boxes that a [`Shape3d`](crate::shape::Shape3d) or a game's enum of
 /// shapes hands out it hands to itself, with colliders of their own types, and the other pairs of
-/// those shapes to [`collides_others`], out of line, as 2D's does. LLVM leaves it a call still.
+/// those shapes to [`collides_others`], out of line, as 2D's does. LLVM leaves it a call still:
+/// forced inline, as [`penetrates`] is, it made ball–box `collides` at `Vec3` store its forms and
+/// read them back with wider loads.
 #[inline]
 pub(crate) fn collides<S1, S2, T1, T2>(a: &Collider<'_, S1, T1>, b: &Collider<'_, S2, T2>) -> bool
 where

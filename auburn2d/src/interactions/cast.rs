@@ -454,6 +454,8 @@ where
     if let Some(hit) = hit {
         return hit;
     }
+    // Written out here and in `hit_by_cores`: one function for both moved three of the basic
+    // pairs' loops.
     let origin = y.origin(b);
     let (core_a, core_b) = (x.core(a, origin), y.core(b, origin));
     let hit = support_hit::<(S1, S2, T1, T2), _, _>(core_a, core_b, radii(a, &x, b, &y), vel)?;
@@ -1625,6 +1627,8 @@ impl<'a> Form<'a> {
                 };
                 let radius = capsule.radius * scale.x.abs();
                 // A capsule of one point is a ball, with the ball's formulas against every shape.
+                // `==` is a branch for each component, but by one bitmask with whether it lies along
+                // an axis, as 3D has it, two capsules' `toi` took 1.10 times as long.
                 if e == Vec2::ZERO {
                     return Form::Ball(center, radius);
                 }

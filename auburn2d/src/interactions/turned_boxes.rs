@@ -192,7 +192,8 @@ fn size(a: &Rect, b: &Rect) -> f32 {
 /// It takes the colliders, by value, and finds the boxes again: what a call takes by reference
 /// is in memory on every pass, though none of the benchmark's pairs comes here. Handed the
 /// boxes, two turned boxes' `cast` took 1.10 times as long, and handed the colliders by
-/// reference, boxes 40 apart took 1.16 times as long to miss, not 1.09.
+/// reference, boxes 40 apart took 1.16 times as long to miss, not 1.09. It gives the whole hit:
+/// with the contact alone, for a hit already made, `cast` took 1.20 times as long.
 #[cold]
 #[inline(never)]
 fn hit_from_far<S1, S2, T1, T2>(

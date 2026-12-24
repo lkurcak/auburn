@@ -277,6 +277,9 @@ where
 /// each of them, as [`Grown::BesideEdge`] has it: when the first of them does, as none of them is
 /// hit sooner, and the first and the last of their places among the obstacles, between which
 /// [`beside_edges_hit`] finds their hits once the rest are found.
+///
+/// The move's loop keeps it in an `Option`: a plain struct with an infinite time for none, and a
+/// variant of the hit, each took a capsule's move on 16 tiles back to 520 ns, from 320.
 #[derive(Clone, Copy)]
 struct BesideEdges {
     soonest: f32,
