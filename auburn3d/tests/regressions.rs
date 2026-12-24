@@ -5,6 +5,7 @@
 //! (`tests/randomized`) covers the same bugs more broadly.
 
 use auburn3d::prelude::*;
+use bevy_math::DVec3;
 
 fn near(got: Option<f32>, want: f32) -> bool {
     got.is_some_and(|t| (t - want).abs() < 1e-3)
@@ -694,6 +695,185 @@ fn a_round_deep_in_a_pill_near_its_core_goes_out_the_shortest_way() {
             );
         }
     }
+}
+
+/// How far `p` is outside the hull of `points`, in `f64`, by brute force: as far as from the
+/// nearest of the triangles through three of them, or not at all, if no plane through three of
+/// them that has the rest on one side has `p` on the other.
+fn outside(p: DVec3, points: &[DVec3]) -> f64 {
+    let mut nearest = f64::INFINITY;
+    // Fewer than four are a segment, or flat, with no inside.
+    let mut cut_off = points.len() < 4;
+    for (i, &a) in points.iter().enumerate() {
+        for (j, &b) in points.iter().enumerate().skip(i + 1) {
+            let along = ((p - a).dot(b - a) / (b - a).length_squared()).clamp(0.0, 1.0);
+            nearest = nearest.min((a + (b - a) * along - p).length());
+            for &c in &points[j + 1..] {
+                let n = (b - a).cross(c - a).normalize();
+                let side = |q: DVec3| (q - a).dot(n);
+                // Over the triangle, its plane is the nearest of it, and otherwise an edge.
+                let edges = [(a, b), (b, c), (c, a)];
+                if edges
+                    .iter()
+                    .all(|&(u, v)| (v - u).cross(p - u).dot(n) >= 0.0)
+                {
+                    nearest = nearest.min(side(p).abs());
+                }
+                let (lo, hi) = points.iter().fold((0.0_f64, 0.0_f64), |(lo, hi), &q| {
+                    (lo.min(side(q)), hi.max(side(q)))
+                });
+                cut_off |= (lo > -1e-9 && side(p) < 0.0) || (hi < 1e-9 && side(p) > 0.0);
+            }
+        }
+    }
+    if cut_off { nearest } else { 0.0 }
+}
+
+fn wide(v: Vec3) -> DVec3 {
+    DVec3::new(v.x.into(), v.y.into(), v.z.into())
+}
+
+/// `points`, in a shape's frame, where `t` puts them, in `f64`.
+fn placed(points: &[Vec3], t: &Transform3d) -> Vec<DVec3> {
+    let q = t.rotation;
+    let (u, w) = (wide(Vec3::new(q.x, q.y, q.z)), f64::from(q.w));
+    let turned = |v: DVec3| v + 2.0 * (w * u.cross(v) + u.cross(u.cross(v)));
+    let place = |p: &Vec3| wide(t.translation) + turned(wide(*p) * f64::from(t.scale));
+    points.iter().map(place).collect()
+}
+
+/// A box's corners, in its frame.
+fn corners(half: Vec3) -> [Vec3; 8] {
+    let corner = |i: usize| {
+        let sign = |bit: usize| if i >> bit & 1 == 0 { -1.0 } else { 1.0 };
+        half * Vec3::new(sign(0), sign(1), sign(2))
+    };
+    std::array::from_fn(corner)
+}
+
+/// The furthest that a cast's point is outside either shape, in `f64`, once `a` has moved at
+/// `vel` for the hit's time, over 200 starts each with `a` nudged by up to 0.01 and by up to 1
+/// along each axis, drawn by a xorshift: `cast` takes the nudge and gives `a`'s corners where
+/// it starts and the hit, if it hits, and `b` is `b`'s corners.
+fn furthest_outside(
+    vel: Vec3,
+    b: &[DVec3],
+    cast: impl Fn(Vec3) -> (Vec<DVec3>, Option<CastHit>),
+) -> f64 {
+    let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+    let mut draw = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        ((state >> 40) as f32 / (1u64 << 24) as f32) * 2.0 - 1.0
+    };
+    let mut furthest = 0.0_f64;
+    for nudge in [0.01, 1.0] {
+        for _ in 0..200 {
+            let (a, hit) = cast(Vec3::new(draw(), draw(), draw()) * nudge);
+            let Some(hit) = hit else { continue };
+            let moved = wide(vel) * f64::from(hit.time);
+            let a: Vec<DVec3> = a.iter().map(|&q| q + moved).collect();
+            let p = wide(hit.point);
+            furthest = furthest.max(outside(p, &a)).max(outside(p, b));
+        }
+    }
+    furthest
+}
+
+/// A cast's time is good to a rounding of how far the shape came, so the separating axis test
+/// picked the slab it enters last among those it enters within that, and found the features
+/// that face each other with the shapes a rounding of the path from where they touch. From 1000
+/// away, a segment that lands on a polyhedron's edge was left facing none of it, and the point
+/// was the middle of that edge, 0.35 off the segment: on 5.6% of 2000 nudges of the segment by
+/// 0.01, up to 0.37 off, and by 1, up to 2.4 (the fifteenth review, by the randomized suite's
+/// `far` test with the contact held). The contact is taken again from where the segment is
+/// the shapes' size short of that: of 2000 nudges each by 0.01 and by 1, the furthest point is
+/// 4.0e-4 outside either shape, so the test allows 2e-3.
+#[test]
+fn a_segment_touches_a_polyhedron_on_both_from_far_away() {
+    let ends = [
+        Vec3::new(0.925_693_87, 0.310_200_87, 1.666_832_7),
+        Vec3::new(-0.209_003_93, 0.802_569_7, -0.640_334_1),
+    ];
+    let points = [
+        Vec3::new(2.281_81, 0.904_677_6, 1.622_933_4),
+        Vec3::new(-1.751_482_7, -0.797_624_8, 1.933_335_3),
+        Vec3::new(-2.713_704_3, -0.656_649_8, 1.309_543_6),
+        Vec3::new(-0.265_507_22, 0.215_623_23, -1.875_217),
+    ];
+    let (a, b) = (Segment::new(ends[0], ends[1]), Poly3d::new(points.to_vec()));
+    let start = Vec3::new(620.209_7, 785.313_66, -31.203_4);
+    let tb = Vec3::new(1.307_040_2, 1.991_287_7, 2.626_114);
+    let vel = Vec3::new(-5.287_420_7, -6.687_074, 0.290_559_8);
+    let still = |p: Vec3| at(p.into(), [0.0, 0.0, 0.0, 1.0], 1.0);
+    let furthest = furthest_outside(vel, &placed(&points, &still(tb)), |nudge| {
+        let ta = start + nudge;
+        (placed(&ends, &still(ta)), a.at(&ta).cast(&b.at(&tb), vel))
+    });
+    assert!(furthest < 2e-3, "{furthest}");
+}
+
+/// The same, for two boxes turned different ways from 1e5 away: the point was 0.17 outside the
+/// moving box, and past 0.1 on 69% of 2000 nudges of it by 0.01, and by 1, up to 3.8. Now the
+/// furthest of 2000 each is 1.2e-2, where a rounding of the path is that, so the test allows
+/// 0.05.
+#[test]
+fn turned_boxes_touch_on_both_from_far_away() {
+    let half_a = Vec3::new(1.170_673, 1.101_885_6, 0.184_316_58);
+    let half_b = Vec3::new(1.976_637_6, 1.847_316_4, 1.436_118_2);
+    let (a, b) = (Box3d::new(half_a), Box3d::new(half_b));
+    let start = Vec3::new(19_888.39, 29_601.207, -93_423.52);
+    let tb = at(
+        [-1.572_715_8, 1.363_400_5, 1.522_929_2],
+        [0.704, 0.454_310_72, -0.264_345_88, 0.477_605_55],
+        1.278_520_6,
+    );
+    let vel = Vec3::new(-1.400_889_3, -2.084_775_2, 6.580_109_6);
+    let furthest = furthest_outside(vel, &placed(&corners(half_b), &tb), |nudge| {
+        let ta = at(
+            (start + nudge).into(),
+            [-0.144_062_82, 0.850_756_8, -0.056_977_462, -0.502_207_34],
+            2.308_084_2,
+        );
+        (
+            placed(&corners(half_a), &ta),
+            a.at(&ta).cast(&b.at(&tb), vel),
+        )
+    });
+    assert!(furthest < 0.05, "{furthest}");
+}
+
+/// A box whose face meets a segment that lies along it, within 8e-6 rad, from 100 away: by a
+/// rounding of that path, the test took the cross product of the segment and one of the box's
+/// edges for the normal, 2e-5 rad from the face's, and the point was the box's corner, 0.40
+/// off the segment, on 85% of 2000 nudges of the box by 0.01 (the randomized suite's `far` test
+/// at 20 times the cases, with the contact held). Now the furthest of them is 2.1e-5, and of
+/// 2000 by 1, which turn the path, 3.4e-3, so the test allows 0.02.
+#[test]
+fn a_box_touches_a_segment_along_its_face_on_both_from_far_away() {
+    let half = Vec3::new(0.965_306_76, 0.480_132, 1.629_193);
+    let ends = [
+        Vec3::new(0.365_881_62, 0.110_342_44, 1.616_256_8),
+        Vec3::new(0.365_881_62, 0.110_342_44, -0.635_587_33),
+    ];
+    let (a, b) = (Box3d::new(half), Segment::new(ends[0], ends[1]));
+    let start = Vec3::new(63.721_382, -29.784_1, 69.907_08);
+    let tb = at(
+        [-0.314_434_3, -0.772_122_14, -0.616_636_75],
+        [0.712_014_56, -0.681_897_8, -0.115_840_06, -0.120_961_934],
+        1.0,
+    );
+    let vel = Vec3::new(-2.831_092_8, 1.272_480_2, -3.139_169_5);
+    let furthest = furthest_outside(vel, &placed(&ends, &tb), |nudge| {
+        let ta = at(
+            (start + nudge).into(),
+            [0.707_106_77, 0.0, 0.0, 0.707_106_77],
+            0.304_968_8,
+        );
+        (placed(&corners(half), &ta), a.at(&ta).cast(&b.at(&tb), vel))
+    });
+    assert!(furthest < 0.02, "{furthest}");
 }
 
 /// Two boxes turned different ways went through the GJK ray cast, which stalled short of the set

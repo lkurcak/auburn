@@ -2,9 +2,6 @@
 
 ## Now
 
-1. Deep: [A cast's contact from far away](backlog/far-contacts.md): the `far` tests hold its
-   times alone, and from 1000 away or more the point of two shapes with corners is past their
-   slack on 0.36% of 3D's casts and 0.04% of 2D's, up to 5.9 outside the moving shape.
 1. Deep: Cut `CLAUDE.md` to its rules: it is 61 KB, from the 39.2 KB #179 left on 15 Dec.
    Contacts at a curve, 14 KB, fourteen times the median note, says how `toi.rs`'s steps work
    and what each case was, as the module does, and Tests grew with each pull request's build
@@ -21,6 +18,17 @@
 
 ### Base layer and upkeep
 
+- Light: Release 0.7.43, as a cast's contact from far away has changed, once GitHub Actions, locked
+  since 24 Dec, runs again: merging the bump releases it by a workflow.
+- [A rounded shape's contact from far away](backlog/far-rounded-contacts.md), which the `far`
+  tests don't hold: the support functions' cast rounds each support point of the set where the
+  cast starts, so a ball of radius 4.8 on a side 0.24 long, from 1e4 away, has its normal 2.8e-3
+  rad off and its point 1.5e-2. 4 of 980,000 such contacts are past the slack at 20 times the
+  cases, none past three times it.
+- [A box's edge that lies along another's face](backlog/edge-along-face.md), within 2e-5 rad:
+  the slab across the face and the one across the edges' cross product are entered at once, and
+  the point is 5.6e-3 outside the moving box on 8% of nudges from 1 away and half from 10. 1 of
+  the 28 million casts of 3D's `far` tests at 1000 times the cases.
 - [No check casts a ball or a capsule under an uneven scale](backlog/uneven-scales.md), the
   second kind of core the steps at a curve are for: the suites give bevy's `Transform` one
   number. By a scratch test, a ball stretched up to 3 times against a box is within the slack,
@@ -272,6 +280,12 @@
 
 ## Done
 
+- A cast's contact from far away: the separating axis tests, 3D's of boxes, segments and
+  polyhedra and 2D's of polygons, turned boxes and two segments, take its normal and point again
+  from one size short of the entry, once the path there is more than 4 sizes long, and the `far`
+  tests hold the contact of shapes with corners: from 1000 away or more, 2.1% of 3D's and 0.18%
+  of 2D's were past the slack, up to 5.9 outside the moving shape, and none are at 20 times the
+  cases; a rounded shape's and one tie at 1000 times are under Later
 - The fifteenth review, of the API since 0.7.36 and of what the pull requests since #203 chose:
   nothing a game can name changed, and 0.8.0 isn't due; both suites ran at 1000 times the cases,
   2D's whole and 3D's but for the 5 `deep` cases under Later; the suites hold neither a cast's
@@ -296,4 +310,3 @@
 - Released 0.7.40 on crates.io, which breaks nothing: a game's own ball's `cast` takes 0.25 to 0.48 times as long in 3D and 0.40 to 0.56 in 2D, as `out_along` stops at a turn of 1e-4 rad; only where a game's own curved shapes overlap does an answer move, by 2e-3 rad at most, as far from the exact way out as before, and every other query and pair answers the same (#217)
 - `out_along` stops once the normal where `a` leaves turns from the way out by 1e-4 rad, where it stopped at a few roundings of a unit vector, which that normal's own rounding seldom let it reach: a game's own ball's `cast` takes 0.25 to 0.48 times as long in 3D and 0.40 to 0.56 in 2D, and two of them take 11 tries of a way out, where they took 43; against two balls' exact way out, their normals are as far off as they were, and both randomized suites pass whole at 1000 times the cases
 - `own2d` and `own3d` time a game's own shapes, a ball and a box by their support functions alone, against a box and against each other, beside parry's queries of two support maps with the same shapes: the steps at a curve, which no benchmark had timed, take the ball's `cast` 9.2 to 15.4 times its time on 0.7.29 in 3D and 4.2 to 12.1 in 2D, and the box's 1.9 to 2.1, where every other query takes 0.92 to 1.02 times what it took; parry's `penetrates` of two such balls in 3D gives no way out on 92 pairs of 1024
-- `out_along` no longer doubles a step by the turn while the set reaches less far along it (`OUT_REACH`, #189), which changed no answer once the way out was the one along which the set reaches least (#192): both randomized suites pass whole at 1000 times the cases without it, its copies in the suites' builds are 0.81 times the lines of LLVM IR in 2D and 0.82 in 3D, and the benchmarks' loops are the same; 2D keeps `refresh`'s second tilt and `align`'s bisection, which only 3D's suite still needs, so that the two crates take one method

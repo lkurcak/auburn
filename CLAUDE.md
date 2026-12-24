@@ -155,6 +155,9 @@ default branch, so it has to be true there.
   compare each one's best, by its ratio to the formula in the same run. At loads of 2 to 83 that
   gave what a quiet run did, to about 1 ns (#141). The load average lags a burst, so time again
   anything that moved by more than 5%.
+- The benchmarks' pairs start within 3 of each other along each axis, so what a change costs the
+  pairs that are far apart, and miss, doesn't show: time those too, with the 3.0 in `pairs2d.rs` and
+  `pairs3d.rs` at 12 and 40 in a scratch copy, for `main` and the branch alike (#227).
 - To learn whether a rare path runs on the benchmarks' pairs, put an `eprintln!` in it for a
   moment and run the benchmark with `--test`: its check against parry goes over all 1024 pairs
   (#146).
@@ -262,7 +265,7 @@ The casts (#49):
   was, so there are no casts over all of time.
 - A query has a name a reader can say: `toi` is the field's own term, `toiae` was not.
 
-Casts from far away (#162, #168, #174):
+Casts from far away (#162, #168, #174, #227):
 
 - A cast's times are good only to a rounding of how far it came, so one that picks among slabs or
   crossings by when the path enters them picks by rounding near a tie. So each sweep starts its
@@ -275,9 +278,32 @@ Casts from far away (#162, #168, #174):
   it only by their size, from 10 away, as a sliver's normal goes (twelfth review).
 - 2D's two segments take all four crossings from the same two numbers, `dir × offset` and
   `dir · offset`, each rounded once: from each end, a path near a corner passed both sides or none.
+- The separating axis tests take a far cast's contact again from nearby, by 3D's `from_nearby` and
+  2D's `hit_from_far`, cold and out of line: 3D's of boxes, segments and polyhedra, and 2D's of
+  polygons, turned boxes and two segments, once the path to the entry is more than 4 times the
+  shapes' size, `FAR`, find the normal and the point by the same test from where `a` is their
+  size short of it. The entry's slab is picked by a rounding of the path among those entered at
+  once, and the features that face each other are found within 1e-5 of the shapes' size, a
+  rounding of a path 84 sizes long: not by a wider tolerance, as above. The time stays the far
+  test's, so that the three casts agree to the bit and `toi` does no more, and a point, which
+  touches where it is, takes none of it. At 16 sizes, a segment 7 from a box's edge was 3e-3 off
+  it on a quarter of its nudges.
+- No benchmark's pair takes `hit_from_far`, 2D's, yet where it was called moved the casts by up to
+  1.2 times (#227). It returns the whole hit, as a contact handed back to a hit already made was the
+  slowest. It takes the colliders by value, and `hit_by_forms` drops the forms before it: a `Form`
+  can own a polygon's vertices, so one held across a call that can unwind stays in memory on every
+  pass, for its landing pad. `drop_glue` in a loop's assembly shows it. A point's pairs have none of
+  it, by `can_have_corners`.
+- Ask whether shapes are far apart only once they touch: asked first, two turned boxes 40 apart took
+  1.7 times as long to miss, and a game with no broad phase casts against many such. Those two then
+  go by the distance between them, the path's to within their size: by the path, their `cast` took
+  1.07 times as long near each other, and by the distance, 1.01.
 - The suites' `far` tests cast `a` through `b`'s middle from 10 to 1e5 away, every pair, and hold
   each to one slack, 8 roundings of how far it came and 2e-5 of the shapes' reach, by the truth's
   depth, not the time along a normal. A path no deeper than twice the slack is too close to call.
+  They hold `cast`'s contact where neither shape is rounded, its point to the slack over the
+  cosine of the path's angle to the normal: the time is good to the slack across the face it
+  meets, so `a` is where it says only to that along the path.
 
 The ray cast and the casts through the support functions (#154, #177, #183):
 
@@ -694,8 +720,8 @@ What the suites don't hold (fifteenth review):
   from the shortest, where 0.15% are. Until a check holds that angle, measure it for such a
   change, by a search from the way out for the least reach with the truth's support functions.
 - Before a step goes or stays on what the suites answer, count the cases that take it, and ask
-  which check would show what it does: the `far` tests hold a cast's times from far away, not
-  its contact, and no check draws an uneven scale (Now, Later).
+  which check would show what it does: the `far` tests hold a rounded shape's times from far
+  away, not its contact, and no check draws an uneven scale (Later).
 
 Neither glam nor bevy (#111):
 
