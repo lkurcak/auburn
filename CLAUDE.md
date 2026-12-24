@@ -155,6 +155,9 @@ default branch, so it has to be true there.
   compare each one's best, by its ratio to the formula in the same run. At loads of 2 to 83 that
   gave what a quiet run did, to about 1 ns (#141). The load average lags a burst, so time again
   anything that moved by more than 5%.
+- The benchmarks' pairs start within 3 of each other along each axis, so what a change costs the
+  pairs that are far apart, and miss, doesn't show: time those too, with the 3.0 in `pairs2d.rs` and
+  `pairs3d.rs` at 12 and 40 in a scratch copy, for `main` and the branch alike (#227).
 - To learn whether a rare path runs on the benchmarks' pairs, put an `eprintln!` in it for a
   moment and run the benchmark with `--test`: its check against parry goes over all 1024 pairs
   (#146).
@@ -275,21 +278,24 @@ Casts from far away (#162, #168, #174, #227):
   it only by their size, from 10 away, as a sliver's normal goes (twelfth review).
 - 2D's two segments take all four crossings from the same two numbers, `dir × offset` and
   `dir · offset`, each rounded once: from each end, a path near a corner passed both sides or none.
-- The separating axis tests take a far cast's contact again from nearby, by `from_nearby`, cold
-  and out of line: 3D's of boxes, segments and polyhedra, and 2D's of polygons, turned boxes and
-  two segments, once the path to the entry is more than 4 times the shapes' size, `FAR`, find
-  the normal and the point by the same test from where `a` is their size short of it. The
-  entry's slab is picked by a rounding of the path among those entered at once, and the features
-  that face each other are found within 1e-5 of the shapes' size, a rounding of a path 84 sizes
-  long: not by a wider tolerance, as above. The time stays the far test's, so that the three
-  casts agree to the bit and `toi` does no more, and a point, which touches where it is, takes
-  none of it. At 16 sizes, a segment 7 from a box's edge was 3e-3 off it on a quarter of its
-  nudges.
-- No benchmark's pair comes from that far, so what the test costs is where it sits. 2D asks
-  whether a pair comes from far away in `hit_by_forms`, after an `if` on both shapes' types,
-  `can_have_corners`: in `formula_hit`, which every pair's forms share, a ray against a wall
-  took 1.05 times as long. Two turned boxes' `contact_from_nearby` takes the colliders and
-  finds the boxes again: handed the boxes, their `cast` took 1.095 times as long.
+- The separating axis tests take a far cast's contact again from nearby, by 3D's `from_nearby` and
+  2D's `hit_from_far`, cold and out of line: 3D's of boxes, segments and polyhedra, and 2D's of
+  polygons, turned boxes and two segments, once the path to the entry is more than 4 times the
+  shapes' size, `FAR`, find the normal and the point by the same test from where `a` is their
+  size short of it. The entry's slab is picked by a rounding of the path among those entered at
+  once, and the features that face each other are found within 1e-5 of the shapes' size, a
+  rounding of a path 84 sizes long: not by a wider tolerance, as above. The time stays the far
+  test's, so that the three casts agree to the bit and `toi` does no more, and a point, which
+  touches where it is, takes none of it. At 16 sizes, a segment 7 from a box's edge was 3e-3 off
+  it on a quarter of its nudges.
+- No benchmark's pair takes `hit_from_far`, 2D's, yet where it was called moved the casts by up to
+  1.2 times (#227). It returns the whole hit, as a contact handed back to a hit already made was the
+  slowest. It takes the colliders by value, and `hit_by_forms` drops the forms before it: a `Form`
+  can own a polygon's vertices, so one held across a call that can unwind stays in memory on every
+  pass, for its landing pad. `drop_glue` in a loop's assembly shows it. A point's pairs have none of
+  it, by `can_have_corners`.
+- Ask whether shapes are far apart only once they touch: asked first, two turned boxes 40 apart took
+  1.7 times as long to miss, and a game with no broad phase casts against many such.
 - The suites' `far` tests cast `a` through `b`'s middle from 10 to 1e5 away, every pair, and hold
   each to one slack, 8 roundings of how far it came and 2e-5 of the shapes' reach, by the truth's
   depth, not the time along a normal. A path no deeper than twice the slack is too close to call.

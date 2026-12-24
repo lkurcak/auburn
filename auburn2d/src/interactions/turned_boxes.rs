@@ -131,15 +131,38 @@ pub(super) fn touch(a: &Rect, b: &Rect, vel: Vec2) -> Option<Touch> {
 
 /// [`Collider::cast`](crate::collider::Collider::cast) for box `a`, moving at `vel`, against box
 /// `b`, turned a different way: when they first touch from now on, as [`touch`] has it, and
-/// where. If they overlap now, they part by the shortest move instead.
+/// where. If they overlap now, they part by the shortest move instead. `colliders` are the
+/// boxes', for [`hit_from_far`], which takes the boxes that are far apart.
+///
+/// They are far apart by where they are now, not by how far `a` has come where they touch, as
+/// the polygons' test has it: the path is that to within their size, and two turned boxes'
+/// `cast` took 1.07 times as long by the path, and takes 1.01 by this. It is asked only once
+/// they touch: asked first, boxes that are far apart, most of a level to a game that casts
+/// against all of it, took 1.7 times as long to miss.
 #[cfg_attr(not(debug_assertions), inline(always))]
-pub(super) fn hit(a: &Rect, b: &Rect, vel: Vec2) -> Option<CastHit> {
+pub(super) fn hit<S1, S2, T1, T2>(
+    a: &Rect,
+    b: &Rect,
+    colliders: (&Collider<'_, S1, T1>, &Collider<'_, S2, T2>),
+    vel: Vec2,
+) -> Option<CastHit>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation2d,
+    T2: Transformation2d,
+{
     Some(match touch(a, b, vel)? {
-        Touch::At { time, normal } => CastHit {
-            time,
-            normal,
-            point: contact_point(a, b, time * vel, normal),
-        },
+        Touch::At { time, normal } => {
+            if is_far(a.center - b.center, size(a, b)) {
+                return Some(hit_from_far(*colliders.0, *colliders.1, vel, time, normal));
+            }
+            CastHit {
+                time,
+                normal,
+                point: contact_point(a, b, time * vel, normal),
+            }
+        }
         Touch::Overlapping => {
             let (normal, depth) = penetration(a, b);
             CastHit {
@@ -159,47 +182,49 @@ fn size(a: &Rect, b: &Rect) -> f32 {
     half.x + half.y
 }
 
-/// Whether box `a`, which touches box `b` once it has moved at `vel` for `time`, does so from
-/// far away, by [`is_far`]: [`hit`]'s contact is then [`contact_from_nearby`]'s.
-#[cfg_attr(not(debug_assertions), inline(always))]
-pub(super) fn comes_from_far(a: &Rect, b: &Rect, vel: Vec2, time: f32) -> bool {
-    is_far(time * vel, size(a, b))
-}
-
-/// How box `a`, moving at `vel`, touches box `b`, turned a different way, once it has moved for
-/// `time`, from far away: the contact's unit normal, out of `b`, and where they touch, by the
-/// same test from where `a` is their size short of that. `None` if it doesn't first touch `b`
-/// from there, by rounding, or they aren't such boxes: the contact is then [`hit`]'s. As the
-/// polygons' test has it, past the same [`FAR`](crate::interactions::cast::FAR): from 1e5 away,
-/// the point of two boxes was 1.4 outside the one at rest, and past 0.1 on every one of 2000
-/// nudges of the other.
+/// [`hit`] for two boxes turned different ways that touch at `time`, from far away: the
+/// contact's unit normal, out of `b`, and where they touch, by the same test from where `a` is
+/// their size short of that, and by `normal`, the far test's, only if it doesn't first touch
+/// `b` from there, by rounding. As the polygons' test has it, past the same
+/// [`FAR`](crate::interactions::cast::FAR): from 1e5 away, the point of two boxes was 1.4
+/// outside the one at rest, and past 0.1 on every one of 2000 nudges of the other.
 ///
-/// It takes the colliders and finds the boxes again: handed the boxes, which a call takes from
-/// memory, [`hit`]'s loop stored them on every pass, and two turned boxes' `cast` took 1.095
-/// times as long, though none of the benchmark's pairs comes from far away.
+/// It takes the colliders, by value, and finds the boxes again: what a call takes by reference
+/// is in memory on every pass, though none of the benchmark's pairs comes here. Handed the
+/// boxes, two turned boxes' `cast` took 1.10 times as long, and handed the colliders by
+/// reference, boxes 40 apart took 1.16 times as long to miss, not 1.09.
 #[cold]
 #[inline(never)]
-pub(super) fn contact_from_nearby<S1, S2, T1, T2>(
-    a: &Collider<'_, S1, T1>,
-    b: &Collider<'_, S2, T2>,
+fn hit_from_far<S1, S2, T1, T2>(
+    a: Collider<'_, S1, T1>,
+    b: Collider<'_, S2, T2>,
     vel: Vec2,
     time: f32,
-) -> Option<(Vec2, Vec2)>
+    normal: Vec2,
+) -> CastHit
 where
     S1: Shape,
     S2: Shape,
     T1: Transformation2d,
     T2: Transformation2d,
 {
-    let (x, y) = (Form::of(a), Form::of(b));
-    let (a, b) = of(&x, &y)?;
+    let (x, y) = (Form::of(&a), Form::of(&b));
+    let Some((a, b)) = of(&x, &y) else {
+        unreachable!("two boxes turned different ways, as `hit` found them")
+    };
     let (dir, _) = direction_and_speed(vel);
-    let near = a.shifted(time * vel - size(a, b) * dir);
-    match touch(&near, b, vel)? {
-        Touch::At { time, normal } if time > 0.0 => {
-            Some((normal, contact_point(&near, b, time * vel, normal)))
+    let shift = time * vel;
+    let near = a.shifted(shift - size(a, b) * dir);
+    let (normal, point) = match touch(&near, b, vel) {
+        Some(Touch::At { time, normal }) if time > 0.0 => {
+            (normal, contact_point(&near, b, time * vel, normal))
         }
-        _ => None,
+        _ => (normal, contact_point(a, b, shift, normal)),
+    };
+    CastHit {
+        time,
+        normal,
+        point,
     }
 }
 
