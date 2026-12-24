@@ -18,8 +18,6 @@
 
 ### Base layer and upkeep
 
-- Light: Release 0.7.43, as a cast's contact from far away has changed, once GitHub Actions, locked
-  since 24 Dec, runs again: merging the bump releases it by a workflow.
 - [A rounded shape's contact from far away](backlog/far-rounded-contacts.md), which the `far`
   tests don't hold: the support functions' cast rounds each support point of the set where the
   cast starts, so a ball of radius 4.8 on a side 0.24 long, from 1e4 away, has its normal 2.8e-3
@@ -280,6 +278,10 @@
 
 ## Done
 
+- Released 0.7.43 on crates.io, which breaks nothing: `cast` from far away gives the normal and
+  the point the shapes touch by, where between boxes, polygons, polyhedra and segments the point
+  could be outside them, by 2.4 from 1000 away; no time changes, and the casts take 0.78 to 1.04
+  times as long, but for two of 2D's turned boxes 40 apart, 1.09 (#227)
 - A cast's contact from far away: the separating axis tests, 3D's of boxes, segments and
   polyhedra and 2D's of polygons, turned boxes and two segments, take its normal and point again
   from one size short of the entry, once the path there is more than 4 sizes long, and the `far`
@@ -309,4 +311,3 @@
 - A game's own shapes' `cast` takes what it took before the steps at a curve: in `own3d` a game's own ball's takes 0.87 to 1.04 times its time on 0.7.29, where it took 2.9 to 5.8, and its box's 0.84 to 0.88, where it took 1.9 to 2.1, and in `own2d` 0.84 to 0.89 and 0.88 to 0.91, which is 0.18 to 0.47 times their time on 0.7.40 and 0.92 to 1.78 times parry's; a few support points give the normal and the point where the set is a face, an edge or a point of a curve, by `Simplex::quick`, before the steps at a curve, and the way out of shapes that overlap is the same question from the origin; against two balls' exact contact, a hit's normal is 9e-7 rad off at the median in 3D and 1.2e-7 in 2D, where it was 1e-4, and both randomized suites pass whole at 1000 times the cases
 - Released 0.7.40 on crates.io, which breaks nothing: a game's own ball's `cast` takes 0.25 to 0.48 times as long in 3D and 0.40 to 0.56 in 2D, as `out_along` stops at a turn of 1e-4 rad; only where a game's own curved shapes overlap does an answer move, by 2e-3 rad at most, as far from the exact way out as before, and every other query and pair answers the same (#217)
 - `out_along` stops once the normal where `a` leaves turns from the way out by 1e-4 rad, where it stopped at a few roundings of a unit vector, which that normal's own rounding seldom let it reach: a game's own ball's `cast` takes 0.25 to 0.48 times as long in 3D and 0.40 to 0.56 in 2D, and two of them take 11 tries of a way out, where they took 43; against two balls' exact way out, their normals are as far off as they were, and both randomized suites pass whole at 1000 times the cases
-- `own2d` and `own3d` time a game's own shapes, a ball and a box by their support functions alone, against a box and against each other, beside parry's queries of two support maps with the same shapes: the steps at a curve, which no benchmark had timed, take the ball's `cast` 9.2 to 15.4 times its time on 0.7.29 in 3D and 4.2 to 12.1 in 2D, and the box's 1.9 to 2.1, where every other query takes 0.92 to 1.02 times what it took; parry's `penetrates` of two such balls in 3D gives no way out on 92 pairs of 1024
