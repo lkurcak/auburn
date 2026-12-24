@@ -30,7 +30,27 @@ pub struct Outcome {
     skipped: usize,
     failures: usize,
     examples: Vec<String>,
+    /// How many ways out `cast` gave, and how many of them were [`TURNED`] or more from the
+    /// shortest near them, with the furthest of those.
+    ways_out: usize,
+    turned: usize,
+    furthest: Option<(f64, String)>,
 }
+
+/// How far, in radians, a way out can turn from the shortest near it before [`Report::finish`]
+/// counts it, and how many of a test's ways out can.
+///
+/// [`contact_error`] holds a way out by how far the shapes' set reaches along it, which grows
+/// with the square of that turn: 0.06 rad is within the `base` tests' slack on a curve of radius
+/// 1, so a step that only turns the normal changes no answer of theirs. No bound on each turn
+/// shows such a step either: where the reach is nearly level, a rounding turns the shortest way
+/// itself by any angle, by up to 0.5 rad of the tests' cases. How many turn does. Far from the
+/// origin, where a game's own shape rounds each support point to about 1e-3, 0.07% are past
+/// `TURNED`, and without Newton's method on the turn, the last step of `out_along`
+/// (`src/algorithm/toi.rs`), 9.2%, and with one step of it, 0.27%. Near the origin none is, with
+/// that method or without.
+const TURNED: f64 = 1e-2;
+const MOST_TURNED: f64 = 2e-3;
 
 impl Outcome {
     fn new(label: String, wanted: usize) -> Self {
@@ -41,6 +61,9 @@ impl Outcome {
             skipped: 0,
             failures: 0,
             examples: Vec::new(),
+            ways_out: 0,
+            turned: 0,
+            furthest: None,
         }
     }
 
@@ -48,6 +71,20 @@ impl Outcome {
         self.failures += 1;
         if self.examples.len() < 3 {
             self.examples.push(example);
+        }
+    }
+
+    /// Counts the way out along `normal`, a unit vector, of `scene`, whose truth is `truth`.
+    fn way_out(&mut self, normal: Vec3, truth: &Truth, scene: &dyn Casts) {
+        let n = wide(normal).normalize();
+        let shortest = truth.shortest_near(n);
+        let turn = n.angle_between(shortest);
+        self.ways_out += 1;
+        if turn > TURNED {
+            self.turned += 1;
+            if self.furthest.as_ref().is_none_or(|&(most, _)| turn > most) {
+                self.furthest = Some((turn, format!("{}: out along {n}", scene.describe())));
+            }
         }
     }
 
@@ -68,10 +105,31 @@ impl Report {
 
     pub fn finish(self) {
         let bad: Vec<_> = self.0.iter().filter(|o| !o.is_ok()).collect();
-        if bad.is_empty() {
+        let (ways_out, turned) = (self.0.iter()).fold((0, 0), |(ways, turned), o| {
+            (ways + o.ways_out, turned + o.turned)
+        });
+        let too_many_turned = turned as f64 > MOST_TURNED * ways_out as f64;
+        if bad.is_empty() && !too_many_turned {
             return;
         }
         let mut msg = format!("{} of {} checks failed\n", bad.len(), self.0.len());
+        if too_many_turned {
+            let _ = writeln!(
+                msg,
+                "\n{turned} of {ways_out} ways out are more than {TURNED} rad from the shortest near \
+                 them, where {}% can be",
+                100.0 * MOST_TURNED
+            );
+            for o in &self.0 {
+                if let Some((turn, scene)) = &o.furthest {
+                    let _ = writeln!(
+                        msg,
+                        "  {}: {} of {}, by up to {turn:.3}, {scene}",
+                        o.label, o.turned, o.ways_out
+                    );
+                }
+            }
+        }
         for o in bad {
             let _ = writeln!(
                 msg,
@@ -459,6 +517,9 @@ pub fn cast(pair: &Pair<dyn Casts>, cfg: &Config, n: usize, kind: Kind) -> Outco
             Hit::Contact(hit, toi) => {
                 error =
                     hit.and_then(|hit| contact_error(hit, vel, &truth, DVec3::ZERO, (tol, tol)));
+                if let Some(hit) = hit.filter(|hit| hit.time == 0.0 && error.is_none()) {
+                    out.way_out(hit.normal, &truth, &*s);
+                }
                 time(toi) && got.time() == Some(toi) && error.is_none()
             }
         };
@@ -502,6 +563,9 @@ pub fn cast_at_rest(pair: &Pair<dyn Casts>, cfg: &Config, n: usize, kind: Kind) 
             Hit::Contact(hit, toi) => {
                 error =
                     hit.and_then(|hit| contact_error(hit, vel, &truth, DVec3::ZERO, (tol, tol)));
+                if let Some(hit) = hit.filter(|hit| hit.time == 0.0 && error.is_none()) {
+                    out.way_out(hit.normal, &truth, &*s);
+                }
                 toi == want.map(|(entry, _)| entry) && got.time() == Some(toi) && error.is_none()
             }
         };
@@ -649,7 +713,8 @@ const DEEP: f64 = 0.02;
 /// shows only in how far the set reaches. A game's own ball, 51,610 deep in its own capsule with
 /// its center 96 from the capsule's core, went out along a way that reached 122 further, of the 20
 /// that the `huge` tests allow, on 57% of 2000 nudges of one case, which the other checks pass
-/// at 1000 times the cases (#213 to #219).
+/// at 1000 times the cases (#213 to #219). So the ways out aren't counted by their turn, as
+/// [`TURNED`]'s are: 17% of the `far` config's are past it.
 pub fn deep(pair: &Pair<dyn Casts>, cfg: &Config, n: usize) -> Outcome {
     let label = pair.label("deep", cfg);
     let mut rng = Rng::from_label(&label);

@@ -761,6 +761,31 @@ impl Truth {
         least_a - most_b
     }
 
+    /// The shortest way out near the unit vector `n`, to within 1e-4 rad: the way along which the
+    /// moves that put the first shape onto the second reach least, down from `n`, by steps across
+    /// it that halve once none goes down.
+    pub fn shortest_near(&self, n: DVec3) -> DVec3 {
+        let reach = |n| -self.gap(n, DVec3::ZERO);
+        let (mut shortest, mut least) = (n, reach(n));
+        let mut step = 0.05;
+        while step > 1e-4 {
+            let (u, w) = shortest.any_orthonormal_pair();
+            let ways = [u, -u, w, -w, u + w, u - w, w - u, -u - w];
+            let mut moved = false;
+            for way in ways {
+                let next = (shortest + way * step).normalize();
+                let r = reach(next);
+                if r < least {
+                    (shortest, least, moved) = (next, r, true);
+                }
+            }
+            if !moved {
+                step *= 0.5;
+            }
+        }
+        shortest
+    }
+
     /// Moves the first shape with velocity `vel` over all of time.
     ///
     /// The depth is concave in time, so a golden-section search finds the deepest point and two
@@ -956,6 +981,24 @@ mod tests {
         };
         let t = Truth::new(&cube(DVec3::ZERO, 1.0), &diamond);
         assert!((t.depth(DVec3::ZERO) - (2f64.sqrt() - 2.0)).abs() < 1e-12);
+    }
+
+    #[test]
+    fn shortest_way_out_near_another() {
+        // A ball whose middle is 0.5 beyond another's along x goes out along x.
+        let ball = |x| Geometry::Sphere {
+            center: DVec3::X * x,
+            radius: 1.0,
+        };
+        let t = Truth::new(&ball(0.5), &ball(0.0));
+        let n = DVec3::new(0.8, 0.36, -0.48);
+        assert!(t.shortest_near(n).angle_between(DVec3::X) < 2e-4);
+        // Out of a cube, the shortest near a face's normal is that normal, though another face is
+        // nearer: 1.5 out along x, and 2.25 along y.
+        let t = Truth::new(&ball(0.5), &cube(DVec3::Y * 0.25, 1.0));
+        let n = DVec3::new(0.1, 1.0, 0.2).normalize();
+        assert!(t.shortest_near(n).angle_between(DVec3::Y) < 2e-4);
+        assert!(t.shortest_near(DVec3::X).angle_between(DVec3::X) < 2e-4);
     }
 
     #[test]

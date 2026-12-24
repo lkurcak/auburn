@@ -364,12 +364,13 @@ The suites' truth (#117, #126, #183):
 
 What the suites don't hold (fifteenth review):
 
-- A way out is held by its length, which grows with the square of the normal's angle from the
-  shortest way, so that 0.06 rad off is within the slack on a curve of radius 1. So "no answer
-  changed", at any number of cases, is no leave to take out or keep a step that turns a normal: with
-  no step of Newton's method on the turn, both suites answer as they do with it, and 3% of the ways
-  out of a game's own shapes are more than 3e-3 rad off, where 0.15% are. Until a check holds that
-  angle, measure it for such a change, as [the way out's normal](backlog/way-out-normal.md) does.
+- One way out is held by its length alone, which grows with the square of the normal's angle from
+  the shortest way, so that 0.06 rad off is within the slack on a curve of radius 1. The angle is
+  held by how many of a test's ways out are more than 1e-2 rad off, 0.2% at most, as where the reach
+  is nearly level a rounding turns any one of them further. So a step that turns normals fails the
+  suites once it is gone, but not once it is a little worse: for such a change, print each
+  `Report`'s count before and after, at 200 times the cases of `cast::own_transform3d_far`, as only
+  far from the origin does a way out need Newton's method on the turn.
 - Before a step goes or stays on what the suites answer, count the cases that take it, and ask
   which check would show what it does: the `far` tests hold a rounded shape's times from far
   away, not its contact, and no check draws an uneven scale (Later).

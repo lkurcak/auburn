@@ -2,9 +2,9 @@
 
 ## Now
 
-1. [The way out's normal, which the suites can't see](backlog/way-out-normal.md): a check of
-   its angle from the shortest way, then by it 3D's `OUT_STEPS` 6, `OUT_HALVINGS` 4, the tries
-   with `quick` and a probe of 1e-2, none of which the suites' answers tell apart.
+1. [The way out's steps, by the suites' count of its normals](backlog/way-out-normal.md): the
+   tries of a way out by `quick` too, which take two balls' worst `cast` from 862 support points
+   to 189, 3D's `OUT_STEPS` 6, and a probe of 1e-2.
 
 ## Later
 
@@ -270,6 +270,10 @@
 
 ## Done
 
+- Both randomized suites hold the normals of `cast`'s ways out, which no answer showed: they count
+  those more than 1e-2 rad from the shortest way near them, and 0.2% of a test's can be, as 0.07%
+  are far from the origin and none near it, where without Newton's method on the turn 7.2% are in
+  2D and 9.2% in 3D, and the tests fail, as they do at 20 times the cases with one step of it
 - `own2d` and `own3d` time a game's own shapes by scene, a miss, a hit from outside and an overlap
   apart, 1024 pairs of each, and print first how many support points each query takes in each, the
   same at any load: Newton's steps on the way out's turn take 6 to 8% of the points of two balls'
@@ -308,4 +312,3 @@
   where about 270 of 160,000 were at 20, and 3D's EPA takes 128 steps for a curved pair's way
   out.
 - Released 0.7.41 on crates.io, which breaks nothing: a game's own shapes' `cast` takes 0.18 to 0.47 times as long, what it took before the steps at a curve, as a few support points find most of their contacts; where two of a game's own balls touch, the normal is 1e-6 rad from the exact one in 3D, where it was 1e-4, and no time changes; a capsule's casts through the support functions under a `Transform2d` take 0.86 to 0.90 times as long, and every other query and pair answers the same (#219)
-- A game's own shapes' `cast` takes what it took before the steps at a curve: in `own3d` a game's own ball's takes 0.87 to 1.04 times its time on 0.7.29, where it took 2.9 to 5.8, and its box's 0.84 to 0.88, where it took 1.9 to 2.1, and in `own2d` 0.84 to 0.89 and 0.88 to 0.91, which is 0.18 to 0.47 times their time on 0.7.40 and 0.92 to 1.78 times parry's; a few support points give the normal and the point where the set is a face, an edge or a point of a curve, by `Simplex::quick`, before the steps at a curve, and the way out of shapes that overlap is the same question from the origin; against two balls' exact contact, a hit's normal is 9e-7 rad off at the median in 3D and 1.2e-7 in 2D, where it was 1e-4, and both randomized suites pass whole at 1000 times the cases

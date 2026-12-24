@@ -89,6 +89,31 @@ impl Truth {
         least - self.radius + offset.dot(n)
     }
 
+    /// The shortest way out near the unit vector `n`, to within 1e-4 rad: the way along which the
+    /// moves that put the first shape onto the second reach least, down from `n`, by steps across
+    /// it that halve once none goes down.
+    pub fn shortest_near(&self, n: DVec2) -> DVec2 {
+        let reach = |n| -self.gap(n, DVec2::ZERO);
+        let (mut shortest, mut least) = (n, reach(n));
+        let mut step = 0.05;
+        while step > 1e-4 {
+            let across = shortest.perp();
+            let ways = [across, -across];
+            let mut moved = false;
+            for way in ways {
+                let next = (shortest + way * step).normalize();
+                let r = reach(next);
+                if r < least {
+                    (shortest, least, moved) = (next, r, true);
+                }
+            }
+            if !moved {
+                step *= 0.5;
+            }
+        }
+        shortest
+    }
+
     /// Signed distance from `x` to the hull; negative inside.
     fn signed_distance(&self, x: DVec2) -> f64 {
         let h = &self.hull;
@@ -286,6 +311,25 @@ mod tests {
             points: vec![center],
             radius,
         }
+    }
+
+    #[test]
+    fn shortest_way_out_near_another() {
+        // A ball whose middle is 0.5 beyond another's along x goes out along x.
+        let at = |x| ball(DVec2::X * x, 1.0);
+        let t = Truth::new(&at(0.5), &at(0.0));
+        assert!(
+            t.shortest_near(DVec2::new(0.8, -0.6))
+                .angle_to(DVec2::X)
+                .abs()
+                < 2e-4
+        );
+        // Out of a square, the shortest near a side's normal is that normal, though another side is
+        // nearer: 1.5 out along x, and 2.25 along y.
+        let t = Truth::new(&at(0.5), &square(DVec2::Y * 0.25, 1.0));
+        let n = DVec2::new(0.2, 1.0).normalize();
+        assert!(t.shortest_near(n).angle_to(DVec2::Y).abs() < 2e-4);
+        assert!(t.shortest_near(DVec2::X).angle_to(DVec2::X).abs() < 2e-4);
     }
 
     #[test]
