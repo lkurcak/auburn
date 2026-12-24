@@ -295,7 +295,9 @@ Casts from far away (#162, #168, #174, #227):
   pass, for its landing pad. `drop_glue` in a loop's assembly shows it. A point's pairs have none of
   it, by `can_have_corners`.
 - Ask whether shapes are far apart only once they touch: asked first, two turned boxes 40 apart took
-  1.7 times as long to miss, and a game with no broad phase casts against many such.
+  1.7 times as long to miss, and a game with no broad phase casts against many such. Those two then
+  go by the distance between them, the path's to within their size: by the path, their `cast` took
+  1.07 times as long near each other, and by the distance, 1.01.
 - The suites' `far` tests cast `a` through `b`'s middle from 10 to 1e5 away, every pair, and hold
   each to one slack, 8 roundings of how far it came and 2e-5 of the shapes' reach, by the truth's
   depth, not the time along a normal. A path no deeper than twice the slack is too close to call.

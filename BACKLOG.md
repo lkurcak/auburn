@@ -18,6 +18,8 @@
 
 ### Base layer and upkeep
 
+- Light: Release 0.7.43, as a cast's contact from far away has changed, once GitHub Actions, locked
+  since 24 Dec, runs again: merging the bump releases it by a workflow.
 - [A rounded shape's contact from far away](backlog/far-rounded-contacts.md), which the `far`
   tests don't hold: the support functions' cast rounds each support point of the set where the
   cast starts, so a ball of radius 4.8 on a side 0.24 long, from 1e4 away, has its normal 2.8e-3
