@@ -19,15 +19,19 @@ pub struct Pair {
 
 /// The same pairs on every run, turned or not.
 pub fn pairs(turned: bool) -> Vec<Pair> {
+    drawn(turned).take(PAIRS).collect()
+}
+
+/// Pairs without end, the same on every run, for a benchmark that sorts them: [`pairs`] are the
+/// first of them.
+pub fn drawn(turned: bool) -> impl Iterator<Item = Pair> {
     let mut rng = Rng::new(2);
-    (0..PAIRS)
-        .map(|_| {
-            let b = body(&mut rng, Vec3::ZERO, 10.0, turned);
-            let a = body(&mut rng, b.pos, 3.0, turned);
-            let vel = vector(&mut rng, 8.0);
-            Pair { a, b, vel }
-        })
-        .collect()
+    std::iter::repeat_with(move || {
+        let b = body(&mut rng, Vec3::ZERO, 10.0, turned);
+        let a = body(&mut rng, b.pos, 3.0, turned);
+        let vel = vector(&mut rng, 8.0);
+        Pair { a, b, vel }
+    })
 }
 
 /// A shape up to `spread` from `around` along each axis, of every size at once: its shape

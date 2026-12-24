@@ -2,10 +2,6 @@
 
 ## Now
 
-1. A benchmark by scene for `own2d` and `own3d`, a miss, a hit from outside and an overlap
-   apart, with the support points counted ([Performance](backlog/performance.md)): what
-   changes the way out shows only in the overlaps, two sessions wrote that example from
-   scratch, and the fifteenth review timed EPA's and Newton's steps on loops that mix the three.
 1. [The way out's normal, which the suites can't see](backlog/way-out-normal.md): a check of
    its angle from the shortest way, then by it 3D's `OUT_STEPS` 6, `OUT_HALVINGS` 4, the tries
    with `quick` and a probe of 1e-2, none of which the suites' answers tell apart.
@@ -274,6 +270,11 @@
 
 ## Done
 
+- `own2d` and `own3d` time a game's own shapes by scene, a miss, a hit from outside and an overlap
+  apart, 1024 pairs of each, and print first how many support points each query takes in each, the
+  same at any load: Newton's steps on the way out's turn take 6 to 8% of the points of two balls'
+  `cast` where they overlap, under 1% of a ball's against a box, and none of a hit's, and of 1024
+  such casts of two balls, 38 at `Vec3` take over 100 points, up to 862, where the median is 49
 - `CLAUDE.md` is cut to its rules again, to 34 KB from 63: what is about one function is in its docs,
   with what was tried there, a rule stays only where a change elsewhere could break it, and each
   review cuts it back under 40 KB
@@ -308,4 +309,3 @@
   out.
 - Released 0.7.41 on crates.io, which breaks nothing: a game's own shapes' `cast` takes 0.18 to 0.47 times as long, what it took before the steps at a curve, as a few support points find most of their contacts; where two of a game's own balls touch, the normal is 1e-6 rad from the exact one in 3D, where it was 1e-4, and no time changes; a capsule's casts through the support functions under a `Transform2d` take 0.86 to 0.90 times as long, and every other query and pair answers the same (#219)
 - A game's own shapes' `cast` takes what it took before the steps at a curve: in `own3d` a game's own ball's takes 0.87 to 1.04 times its time on 0.7.29, where it took 2.9 to 5.8, and its box's 0.84 to 0.88, where it took 1.9 to 2.1, and in `own2d` 0.84 to 0.89 and 0.88 to 0.91, which is 0.18 to 0.47 times their time on 0.7.40 and 0.92 to 1.78 times parry's; a few support points give the normal and the point where the set is a face, an edge or a point of a curve, by `Simplex::quick`, before the steps at a curve, and the way out of shapes that overlap is the same question from the origin; against two balls' exact contact, a hit's normal is 9e-7 rad off at the median in 3D and 1.2e-7 in 2D, where it was 1e-4, and both randomized suites pass whole at 1000 times the cases
-- Released 0.7.40 on crates.io, which breaks nothing: a game's own ball's `cast` takes 0.25 to 0.48 times as long in 3D and 0.40 to 0.56 in 2D, as `out_along` stops at a turn of 1e-4 rad; only where a game's own curved shapes overlap does an answer move, by 2e-3 rad at most, as far from the exact way out as before, and every other query and pair answers the same (#217)

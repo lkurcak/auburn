@@ -12,16 +12,15 @@ game's own ball and box, which take GJK, EPA, the ray cast and the steps at a cu
 change here to any other pair, as a polygon's, with a benchmark of the pair it speeds up.
 
 - A game's own shapes' `cast` (`own2d`, `own3d`), since `Simplex::quick` took the steps at a
-  curve off most of their contacts: by scene, which the benchmarks don't tell apart, a hit from
-  outside takes 1.06 to 1.14 times its time on 0.7.29 for a game's own ball in 3D, 5.3 µs to 4.9
-  against a box at `Vec3`, and 1.18 to 1.36 for its box, 1.05 µs to 0.78, where shapes that
-  overlap now take 0.75 to 1.02. By support points, the ball's hit takes 47 to 0.7.29's 33, and
-  the box's 17 to 11: `quick` asks for the set's face along the normal, 3 points on a box's face,
-  where the ray cast's simplex may hold the point already. Where two balls overlap, EPA takes
-  about 60 of their 111 support points, and the cast runs GJK three times, for the entry's ray
-  from inside, `nearest_to_origin` and EPA's start. A benchmark by scene, a miss, a hit and an
-  overlap apart, with the support points counted, would say which of them a change moves: two
-  sessions wrote that example from scratch (under Now).
+  curve off most of their contacts: by scene, a hit from outside takes 1.06 to 1.14 times its time
+  on 0.7.29 for a game's own ball in 3D, 5.3 µs to 4.9 against a box at `Vec3`, and 1.18 to 1.36
+  for its box, 1.05 µs to 0.78, where shapes that overlap now take 0.75 to 1.02. By support
+  points, as `own3d` counts them, the ball's hit takes 23.5 to 0.7.29's 16.5, and the box's
+  8.3 to 5.5: `quick` asks for the set's face along the normal, 3 points on a box's face, where
+  the ray cast's simplex may hold the point already. Where two balls overlap, EPA takes about half
+  of their 59 support points, and the cast runs GJK three times, for the entry's ray from inside,
+  `nearest_to_origin` and EPA's start. Counts in pull requests before `own3d`'s, as 47 and 17 for
+  those two hits, are twice these, as they counted what both shapes were asked.
 - Poly2d casts under a rotation or a scale collect the polygon's turned vertices into a `Vec`
   on every call. Under a translation alone they don't.
 - In a move, a box's casts against a segment turned another way go through the support
@@ -86,7 +85,8 @@ change here to any other pair, as a polygon's, with a benchmark of the pair it s
   though: of `cast::own`'s 171,274 at 20 times the cases, 1 is more than a tenth of the slack
   longer than the shortest at 1e-5, 249 at 3e-5, and 2481 at 1e-4, 49 of them more than three
   tenths, and 250, 407 and 680 turn more than 3e-3 rad from it. So hold the normal first
-  ([the way out's normal](way-out-normal.md)), and time it by scene (Now) before choosing.
+  ([the way out's normal](way-out-normal.md)), and count and time `own3d`'s overlaps before
+  choosing.
 - 2D EPA scans every edge too. Nearly concentric balls (centers less than about 1% of the
   radii apart) use most or all of its 64 iterations: a near-circle is refined evenly, so
   the closest edge never gets within the tolerance, though the answer is right to about

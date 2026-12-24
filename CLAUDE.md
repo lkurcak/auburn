@@ -73,7 +73,9 @@ default branch, so it has to be true there.
   request.
 - A change to GJK, EPA, the ray cast or the steps at a curve runs `own2d` and `own3d`, whose pairs
   alone take all of them: untimed, the steps at a curve took a game's own ball's `cast` in 3D from
-  1.1 to 1.7 times parry's time to 11 to 27 (#185 to #194).
+  1.1 to 1.7 times parry's time to 11 to 27 (#185 to #194). Diff the support points they print
+  with `main`'s first, by scene and the same at any load
+  ([`benches/README.md`](benches/README.md#support-points)), and then time the scenes that moved.
 - Run them on a quiet machine, `cat /proc/loadavg` first: another busy process inflates every time.
   Compare times taken on one machine, ratios to the formula too, as both move from one machine to
   another (eleventh review). The server is a Zen 2, `llvm-mca -mcpu=znver2`.

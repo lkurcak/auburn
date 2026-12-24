@@ -1,6 +1,8 @@
 //! auburn2d's queries of a game's own shapes, by their support functions alone, next to parry2d's
 //! of the same shapes: a ball and a box of the game's own, against a box and against each other,
-//! timed as the basic pairs are in `queries2d`.
+//! timed as the basic pairs are in `queries2d`, but by scene: a miss, a hit from outside and an
+//! overlap apart, as each takes steps of its own. Before a pair's times come the support points
+//! that each query takes in each scene, which the machine's load doesn't move.
 //!
 //! A game's own shape is what takes GJK, EPA and the ray cast, and the steps at a curve since
 //! #185: auburn can't see into its support function, so it takes the shape's core as one that can
@@ -14,8 +16,8 @@
 //! formula for, with the poses taken as its `query` functions take them.
 //!
 //! Its id says which: `2d/<query>/<own_ball|own_box>-<box|own_ball|own_box>/<transformation>/
-//! <implementation>`, `box` being the built-in one, and the transformation a `Vec2` position or a
-//! turned `Transform2d`.
+//! <miss|hit|overlap>/<implementation>`, `box` being the built-in one, and the transformation a
+//! `Vec2` position or a turned `Transform2d`.
 
 #[allow(unused_macros, unused_imports)] // The formulas' macro: these pairs have none.
 mod common;
@@ -23,20 +25,21 @@ mod common;
 mod formula2d;
 #[allow(dead_code)] // parry's built-in shapes: these pairs take their own.
 mod pairs2d;
+mod scenes;
 
 use auburn2d::Vec2;
 use auburn2d::prelude::*;
 use criterion::{Criterion, criterion_group, criterion_main};
 
 use formula2d::Body;
-use pairs2d::auburn::Make as _;
-use pairs2d::{Moving, Overlap, Pair, Queries, auburn, pairs, queries};
+use pairs2d::{Moving, Overlap, Pair, Queries, auburn, drawn, queries};
+use scenes::{Counted, Points, Scene, by_scene, points, say_points};
 
 /// A ball of the game's own, of its body's radius, by its support function alone.
 #[derive(Clone, Copy)]
 struct OwnBall(f32);
 
-impl OwnBall {
+impl auburn::Make for OwnBall {
     fn make(body: &Body) -> Self {
         Self(body.radius)
     }
@@ -52,7 +55,7 @@ impl Shape for OwnBall {
 #[derive(Clone, Copy)]
 struct OwnBox(Vec2);
 
-impl OwnBox {
+impl auburn::Make for OwnBox {
     fn make(body: &Body) -> Self {
         Self(body.half_size)
     }
@@ -78,7 +81,7 @@ mod parry {
 
     use super::{OwnBall, OwnBox};
     use crate::formula2d::Body;
-    use crate::pairs2d::{Pair, Queries};
+    use crate::pairs2d::{Pair, Queries, auburn};
 
     fn to_parry(v: Vec2) -> Vector {
         Vector::new(v.x, v.y)
@@ -112,7 +115,7 @@ mod parry {
 
     impl Make for OwnBall {
         fn make(body: &Body) -> Self {
-            OwnBall::make(body)
+            auburn::Make::make(body)
         }
 
         fn reach(&self) -> f32 {
@@ -122,7 +125,7 @@ mod parry {
 
     impl Make for OwnBox {
         fn make(body: &Body) -> Self {
-            OwnBox::make(body)
+            auburn::Make::make(body)
         }
 
         fn reach(&self) -> f32 {
@@ -236,60 +239,93 @@ mod parry {
     }
 }
 
-/// The five queries of one kind of pair, with no formula.
-fn time(
+/// A shape of these pairs: the game's own, or the built-in box.
+trait Kind: auburn::Make + Shape {
+    /// The built-in shape that it is, whose formulas say which scene a pair is, so that a change
+    /// to the queries timed here draws the same pairs.
+    type BuiltIn: auburn::Make + Shape;
+    /// parry's.
+    type Parry: parry::Make;
+}
+
+impl Kind for OwnBall {
+    type BuiltIn = Ball;
+    type Parry = Self;
+}
+
+impl Kind for OwnBox {
+    type BuiltIn = Box2d;
+    type Parry = Self;
+}
+
+impl Kind for Box2d {
+    type BuiltIn = Self;
+    type Parry = parry2d::shape::Cuboid;
+}
+
+impl<S: auburn::Make> auburn::Make for Counted<S> {
+    fn make(body: &Body) -> Self {
+        Self(S::make(body))
+    }
+}
+
+impl<S: Shape> Shape for Counted<S> {
+    fn support(&self, dir: Vec2) -> Vec2 {
+        self.asked().support(dir)
+    }
+}
+
+/// The scene of a pair of `A` and `B`, by the built-in shapes that they are.
+fn scene<A: Kind, B: Kind, T: auburn::Place + Transformation2d>(pair: &Pair) -> Scene {
+    let pair = auburn::of::<A::BuiltIn, B::BuiltIn, T>(std::slice::from_ref(pair));
+    Scene::of(pair[0].toi())
+}
+
+/// The support points that each of the five queries takes of these pairs.
+fn support_points<A: Kind, B: Kind, T: auburn::Place + Transformation2d>(
+    pairs: &[Pair],
+) -> [Points; 5] {
+    let counted = auburn::of::<Counted<A>, B, T>(pairs);
+    [
+        points(|i| counted[i].collides()),
+        points(|i| counted[i].penetrates()),
+        points(|i| counted[i].toi()),
+        points(|i| counted[i].cast()),
+        points(|i| counted[i].toi_and_exit()),
+    ]
+}
+
+/// The five queries of one kind of pair in each scene, with no formula, after the support points
+/// that they take.
+fn time<A: Kind, B: Kind, T: auburn::Place + Transformation2d>(
     c: &mut Criterion,
     id: &str,
-    pairs: &[Pair],
-    auburn: &[impl Queries],
-    parry: &[impl Queries],
+    turned: bool,
 ) {
-    queries(
-        c,
-        id,
-        pairs,
-        auburn,
-        parry,
-        None::<Overlap<bool>>,
-        None::<Overlap<Option<Vec2>>>,
-        None::<Moving<Option<f32>>>,
-        None::<Moving<Option<CastHit>>>,
-        None::<Moving<Option<(f32, f32)>>>,
-    );
+    let scenes = by_scene(drawn(turned), scene::<A, B, T>);
+    say_points(&format!("2d/{id}"), &scenes, support_points::<A, B, T>);
+    for drawn in &scenes {
+        queries(
+            c,
+            &format!("{id}/{}", drawn.scene),
+            &drawn.pairs,
+            &auburn::of::<A, B, T>(&drawn.pairs),
+            &parry::of::<A::Parry, B::Parry>(&drawn.pairs),
+            None::<Overlap<bool>>,
+            None::<Overlap<Option<Vec2>>>,
+            None::<Moving<Option<f32>>>,
+            None::<Moving<Option<CastHit>>>,
+            None::<Moving<Option<(f32, f32)>>>,
+        );
+    }
 }
 
 /// The game's own ball and box against a box, and against each other, under `T`.
 fn own<T: auburn::Place + Transformation2d>(c: &mut Criterion, turned: bool, at: &str) {
-    let pairs = &pairs(turned);
-    let id = |pair: &str| format!("{pair}/{at}");
-    time(
-        c,
-        &id("own_ball-box"),
-        pairs,
-        &auburn::of_shapes::<_, _, T>(pairs, OwnBall::make, Box2d::make),
-        &parry::of::<OwnBall, parry2d::shape::Cuboid>(pairs),
-    );
-    time(
-        c,
-        &id("own_box-box"),
-        pairs,
-        &auburn::of_shapes::<_, _, T>(pairs, OwnBox::make, Box2d::make),
-        &parry::of::<OwnBox, parry2d::shape::Cuboid>(pairs),
-    );
-    time(
-        c,
-        &id("own_ball-own_ball"),
-        pairs,
-        &auburn::of_shapes::<_, _, T>(pairs, OwnBall::make, OwnBall::make),
-        &parry::of::<OwnBall, OwnBall>(pairs),
-    );
-    time(
-        c,
-        &id("own_ball-own_box"),
-        pairs,
-        &auburn::of_shapes::<_, _, T>(pairs, OwnBall::make, OwnBox::make),
-        &parry::of::<OwnBall, OwnBox>(pairs),
-    );
+    time::<OwnBall, Box2d, T>(c, &format!("own_ball-box/{at}"), turned);
+    time::<OwnBox, Box2d, T>(c, &format!("own_box-box/{at}"), turned);
+    time::<OwnBall, OwnBall, T>(c, &format!("own_ball-own_ball/{at}"), turned);
+    time::<OwnBall, OwnBox, T>(c, &format!("own_ball-own_box/{at}"), turned);
 }
 
 /// At `Vec2` positions, which don't turn.
