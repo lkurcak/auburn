@@ -246,6 +246,8 @@ there for, are in the docs of `toi.rs`, 3D's in full:
   says. In the world, 1e4 from its origin, a rounding of the shape's place turned 7% of the ways out
   by more than 1e-2 rad, and Newton's method on that turn, a second tilt and a slack for the rounding
   were there to take it back. Only a transformation that gives `None` is left so: no step is for it.
+  `collides` and `penetrates` take the colliders' support functions from there, not the forms' cores,
+  which a match on every call made up to 3 times as slow.
 - The shortest way out is the one along which the set reaches least, by its support points, exact to
   a rounding of the set's size, not of the reach, and not where `a` leaves, good only to the ray
   cast's tolerance.

@@ -187,21 +187,9 @@ where
     F1: Fn(Vec2) -> Vec2,
     F2: Fn(Vec2) -> Vec2,
 {
-    gjk(support_a, rounded(support_b, radii)).is_some()
-}
-
-/// The support function of shape `b`'s core, `support_b`, rounded by both shapes' radii: against
-/// `a`'s core, its Minkowski difference is the rounded shapes', for GJK and EPA alone, which take
-/// no radius.
-pub(crate) fn rounded<F>(support_b: F, radii: Radii) -> impl Fn(Vec2) -> Vec2
-where
-    F: Fn(Vec2) -> Vec2,
-{
     let radius = radii.sum();
-    move |dir| {
-        let p = support_b(dir);
-        if radius > 0.0 { p + radius * dir.normalize_or_zero() } else { p }
-    }
+    let rounded_b = |dir: Vec2| support_b(dir) + radius * dir.normalize_or_zero();
+    gjk(&support_a, rounded_b).is_some()
 }
 
 /// Where shape `a`, moving along the unit vector `dir`, stops overlapping shape `b`, which it

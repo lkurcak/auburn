@@ -8,7 +8,7 @@
 //! way, or a polygon, takes the separating axis test with each span widened by the radii, and
 //! one more axis, between the nearest corners of the two shapes' cores, where they meet on
 //! their rounded ends. Every other pair goes through GJK, and EPA for the way out, on the
-//! support functions of the colliders' cores, as the casts do, so that they agree.
+//! colliders' support functions, measured from `b`'s origin.
 //!
 //! `collides` and `penetrates` are `#[inline]`, as the methods that call them are, so that a
 //! generic instance is in every codegen unit that calls it, and the match on the pair's forms,
@@ -43,14 +43,13 @@
 //! takes the formula.
 
 use crate::Vec2;
-use crate::algorithm::toi::{overlaps_now, rounded};
 use crate::algorithm::{epa, gjk};
 use crate::cast::{against, unit};
 use crate::collider::Collider;
 use crate::interactions::by_type::{self, by_own_types, by_types};
 use crate::interactions::cast::{
     Form, Rect, RoundedPair, Segment, are_box_and_segment, can_be_box_and_segment, each_axis,
-    overlap, radii,
+    overlap, support_from,
 };
 use crate::interactions::turned_boxes;
 use crate::shape::Shape;
@@ -156,8 +155,9 @@ where
     collides_by_forms(&a, &b)
 }
 
-/// [`collides`] through the support functions of the colliders' cores, by GJK, as a cast at rest
-/// has it, so that the two agree.
+/// [`collides`] through the colliders' support functions, by GJK, measured from `b`'s origin, as
+/// the casts measure them. By the forms' [`core`](Form::core), which a cast rounds by the radii,
+/// two of a game's own balls took up to 3 times as long.
 fn support_collides<S1, S2, T1, T2>(a: &Collider<'_, S1, T1>, b: &Collider<'_, S2, T2>) -> bool
 where
     S1: Shape,
@@ -165,9 +165,8 @@ where
     T1: Transformation2d,
     T2: Transformation2d,
 {
-    let (x, y) = (Form::of(a), Form::of(b));
-    let origin = y.origin(b);
-    overlaps_now(x.core(a, origin), y.core(b, origin), radii(a, &x, b, &y))
+    let origin = b.transformation.apply_to_origin();
+    gjk(support_from(a, origin), support_from(b, origin)).is_some()
 }
 
 /// [`Collider::penetrates`].
@@ -284,8 +283,8 @@ where
     penetrates_by_forms(&a, &b)
 }
 
-/// [`penetrates`] through the support functions of the colliders' cores, by GJK, as
-/// [`support_collides`] has it, and EPA.
+/// [`penetrates`] through the colliders' support functions, by GJK, as [`support_collides`] has
+/// it, and EPA.
 fn support_penetrates<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
     b: &Collider<'_, S2, T2>,
@@ -296,13 +295,11 @@ where
     T1: Transformation2d,
     T2: Transformation2d,
 {
-    let (x, y) = (Form::of(a), Form::of(b));
-    let origin = y.origin(b);
-    let core_a = x.core(a, origin);
-    let core_b = rounded(y.core(b, origin), radii(a, &x, b, &y));
-    let simplex = gjk(core_a, &core_b)?;
+    let origin = b.transformation.apply_to_origin();
+    let (support_a, support_b) = (support_from(a, origin), support_from(b, origin));
+    let simplex = gjk(support_a, support_b)?;
     // EPA's vector pushes `b` away from `a`.
-    Some(-epa(simplex, core_a, core_b))
+    Some(-epa(simplex, support_a, support_b))
 }
 
 /// The shortest move that parts `a` from `b`, if it overlaps it (touching counts), by the pair's

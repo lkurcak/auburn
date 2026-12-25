@@ -842,6 +842,31 @@ where
     const CAN_CURVE: bool = can_curve::<S1, T1>() || can_curve::<S2, T2>();
 }
 
+/// `collider`'s support function, measured from `origin`: from its own origin first, and turned
+/// and scaled as its transformation says, so that it is as precise far from the world's origin as
+/// near it.
+///
+/// Only under a transformation of the game's own that doesn't say how, whose
+/// [`rotation_and_scale`](Transformation3d::rotation_and_scale) is `None`, is it `collider`'s own, in
+/// the world, where a rounding of its position moves each support point: by 1e-3 at 1e4 from the
+/// origin, which turned the way out of a game's own shape by up to 0.2 rad.
+pub(super) fn support_from<'s, S: Shape, T: Transformation3d>(
+    collider: &'s Collider<'_, S, T>,
+    origin: Vec3,
+) -> impl Fn(Vec3) -> Vec3 + Copy + 's {
+    let transformation = collider.transformation;
+    let at = transformation.apply_to_origin() - origin;
+    // Asked how it turns and scales on each call, which costs nothing, as it reads it off: kept
+    // from one, it made each copy of the closure larger, and the casts slower.
+    move |dir| match transformation.rotation_and_scale() {
+        Some((rotation, scale)) => {
+            let p = scale * collider.shape.support(transformation.support_direction(dir));
+            at + if const { T::TURNS.0 } { rotation * p } else { p }
+        }
+        None => collider.support(dir) - origin,
+    }
+}
+
 /// The radii that round the cores of `a` and `b`, at their forms `x` and `y`, in a cast
 /// through support functions: a ball's and a capsule's, and none for any other shape, and
 /// whether either core can be curved.
@@ -1247,13 +1272,7 @@ impl Form {
     /// capsule its segment, rounded by its radius, and any other shape is its own core.
     ///
     /// Each shape is measured from its own center first, so that it is as precise far from the
-    /// world's origin as near it, and one without a form from its own origin, by its support
-    /// function, turned and scaled as its transformation says. Only under a transformation of the
-    /// game's own that doesn't say how, whose
-    /// [`rotation_and_scale`](Transformation3d::rotation_and_scale) is `None`, does it go through
-    /// `collider`'s support function, in the world, where a rounding of its position moves each
-    /// support point on its own: by 1e-3 at 1e4 from the origin, which turned the way out of a
-    /// game's own shape by up to 0.2 rad.
+    /// world's origin as near it, and one without a form as [`support_from`] has it.
     pub(super) fn core<'s, S: Shape, T: Transformation3d>(
         &'s self,
         collider: &'s Collider<'_, S, T>,
@@ -1266,15 +1285,8 @@ impl Form {
             }
             _ => [Vec3::ZERO; 3],
         };
-        // How a shape without a form is turned and scaled about its own origin, and where that is
-        // from `origin`: found once too, and used only for such a shape.
-        let about = match self {
-            Form::Other => collider.transformation.rotation_and_scale().map(|(rot, scale)| {
-                let at = collider.transformation.apply_to_origin();
-                (rot, scale, at - origin)
-            }),
-            _ => None,
-        };
+        // Of a shape without a form, and used only for such a shape.
+        let other = support_from(collider, origin);
         move |dir: Vec3| match self {
             Form::Point(p) | Form::Ball(p, _) => *p - origin,
             Form::Cuboid(cuboid) | Form::Rounded(cuboid, _) => {
@@ -1289,14 +1301,7 @@ impl Form {
                 let [a, b] = segment.ends;
                 segment.origin - origin + if (b - a).dot(dir) > 0.0 { b } else { a }
             }
-            Form::Other => {
-                let Some((rot, scale, at)) = about else {
-                    return collider.support(dir) - origin;
-                };
-                let dir = collider.transformation.support_direction(dir);
-                let p = scale * collider.shape.support(dir);
-                at + if const { T::TURNS.0 } { rot * p } else { p }
-            }
+            Form::Other => other(dir),
         }
     }
 }
