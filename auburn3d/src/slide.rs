@@ -31,6 +31,14 @@
 //! end. A point or a segment has no width, so no skin: it slides as the casts move it, and can
 //! catch on a seam.
 //!
+//! The skin goes by the size of `a`, but `f32` rounds positions the more the further they are from
+//! the origin: two next to each other are about 1/10,000,000 of that distance apart. So for a
+//! radius of 0.3, the step back is less than that from about 1000 away, and the skin about as thin
+//! as it from about 8000, and for other sizes, in proportion. That far out, rounding can do what
+//! the skin and the step back are there to stop. A game with a world that large counts the
+//! positions it hands auburn from somewhere near the character, as from the corner of the part of
+//! the world it is in.
+//!
 //! # Out of what it starts in
 //!
 //! First, `a` moves out of anything it starts within the skin of, to as far beyond the skin as

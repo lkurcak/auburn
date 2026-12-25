@@ -26,10 +26,6 @@
   its normal up to 1.2e-3 rad off, up to 2.3 times the slack: 8 of 3D's casts at 1000 times
   the cases since the suites draw walls of nearly parallel faces, one in each of 8 pairs of 300,000,
   and 1 of 59,934 at 200 times before. The time and the point are right.
-- Light: `slide`'s docs, in both crates, say how far from the origin its skin holds: 1/256 of the
-  shape's size, and 1/16 of that beyond it, which for a walker of radius 0.3 is as thin as a rounding
-  from about 1000 and 8000 away. A game counts its world from nearby past that, as the city's Alpine
-  does, which found it by a test (its `FRICTION.md`).
 - Light: the randomized suites' f64 vectors from glam 0.32, a dependency already, not `bevy_math`,
   which brings 17 more crates to `cargo test` with the default features, derive_more and two
   versions of syn among them. Both suites pass on glam's, with the default features and with
@@ -257,6 +253,8 @@
 
 ## Done
 
+- `slide`'s docs, in both crates, say how far from the origin the skin holds for a shape of a
+  size, and that a game with a larger world counts its positions from nearby
 - Released 0.7.48 on crates.io, which breaks nothing: `cast` of a ball, a capsule or a game's own
   shape that hits from more than 64 times the shapes' size away touches as it does from nearby, at
   the same time; no other answer changes by more than a rounding, and a game's own shapes' casts
@@ -297,8 +295,3 @@
 - Three docs say what the code does: the root README's line on the benchmarks, 2D's
   `ball_ball_collides_2`, which holds the balls' way out to 1e-6, not GJK and EPA's 1e-3, and
   auburn3d's `Shape`, which no longer says a `Poly3d` goes by GJK and EPA
-- A `Shape3d`'s segments and capsules, and a character against a level held in a game's enum, go by
-  their own types' path, as in 2D: at `Vec3`, they take up to 1.7 times their own types' time, where
-  they took up to 3.3, an upright capsule's `collides` against a box 9.3 ns, from 17.9, and its
-  `cast` 42.0, from 55.7; `enums3d` times `segments3d`'s pairs held in `Shape3d`s, and an upright
-  capsule and a ball against a game's enum of boxes and ramps
