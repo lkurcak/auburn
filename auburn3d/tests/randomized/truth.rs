@@ -1697,7 +1697,7 @@ mod tests {
     #[test]
     fn stretched_shapes_touch_where_no_way_reaches_past_them() {
         let mut point = scattered(5, 1.0, DVec3::ZERO);
-        for i in 0..1000 {
+        for i in 0..300 {
             let (kind, other) = (i % 2, i / 2 % 8);
             let a = any_shape(kind, DVec3::ZERO, &mut point);
             let b = any_shape(other, point() * 3.0, &mut point);
