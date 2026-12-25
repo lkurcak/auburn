@@ -17,6 +17,7 @@ jobs:
     with:
       bevy: true
       # A pull request waited for a macOS runner until GitHub canceled its job, unstarted, after
-      # 15 minutes, up to twice in a row (#183 to #232). So those that release alone test macOS,
-      # and pushes to main do, where a case that passes by rounding on Linux alone shows.
+      # 15 minutes, up to twice in a row (#183 to #232), and so did pushes to main. So those that
+      # release alone test macOS, and the weekly run, where a case that passes by rounding on Linux
+      # alone shows.
       macos: releases
