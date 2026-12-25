@@ -743,18 +743,12 @@ where
     T2: Transformation3d,
 {
     let y = Form::of(b);
-    let origin = y.origin(b);
-    let core_a = |moved| {
-        let core = x.core(a, origin - moved);
-        move |dir| core(dir) + shift
-    };
-    let core_b = y.core(b, origin);
     let radii = grown_radii(a, x, b, &y, skin);
-    let hit = cores_hit::<(S1, S2, T1, T2), _, _>(core_a, core_b, radii, vel)?;
+    let hit = cores_hit((a, x), (b, &y), shift, radii, vel)?;
     Some(GrownHit {
         time: hit.time,
         normal: hit.normal,
-        contact: Contact::At(hit.point + origin),
+        contact: Contact::At(hit.point),
     })
 }
 
@@ -881,10 +875,8 @@ where
         return pair.way_out();
     }
     let y = Form::of(b);
-    let origin = y.origin(b);
-    let core = x.core(a, origin);
-    let core_a = move |dir| core(dir) + shift;
-    let core_b = y.core(b, origin);
+    let place = x.origin(a) - y.origin(b) + shift;
+    let (core_a, core_b) = (x.core(a, place), y.core(b, Vec3::ZERO));
     let radii = grown_radii(a, x, b, &y, skin);
     // Cores apart overlap within their roundings, straight away from their nearest points.
     if let Some((near, _)) = nearest_to_origin(core_a, core_b) {

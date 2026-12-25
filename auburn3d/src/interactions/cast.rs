@@ -572,8 +572,9 @@ where
     T2: Transformation3d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
-    let origin = y.origin(b);
-    rounded_shape_cast(x.core(a, origin), y.core(b, origin), radii(a, &x, b, &y), vel)
+    let place = x.origin(a) - y.origin(b);
+    let (core_a, core_b) = (x.core(a, place), y.core(b, Vec3::ZERO));
+    rounded_shape_cast(core_a, core_b, radii(a, &x, b, &y), vel)
 }
 
 /// [`basic_out_of_line_span`]'s entry, as [`out_of_line_toi`] has it.
@@ -589,8 +590,9 @@ where
     T2: Transformation3d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
-    let origin = y.origin(b);
-    rounded_shape_toi(x.core(a, origin), y.core(b, origin), radii(a, &x, b, &y), vel)
+    let place = x.origin(a) - y.origin(b);
+    let (core_a, core_b) = (x.core(a, place), y.core(b, Vec3::ZERO));
+    rounded_shape_toi(core_a, core_b, radii(a, &x, b, &y), vel)
 }
 
 /// [`Collider::cast`]: when and how `a`, moving at `vel`, first touches `b` from now on.
@@ -773,13 +775,7 @@ where
     T2: Transformation3d,
 {
     let (x, y) = (Form::of(a), Form::of(b));
-    let origin = y.origin(b);
-    let (core_a, core_b) = (|moved| x.core(a, origin - moved), y.core(b, origin));
-    let hit = cores_hit::<(S1, S2, T1, T2), _, _>(core_a, core_b, radii(a, &x, b, &y), vel)?;
-    Some(CastHit {
-        point: hit.point + origin,
-        ..hit
-    })
+    cores_hit((a, &x), (b, &y), Vec3::ZERO, radii(a, &x, b, &y), vel)
 }
 
 /// How `a`, moving at `vel`, first touches `b` from now on, by the pair's exact formula:
@@ -901,22 +897,25 @@ where
     }
 }
 
-/// [`hit`], through the support functions of shapes' cores, rounded by `radii`, with the point
-/// in the frame they are in. `core_a_after` gives `a`'s once `a` has moved by a shift, so that a hit
-/// far along the path takes its contact again from nearby, by [`touch_from_nearby`]. `C` is the
-/// pair's types, which say whether a core can be curved.
-pub(super) fn cores_hit<C, F1, F2>(
-    core_a_after: impl Fn(Vec3) -> F1,
-    core_b: F2,
+/// [`hit`], through the support functions of shapes' cores, rounded by `radii`, for `a` once it has
+/// moved by `shift`, each shape with its form. A hit far along the path takes its contact again from
+/// nearby, by [`touch_from_nearby`].
+pub(super) fn cores_hit<S1, S2, T1, T2>(
+    (a, x): (&Collider<'_, S1, T1>, &Form),
+    (b, y): (&Collider<'_, S2, T2>, &Form),
+    shift: Vec3,
     radii: Radii,
     vel: Vec3,
 ) -> Option<CastHit>
 where
-    C: Cores,
-    F1: Fn(Vec3) -> Vec3 + Copy,
-    F2: Fn(Vec3) -> Vec3 + Copy,
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
 {
-    let core_a = core_a_after(Vec3::ZERO);
+    let origin = y.origin(b);
+    let place = x.origin(a) - origin + shift;
+    let (core_a, core_b) = (x.core(a, place), y.core(b, Vec3::ZERO));
     if is_at_rest(vel) {
         // At rest, only shapes that overlap touch.
         if !overlaps_now(core_a, core_b, radii) {
@@ -931,50 +930,52 @@ where
         let time = entry.distance / speed;
         if time > 0.0 {
             let nearby = (sweep.far_ahead(&entry)).and_then(|ahead| {
-                touch_from_nearby::<C, _, _>(&core_a_after, core_b, radii, dir, ahead)
+                touch_from_nearby((a, x), (b, y), place + ahead * dir, radii, dir)
             });
-            let hit = nearby.unwrap_or_else(|| sweep.touch::<C>(entry));
+            let hit = nearby.unwrap_or_else(|| sweep.touch::<(S1, S2, T1, T2)>(entry));
             return Some(CastHit {
                 time,
                 normal: hit.normal,
-                point: hit.point,
+                point: hit.point + origin,
             });
         }
     }
     // They overlap now, touching counts: out by the shortest move.
-    let normal = way_out::<C, _, _>(core_a, core_b, radii).unwrap_or_else(|| against(vel));
+    let normal = way_out::<(S1, S2, T1, T2), _, _>(core_a, core_b, radii).unwrap_or_else(|| against(vel));
     // Where `a`, moving out along `normal`, stops overlapping `b`, and the normal there.
-    let (normal, point) = match out_along::<C, _, _>(core_a, core_b, radii, normal) {
+    let (normal, point) = match out_along::<(S1, S2, T1, T2), _, _>(core_a, core_b, radii, normal) {
         Some(out) => (out.normal, out.point),
         None => (normal, core_b(normal) + normal * radii.b),
     };
     Some(CastHit {
         time: 0.0,
         normal,
-        point,
+        point: point + origin,
     })
 }
 
 /// How `a`, moving along the unit vector `dir`, touches `b`, from far away: by the same cast from
-/// `ahead` along the path, the set's length short of where they touch. `None` if it doesn't first
-/// touch `b` from there, by rounding: the contact is then the far cast's.
+/// where its [`origin`](Form::origin) is at `place` from `b`'s, the set's length short of where they
+/// touch. `None` if it doesn't first touch `b` from there, by rounding: the contact is then the far
+/// cast's.
 #[cold]
 #[inline(never)]
-fn touch_from_nearby<C, F1, F2>(
-    core_a_after: &impl Fn(Vec3) -> F1,
-    core_b: F2,
+fn touch_from_nearby<S1, S2, T1, T2>(
+    (a, x): (&Collider<'_, S1, T1>, &Form),
+    (b, y): (&Collider<'_, S2, T2>, &Form),
+    place: Vec3,
     radii: Radii,
     dir: Vec3,
-    ahead: f32,
 ) -> Option<RayHit>
 where
-    C: Cores,
-    F1: Fn(Vec3) -> Vec3 + Copy,
-    F2: Fn(Vec3) -> Vec3 + Copy,
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
 {
-    let sweep = Sweep::new(core_a_after(ahead * dir), core_b, radii, dir);
+    let sweep = Sweep::new(x.core(a, place), y.core(b, Vec3::ZERO), radii, dir);
     let entry = sweep.enter().filter(|entry| entry.distance > 0.0)?;
-    Some(sweep.touch::<C>(entry))
+    Some(sweep.touch::<(S1, S2, T1, T2)>(entry))
 }
 
 /// The shortest way out for `a`, which overlaps `b` now: the unit normal out of `b`. `None` if
@@ -1304,15 +1305,18 @@ impl Form {
         }
     }
 
-    /// The support function of its core, measured from `origin`: a ball is its center, and a
-    /// capsule its segment, rounded by its radius, and any other shape is its own core.
+    /// The support function of its core, with its [`origin`](Self::origin) at `place`: a ball is
+    /// its center, and a capsule its segment, rounded by its radius, and any other shape is its own
+    /// core.
     ///
     /// Each shape is measured from its own center first, so that it is as precise far from the
-    /// world's origin as near it, and one without a form as [`support_from`] has it.
+    /// world's origin as near it, and one without a form as [`own_support`] has it. `place` is a
+    /// number, and not a closure of each caller's own around this one, so that a build has one copy
+    /// for each pair of what takes it, whether `a` is where it is, or moved.
     pub(super) fn core<'s, S: Shape, T: Transformation3d>(
         &'s self,
         collider: &'s Collider<'_, S, T>,
-        origin: Vec3,
+        place: Vec3,
     ) -> impl Fn(Vec3) -> Vec3 + Copy + 's {
         // Along the box's edges, worked out once rather than on every call.
         let axes = match self {
@@ -1322,22 +1326,22 @@ impl Form {
             _ => [Vec3::ZERO; 3],
         };
         // Of a shape without a form, and used only for such a shape.
-        let other = support_from(collider, origin);
+        let other = own_support(collider);
         move |dir: Vec3| match self {
-            Form::Point(p) | Form::Ball(p, _) => *p - origin,
+            Form::Point(_) | Form::Ball(..) => place,
             Form::Cuboid(cuboid) | Form::Rounded(cuboid, _) => {
                 let [x, y, z] = axes;
                 let half = cuboid.half;
-                cuboid.center - origin
+                place
                     + x * half.x.copysign(dir.dot(x))
                     + y * half.y.copysign(dir.dot(y))
                     + z * half.z.copysign(dir.dot(z))
             }
             Form::Segment(segment) => {
                 let [a, b] = segment.ends;
-                segment.origin - origin + if (b - a).dot(dir) > 0.0 { b } else { a }
+                place + if (b - a).dot(dir) > 0.0 { b } else { a }
             }
-            Form::Other => other(dir),
+            Form::Other => place + other(dir),
         }
     }
 }
