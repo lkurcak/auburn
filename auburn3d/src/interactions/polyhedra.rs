@@ -932,12 +932,13 @@ trait CoreIn<'a>: InFrame<'a> {
     /// Where it meets polyhedron `b`, if it does, the middle of where: in every face's slab, each
     /// widened by `tolerance`, if `across` is `None`. If it is `b`'s face `face`, whose unit normal
     /// out of `b` is `normal`, where it meets that face: where it is within `tolerance` of the
-    /// face's plane, moved onto it, in every other slab as it is.
+    /// face's plane, moved onto it, in every other slab, widened by a few roundings on the side
+    /// that faces the way the face does ([`widened`]).
     ///
-    /// Widened instead, the face's slab reaches past the sharp edge of a sliver, between the face
-    /// and the one nearly opposite, by `tolerance` over the angle between their planes: a capsule's
-    /// segment met one 2.4e-3 past such an edge, where the planes are 0.02 rad apart, and the cast
-    /// took that for the point, where the capsule touches the edge a little later.
+    /// Widened by `tolerance` instead, the other slabs reach past the sharp edge of a sliver,
+    /// between the face and the one nearly opposite, by that over the angle between their planes:
+    /// a capsule's segment met one 2.4e-3 past such an edge, where the planes are 0.02 rad apart,
+    /// and the cast took that for the point, where the capsule touches the edge a little later.
     ///
     /// Inlined into its four calls, as called, it read the core back through memory.
     fn meets(&self, b: &Polyhedron<'a>, tolerance: f32, across: Option<(Vec3, usize)>) -> Option<Vec3>;
@@ -979,15 +980,16 @@ impl<'a> CoreIn<'a> for PointIn {
             }
             p -= normal * gap;
         }
-        let across = across.map(|(_, face)| face);
+        let rounding = rounding(self, b);
         let ([nx, ny, nz], lo, hi) = b.faces();
         let s = b.scale;
         let mut inside = [true; LANES];
         for c in 0..lo.len() {
             for k in 0..LANES {
-                let d = Vec3::new(nx[c][k], ny[c][k], nz[c][k]).dot(p);
-                let tolerance = widened(tolerance, across, c * LANES + k);
-                inside[k] &= (s * lo[c][k] - tolerance <= d) & (d <= s * hi[c][k] + tolerance);
+                let n = Vec3::new(nx[c][k], ny[c][k], nz[c][k]);
+                let d = n.dot(p);
+                let (below, above) = widened(tolerance, rounding, across, n, c * LANES + k);
+                inside[k] &= (s * lo[c][k] - below <= d) & (d <= s * hi[c][k] + above);
             }
         }
         inside.iter().all(|&inside| inside).then_some(p)
@@ -1044,7 +1046,7 @@ impl<'a> CoreIn<'a> for SegmentIn {
             (from, to) = (from.max(u), to.min(w));
             (p, q) = (p - normal * gap_p, q - normal * gap_q);
         }
-        let across = across.map(|(_, face)| face);
+        let rounding = rounding(self, b);
         let e = q - p;
         let ([nx, ny, nz], lo, hi) = b.faces();
         let s = b.scale;
@@ -1053,8 +1055,8 @@ impl<'a> CoreIn<'a> for SegmentIn {
             for k in 0..LANES {
                 let n = Vec3::new(nx[c][k], ny[c][k], nz[c][k]);
                 let (d, slope) = (n.dot(p), n.dot(e));
-                let tolerance = widened(tolerance, across, c * LANES + k);
-                let (lo, hi) = (s * lo[c][k] - tolerance - d, s * hi[c][k] + tolerance - d);
+                let (below, above) = widened(tolerance, rounding, across, n, c * LANES + k);
+                let (lo, hi) = (s * lo[c][k] - below - d, s * hi[c][k] + above - d);
                 let (u, w) = (lo / slope, hi / slope);
                 let (u, w) = if u < w { (u, w) } else { (w, u) };
                 // Square on to the normal, in the slab all along, or nowhere.
@@ -1123,15 +1125,42 @@ impl<'a> CoreIn<'a> for SegmentIn {
     }
 }
 
-/// How far [`CoreIn::meets`] widens the slab across face `face`: by `tolerance` if it is `across`,
-/// or if that is `None`, and not at all otherwise.
+/// How far [`CoreIn::meets`] widens the slab across face `face`, whose normal is `n`, below and
+/// above: by `tolerance` if it is the face of `across`, or if that is `None`. Any other, by
+/// `rounding`, on the side of it that faces the way the face of `across` does.
+///
+/// A wall whose corners were rounded far from its middle has two faces on a side, in one plane but
+/// for a rounding. The core, moved onto the plane of the one whose slab it entered last, was up to
+/// 9e-8 past the other's, and moved onto the other's, past the first's: it touched neither, and as
+/// the edges and corners were nowhere near, a walker went through a tent's side with no hit.
+///
+/// The slab's other side isn't widened, as a sliver's other face is there: past the sharp edge
+/// between the two by the rounding over their angle, the core would be off the sliver by as much.
+///
+/// A select for each of the two, so that LLVM takes the lanes at once: by a `match` on `across`, a
+/// ball's casts took 1.09 to 1.19 times as long, and with one `if` that picked both, a capsule's
+/// 1.05 to 1.18 times.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn widened(tolerance: f32, across: Option<usize>, face: usize) -> f32 {
-    if across.is_none_or(|across| across == face) {
-        tolerance
-    } else {
-        0.0
-    }
+fn widened(
+    tolerance: f32,
+    rounding: f32,
+    across: Option<(Vec3, usize)>,
+    n: Vec3,
+    face: usize,
+) -> (f32, f32) {
+    let (facing, across) = across.unwrap_or((Vec3::ZERO, usize::MAX));
+    let wide = (across == usize::MAX) | (across == face);
+    let up = n.dot(facing) > 0.0;
+    let (below, above) = (if up { 0.0 } else { rounding }, if up { rounding } else { 0.0 });
+    (if wide { tolerance } else { below }, if wide { tolerance } else { above })
+}
+
+/// How far off a face's plane [`CoreIn::meets`] has the core for having moved it onto the plane: a
+/// few roundings of how far the core and the polyhedron `b` reach from `b`'s origin. Half of one of
+/// `b`'s size was enough for a capsule as long as `b`, and 16 did no harm.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn rounding<'a>(core: &impl CoreIn<'a>, b: &Polyhedron<'a>) -> f32 {
+    4.0 * f32::EPSILON * b.size().max(core.far())
 }
 
 /// One of a polyhedron's edges, by its place in [`Features::segments`], or one of its corners, by
@@ -1645,14 +1674,15 @@ impl<'a, A: CoreIn<'a>> RoundedCast<'a, A> {
     /// a capsule left the slab of the side it came in by first, whose side there is no face, only a
     /// corner, 1.6e-6 past the face it leaves by: it left while still 0.049 into the prism.
     ///
-    /// The other face's slab, as it is, holds the core only where it is on that face: across two
-    /// faces further from one plane, the core, moved back across one by the radius, is outside
-    /// the other's slab, and the cast goes on to their edge, which is where they touch, as only
-    /// faces nearly in one plane or parallel can tie so (`may_tie`). Widened by the tolerance on
-    /// the side that faces the way the crossed face does, as #159 widened the crossed slab, the
-    /// slab of a face 2.5e-3 rad from that held a ball's center past their edge, and took the
-    /// crossed face's normal and the center's point in its plane for the contact: 2.6e-3 from
-    /// where they touch, in 22 of 3 million casts in 3D's randomized suite.
+    /// The other face's slab, widened by a few roundings alone ([`widened`]), holds the core only
+    /// where it is on that face: across two faces further from one plane, the core, moved back
+    /// across one by the radius, is outside the other's slab, and the cast goes on to their edge,
+    /// which is where they touch, as only faces nearly in one plane or parallel can tie so
+    /// (`may_tie`). Widened by the tolerance on the side that faces the way the crossed face does,
+    /// as #159 widened the crossed slab, the slab of a face 2.5e-3 rad from that held a ball's
+    /// center past their edge, and took the crossed face's normal and the center's point in its
+    /// plane for the contact: 2.6e-3 from where they touch, in 22 of 3 million casts in 3D's
+    /// randomized suite.
     #[inline(never)]
     fn touches_across_tied(
         &self,

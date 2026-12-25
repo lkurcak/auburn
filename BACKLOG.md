@@ -2,10 +2,6 @@
 
 ## Now
 
-1. [A capsule or a ball goes through a slanted `Poly3d`](backlog/parallel-faces.md), with no hit,
-   where two of its faces are parallel but for a rounding, as a wall's are whose corners were rounded
-   far from its middle: the city's walker gets through a tent's side. A few roundings of tolerance on
-   one side of each slab fix it in a scratch copy. Then a release, as the city waits for it.
 1. Deep: [A game's own shape, measured from its own origin](backlog/own-shapes-origin.md), as the
    built-in ones are, not in the world, where a rounding of its position turns its way out: far from
    the origin, 7 ways out of 515,606 are then turned, for 223, and Newton's method has none to turn.
@@ -26,16 +22,17 @@
   number. By a scratch test, a ball stretched up to 3 times against a box is within the slack,
   its worst point at 0.9 of it, and up to 10 times, 1.0% of its points are past it.
 - A game's own ball about a box's or a polyhedron's middle, where two of its faces are nearly as
-  near, goes out by the further at 1000 times the cases: 5 of the `deep` tests' 8 million in 3D,
+  near, goes out by the further at 1000 times the cases: 5 or 6 of the `deep` tests' 8 million in 3D,
   a `Round` against a `Box3d` or a `Poly3d` under a `Transform3d`, 1.6 to 2.8 times the slack
   past the shortest way, where they pass at 200 times. EPA stops on the further face's side
   after its 128 steps, as it did in 34 of 400,000 after 64, and each doubling costs four times
   the scan for its closest face, which a heap doesn't take back
   ([Performance](backlog/performance.md)). Newton's method on the turn, `align` and `quick`
   in its tries change none of the 5 (fifteenth review).
-- [A polyhedron's `cast` onto a capsule, wrong at 200 times the cases](backlog/poly-capsule-normal.md):
-  1 of 59,934 in 3D's `cast::vec3_and_transform3d`, its normal 1.04 times the slack off, on
-  0.7.40 too, where 20 times and 1000 pass, as they don't draw the same cases.
+- [A ball's or a capsule's `cast` against a polyhedron's edge](backlog/poly-capsule-normal.md) has
+  its normal up to 1.2e-3 rad off, up to 2.3 times the slack: 8 of 3D's casts at 1000 times
+  the cases since the suites draw walls of nearly parallel faces, one in each of 8 pairs of 300,000,
+  and 1 of 59,934 at 200 times before. The time and the point are right.
 - Light: `slide`'s docs, in both crates, say how far from the origin its skin holds: 1/256 of the
   shape's size, and 1/16 of that beyond it, which for a walker of radius 0.3 is as thin as a rounding
   from about 1000 and 8000 away. A game counts its world from nearby past that, as the city's Alpine
@@ -267,6 +264,10 @@
 
 ## Done
 
+- A ball or a capsule no longer goes through a slanted `Poly3d` where a side of it is two faces in
+  one plane but for a rounding, as a wall's is whose corners were rounded far from its middle: moved
+  onto either face's plane, its core was past the other's by a rounding, and touched neither. The
+  city's walker got through a tent's side so. The randomized suites draw such hulls now
 - The sixteenth review, of the API since 0.7.42 and of what the pull requests since #226 chose:
   nothing a game can name changed, and 0.8.0 isn't due; 2D's suite passes whole at 1000 times the
   cases, and 3D's but for the 6 cases under Later; a capsule and a ball go through some slanted
@@ -306,7 +307,3 @@
 - `CLAUDE.md` is cut to its rules again, to 34 KB from 63: what is about one function is in its docs,
   with what was tried there, a rule stays only where a change elsewhere could break it, and each
   review cuts it back under 40 KB
-- Released 0.7.43 on crates.io, which breaks nothing: `cast` from far away gives the normal and
-  the point the shapes touch by, where between boxes, polygons, polyhedra and segments the point
-  could be outside them, by 2.4 from 1000 away; no time changes, and the casts take 0.78 to 1.04
-  times as long, but for two of 2D's turned boxes 40 apart, 1.09 (#227)

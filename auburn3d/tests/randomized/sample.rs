@@ -551,9 +551,11 @@ fn polyhedron(rng: &mut Rng, cfg: &Config) -> Poly3d {
 /// the others, about a center drawn as for them.
 /// Some have a point inside, and one in a face, which aren't vertices.
 ///
-/// Its faces are in planes exactly, in its own frame, as each side is two edges along z, or its
-/// corners have a coordinate the same, so that the hull merges their triangles into one face, and
-/// its parallel edges give one direction.
+/// Two in three have their faces in planes exactly, in their own frame, as each side is two edges
+/// along z, or its corners have a coordinate the same, so that the hull merges their triangles into
+/// one face, and their parallel edges give one direction. The others are turned, their corners
+/// rounded far from their middle, as a wall's are that a game counts from there once it has it in
+/// its place: a side is then two faces, and opposite ones parallel, but for a rounding.
 fn faceted(rng: &mut Rng, cfg: &Config) -> Poly3d {
     let half = 1.5 * rng.vec3(cfg.min_size, cfg.max_size);
     let center = rng.vec3(-0.3 * cfg.max_size, 0.3 * cfg.max_size);
@@ -575,6 +577,12 @@ fn faceted(rng: &mut Rng, cfg: &Config) -> Poly3d {
         let [p, q] = [points[0], points[2]];
         points.push(Vec3::new(0.5 * (p.x + q.x), 0.5 * (p.y + q.y), p.z));
         points.push(center);
+    }
+    if rng.chance(1.0 / 3.0) {
+        let (tilt, at) = (rng.rotation(), 40.0 * cfg.max_size * rng.direction());
+        for p in &mut points {
+            *p = (at + tilt * *p) - at;
+        }
     }
     Poly3d::new(points)
 }
