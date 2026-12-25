@@ -33,7 +33,6 @@
 
 use crate::Vec3;
 use crate::algorithm::toi::{rounded_shape_cast, rounded_shape_toi};
-use crate::algorithm::{epa, gjk};
 use crate::cast::{CastHit, is_at_rest};
 use crate::collider::Collider;
 use crate::interactions::cast::{
@@ -41,7 +40,8 @@ use crate::interactions::cast::{
     ball_cuboid_entry_and_exit, ball_cuboid_touch, ball_cuboid_touch_by_faces, cores_hit, radii,
 };
 use crate::interactions::generic::{
-    ball_cuboid_penetration, in_rounded_aabb, length_and_direction,
+    ball_cuboid_penetration, in_rounded_aabb, length_and_direction, support_collides,
+    support_penetrates,
 };
 use crate::interactions::rounded_segments::{self, Segments};
 use crate::interactions::segments::{across, between, nearest_between};
@@ -215,7 +215,7 @@ where
     }
     match way_out(&Form::of(a), &Form::of(b), Vec3::ZERO) {
         Some(way_out) => way_out.is_some(),
-        None => gjk(|dir| a.support(dir), |dir| b.support(dir)).is_some(),
+        None => support_collides(a, b),
     }
 }
 
@@ -240,12 +240,7 @@ where
     }
     match way_out(&Form::of(a), &Form::of(b), Vec3::ZERO) {
         Some(way_out) => way_out.map(|(normal, depth)| normal * depth),
-        None => {
-            let (support_a, support_b) = (|dir| a.support(dir), |dir| b.support(dir));
-            let simplex = gjk(support_a, support_b)?;
-            // EPA's vector pushes `b` away from `a`.
-            Some(-epa(simplex, support_a, support_b))
-        }
+        None => support_penetrates(a, b),
     }
 }
 

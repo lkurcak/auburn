@@ -31,8 +31,12 @@ worst point is within a tenth of it. Up to 10, shapes up to 20 across, 1.0% of t
 past it. Every cast's time was `toi`'s, and no way out was longer than the least reach found by
 trying 3000 directions, by more than the slack and 1% of it.
 
-Without Newton's method on the turn, the worst way out's normal against a box or a stretched
-box went from 1.3e-4 rad to 6.8e-4 at 1.5, and from 2.3e-4 to 1.3e-3 at 3.
+The ways out have a truth with no `Geometry`: the least reach near one, by a search from it on how
+far both shapes reach along a direction, exact in `f64`. By that, of a stretched ball against a box,
+a stretched ball and a stretched capsule, 50,000 ways out at each `most`, 5 of 150,000 are more than
+1e-2 rad off, up to 1.7e-2, since Newton's method on the turn went, where none was, and none reaches
+more than 2.3e-4 past the least, as before. At 1e4 from the origin, none of 49,000 is, where 261
+were: such a shape is measured from its own origin too.
 
 ## What to do
 

@@ -8,7 +8,7 @@
 //! way, or a polygon, takes the separating axis test with each span widened by the radii, and
 //! one more axis, between the nearest corners of the two shapes' cores, where they meet on
 //! their rounded ends. Every other pair goes through GJK, and EPA for the way out, on the
-//! colliders' support functions.
+//! colliders' support functions, measured from `b`'s origin.
 //!
 //! `collides` and `penetrates` are `#[inline]`, as the methods that call them are, so that a
 //! generic instance is in every codegen unit that calls it, and the match on the pair's forms,
@@ -49,7 +49,7 @@ use crate::collider::Collider;
 use crate::interactions::by_type::{self, by_own_types, by_types};
 use crate::interactions::cast::{
     Form, Rect, RoundedPair, Segment, are_box_and_segment, can_be_box_and_segment, each_axis,
-    overlap,
+    overlap, own_support, support_from,
 };
 use crate::interactions::turned_boxes;
 use crate::shape::Shape;
@@ -155,7 +155,9 @@ where
     collides_by_forms(&a, &b)
 }
 
-/// [`collides`] through the colliders' support functions, by GJK.
+/// [`collides`] through the colliders' support functions, by GJK, measured from `b`'s origin, as
+/// the casts measure them. By the forms' [`core`](Form::core), which a cast rounds by the radii,
+/// two of a game's own balls took up to 3 times as long.
 fn support_collides<S1, S2, T1, T2>(a: &Collider<'_, S1, T1>, b: &Collider<'_, S2, T2>) -> bool
 where
     S1: Shape,
@@ -163,7 +165,8 @@ where
     T1: Transformation2d,
     T2: Transformation2d,
 {
-    gjk(|dir| a.support(dir), |dir| b.support(dir)).is_some()
+    let origin = b.transformation.apply_to_origin();
+    gjk(support_from(a, origin), own_support(b)).is_some()
 }
 
 /// [`Collider::penetrates`].
@@ -280,7 +283,8 @@ where
     penetrates_by_forms(&a, &b)
 }
 
-/// [`penetrates`] through the colliders' support functions, by GJK and EPA.
+/// [`penetrates`] through the colliders' support functions, by GJK, as [`support_collides`] has
+/// it, and EPA.
 fn support_penetrates<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
     b: &Collider<'_, S2, T2>,
@@ -291,10 +295,11 @@ where
     T1: Transformation2d,
     T2: Transformation2d,
 {
-    let (support_a, support_b) = (|dir| a.support(dir), |dir| b.support(dir));
-    let simplex = gjk(support_a, support_b)?;
-    // EPA's vector pushes `b` away from `a`.
-    Some(-epa(simplex, support_a, support_b))
+    let origin = b.transformation.apply_to_origin();
+    let simplex = gjk(support_from(a, origin), own_support(b))?;
+    // EPA's vector pushes `b` away from `a`. Handed the closures that GJK took, it had them kept in
+    // memory for GJK too, and shapes that miss took up to 10 ns more.
+    Some(-epa(simplex, support_from(a, origin), own_support(b)))
 }
 
 /// The shortest move that parts `a` from `b`, if it overlaps it (touching counts), by the pair's

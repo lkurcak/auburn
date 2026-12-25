@@ -8,7 +8,7 @@
 //! [`separating_axes`]. So does a segment against a point, a box or another segment, out of
 //! line, in [`segments`], and a capsule against any of them, or a ball against a segment, in
 //! [`capsules`]. Every other pair goes through GJK, and EPA for the way out, on the colliders'
-//! support functions.
+//! support functions, measured from `b`'s origin.
 //!
 //! `collides` is `#[inline]`, as the methods that call it are, so that a generic instance is in
 //! every codegen unit that calls it, and the match on the pair's forms, with the formulas and
@@ -49,8 +49,8 @@ use crate::cast::{against, unit};
 use crate::collider::Collider;
 use crate::interactions::by_type::{self, by_own_types, by_types};
 use crate::interactions::cast::{
-    Cuboid, Form, are_box_and_segment, can_be_box_and_segment, can_be_turned_boxes, turned_boxes,
-    upright_boxes,
+    Cuboid, Form, are_box_and_segment, can_be_box_and_segment, can_be_turned_boxes,
+    own_support, support_from, turned_boxes, upright_boxes,
 };
 use crate::interactions::polyhedra::{self, can_be_polyhedron};
 use crate::interactions::{capsules, segments, separating_axes};
@@ -177,15 +177,21 @@ where
     collides_by_forms(&a, &b)
 }
 
-/// [`collides`] through the colliders' support functions, by GJK.
-fn support_collides<S1, S2, T1, T2>(a: &Collider<'_, S1, T1>, b: &Collider<'_, S2, T2>) -> bool
+/// [`collides`] through the colliders' support functions, by GJK, measured from `b`'s origin, as
+/// the casts measure them. By the forms' [`core`](Form::core), which a cast rounds by the radii,
+/// two of a game's own balls took up to 3 times as long.
+pub(super) fn support_collides<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+) -> bool
 where
     S1: Shape,
     S2: Shape,
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    gjk(|dir| a.support(dir), |dir| b.support(dir)).is_some()
+    let origin = b.transformation.apply_to_origin();
+    gjk(support_from(a, origin), own_support(b)).is_some()
 }
 
 /// [`Collider::penetrates`].
@@ -322,8 +328,29 @@ where
     penetrates_by_forms(&a, &b)
 }
 
+/// [`penetrates`] through the colliders' support functions, by GJK, as [`support_collides`] has
+/// it, and EPA. Inlined where it is called: as a call, a point's `penetrates` against a
+/// polyhedron, which never comes here, took 5 ns more.
+#[cfg_attr(not(debug_assertions), inline(always))]
+pub(super) fn support_penetrates<S1, S2, T1, T2>(
+    a: &Collider<'_, S1, T1>,
+    b: &Collider<'_, S2, T2>,
+) -> Option<Vec3>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation3d,
+    T2: Transformation3d,
+{
+    let origin = b.transformation.apply_to_origin();
+    let simplex = gjk(support_from(a, origin), own_support(b))?;
+    // EPA's vector pushes `b` away from `a`. Handed the closures that GJK took, it had them kept in
+    // memory for GJK too, and shapes that miss took up to 10 ns more.
+    Some(-epa(simplex, support_from(a, origin), own_support(b)))
+}
+
 /// [`penetrates`] for a pair of points, balls and boxes, of forms `x` and `y`, and for any pair
-/// without a formula, through the colliders' support functions, by GJK and EPA.
+/// without a formula, by [`support_penetrates`].
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn basic_penetrates<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
@@ -338,10 +365,7 @@ where
     T2: Transformation3d,
 {
     let Some(way_out) = way_out(x, y) else {
-        let (support_a, support_b) = (|dir| a.support(dir), |dir| b.support(dir));
-        let simplex = gjk(support_a, support_b)?;
-        // EPA's vector pushes `b` away from `a`.
-        return Some(-epa(simplex, support_a, support_b));
+        return support_penetrates(a, b);
     };
     way_out.map(|(normal, depth)| normal * depth)
 }

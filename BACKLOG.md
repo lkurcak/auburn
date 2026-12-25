@@ -2,12 +2,9 @@
 
 ## Now
 
-1. Deep: [A game's own shape, measured from its own origin](backlog/own-shapes-origin.md), as the
-   built-in ones are, not in the world, where a rounding of its position turns its way out: far from
-   the origin, 7 ways out of 515,606 are then turned, for 223, and Newton's method has none to turn.
 1. [A rounded shape's contact from far away](backlog/far-rounded-contacts.md), taken again from
-   nearby as the others' are since #227: with the item above, 83 wrong ones at 200 times the cases
-   come down to 3, and the `far` tests can hold them.
+   nearby as the others' are since #227: 83 wrong ones at 200 times the cases come down to 3, now
+   that a game's own shape is measured from its own origin, and the `far` tests can hold them.
 
 ## Later
 
@@ -264,6 +261,12 @@
 
 ## Done
 
+- A game's own shape, and a ball or a capsule under an uneven scale, answers as precisely far from the
+  world's origin as near it, measured from its own: at 1000 times the cases, 47 of 2.6 million ways
+  out at 1e4 from it are more than 1e-2 rad off in 2D and 4 of 1.5 million in 3D, where 223 of
+  516,000 and 152 of 310,000 were at 200. Newton's method on the turn went, and the suites allow
+  0.015% turned, for 0.2%. In 3D, a game's own ball at the center of another, which GJK missed for 1
+  pair in 90, overlaps it
 - Released 0.7.46 on crates.io, which breaks nothing: in 3D, a ball or a capsule stops at a slanted
   `Poly3d` it could go through, where a side of it is two faces nearly in one plane, and its casts
   against a `Poly3d` take 0.99 to 1.05 times as long; no other pair's code changed, nor 2D's (#241)
@@ -302,8 +305,3 @@
   those more than 1e-2 rad from the shortest way near them, and 0.2% of a test's can be, as 0.07%
   are far from the origin and none near it, where without Newton's method on the turn 7.2% are in
   2D and 9.2% in 3D, and the tests fail, as they do at 20 times the cases with one step of it
-- `own2d` and `own3d` time a game's own shapes by scene, a miss, a hit from outside and an overlap
-  apart, 1024 pairs of each, and print first how many support points each query takes in each, the
-  same at any load: Newton's steps on the way out's turn take 6 to 8% of the points of two balls'
-  `cast` where they overlap, under 1% of a ball's against a box, and none of a hit's, and of 1024
-  such casts of two balls, 38 at `Vec3` take over 100 points, up to 862, where the median is 49

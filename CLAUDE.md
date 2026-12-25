@@ -242,9 +242,15 @@ there for, are in the docs of `toi.rs`, 3D's in full:
 
 - Only a core that can be curved, a game's own shape or a ball or a capsule under an uneven scale,
   takes them, behind `Cores::CAN_CURVE`: a new step goes there too.
+- Every query measures such a shape from its own origin, turned and scaled as `rotation_and_scale`
+  says. In the world, 1e4 from its origin, a rounding of the shape's place turned 7% of the ways out
+  by more than 1e-2 rad, and Newton's method on that turn, a second tilt and a slack for the rounding
+  were there to take it back. Only a transformation that gives `None` is left so: no step is for it.
+  `collides` and `penetrates` take the colliders' support functions from there, not the forms' cores,
+  which a match on every call made up to 3 times as slow.
 - The shortest way out is the one along which the set reaches least, by its support points, exact to
-  a rounding, and not where `a` leaves, good only to the ray cast's tolerance. Within a rounding, it
-  is the one whose normal turns least.
+  a rounding of the set's size, not of the reach, and not where `a` leaves, good only to the ray
+  cast's tolerance.
 - Compare distances, not their squares, which a radius turns into the radius times them.
 - Before changing a step or taking one out, run both suites at 1000 times the cases, and look at what
   they don't hold, below. 2D keeps a few that only 3D's suite still needs, so that the two crates take
@@ -371,11 +377,10 @@ What the suites don't hold (fifteenth review):
 
 - One way out is held by its length alone, which grows with the square of the normal's angle from
   the shortest way, so that 0.06 rad off is within the slack on a curve of radius 1. The angle is
-  held by how many of a test's ways out are more than 1e-2 rad off, 0.2% at most, as where the reach
-  is nearly level a rounding turns any one of them further. So a step that turns normals fails the
-  suites once it is gone, but not once it is a little worse: for such a change, print each
-  `Report`'s count before and after, at 200 times the cases of `cast::own_transform3d_far`, as only
-  far from the origin does a way out need Newton's method on the turn.
+  held by how many of a test's ways out are more than 1e-2 rad off, 0.015% and two more at most, as
+  where the reach is nearly level a rounding turns any one of them further. A step that turns normals
+  a little less can pass: for such a change, print each `Report`'s count before and after, at 200
+  times the cases of the `cast::own` tests.
 - Before a step goes or stays on what the suites answer, count the cases that take it, and ask
   which check would show what it does: the `far` tests hold a rounded shape's times from far
   away, not its contact, and no check draws an uneven scale (Later).

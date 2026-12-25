@@ -10,8 +10,9 @@ const EPA_MAX_ITERATIONS: usize = 64;
 /// polytope's size longer than the closest edge. Being relative, it works the same for tiny
 /// and huge shapes.
 const EPA_RELATIVE_TOLERANCE: f32 = 1e-5;
-/// Far from the origin, rounding in the support points' world coordinates outweighs that, so
-/// EPA also stops at this many units of f32 precision of those coordinates.
+/// Where the support functions measure from far away, as those of a game's own shape under a
+/// transformation that doesn't say how it turns do, from the world's origin, rounding in their
+/// points outweighs that, so EPA also stops at this many units of f32 precision of those points.
 const EPA_ROUNDING_TOLERANCE: f32 = 4.0 * f32::EPSILON;
 
 /// An edge of the polytope, from its vertex of the same index to the next one.
@@ -72,7 +73,7 @@ where
     F1: Fn(Vec2) -> Vec2,
     F2: Fn(Vec2) -> Vec2,
 {
-    // Minkowski difference support function, and the size of its world coordinates
+    // Minkowski difference support function, and the size of the points it is from
     let support = |dir: Vec2| -> (Vec2, f32) {
         let (a, b) = (support_a(dir), support_b(-dir));
         (a - b, a.abs().max(b.abs()).max_element())
@@ -115,14 +116,14 @@ where
         };
         let edge = edges[closest];
 
-        let (point, world) = support(edge.normal);
+        let (point, size) = support(edge.normal);
         let depth = point.dot(edge.normal);
         if depth < best_depth {
             best_depth = depth;
             best = Some((edge.normal, depth));
         }
 
-        if best_depth - edge.distance <= relative_tolerance.max(EPA_ROUNDING_TOLERANCE * world) {
+        if best_depth - edge.distance <= relative_tolerance.max(EPA_ROUNDING_TOLERANCE * size) {
             break;
         }
 
