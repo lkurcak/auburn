@@ -854,16 +854,15 @@ pub(super) fn support_from<'s, S: Shape, T: Transformation3d>(
     collider: &'s Collider<'_, S, T>,
     origin: Vec3,
 ) -> impl Fn(Vec3) -> Vec3 + Copy + 's {
-    let transformation = collider.transformation;
-    let at = transformation.apply_to_origin() - origin;
-    // Asked how it turns and scales on each call, which costs nothing, as it reads it off: kept
-    // from one, it made each copy of the closure larger, and the casts slower.
-    move |dir| match transformation.rotation_and_scale() {
+    let at = collider.transformation.apply_to_origin() - origin;
+    // The closure keeps only these two, and asks how the shape is turned and scaled on each call,
+    // which only reads it off: GJK takes it through memory, and each thing more it kept took time.
+    move |dir| match collider.transformation.rotation_and_scale() {
         Some((rotation, scale)) => {
-            let p = scale * collider.shape.support(transformation.support_direction(dir));
+            let p = scale * collider.shape.support(collider.transformation.support_direction(dir));
             at + if const { T::TURNS.0 } { rotation * p } else { p }
         }
-        None => collider.support(dir) - origin,
+        None => at + (collider.support(dir) - collider.transformation.apply_to_origin()),
     }
 }
 
