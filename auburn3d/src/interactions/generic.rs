@@ -329,7 +329,9 @@ where
 }
 
 /// [`penetrates`] through the colliders' support functions, by GJK, as [`support_collides`] has
-/// it, and EPA.
+/// it, and EPA. Inlined where it is called: as a call, a point's `penetrates` against a
+/// polyhedron, which never comes here, took 5 ns more.
+#[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn support_penetrates<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
     b: &Collider<'_, S2, T2>,
