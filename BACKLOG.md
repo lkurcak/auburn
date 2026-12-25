@@ -22,7 +22,7 @@
   number. By a scratch test, a ball stretched up to 3 times against a box is within the slack,
   its worst point at 0.9 of it, and up to 10 times, 1.0% of its points are past it.
 - A game's own ball about a box's or a polyhedron's middle, where two of its faces are nearly as
-  near, goes out by the further at 1000 times the cases: 5 or 6 of the `deep` tests' 8 million in 3D,
+  near, goes out by the further at 1000 times the cases: 5 to 7 of the `deep` tests' 8 million in 3D,
   a `Round` against a `Box3d` or a `Poly3d` under a `Transform3d`, 1.6 to 2.8 times the slack
   past the shortest way, where they pass at 200 times. EPA stops on the further face's side
   after its 128 steps, as it did in 34 of 400,000 after 64, and each doubling costs four times
@@ -264,6 +264,9 @@
 
 ## Done
 
+- Released 0.7.46 on crates.io, which breaks nothing: in 3D, a ball or a capsule stops at a slanted
+  `Poly3d` it could go through, where a side of it is two faces nearly in one plane, and its casts
+  against a `Poly3d` take 0.99 to 1.05 times as long; no other pair's code changed, nor 2D's (#241)
 - A ball or a capsule no longer goes through a slanted `Poly3d` where a side of it is two faces in
   one plane but for a rounding, as a wall's is whose corners were rounded far from its middle: moved
   onto either face's plane, its core was past the other's by a rounding, and touched neither. The
@@ -304,6 +307,3 @@
   same at any load: Newton's steps on the way out's turn take 6 to 8% of the points of two balls'
   `cast` where they overlap, under 1% of a ball's against a box, and none of a hit's, and of 1024
   such casts of two balls, 38 at `Vec3` take over 100 points, up to 862, where the median is 49
-- `CLAUDE.md` is cut to its rules again, to 34 KB from 63: what is about one function is in its docs,
-  with what was tried there, a rule stays only where a change elsewhere could break it, and each
-  review cuts it back under 40 KB
