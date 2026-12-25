@@ -1043,29 +1043,34 @@ where
     const CAN_CURVE: bool = can_curve::<S1, T1>() || can_curve::<S2, T2>();
 }
 
-/// `collider`'s support function, measured from `origin`: from its own origin first, and turned
-/// and scaled as its transformation says, so that it is as precise far from the world's origin as
-/// near it.
+/// `collider`'s support function, measured from its own origin, turned and scaled as its
+/// transformation says, so that it is as precise far from the world's origin as near it.
 ///
 /// Only under a transformation of the game's own that doesn't say how, whose
-/// [`rotation_and_scale`](Transformation2d::rotation_and_scale) is `None`, is it `collider`'s own, in
-/// the world, where a rounding of its position moves each support point: by 1e-3 at 1e4 from the
+/// [`rotation_and_scale`](Transformation2d::rotation_and_scale) is `None`, does it go through the
+/// world, where a rounding of its position moves each support point: by 1e-3 at 1e4 from the
 /// origin, which turned the way out of a game's own shape by up to 0.5 rad.
+pub(super) fn own_support<'s, S: Shape, T: Transformation2d>(
+    collider: &'s Collider<'_, S, T>,
+) -> impl Fn(Vec2) -> Vec2 + Copy + 's {
+    // It asks how the shape is turned and scaled on each call, which only reads it off, but for
+    // bevy's `Transform`: what the closure keeps goes through memory, and each thing more took time.
+    move |dir| match collider.transformation.rotation_and_scale() {
+        Some((rotation, scale)) => {
+            let p = scale * collider.shape.support(collider.transformation.support_direction(dir));
+            if const { T::TURNS.0 } { rotation * p } else { p }
+        }
+        None => collider.support(dir) - collider.transformation.apply_to_origin(),
+    }
+}
+
+/// [`own_support`], measured from `origin`.
 pub(super) fn support_from<'s, S: Shape, T: Transformation2d>(
     collider: &'s Collider<'_, S, T>,
     origin: Vec2,
 ) -> impl Fn(Vec2) -> Vec2 + Copy + 's {
-    let at = collider.transformation.apply_to_origin() - origin;
-    // The closure keeps only these two, and asks how the shape is turned and scaled on each call,
-    // which only reads it off, but for bevy's `Transform`: GJK takes it through memory, and each
-    // thing more it kept took time.
-    move |dir| match collider.transformation.rotation_and_scale() {
-        Some((rotation, scale)) => {
-            let p = scale * collider.shape.support(collider.transformation.support_direction(dir));
-            at + if const { T::TURNS.0 } { rotation * p } else { p }
-        }
-        None => at + (collider.support(dir) - collider.transformation.apply_to_origin()),
-    }
+    let (at, support) = (collider.transformation.apply_to_origin() - origin, own_support(collider));
+    move |dir| at + support(dir)
 }
 
 /// The radii that round the cores of `a` and `b`, at their forms `x` and `y`, in a cast

@@ -49,7 +49,7 @@ use crate::collider::Collider;
 use crate::interactions::by_type::{self, by_own_types, by_types};
 use crate::interactions::cast::{
     Form, Rect, RoundedPair, Segment, are_box_and_segment, can_be_box_and_segment, each_axis,
-    overlap, support_from,
+    overlap, own_support, support_from,
 };
 use crate::interactions::turned_boxes;
 use crate::shape::Shape;
@@ -166,7 +166,7 @@ where
     T2: Transformation2d,
 {
     let origin = b.transformation.apply_to_origin();
-    gjk(support_from(a, origin), support_from(b, origin)).is_some()
+    gjk(support_from(a, origin), own_support(b)).is_some()
 }
 
 /// [`Collider::penetrates`].
@@ -296,10 +296,10 @@ where
     T2: Transformation2d,
 {
     let origin = b.transformation.apply_to_origin();
-    let (support_a, support_b) = (support_from(a, origin), support_from(b, origin));
-    let simplex = gjk(support_a, support_b)?;
-    // EPA's vector pushes `b` away from `a`.
-    Some(-epa(simplex, support_a, support_b))
+    let simplex = gjk(support_from(a, origin), own_support(b))?;
+    // EPA's vector pushes `b` away from `a`. Handed the closures that GJK took, it had them kept in
+    // memory for GJK too, and shapes that miss took up to 10 ns more.
+    Some(-epa(simplex, support_from(a, origin), own_support(b)))
 }
 
 /// The shortest move that parts `a` from `b`, if it overlaps it (touching counts), by the pair's

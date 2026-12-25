@@ -1090,11 +1090,7 @@ fn a_round_far_from_the_origin_answers_as_near_it() {
     let mut draw = drawn();
     let far = Vec2::new(8_192.0, -8_192.0);
     let (round, square) = (Round(0.8), Box2d::new(Vec2::new(0.7, 1.1)));
-    let pill = Pill(Capsule::new(
-        Vec2::new(-0.8, 0.3),
-        Vec2::new(0.9, 0.2),
-        0.6,
-    ));
+    let pill = Pill(Capsule::new(Vec2::new(-0.8, 0.3), Vec2::new(0.9, 0.2), 0.6));
     let mut hits = 0;
     for i in 0..500 {
         let mut place = || {
