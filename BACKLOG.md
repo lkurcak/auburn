@@ -2,6 +2,9 @@
 
 ## Now
 
+1. Deep: [The sixteenth review](backlog/sixteenth-review.md): the public API since 0.7.42, and what
+   the pull requests since the fifteenth (#226) chose, against what came of it.
+
 ## Later
 
 ### Base layer and upkeep
