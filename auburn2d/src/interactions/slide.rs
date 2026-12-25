@@ -593,8 +593,12 @@ where
     T2: Transformation2d,
 {
     let y = Form::of(b);
-    let place = x.origin(a) - y.origin(b) + shift;
-    let (core_a, core_b) = (x.core(a, place), y.core(b, Vec2::ZERO));
+    // `shift` goes on outside the core: in its place, as `support_hit` has it, LLVM laid out
+    // `move_and_slide`'s loop otherwise, which never takes this for a ball or a box, and they took
+    // 1.03 to 1.09 times as long on a floor of tiles.
+    let core = x.core(a, x.origin(a) - y.origin(b));
+    let core_a = move |dir| core(dir) + shift;
+    let core_b = y.core(b, Vec2::ZERO);
     let radii = grown_radii(a, x, b, &y, skin);
     // Cores apart overlap within their roundings, straight away from their nearest points.
     if let Some((near, _)) = nearest_to_origin(core_a, core_b) {
