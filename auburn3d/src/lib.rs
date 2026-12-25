@@ -173,6 +173,11 @@ compile_error!(
     "auburn3d takes its vectors from glam or bevy: take its default features, or the `bevy` feature"
 );
 
+// With both, as `--all-features` has it, the vectors are bevy's, and glam is there unused: said
+// here, or cargo warns of it.
+#[cfg(all(feature = "default", feature = "bevy"))]
+use glam as _;
+
 /// Each item, if the crate has vectors.
 macro_rules! with_vectors {
     ($($item:item)*) => {
