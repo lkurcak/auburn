@@ -5,7 +5,7 @@
 //! (`tests/randomized`) covers the same bugs more broadly.
 
 use auburn3d::prelude::*;
-use bevy_math::DVec3;
+use glam::DVec3;
 
 fn near(got: Option<f32>, want: f32) -> bool {
     got.is_some_and(|t| (t - want).abs() < 1e-3)

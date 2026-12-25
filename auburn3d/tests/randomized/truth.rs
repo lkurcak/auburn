@@ -21,7 +21,7 @@
 //!
 //! A polyhedron's faces are found by brute force, once for each in its own frame.
 
-use bevy_math::{DVec2, DVec3};
+use glam::{DVec2, DVec3};
 use std::rc::Rc;
 
 /// A shape in world space.

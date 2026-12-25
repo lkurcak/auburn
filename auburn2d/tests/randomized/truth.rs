@@ -13,7 +13,7 @@
 //! ([`Truth::least_reach`]). For separated shapes it gives no more than the distance, which keeps "too
 //! close to call" conservative.
 
-use bevy_math::DVec2;
+use glam::DVec2;
 
 /// A shape in world space: the convex hull of `points`, inflated by `radius`, or by an ellipse.
 #[derive(Clone, Debug)]

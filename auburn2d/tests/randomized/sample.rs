@@ -6,7 +6,7 @@
 use crate::check::cases;
 use crate::truth::{Ellipse, Geometry};
 use auburn2d::prelude::*;
-use bevy_math::DVec2;
+use glam::DVec2;
 use std::cmp::Ordering;
 use std::fmt::Debug;
 
