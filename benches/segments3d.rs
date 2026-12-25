@@ -23,44 +23,8 @@ use auburn3d::Vec3;
 use auburn3d::prelude::*;
 use criterion::{Criterion, criterion_group, criterion_main};
 
-use common::{Rng, formula};
-use formula3d::Body;
-use pairs3d::{Moving, Overlap, Pair, auburn, pairs, parry, queries};
-
-/// What a body is in a pair with a segment or a capsule. Each shape takes what it needs of its
-/// body, as in the basic pairs, and a segment's or a capsule's core, the box of no width along
-/// it, is its body's half size: from `-half_size` to `half_size` in its own frame.
-#[derive(Clone, Copy)]
-enum Kind {
-    /// A point, a ball or a box: its body as it is.
-    Solid,
-    /// A segment along x, y or z of its frame, drawn for each.
-    Segment,
-    /// A capsule along y of its frame: upright, as a character.
-    Capsule,
-}
-
-/// The pairs again, with `a` and `b` of these kinds, and the same positions, turns, sizes and
-/// velocities.
-fn reshaped(pairs: &[Pair], a: Kind, b: Kind) -> Vec<Pair> {
-    let mut rng = Rng::new(3);
-    let mut reshape = |body: &Body, kind| {
-        let half_size = match kind {
-            Kind::Solid => body.half_size,
-            Kind::Segment => body.half_size * Vec3::AXES[(rng.range(0.0, 3.0) as usize).min(2)],
-            Kind::Capsule => body.half_size * Vec3::Y,
-        };
-        Body { half_size, ..*body }
-    };
-    pairs
-        .iter()
-        .map(|pair| Pair {
-            a: reshape(&pair.a, a),
-            b: reshape(&pair.b, b),
-            vel: pair.vel,
-        })
-        .collect()
-}
+use common::formula;
+use pairs3d::{Kind, Moving, Overlap, auburn, pairs, parry, queries, reshaped};
 
 /// Shapes at `Vec3` positions, which don't turn.
 fn at_positions(c: &mut Criterion) {
