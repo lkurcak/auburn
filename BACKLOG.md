@@ -2,8 +2,9 @@
 
 ## Now
 
-1. [A capsule that lies along a polyhedron's face](backlog/capsule-along-face.md): 1 of 18,000 of its
-   casts so gives a `point` that isn't a number, and at rest the point can be 3 off the capsule.
+1. Two 3D capsules, or one and a segment, that overlap lying along each other within 1e-3 rad:
+   `penetrates`, and a cast at the start, give a way out up to 3.4 too long on 3% of them, and
+   `collides` can say yes 0.5 apart, as `segments_way_out` goes along their cross product, a rounding.
 
 ## Later
 
@@ -12,9 +13,11 @@
 - The randomized suites draw shapes turned nearly alike, an edge or a segment 1e-8 to 1e-1 rad from
   the other's face, as a crate on a floor lies, in each module for every pair. They turn shapes any
   way or by quarter turns, so they needed 28 million casts for one contact point 5e-3 off, where a
-  scan of such boxes has 1 in 200 up to 0.2 off, and found a point that isn't a number. By the same
-  scan, a 3D capsule's `cast` against a `Box3d` it lies 1e-8 to 1e-3 rad from has its normal's plane
-  cut up to 1.0e-3 into them from 10 away and 1.4e-2 from 100, and 2D's 6.5e-4.
+  scan of such boxes had 1 in 200 up to 0.2 off, and 3.4% of a capsule's casts against a `Poly3d`
+  wrong. By the same scan, what is still off: the plane of the normal of a 3D capsule's `cast`
+  against a `Box3d` or a `Poly3d` it lies along cuts up to 5.6e-3 into them from 1 or 10 away, 3 of
+  6.7 million more than 1e-3, and 1.4e-2 from 100, and 2D's 6.5e-4, and moved out of a `Poly3d` by
+  `penetrates`, such a capsule is up to 2.2e-4 in it, by GJK's distance.
 - A ray's `cast` against a capsule stretched up to 10 times along its axes in 3D hits up to 1.1e-4
   early, 3 of 17,916, with the ray up to 2.9e-3 outside it, past the slack of 2e-3. Up to 3 times,
   none does, and up to 30, 92 of 644,332 casts of every pair are wrong, 90 of them of a ball or a
@@ -252,6 +255,10 @@
 
 ## Done
 
+- A capsule's casts and moves against a `Poly3d` it lies along, as one that lands flat on a floor or
+  a roof made one: where it lay along the polyhedron's edges but for a rounding, 3.4% touched it at a
+  wrong time, or where they miss it, or gave a `point` that isn't a number. At rest, the point
+  could be 3 off the capsule
 - A box's or a segment's contact point is on both shapes where an edge lies nearly along the other's
   face, 1e-7 to 1e-3 rad from it, as rounding leaves a crate turned on a floor: it was up to 0.2 off
   the moving shape, on up to 1 cast in 200 of those, in 2D too, and for a 2D capsule at rest. Times
@@ -288,7 +295,3 @@
 - Released 0.7.46 on crates.io, which breaks nothing: in 3D, a ball or a capsule stops at a slanted
   `Poly3d` it could go through, where a side of it is two faces nearly in one plane, and its casts
   against a `Poly3d` take 0.99 to 1.05 times as long; no other pair's code changed, nor 2D's (#241)
-- A ball or a capsule no longer goes through a slanted `Poly3d` where a side of it is two faces in
-  one plane but for a rounding, as a wall's is whose corners were rounded far from its middle: moved
-  onto either face's plane, its core was past the other's by a rounding, and touched neither. The
-  city's walker got through a tent's side so. The randomized suites draw such hulls now

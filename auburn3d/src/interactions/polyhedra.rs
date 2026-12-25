@@ -1224,15 +1224,20 @@ impl Polyhedron<'_> {
 
 /// The points nearest each other of the segment from `p` along `e` and the one from `q` along `f`,
 /// each kept to its segment, for segments that aren't parallel: the first's and the second's.
+///
+/// Where they are along the second comes from its part across the first, as [`sides_touch_side`]
+/// has it, whatever the angle between them.
 fn nearest_between(p: Vec3, e: Vec3, q: Vec3, f: Vec3) -> (Vec3, Vec3) {
     let w = q - p;
-    let (a, b, c) = (e.length_squared(), e.dot(f), f.length_squared());
-    let (d, g) = (e.dot(w), f.dot(w));
-    let denominator = a * c - b * b;
-    let u = ((c * d - b * g) / denominator).clamp(0.0, 1.0);
-    // The second's nearest to the first's, and the first's nearest to that.
-    let v = ((b * u - g) / c).clamp(0.0, 1.0);
-    let u = ((d + b * v) / a).clamp(0.0, 1.0);
+    let inverse = 1.0 / e.length_squared();
+    let (at, rate) = (e.dot(w) * inverse, e.dot(f) * inverse);
+    let (w_across, f_across) = (w - e * at, f - e * rate);
+    let v = -w_across.dot(f_across) / f_across.length_squared();
+    // Parallel, by rounding here alone, every point between the ends is as near.
+    let v = if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 };
+    // The first's nearest to the second's, and the second's nearest to that.
+    let u = (at + v * rate).clamp(0.0, 1.0);
+    let v = ((e * u - w).dot(f) / f.length_squared()).clamp(0.0, 1.0);
     (p + e * u, q + f * v)
 }
 
@@ -1305,6 +1310,10 @@ fn corners_touch_side(p: Vec3, e: Vec3, dir: Vec3, radius: f32, b: &Polyhedron<'
     (along * b.scale.abs(), which)
 }
 
+/// The sine of the angle between a capsule's segment and an edge up to which they count as
+/// parallel, in [`sides_touch_side`]: 8 roundings.
+const PARALLEL: f32 = 8.0 * f32::EPSILON;
+
 /// How far the segment from `p` along `e` goes along the unit vector `dir`, from now on, until its
 /// side first comes within `radius` of one of polyhedron `b`'s edges' sides, in its frame, where
 /// they are nearest between the ends of both, and which: infinite if never, and 0 if it is within
@@ -1314,20 +1323,34 @@ fn corners_touch_side(p: Vec3, e: Vec3, dir: Vec3, radius: f32, b: &Polyhedron<'
 /// segment comes within the radius of the edge where the gap between their lines along it closes
 /// to the radius. Where they are nearest then, if between both one's ends, they touch there. The
 /// edges parallel to the segment, and their ends, are the corners' and the ends' to touch.
+///
+/// `m`, and where the lines are nearest, come from the part of `e` across the edge, taken once, so
+/// that its rounding only moves the segment's end by as much: a touch found is one, as the points
+/// where they are nearest are within the radius then. From `e` itself, `m` was a rounding off in
+/// another direction than where the lines are nearest, which was off by a rounding over the square
+/// of the angle between them: of the casts of a capsule that lies along a box's face, 3.4% touched
+/// it at a wrong time, or where they miss it, or had no point.
+///
+/// Within [`PARALLEL`] rad of the edge, that part is about all rounding, along the edge too, so
+/// the edge counts as parallel: the ends and the corners touch no more than a rounding later.
 fn sides_touch_side(p: Vec3, e: Vec3, dir: Vec3, radius: f32, b: &Polyhedron<'_>) -> (f32, usize) {
     let (p, dir, radius) = b.unscaled(p, dir, radius);
     let e = e / b.scale;
-    let ee = e.length_squared();
+    let least_across = PARALLEL * PARALLEL * e.length_squared();
     let segments = &b.features.segments;
     let [fx, fy, fz] = segments.from.each_ref().map(|v| lanes(v));
     let [ex, ey, ez] = segments.along.each_ref().map(|v| lanes(v));
+    let inverse = lanes(&segments.inverse_length_squared);
     let mut first = First::new();
     for c in 0..fx.len() {
         let mut along = [0.0; LANES];
         for k in 0..LANES {
             let edge = Vec3::new(ex[c][k], ey[c][k], ez[c][k]);
             let rel = p - Vec3::new(fx[c][k], fy[c][k], fz[c][k]);
-            let m = edge.cross(e);
+            // How far along the edge the segment goes, as a fraction of it, and across it.
+            let rate = edge.dot(e) * inverse[c][k];
+            let across = e - edge * rate;
+            let m = edge.cross(across);
             let mm = m.length_squared();
             // The gap between the lines along `m`, beyond the radius, and how fast it closes, both
             // times `m`'s length.
@@ -1342,14 +1365,17 @@ fn sides_touch_side(p: Vec3, e: Vec3, dir: Vec3, radius: f32, b: &Polyhedron<'_>
             } else {
                 f32::INFINITY
             };
-            // Where the lines are nearest then, along each, as fractions of the edge and the
-            // segment.
+            // Where the lines are nearest then, along each, as fractions of the segment and the
+            // edge.
             let q = rel + dir * time;
-            let (eb, d, g) = (edge.dot(e), edge.dot(q), e.dot(q));
-            let (u, v) = ((ee * d - eb * g) / mm, (eb * d - edge.length_squared() * g) / mm);
+            let at = edge.dot(q) * inverse[c][k];
+            let squared = across.length_squared();
+            let v = -(q - edge * at).dot(across) / squared;
+            let u = at + v * rate;
             // Each test as a bool of its own, as `&&`, and `contains`, would branch on each.
             #[allow(clippy::manual_range_contains)]
             let between = (u >= 0.0) & (u <= 1.0) & (v >= 0.0) & (v <= 1.0);
+            let between = between & (squared > least_across);
             along[k] = if between { time } else { f32::INFINITY };
         }
         first.take(c, &along);
@@ -2069,8 +2095,8 @@ fn contact_point<'a, A: InFrame<'a>>(a: &A, b: &Polyhedron<'a>, shift: Vec3, nor
 
 /// Where `a`, moved by `shift`, touches polyhedron `b`, across the unit vector `n`, where the
 /// face, edge or corner of each that faces the other miss each other: `b`'s point nearest to `a`,
-/// moved apart from it by `tolerance` along `n`, by GJK, in `b`'s frame. `None` if they overlap
-/// even so.
+/// moved along `n` until it is `tolerance` apart from it, by GJK, in `b`'s frame. `None` if they
+/// overlap even so.
 ///
 /// Rounding can make the slab that `a` enters last one whose axis is only nearly that of where
 /// they touch. Where an edge beside one's face, edge or corner lies nearly in the plane across
@@ -2089,7 +2115,11 @@ fn nearest<'a, A: InFrame<'a>>(
     n: Vec3,
     tolerance: f32,
 ) -> Option<Vec3> {
-    let apart = shift + tolerance * n;
+    // From where they are, and not `tolerance` further on: the way out of a capsule's segment beside
+    // a face it lies along to 1e-4 rad is by GJK's distance, whose normal is off by as much, so that
+    // the segment was still deeper in than that, and the point was 3 off the capsule.
+    let gap = (a.support(-n) + shift).dot(n) - b.support(n).dot(n);
+    let apart = shift + (tolerance - gap) * n;
     let support_a = |dir: Vec3| a.support(dir) + apart;
     nearest_to_origin(support_a, |dir| b.support(dir)).map(|(_, on_b)| on_b)
 }

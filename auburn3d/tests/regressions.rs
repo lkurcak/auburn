@@ -1032,6 +1032,107 @@ fn a_segment_touches_a_face_it_lies_along_on_both() {
     assert!(furthest < 1e-4, "{furthest}");
 }
 
+/// A capsule that lies along an edge of a box made a [`Poly3d`]: the cross product of the two was
+/// all rounding, and where they are nearest, a rounding over its square. Of 2000 nudges each by
+/// 0.01 and by 1 of a capsule turned as the box is, 186 hit the `Poly3d` where they miss the same
+/// box as a `Box3d`, and of the rest, 668 had no point, and 687 touched it more than 1e-3 off along
+/// the way, by up to 0.93. Now the two agree on whether they touch, and when, within 7.7e-6 along the
+/// way, and the furthest point is 7.0e-6 off, so the test allows 1e-4.
+#[test]
+fn a_capsule_that_lies_along_a_polyhedrons_edges_touches_it_as_it_does_the_box() {
+    // A capsule turned as the box is, and one turned another way, which lies along an edge of it
+    // within 5e-8 rad: half its length, its radius, and the box's half size, where each is, and
+    // the velocity.
+    let turned_alike = [-0.651_948_1, 0.077_224_23, 0.123_553_87, 0.744_133_4];
+    let cases = [
+        (
+            (1.184_953_3, 0.805_709_6),
+            Vec3::new(1.191_799_4, 0.905_493_1, 1.161_760_8),
+            ([-1.535_663_7, 2.599_340_4, -2.368_439], turned_alike),
+            ([-0.046_895_33, 0.201_131_69, -0.690_012_8], turned_alike),
+            Vec3::new(0.978_906_2, -0.187_496_26, -0.084_786_22),
+        ),
+        (
+            (0.991_476_9, 0.372_847_8),
+            Vec3::new(1.581_399_7, 0.402_871_22, 0.536_248_8),
+            (
+                [-2.736_547_5, 1.482_465_6, -3.233_688_6],
+                [-0.860_030_4, 0.507_250_37, 0.014_465_873, 0.053_249_065],
+            ),
+            (
+                [-1.288_012_7, 0.163_914_01, -1.787_821_8],
+                [-0.495_033_3, -0.854_268_1, 0.112_801_544, 0.111_552_81],
+            ),
+            Vec3::new(-0.360_501_38, 0.528_544_55, 1.219_171_5),
+        ),
+    ];
+    for ((x, radius), half, start, (b_at, b_turn), vel) in cases {
+        let ends = [Vec3::X * -x, Vec3::X * x];
+        let a = Capsule::new(ends[0], ends[1], radius);
+        let (cuboid, b) = (Box3d::new(half), Poly3d::new(corners(half).to_vec()));
+        let tb = at(b_at, b_turn, 1.0);
+        let placed_b = placed(&corners(half), &tb);
+        let mut draw = drawn();
+        for nudge in [0.01, 1.0] {
+            for _ in 0..200 {
+                let nudge = Vec3::new(draw(), draw(), draw()) * nudge;
+                let ta = at((Vec3::from(start.0) + nudge).into(), start.1, 1.0);
+                let a = a.at(&ta);
+                let (hit, by_box) = (a.cast(&b.at(&tb), vel), a.cast(&cuboid.at(&tb), vel));
+                assert_eq!(hit.is_some(), by_box.is_some(), "{hit:?}, {by_box:?}");
+                // One that starts in the box isn't moved out of it.
+                let (Some(hit), Some(by_box)) = (hit, by_box.filter(|hit| hit.time > 0.0)) else {
+                    continue;
+                };
+                let early = (by_box.time - hit.time).abs() * vel.length();
+                let moved = wide(vel) * f64::from(hit.time);
+                let segment: Vec<DVec3> = placed(&ends, &ta).iter().map(|&q| q + moved).collect();
+                let p = wide(hit.point);
+                let off = (outside(p, &segment) - f64::from(radius)).abs();
+                let off = off.max(outside(p, &placed_b));
+                assert!(
+                    early < 1e-4 && off < 1e-4 && hit.point.is_finite(),
+                    "{early}, {off}, {hit:?}, {by_box:?}"
+                );
+            }
+        }
+    }
+}
+
+/// A capsule that starts in a box made a [`Poly3d`], its segment 1e-5 to 1e-3 rad from the face
+/// that it lies along: its way out is by GJK's distance, whose normal is that much off, and the
+/// features that face each other across it miss. Moved apart along it by the tolerance, they still
+/// overlapped, and the point was the middle of the box's face, 3.05 off the capsule. Now it is
+/// 1.1e-4 off, as the way out itself is by GJK's distance, so the test allows 1e-3.
+#[test]
+fn a_capsule_in_a_polyhedrons_face_it_lies_along_touches_it_on_both() {
+    let half = Vec3::new(1.570_690_2, 1.854_387_9, 0.441_758_2);
+    let (x, radius) = (1.733_06, 0.468_967_8);
+    let ends = [Vec3::X * -x, Vec3::X * x];
+    let ta = at(
+        [-0.194_098_55, -0.662_082_4, -2.008_941_2],
+        [-0.430_222_33, 0.644_562_2, -0.069_604_21, -0.628_174_9],
+        1.0,
+    );
+    let tb = at(
+        [0.500_561_95, 0.809_237, -0.869_390_6],
+        [-0.336_475_76, 0.581_524_85, 0.267_058_82, -0.690_863_6],
+        1.0,
+    );
+    let (a, b) = (
+        Capsule::new(ends[0], ends[1], radius),
+        Poly3d::new(corners(half).to_vec()),
+    );
+    let (a, b) = (a.at(&ta), b.at(&tb));
+    let hit = a.cast(&b, Vec3::ZERO).expect("they overlap");
+    let out = wide(a.penetrates(&b).expect("they overlap"));
+    let segment: Vec<DVec3> = placed(&ends, &ta).iter().map(|&q| q + out).collect();
+    let p = wide(hit.point);
+    let off = (outside(p, &segment) - f64::from(radius)).abs();
+    let off = off.max(outside(p, &placed(&corners(half), &tb)));
+    assert!(off < 1e-3, "{off}: {hit:?}");
+}
+
 /// How far a cast's contact is, at most, from the one that the same cast has from nearby: the
 /// angle between their normals, and how far apart their points are. Over 200 starts each with
 /// `a` nudged from `start` by up to 0.01 and by up to 1 along each axis, drawn by a xorshift:
