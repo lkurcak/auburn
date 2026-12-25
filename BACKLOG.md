@@ -261,6 +261,10 @@
 
 ## Done
 
+- Released 0.7.47 on crates.io, which breaks nothing: a game's own shape, and a ball or a capsule under
+  an uneven scale, answers as precisely far from the world's origin as near it, and in 3D, a game's
+  own ball at the center of another overlaps it; such shapes' queries take from 0.67 times as
+  long, two turned balls', to 1.10, two balls' in 2D that miss (#243)
 - A game's own shape, and a ball or a capsule under an uneven scale, answers as precisely far from the
   world's origin as near it, measured from its own: at 1000 times the cases, 47 of 2.6 million ways
   out at 1e4 from it are more than 1e-2 rad off in 2D and 4 of 1.5 million in 3D, where 223 of
@@ -301,7 +305,3 @@
   a hit from outside does: in 3D, two balls take 0.91 times as long, and 193 support points at
   most, where they took 862; 0.05% of the ways out far from the origin are more than 1e-2 rad from
   the shortest in 3D and 0.04% in 2D, where 0.07% were, and 3D takes 2D's 6 Newton steps, for 10
-- Both randomized suites hold the normals of `cast`'s ways out, which no answer showed: they count
-  those more than 1e-2 rad from the shortest way near them, and 0.2% of a test's can be, as 0.07%
-  are far from the origin and none near it, where without Newton's method on the turn 7.2% are in
-  2D and 9.2% in 3D, and the tests fail, as they do at 20 times the cases with one step of it
