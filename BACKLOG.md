@@ -2,10 +2,6 @@
 
 ## Now
 
-1. [A rounded shape's contact from far away](backlog/far-rounded-contacts.md), taken again from
-   nearby as the others' are since #227: 83 wrong ones at 200 times the cases come down to 3, now
-   that a game's own shape is measured from its own origin, and the `far` tests can hold them.
-
 ## Later
 
 ### Base layer and upkeep
@@ -261,6 +257,12 @@
 
 ## Done
 
+- A rounded shape's `cast` from far away touches as it does from nearby: a ball, a capsule or a game's
+  own shape takes its contact again from near where it hits, as the others do since #227. The `far`
+  tests hold it for every pair: at 200 times the cases, 407 of 5 million were wrong, and at 1000
+  times, 1 of 25 million is, the box's edge under Later. A ball's or a capsule's against a box by the
+  basic pairs' formula stays as it was, its normal at a corner off by the path's rounding over the
+  radius
 - Released 0.7.47 on crates.io, which breaks nothing: a game's own shape, and a ball or a capsule under
   an uneven scale, answers as precisely far from the world's origin as near it, and in 3D, a game's
   own ball at the center of another overlaps it; such shapes' queries take from 0.67 times as
@@ -301,7 +303,3 @@
   in 3D, and 0.94 to 1.02 for the others timed, and far from the origin its normal is a little
   nearer the shortest way out; no time changes, and every other query and pair answers the same
   (#232)
-- `cast` of a game's own shapes that overlap tries each way out by a few support points first, as
-  a hit from outside does: in 3D, two balls take 0.91 times as long, and 193 support points at
-  most, where they took 862; 0.05% of the ways out far from the origin are more than 1e-2 rad from
-  the shortest in 3D and 0.04% in 2D, where 0.07% were, and 3D takes 2D's 6 Newton steps, for 10

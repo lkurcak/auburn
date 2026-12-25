@@ -667,10 +667,10 @@ const FAR: [f64; 5] = [10.0, 100.0, 1e3, 1e4, 1e5];
 /// and its point to `slack` over the cosine of the path's angle to the normal: the time is good to
 /// `slack` across the face it meets, so `a` is where the time puts it only to that along the path.
 /// From 1000 away or more, 2.1% of the points of boxes, segments and polyhedra were past that, up
-/// to 5.9 outside `a`, until their tests took the contact again from nearby (#227), and 190 of 1.9
-/// million contacts of rounded shapes were past it at 200 times the cases, until theirs did. A
-/// formula's normal, where [`by_formula`] says that one takes it, doesn't: at a corner it is held
-/// to `slack` over the radius too.
+/// to 5.9 outside `a`, until their tests took the contact again from nearby (#227), and 189 of 1.9
+/// million contacts, all of them rounded shapes', were past it at 200 times the cases, until theirs
+/// did. A formula's normal, where [`by_formula`] says that one takes it, doesn't: at a corner it is
+/// held to `slack` over the radius too.
 ///
 /// By the depth, the shapes are as far into each other as the time is late along the normal of
 /// where they touch, and near an edge, along the normal of either face: a polyhedron's cast

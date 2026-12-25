@@ -233,6 +233,12 @@ Casts from far away (#162, #168, #174, #227):
   capsule 0.18 above a face as on it, from 1e5 away (#162).
 - So the separating axis tests take a far cast's contact again from nearby, by 3D's `from_nearby` and
   2D's `hit_from_far`, and not by a wider tolerance. The time stays the far test's.
+- Every other cast of a rounded shape does so too, through the support functions by
+  `touch_from_nearby`, but the formula of a ball against a box, where asking would be a branch on the
+  hot path: at a corner, its normal is off by a rounding of the path over the radius, which the `far`
+  tests allow it by `by_formula`, and no other pair.
+- Go on from nearby by moving `a` in the world, before any frame takes it: moved in a polyhedron's, a
+  capsule's ends had each been rounded far away, which turned its segment.
 - Ask whether shapes are far apart only once they touch: asked first, two turned boxes 40 apart took
   1.7 times as long to miss, and a game with no broad phase casts against many such. No benchmark's
   pair takes 2D's `hit_from_far`, yet how it is called moved the casts by up to 1.2 times.
@@ -382,8 +388,7 @@ What the suites don't hold (fifteenth review):
   a little less can pass: for such a change, print each `Report`'s count before and after, at 200
   times the cases of the `cast::own` tests.
 - Before a step goes or stays on what the suites answer, count the cases that take it, and ask
-  which check would show what it does: the `far` tests hold a rounded shape's times from far
-  away, not its contact, and no check draws an uneven scale (Later).
+  which check would show what it does: no check draws an uneven scale (Later).
 
 Neither glam nor bevy (#111):
 
