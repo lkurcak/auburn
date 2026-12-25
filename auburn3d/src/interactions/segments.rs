@@ -260,7 +260,7 @@ fn penetration(a: &Form, b: &Form, vel: Vec3) -> (Vec3, f32) {
         }
         (Segment(s), Segment(t)) => {
             let (_, e, f) = between(s, t);
-            let normal = match unit(e.cross(f)) {
+            let normal = match part_across(e, f).and_then(|part| unit(part.cross(f))) {
                 Some(n) if n.dot(vel) > 0.0 => -n,
                 Some(n) => n,
                 None => across(e, vel),
@@ -335,8 +335,15 @@ fn segments_touch(w: Vec3, e: Vec3, f: Vec3) -> bool {
 
 /// Where the segment from `w` to `w + e` and the one from the origin to `f` are nearest: how far
 /// along each, from 0 at its first end to 1 at its second (C. Ericson, "Real-Time Collision
-/// Detection", 5.1.9).
+/// Detection", 5.1.9), but by the parts of `w` and `e` across `f`, whatever the angle between the
+/// two, as [`part_across`] has it.
 pub(super) fn nearest_between(w: Vec3, e: Vec3, f: Vec3) -> (f32, f32) {
+    nearest_by_part(w, e, f, part_across(e, f))
+}
+
+/// [`nearest_between`], with `part`, the part of `e` across `f` by [`part_across`].
+#[cfg_attr(not(debug_assertions), inline(always))]
+pub(super) fn nearest_by_part(w: Vec3, e: Vec3, f: Vec3, part: Option<Vec3>) -> (f32, f32) {
     let (ee, ff) = (e.dot(e), f.dot(f));
     let (ew, fw) = (e.dot(w), f.dot(w));
     if ee == 0.0 {
@@ -351,14 +358,13 @@ pub(super) fn nearest_between(w: Vec3, e: Vec3, f: Vec3) -> (f32, f32) {
         return ((-ew / ee).clamp(0.0, 1.0), 0.0);
     }
     let ef = e.dot(f);
-    let denominator = ee * ff - ef * ef;
+    let at = fw / ff;
     // Parallel, the nearest points are anywhere along both: from `a`'s first end.
-    let s = if denominator > 0.0 {
-        ((ef * fw - ew * ff) / denominator).clamp(0.0, 1.0)
-    } else {
-        0.0
+    let s = match part {
+        Some(part) => (-(w - f * at).dot(part) / part.length_squared()).clamp(0.0, 1.0),
+        None => 0.0,
     };
-    let u = (ef * s + fw) / ff;
+    let u = at + s * (ef / ff);
     if u < 0.0 {
         ((-ew / ee).clamp(0.0, 1.0), 0.0)
     } else if u > 1.0 {
@@ -366,6 +372,24 @@ pub(super) fn nearest_between(w: Vec3, e: Vec3, f: Vec3) -> (f32, f32) {
     } else {
         (s, u)
     }
+}
+
+/// The sine of the angle between two segments up to which they count as parallel: 8 roundings.
+const PARALLEL: f32 = 8.0 * f32::EPSILON;
+
+/// The part of `e` across `f`: `None` if the two are parallel, within [`PARALLEL`], or either is
+/// zero.
+///
+/// Where two segments nearly along each other are nearest, and the way between them there, both
+/// come from it, so that its rounding only moves an end of `e` by as much, and they agree. From `e`
+/// and `f` themselves, the way was their cross product, off in one direction by a rounding over
+/// the angle between them, and where they are nearest in another, by one over its square. Of two
+/// capsules within 1e-7 rad of each other, 3% parted by ways up to 3.4 too long, and `collides` had
+/// some touching that were apart.
+#[cfg_attr(not(debug_assertions), inline(always))]
+pub(super) fn part_across(e: Vec3, f: Vec3) -> Option<Vec3> {
+    let part = e - f * (e.dot(f) / f.length_squared());
+    (part.length_squared() > PARALLEL * PARALLEL * e.length_squared()).then_some(part)
 }
 
 /// A unit vector square on to `e`, against `vel` as far as that goes: any such, where `vel`

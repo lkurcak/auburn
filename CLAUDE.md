@@ -308,6 +308,10 @@ Ties, and where the facing features miss (#146, #148, #159, #161, #163, #165):
 - Where two segments nearly cross, the way out is the part of the short vector between them square
   on to both, or to the one whose inside the nearest point is in: otherwise `a.penetrates(b)` and
   `b.penetrates(a)` disagreed (#77).
+- Where two segments lie nearly along each other, that part and where they are nearest both come from
+  the part of one across the other, by 3D's `part_across`, and never from their cross product, a
+  rounding there, by which `collides` had capsules 1.5 apart touching. `f64` does as well, where the
+  sweep needs the cross product itself.
 - Against a box, a segment or a capsule turned another way, a 3D capsule's casts sweep its segment,
   each touch worked out only where it holds, so that the first is when they touch, by a select, with
   no tolerance (#161, #165).

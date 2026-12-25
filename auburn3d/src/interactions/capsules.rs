@@ -44,7 +44,7 @@ use crate::interactions::generic::{
     support_penetrates,
 };
 use crate::interactions::rounded_segments::{self, Segments};
-use crate::interactions::segments::{across, between, nearest_between};
+use crate::interactions::segments::{across, between, nearest_between, nearest_by_part, part_across};
 use crate::interactions::turned_capsules::{
     Turned, can_be_pair, segment_cuboid_point, segment_cuboid_way_out,
 };
@@ -710,12 +710,14 @@ pub(super) fn segments_way_out(
     vel: Vec3,
 ) -> Option<(Vec3, f32)> {
     let (w, e, f) = between(a, b);
-    let (s, u) = nearest_between(w, e, f);
+    let part = part_across(e, f);
+    let (s, u) = nearest_by_part(w, e, f, part);
     // From `b`'s nearest point to `a`'s. Near where they cross, it is short, and rounding in how
     // far along each segment they are turns it: by 1e-3 rad, for segments 6 long 5e-4 apart. So
-    // within a segment, it is square on to it, and within both, along their cross product.
+    // within a segment, it is square on to it, and within both, along their cross product, by the
+    // part of one across the other that says where they are nearest.
     let within = |t: f32| 0.0 < t && t < 1.0;
-    let n = e.cross(f);
+    let n = part.map_or(Vec3::ZERO, |part| part.cross(f));
     let near = w + e * s - f * u;
     let near = match (within(s), within(u)) {
         (true, true) if n.length_squared().is_normal() => n * (w.dot(n) / n.length_squared()),
@@ -726,7 +728,7 @@ pub(super) fn segments_way_out(
     match length_and_direction(near) {
         Some((distance, normal)) => (distance <= radius).then_some((normal, radius - distance)),
         None => {
-            let normal = match crate::cast::unit(e.cross(f)) {
+            let normal = match crate::cast::unit(n) {
                 Some(n) if n.dot(vel) > 0.0 => -n,
                 Some(n) => n,
                 // Parallel, or `a` of one point: square on to the one that isn't.
