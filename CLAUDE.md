@@ -315,8 +315,10 @@ Its queries (#121, #123, #134, #159, #168):
   function 8 vertices at a time, GJK before the edges, or stopping it past the radius.
 - Their casts sweep the core across the faces' slabs widened by the radius, and then the edges and
   corners, 8 at a time, with no branch: with one each, a ball against a ramp took 0.5 µs more. But
-  whether the core is over the face it crosses goes by the other slabs as they are: widened by a
-  rounding, a sliver's slab let it past the sliver's edge.
+  whether the core is over the face it crosses goes by the other slabs widened by 4 ulps of the
+  shapes' size, and only on the side that faces the way that face does. By the tolerance, 1e-5 of
+  it, a sliver's slab let it past the sliver's edge, and by nothing, a wall whose side is two faces
+  in one plane but for a rounding, as one rounded far from its middle, let a walker through.
 
 ### Bounding boxes and moves
 

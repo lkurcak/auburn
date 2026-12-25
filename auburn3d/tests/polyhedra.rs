@@ -755,3 +755,58 @@ fn a_capsule_leaves_a_prism_whose_sides_are_nearly_parallel() {
         assert_eq!((entry, exit), (back_entry, back_exit));
     }
 }
+
+/// An upright walker, 1.8 tall, runs level into a tent's side that leans over it, whose corners
+/// were rounded once counted from its middle, so that it is two faces 6e-5 rad apart: moved onto
+/// either one's plane, the walker was past the other's by a rounding, touched neither, and went
+/// 0.038 into it with no hit. From the city's `FRICTION.md`.
+#[test]
+fn a_walker_stops_at_a_side_of_two_faces_nearly_in_one_plane() {
+    let half = 1.8_f32 / 2.0 - 0.3;
+    let walker = Capsule::new(Vec3::NEG_Y * half, Vec3::Y * half, 0.3);
+    let side = [
+        (-0.43335903, 0.32496154),
+        (0.46664095, -0.27503848),
+        (-0.46664107, 0.27503848),
+        (0.4333589, -0.32496148),
+    ];
+    let ends = |(y, z)| [Vec3::new(-1.8, y, z), Vec3::new(1.8, y, z)];
+    let side = Poly3d::new(side.into_iter().flat_map(ends).collect::<Vec<_>>());
+    let at = Vec3::new(-1.8000488, 0.9354248, 0.32523382);
+    let start = Vec3::new(-0.17163098, 0.2532959, -0.08524752);
+    let vel = Vec3::new(-3.146783, 0.0, 6.871265);
+
+    let slide = walker
+        .at(&start)
+        .move_and_slide([side.at(&at)], vel, 1.0 / 60.0);
+    assert_eq!(slide.hits().len(), 1);
+    let end = start + slide.moved;
+    assert!(!walker.at(&end).collides(&side.at(&at)));
+}
+
+/// A body goes up into a slab, turned, whose corners were rounded far from its middle: its cast
+/// went past the two faces of the slab's side, 9e-5 rad apart, to where it leaves the slab, 0.0461
+/// on. From the city's `FRICTION.md`.
+#[test]
+fn a_capsule_hits_a_side_of_two_faces_nearly_in_one_plane() {
+    let end = Vec3::new(0.07457134, 0.34196362, -2.0861623e-7);
+    let body = Capsule::new(-end, end, 0.3);
+    let slab = [
+        (-1.8570557, 0.7059097),
+        (1.9864645, -0.21683502),
+        (-1.9864635, 0.22294617),
+        (1.8825083, -0.7059097),
+    ];
+    let ends = |(x, y)| [Vec3::new(x, y, -3.6999998), Vec3::new(x, y, 3.7000003)];
+    let slab = Poly3d::new(slab.into_iter().flat_map(ends).collect::<Vec<_>>());
+    let at = Vec3::new(-17.683767, -73.633316, -5.3);
+    let start = Vec3::new(-16.228838, -74.91294, -8.4987545);
+    let vel = Vec3::new(1.6477016, 2.5310564, 0.0);
+
+    let hit = body.at(&start).cast(&slab.at(&at), vel).unwrap();
+    assert!((hit.time - 0.0027255).abs() < 1e-5, "{hit:?}");
+    assert!(
+        (hit.normal - Vec3::new(-0.23344, -0.97237, 0.0)).length() < 1e-3,
+        "{hit:?}"
+    );
+}
