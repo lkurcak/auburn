@@ -149,11 +149,11 @@
   and point–box and box–box `toi` at `Vec2` 3.8 and 4.0, to 2.5 and 2.7 (#200); through `Shape3d`,
   3D's casts of a point at `Vec3` take 1.28 to 1.47 times their own types' time, a call each (#94,
   twelfth review).
-- 3D's copies out of line for a `Shape3d`'s other pairs, as `toi_others`, take them by their forms,
-  where 2D's hand each to its own types' path, by `by_own_types!`, as a segment's or a capsule's
-  pairs held in `Shape2d`s took up to 4.1 times their own types' time in the casts, and up to 10
-  in `penetrates`, and take up to 1.7 and 4.0 (#200). `enums3d` holds only the basic pairs: hold
-  `segments3d`'s in `Shape3d`s there first, to time it.
+- 2D's copies out of line for a `Shape2d`'s other pairs, as `toi_others`, have each pair's code
+  inlined into them, where 3D's call a function of each pair's own, which took a box's
+  `penetrates` against a segment held in `Shape3d`s 0.4 times as long as inlined, and its casts
+  about half. A point's `collides` and `penetrates` against a segment held in `Shape2d`s, 2.9 and
+  4.0 times their own types' time, may gain by the same: `enums2d` times it.
 - A ball's `collides` against a 2D segment along an axis takes 2.9 ns at `Vec2`, to the formula's
   1.8, where its other queries take 0.89 to 1.02 times the formula's time: LLVM leaves it a call,
   with a copy of the formula for each of the segment's boxes, and the segment's form is two ends
@@ -263,6 +263,11 @@
 - Three docs say what the code does: the root README's line on the benchmarks, 2D's
   `ball_ball_collides_2`, which holds the balls' way out to 1e-6, not GJK and EPA's 1e-3, and
   auburn3d's `Shape`, which no longer says a `Poly3d` goes by GJK and EPA
+- A `Shape3d`'s segments and capsules, and a character against a level held in a game's enum, go by
+  their own types' path, as in 2D: at `Vec3`, they take up to 1.7 times their own types' time, where
+  they took up to 3.3, an upright capsule's `collides` against a box 9.3 ns, from 17.9, and its
+  `cast` 42.0, from 55.7; `enums3d` times `segments3d`'s pairs held in `Shape3d`s, and an upright
+  capsule and a ball against a game's enum of boxes and ramps
 - Released 0.7.44 on crates.io, which breaks nothing: where a shape of a game's own, or a ball or
   a capsule under an uneven scale, overlaps another, `cast` takes 0.91 times as long for two balls
   in 3D, and 0.94 to 1.02 for the others timed, and far from the origin its normal is a little
@@ -300,5 +305,3 @@
   contact from far away, where two polytopes' point is wrong, nor a way out's normal, which
   Newton's method on the turn is for, and none draws an uneven scale: four items under Now and
   one under Later
-- almanac's token, which two core dumps in #216 held, is changed, and the runner's container writes
-  no more of them; the files stay in the history.
