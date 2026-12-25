@@ -9,8 +9,8 @@
 //! A segment has formulas against a point, a box or another segment, out of line, in
 //! [`segments`], and a capsule, and a ball against a segment, have them against the shapes turned
 //! the same way, in [`capsules`]. Every other pair goes through [`rounded_shape_cast`], on the
-//! colliders' support functions, with a ball as its center and a capsule as its segment, rounded
-//! by its radius.
+//! support functions of the colliders' cores, a ball's its center and a capsule's its segment,
+//! rounded by its radius.
 //!
 //! [`Collider::toi`] and [`Collider::cast`] look only forward, from now on, and only for the
 //! first touch, as a game's own formula would: [`touch`] gives it, with the contact's normal,
@@ -861,13 +861,10 @@ where
         Form::Ball(_, r) | Form::Rounded(_, r) => *r,
         _ => 0.0,
     };
-    let curved = x.can_curve(a) || y.can_curve(b);
     Radii {
         a: radius(x),
         b: radius(y),
-        curved,
-        // Only a curved core's contact takes it, and a polytope's cast left its work in loops.
-        rounding: if curved { f32::EPSILON * (x.reach(a) + y.reach(b)) } else { 0.0 },
+        curved: x.can_curve(a) || y.can_curve(b),
     }
 }
 
@@ -1053,7 +1050,7 @@ pub(super) enum Form {
     /// A box rounded by a radius: a capsule is the box of no width along its segment, rounded by
     /// its radius, as a ball is its center rounded by its own. See [`capsules`].
     Rounded(Cuboid, f32),
-    /// Anything else, cast through its support function.
+    /// Anything else, cast through its support function: see [`core`](Self::core).
     Other,
 }
 
@@ -1231,16 +1228,6 @@ impl Form {
         curved
     }
 
-    /// How far from the origin `collider`'s support function works, where it goes through it
-    /// in world space, as any shape without a form does: 0 for the others, measured from their
-    /// own center.
-    pub(super) fn reach<S: Shape, T: Transformation3d>(&self, collider: &Collider<'_, S, T>) -> f32 {
-        match self {
-            Form::Other => collider.transformation.apply_to_origin().abs().max_element(),
-            _ => 0.0,
-        }
-    }
-
     /// Where its core is measured from in a cast through support functions, as `b`: a point's
     /// or a ball's center, a box's or a capsule's, or where `collider` puts its origin, as for a
     /// segment.
@@ -1259,9 +1246,14 @@ impl Form {
     /// The support function of its core, measured from `origin`: a ball is its center, and a
     /// capsule its segment, rounded by its radius, and any other shape is its own core.
     ///
-    /// Shapes with a form are measured from their own center first, so that they are as precise
-    /// far from the origin as near it. Any other shape goes through `collider`'s support
-    /// function, in world space.
+    /// Each shape is measured from its own center first, so that it is as precise far from the
+    /// world's origin as near it, and one without a form from its own origin, by its support
+    /// function, turned and scaled as its transformation says. Only under a transformation of the
+    /// game's own that doesn't say how, whose
+    /// [`rotation_and_scale`](Transformation3d::rotation_and_scale) is `None`, does it go through
+    /// `collider`'s support function, in the world, where a rounding of its position moves each
+    /// support point on its own: by 1e-3 at 1e4 from the origin, which turned the way out of a
+    /// game's own shape by up to 0.5 rad.
     pub(super) fn core<'s, S: Shape, T: Transformation3d>(
         &'s self,
         collider: &'s Collider<'_, S, T>,
@@ -1273,6 +1265,15 @@ impl Form {
                 [Vec3::X, Vec3::Y, Vec3::Z].map(|axis| cuboid.rot * axis)
             }
             _ => [Vec3::ZERO; 3],
+        };
+        // How a shape without a form is turned and scaled about its own origin, and where that is
+        // from `origin`: found once too, and used only for such a shape.
+        let about = match self {
+            Form::Other => collider.transformation.rotation_and_scale().map(|(rot, scale)| {
+                let at = collider.transformation.apply_to_origin();
+                (rot, scale, at - origin)
+            }),
+            _ => None,
         };
         move |dir: Vec3| match self {
             Form::Point(p) | Form::Ball(p, _) => *p - origin,
@@ -1288,7 +1289,14 @@ impl Form {
                 let [a, b] = segment.ends;
                 segment.origin - origin + if (b - a).dot(dir) > 0.0 { b } else { a }
             }
-            Form::Other => collider.support(dir) - origin,
+            Form::Other => {
+                let Some((rot, scale, at)) = about else {
+                    return collider.support(dir) - origin;
+                };
+                let dir = collider.transformation.support_direction(dir);
+                let p = scale * collider.shape.support(dir);
+                at + if const { T::TURNS.0 } { rot * p } else { p }
+            }
         }
     }
 }

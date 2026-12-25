@@ -230,6 +230,7 @@ mod collides {
     held_tests!(collides);
     own_pairs!(static_test!(own_vec2: collides @ Vec2, Config::BASE,));
     own_pairs!(static_test!(own_transform2d: collides @ Transform2d, Config::BASE,));
+    own_pairs!(static_test!(own_transform2d_far: collides @ Transform2d, Config::FAR,));
     static_test!(
         vec2: collides @ Vec2, Config::BASE,
         [
@@ -339,6 +340,7 @@ mod penetrates {
     held_tests!(penetrates);
     own_pairs!(static_test!(own_vec2: penetrates @ Vec2, Config::BASE,));
     own_pairs!(static_test!(own_transform2d: penetrates @ Transform2d, Config::BASE,));
+    own_pairs!(static_test!(own_transform2d_far: penetrates @ Transform2d, Config::FAR,));
     static_test!(
         vec2: penetrates @ Vec2, Config::BASE,
         [

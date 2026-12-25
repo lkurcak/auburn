@@ -30,9 +30,9 @@ touch, once the path there is more than 4 sizes long, as #227 does, and the time
 
 - Through the support functions (`hit_by_forms` and `hit_by_cores`), by `a`'s core measured from
   `origin - shift`, so that nothing is rounded where the cast starts. A game's own shape comes right
-  only with [its support points from its own origin](own-shapes-origin.md) too, which goes first:
-  at 20 times the cases, 3 of theirs are wrong as it is, 6 from their own origin alone, 2 from
-  nearby alone, and none by both.
+  only with its support points from its own origin too, as they are since: at 20 times the cases, 3
+  of theirs were wrong in the world, 6 from their own origin alone, 2 from nearby alone, and none by
+  both.
 - 3D's sweeps of a capsule's segment, `Turned` and `Segments` in `capsules.rs`, by the form moved,
   and `rounded_cast` in `polyhedra.rs`, by the core moved, as `Placed` has it.
 

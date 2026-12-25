@@ -44,13 +44,13 @@ pub struct Outcome {
 /// with the square of that turn: 0.06 rad is within the `base` tests' slack on a curve of radius
 /// 1, so a step that only turns the normal changes no answer of theirs. No bound on each turn
 /// shows such a step either: where the reach is nearly level, a rounding turns the shortest way
-/// itself by any angle, by up to 0.5 rad of the tests' cases. How many turn does. Far from the
-/// origin, where a game's own shape rounds each support point to about 1e-3, 0.07% are past
-/// `TURNED`, and without Newton's method on the turn, the last step of `out_along`
-/// (`src/algorithm/toi.rs`), 7.2%, and with one step of it, 0.34%. Near the origin none is, with
-/// that method or without.
+/// itself by any angle, by up to 0.5 rad of the tests' cases. How many turn does: at 1000 times
+/// the cases, 0.008% of a test's are past `TURNED`, at most, where 1e4 from the origin, of a game's
+/// own shapes measured in the world, not each from its own origin, 6.7% were. A test of 800 ways
+/// out can have one or two by chance, so [`FEW_TURNED`] always can.
 const TURNED: f64 = 1e-2;
-const MOST_TURNED: f64 = 2e-3;
+const MOST_TURNED: f64 = 1.5e-4;
+const FEW_TURNED: f64 = 2.0;
 
 impl Outcome {
     fn new(label: String, wanted: usize) -> Self {
@@ -108,7 +108,8 @@ impl Report {
         let (ways_out, turned) = (self.0.iter()).fold((0, 0), |(ways, turned), o| {
             (ways + o.ways_out, turned + o.turned)
         });
-        let too_many_turned = turned as f64 > MOST_TURNED * ways_out as f64;
+        let most_turned = FEW_TURNED + MOST_TURNED * ways_out as f64;
+        let too_many_turned = turned as f64 > most_turned;
         if bad.is_empty() && !too_many_turned {
             return;
         }
@@ -117,8 +118,7 @@ impl Report {
             let _ = writeln!(
                 msg,
                 "\n{turned} of {ways_out} ways out are more than {TURNED} rad from the shortest near \
-                 them, where {}% can be",
-                100.0 * MOST_TURNED
+                 them, where {most_turned:.0} can be"
             );
             for o in &self.0 {
                 if let Some((turn, scene)) = &o.furthest {

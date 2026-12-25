@@ -2,12 +2,9 @@
 
 ## Now
 
-1. Deep: [A game's own shape, measured from its own origin](backlog/own-shapes-origin.md), as the
-   built-in ones are, not in the world, where a rounding of its position turns its way out: far from
-   the origin, 7 ways out of 515,606 are then turned, for 223, and Newton's method has none to turn.
 1. [A rounded shape's contact from far away](backlog/far-rounded-contacts.md), taken again from
-   nearby as the others' are since #227: with the item above, 83 wrong ones at 200 times the cases
-   come down to 3, and the `far` tests can hold them.
+   nearby as the others' are since #227: 83 wrong ones at 200 times the cases come down to 3, now
+   that a game's own shape is measured from its own origin, and the `far` tests can hold them.
 
 ## Later
 

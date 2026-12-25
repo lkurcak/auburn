@@ -7,6 +7,15 @@ use crate::Vec3;
 /// point of a set, before it gives up.
 pub(super) const GJK_MAX_ITERATIONS: usize = 30;
 
+/// How near the tetrahedron the origin is, as a fraction of its size, to count as in it: a
+/// rounding of its corners.
+///
+/// Where two balls of a game's own have the same center, the first two points are opposite, and
+/// the origin is on the edge between them but for a rounding, which put it just outside one face
+/// of each tetrahedron on that edge: the search turned around the edge by a quarter at a time
+/// until it gave up, on 1.1% of such pairs. None is missed at 1, of 120,000.
+const TOUCHING: f32 = 2.0 * f32::EPSILON;
+
 /// A simplex is a set of up to 4 points that we use to determine if the origin is contained
 /// in the Minkowski difference of two shapes.
 #[derive(Debug, Clone)]
@@ -173,7 +182,8 @@ fn nearest_on_triangle(c: Vec3, b: Vec3, a: Vec3, searched: Vec3) -> Nearest {
     }
 }
 
-/// The part of the tetrahedron nearest the origin, or `None` if the origin is inside it.
+/// The part of the tetrahedron nearest the origin, or `None` if the origin is inside it, or
+/// outside by a rounding, as [`TOUCHING`] has it.
 ///
 /// The origin can be in front of up to three faces. Each one's nearest part is a candidate,
 /// and the nearest of those wins.
@@ -207,7 +217,9 @@ fn nearest_on_tetrahedron(simplex: &Simplex, searched: Vec3) -> Option<Nearest> 
 
     // Face BCD is the previous triangle, and a was found searching from it towards the
     // origin, so the origin is on a's side of it.
-    nearest.map(|(nearest, _)| nearest)
+    let (nearest, distance) = nearest?;
+    let size = a.abs().max(b.abs()).max(c.abs()).max(d.abs()).max_element();
+    (distance > TOUCHING * size).then_some(nearest)
 }
 
 /// Whether two shapes, given by their support functions, overlap, by GJK: the simplex that holds

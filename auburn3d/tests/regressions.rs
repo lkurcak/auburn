@@ -17,6 +17,17 @@ fn near_span(got: Option<(f32, f32)>, want: (f32, f32)) -> bool {
 
 const X5: Vec3 = Vec3::new(5.0, 0.0, 0.0);
 
+/// Draws numbers from -1 to 1, the same ones each time, by a xorshift.
+fn drawn() -> impl FnMut() -> f32 {
+    let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+    move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        ((state >> 40) as f32 / (1u64 << 24) as f32) * 2.0 - 1.0
+    }
+}
+
 // Fixed bugs.
 
 /// A box with only a support function, so that its casts go through the support functions.
@@ -660,14 +671,8 @@ fn a_round_deep_in_a_pill_near_its_core_goes_out_the_shortest_way() {
     let vel = Vec3::splat(63_752.34);
     let ends = [a.0.a, a.0.b].map(|p| (ta.translation + ta.rotation * (p * ta.scale)).as_dvec3());
     let radii = f64::from(a.0.radius * ta.scale) + f64::from(b.0 * scale);
-    // Each nudge's coordinates are drawn from -1 to 1, by a xorshift.
-    let mut state = 0x9E37_79B9_7F4A_7C15_u64;
-    let mut draw = || {
-        state ^= state << 13;
-        state ^= state >> 7;
-        state ^= state << 17;
-        ((state >> 40) as f32 / (1u64 << 24) as f32) * 2.0 - 1.0
-    };
+    // Each nudge's coordinates are drawn from -1 to 1.
+    let mut draw = drawn();
     for nudge in [0.01, 1.0, 30.0, 300.0] {
         for _ in 0..50 {
             let center = Vec3::new(-13_378.637, 23_753.441, 6_169.086)
@@ -692,6 +697,105 @@ fn a_round_deep_in_a_pill_near_its_core_goes_out_the_shortest_way() {
             assert!(
                 further < 2.0,
                 "`b` at {center:?}: {hit:?}, the set reaches {further} further than {depth}"
+            );
+        }
+    }
+}
+
+/// A game's own shape was asked for its support points in the world, each rounded where it was,
+/// by 1e-3 at 1e4 from the origin, which
+/// turned 8% of its ways out by more than 1e-2 rad, up to 0.19, before Newton's method on the turn
+/// brought most of them back. It is measured from its own origin now, so where the
+/// shapes' places are exact, as here, so is every answer but the point, which is in the world.
+#[test]
+fn a_round_far_from_the_origin_answers_as_near_it() {
+    let mut draw = drawn();
+    let far = Vec3::new(8_192.0, -8_192.0, 8_192.0);
+    let (round, square) = (Round(0.8), Box3d::new(Vec3::new(0.7, 1.1, 0.4)));
+    let pill = Pill(Capsule::new(
+        Vec3::new(-0.8, 0.3, 0.0),
+        Vec3::new(0.9, 0.2, -0.5),
+        0.6,
+    ));
+    let mut hits = 0;
+    for i in 0..500 {
+        let mut place = || {
+            // To a 1024th, which `f32` holds as far away as `far`.
+            let p = Vec3::new(draw(), draw(), draw()) * 1.5;
+            let t = Transform3d {
+                translation: (p * 1024.0).round() / 1024.0,
+                rotation: Quat::from_xyzw(draw(), draw(), draw(), draw()).normalize(),
+                scale: 1.5 + draw(),
+            };
+            let away = Transform3d {
+                translation: t.translation + far,
+                ..t
+            };
+            [t, away]
+        };
+        let ([t, t_away], [u, u_away]) = (place(), place());
+        let vel = Vec3::new(draw(), draw(), draw());
+        macro_rules! check {
+            ($a:expr, $b:expr) => {
+                let near = ($a.at(&t), $b.at(&u));
+                let away = ($a.at(&t_away), $b.at(&u_away));
+                let what = concat!(stringify!($a), " and ", stringify!($b));
+                assert_eq!(
+                    near.0.collides(&near.1),
+                    away.0.collides(&away.1),
+                    "{i}: {what}"
+                );
+                assert_eq!(
+                    near.0.penetrates(&near.1),
+                    away.0.penetrates(&away.1),
+                    "{i}: {what}"
+                );
+                let [near, away] =
+                    [near.0.cast(&near.1, vel), away.0.cast(&away.1, vel)].map(|hit| {
+                        hits += usize::from(hit.is_some());
+                        hit.map(|hit| (hit.time, hit.normal))
+                    });
+                assert_eq!(near, away, "{i}: {what}");
+            };
+        }
+        check!(round, square);
+        check!(round, pill);
+        check!(pill, square);
+    }
+    assert!(hits > 1500, "{hits} hits");
+}
+
+/// Two balls of a game's own with the same center, or one on a point: GJK's first two points are
+/// opposite, with the origin on the edge between them but for a rounding, and it turned around
+/// that edge until it gave up, on 1.1% of balls drawn so, and 0.2% of points. In the world, far
+/// from its origin, the centers were a rounding apart, which hid it. Found by the randomized
+/// suites' `deep` tests at 1000 times the cases, once each shape was measured from its own origin.
+#[test]
+fn a_round_overlaps_what_is_at_its_center() {
+    let mut draw = drawn();
+    for center in [Vec3::ZERO, Vec3::new(9_998.0, -10_002.0, 10_001.0)] {
+        for i in 0..2000 {
+            let (r, s) = (1.2 + draw(), 1.2 + draw());
+            let t = Transform3d {
+                translation: center,
+                rotation: Quat::from_xyzw(draw(), draw(), draw(), draw()).normalize(),
+                scale: 1.0,
+            };
+            let (a, b) = (Round(r), Ball::new(s));
+            let (a, b) = (a.at(&t), b.at(&t));
+            assert!(a.collides(&b) && b.collides(&a), "{r} and {s} at {t:?}");
+            assert!(a.collides(&Point.at(&center)), "{r} at {t:?}");
+            // EPA checks its polytope at every step in a debug build, so a few go out.
+            if i % 100 != 0 {
+                continue;
+            }
+            let hit = a.cast(&b, Vec3::ZERO);
+            assert!(hit.is_some(), "{r} and {s} at {t:?}: no hit");
+            // Any way out is the shortest.
+            let depth = a.penetrates(&b).map(Vec3::length);
+            assert!(
+                depth.is_some_and(|depth| (depth - r - s).abs() < 1e-2 * (r + s)),
+                "{r} and {s} at {t:?}: {depth:?} deep"
             );
         }
     }
@@ -760,13 +864,7 @@ fn furthest_outside(
     b: &[DVec3],
     cast: impl Fn(Vec3) -> (Vec<DVec3>, Option<CastHit>),
 ) -> f64 {
-    let mut state = 0x9E37_79B9_7F4A_7C15_u64;
-    let mut draw = || {
-        state ^= state << 13;
-        state ^= state >> 7;
-        state ^= state << 17;
-        ((state >> 40) as f32 / (1u64 << 24) as f32) * 2.0 - 1.0
-    };
+    let mut draw = drawn();
     let mut furthest = 0.0_f64;
     for nudge in [0.01, 1.0] {
         for _ in 0..200 {

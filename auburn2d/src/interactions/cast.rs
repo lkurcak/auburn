@@ -9,11 +9,11 @@
 //! and a capsule against a box, a segment or a capsule turned the same way. A box that doesn't
 //! turn and a segment along x or along y, as a crate against a level's floors and walls, are two
 //! boxes turned the same way, by [`Form::upright_boxes`]. Every other pair goes through
-//! [`rounded_shape_cast`], on the colliders' support functions, with a ball as its center
-//! rounded by its radius, and a capsule as its segment rounded by its own: a ball or a capsule
+//! [`rounded_shape_cast`], on the support functions of the colliders' cores, a ball's its center,
+//! rounded by its radius, and a capsule's its segment, rounded by its own: a ball or a capsule
 //! against a polygon, a capsule against a shape turned another way, and any shape without a
-//! primitive or under a transformation without a rotation and scale. Those but the last take [`overlaps`]' answer at rest, so that a cast at rest finds
-//! them overlapping exactly when `collides` does.
+//! primitive or under a transformation without a rotation and scale. They take [`overlaps`]'
+//! answer at rest, so that a cast at rest finds them overlapping exactly when `collides` does.
 //!
 //! [`Collider::toi`] and [`Collider::cast`] look only forward, from now on, and only for the
 //! first touch, as a game's own formula would: [`touch`] gives it, with the contact's normal,
@@ -1061,13 +1061,10 @@ where
         Form::Ball(_, r) | Form::Rounded(_, r) => *r,
         _ => 0.0,
     };
-    let curved = x.can_curve(a) || y.can_curve(b);
     Radii {
         a: radius(x),
         b: radius(y),
-        curved,
-        // Only a curved core's contact takes it, and a polytope's cast left its work in loops.
-        rounding: if curved { f32::EPSILON * (x.reach(a) + y.reach(b)) } else { 0.0 },
+        curved: x.can_curve(a) || y.can_curve(b),
     }
 }
 
@@ -1319,7 +1316,7 @@ pub(super) enum Form<'a> {
     /// A box rounded by a radius: a capsule is the box of no width along its segment, rounded by
     /// its radius, as a ball is its center rounded by its own. See [`RoundedPair`].
     Rounded(Rect, f32),
-    /// Anything else, cast through its support function.
+    /// Anything else, cast through its support function: see [`core`](Self::core).
     Other,
 }
 
@@ -1807,16 +1804,6 @@ impl<'a> Form<'a> {
         curved
     }
 
-    /// How far from the origin `collider`'s support function works, where it goes through it
-    /// in world space, as any shape without a form does: 0 for the others, measured from their
-    /// own anchor.
-    pub(super) fn reach<S: Shape, T: Transformation2d>(&self, collider: &Collider<'_, S, T>) -> f32 {
-        match self {
-            Form::Other => collider.transformation.apply_to_origin().abs().max_element(),
-            _ => 0.0,
-        }
-    }
-
     /// Where its core is measured from in a cast through support functions, as `b`: its anchor,
     /// a ball's center, or where `collider` puts its origin.
     pub(super) fn origin<S: Shape, T: Transformation2d>(
@@ -1837,14 +1824,28 @@ impl<'a> Form<'a> {
     /// The support function of its core, measured from `origin`: a ball is its center, and a
     /// capsule its segment, rounded by its radius, and any other shape is its own core.
     ///
-    /// Shapes with a form are measured from their own anchor first, so that they are as precise
-    /// far from the origin as near it. Any other shape goes through `collider`'s support
-    /// function, in world space.
+    /// Each shape is measured from its own anchor first, so that it is as precise far from the
+    /// world's origin as near it, and one without a form from its own origin, by its support
+    /// function, turned and scaled as its transformation says. Only under a transformation of the
+    /// game's own that doesn't say how, whose
+    /// [`rotation_and_scale`](Transformation2d::rotation_and_scale) is `None`, does it go through
+    /// `collider`'s support function, in the world, where a rounding of its position moves each
+    /// support point on its own: by 1e-3 at 1e4 from the origin, which turned the way out of a
+    /// game's own shape by up to 0.5 rad.
     pub(super) fn core<'s, S: Shape, T: Transformation2d>(
         &'s self,
         collider: &'s Collider<'_, S, T>,
         origin: Vec2,
     ) -> impl Fn(Vec2) -> Vec2 + Copy + 's {
+        // How a shape without a form is turned and scaled about its own origin, and where that is
+        // from `origin`: found once too, and used only for such a shape.
+        let about = match self {
+            Form::Other => collider.transformation.rotation_and_scale().map(|(rot, scale)| {
+                let at = collider.transformation.apply_to_origin();
+                (rot, scale, at - origin)
+            }),
+            _ => None,
+        };
         move |dir: Vec2| match self {
             Form::Point(p) | Form::Ball(p, _) => *p - origin,
             Form::Rect(rect) | Form::Rounded(rect, _) => {
@@ -1855,7 +1856,14 @@ impl<'a> Form<'a> {
             }
             Form::Polygon(polygon) => polygon.origin - origin + furthest(&polygon.vertices, dir),
             Form::Segment(segment) => segment.origin - origin + furthest(&segment.ends, dir),
-            Form::Other => collider.support(dir) - origin,
+            Form::Other => {
+                let Some((rot, scale, at)) = about else {
+                    return collider.support(dir) - origin;
+                };
+                let dir = collider.transformation.support_direction(dir);
+                let p = scale * collider.shape.support(dir);
+                at + if const { T::TURNS.0 } { rot * p } else { p }
+            }
         }
     }
 

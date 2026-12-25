@@ -20,6 +20,17 @@ fn square_poly(half: f32) -> Poly2d {
     Poly2d::from(Box2d::square(half))
 }
 
+/// Draws numbers from -1 to 1, the same ones each time, by a xorshift.
+fn drawn() -> impl FnMut() -> f32 {
+    let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+    move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        ((state >> 40) as f32 / (1u64 << 24) as f32) * 2.0 - 1.0
+    }
+}
+
 // Fixed bugs.
 
 /// Ball–Poly2d casts used conservative advancement, which stopped at t = 1, stalled once the
@@ -306,13 +317,7 @@ fn furthest_outside(
     b: &[DVec2],
     cast: impl Fn(Vec2) -> (Vec<DVec2>, Option<CastHit>),
 ) -> f64 {
-    let mut state = 0x9E37_79B9_7F4A_7C15_u64;
-    let mut draw = || {
-        state ^= state << 13;
-        state ^= state >> 7;
-        state ^= state << 17;
-        ((state >> 40) as f32 / (1u64 << 24) as f32) * 2.0 - 1.0
-    };
+    let mut draw = drawn();
     let mut furthest = 0.0_f64;
     for nudge in [0.01, 1.0] {
         for _ in 0..200 {
@@ -1073,6 +1078,69 @@ fn a_pill_touches_a_round_short_of_its_side() {
     let want = Vec2::new(-0.651_780_4, -1.138_008);
     let off = hit.map(|hit| hit.point.distance(want));
     assert!(off.is_some_and(|off| off < 1e-4), "{hit:?}, {off:?} off");
+}
+
+/// A game's own shape was asked for its support points in the world, each rounded where it was,
+/// by 1e-3 at 1e4 from the origin, which
+/// turned 7% of its ways out by more than 1e-2 rad, up to 0.51, before Newton's method on the turn
+/// brought most of them back. It is measured from its own origin now, so where the
+/// shapes' places are exact, as here, so is every answer but the point, which is in the world.
+#[test]
+fn a_round_far_from_the_origin_answers_as_near_it() {
+    let mut draw = drawn();
+    let far = Vec2::new(8_192.0, -8_192.0);
+    let (round, square) = (Round(0.8), Box2d::new(Vec2::new(0.7, 1.1)));
+    let pill = Pill(Capsule::new(
+        Vec2::new(-0.8, 0.3),
+        Vec2::new(0.9, 0.2),
+        0.6,
+    ));
+    let mut hits = 0;
+    for i in 0..500 {
+        let mut place = || {
+            // To a 1024th, which `f32` holds as far away as `far`.
+            let p = Vec2::new(draw(), draw()) * 1.5;
+            let t = Transform2d {
+                translation: (p * 1024.0).round() / 1024.0,
+                rotation: Rotation2d::from_angle(draw() * 3.0),
+                scale: 1.5 + draw(),
+            };
+            let away = Transform2d {
+                translation: t.translation + far,
+                ..t
+            };
+            [t, away]
+        };
+        let ([t, t_away], [u, u_away]) = (place(), place());
+        let vel = Vec2::new(draw(), draw());
+        macro_rules! check {
+            ($a:expr, $b:expr) => {
+                let near = ($a.at(&t), $b.at(&u));
+                let away = ($a.at(&t_away), $b.at(&u_away));
+                let what = concat!(stringify!($a), " and ", stringify!($b));
+                assert_eq!(
+                    near.0.collides(&near.1),
+                    away.0.collides(&away.1),
+                    "{i}: {what}"
+                );
+                assert_eq!(
+                    near.0.penetrates(&near.1),
+                    away.0.penetrates(&away.1),
+                    "{i}: {what}"
+                );
+                let [near, away] =
+                    [near.0.cast(&near.1, vel), away.0.cast(&away.1, vel)].map(|hit| {
+                        hits += usize::from(hit.is_some());
+                        hit.map(|hit| (hit.time, hit.normal))
+                    });
+                assert_eq!(near, away, "{i}: {what}");
+            };
+        }
+        check!(round, square);
+        check!(round, pill);
+        check!(pill, square);
+    }
+    assert!(hits > 1500, "{hits} hits");
 }
 
 /// The casts of points and balls square the speed, which underflows below about 1e-19 and

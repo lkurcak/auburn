@@ -183,6 +183,7 @@ mod collides {
     use super::*;
     own_pairs!(static_test!(own_vec3: collides @ Vec3, Config::BASE,));
     own_pairs!(static_test!(own_transform3d: collides @ Transform3d, Config::BASE,));
+    own_pairs!(static_test!(own_transform3d_far: collides @ Transform3d, Config::FAR,));
     static_test!(
         vec3: collides @ Vec3, Config::BASE,
         [
@@ -271,6 +272,7 @@ mod penetrates {
     use super::*;
     own_pairs!(static_test!(own_vec3: penetrates @ Vec3, Config::BASE,));
     own_pairs!(static_test!(own_transform3d: penetrates @ Transform3d, Config::BASE,));
+    own_pairs!(static_test!(own_transform3d_far: penetrates @ Transform3d, Config::FAR,));
     static_test!(
         vec3: penetrates @ Vec3, Config::BASE,
         [
