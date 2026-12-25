@@ -24,8 +24,8 @@ pub use shape3d::Shape3d;
 /// A convex shape, in its own frame, that a [`Collider`] puts somewhere.
 ///
 /// A shape of the game's own implements [`support`](Self::support), and every query works with
-/// it through that alone, by GJK, EPA and a ray cast, as with a [`Poly3d`]. The other built-in
-/// shapes have exact formulas against each other as well: see [`primitive`](Self::primitive).
+/// it through that alone, by GJK, EPA and a ray cast. The built-in shapes have exact formulas
+/// against each other as well: see [`primitive`](Self::primitive).
 pub trait Shape {
     /// The point of the shape furthest along `dir`, in the shape's own frame: any of them where
     /// there are several, as along a box's face. `dir` need not be of unit length.

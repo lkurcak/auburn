@@ -25,12 +25,11 @@ fn ball_ball_collides_2() {
 
     let penetration = a.penetrates(&b).expect("Should penetrate");
 
-    // GJK/EPA may have slight numerical differences from analytical solutions
-    // Check that the penetration vector is approximately correct
+    // The centers are 2√2 apart, where the radii sum to 3.
     let expected = Vec2::new(-0.121320374, -0.121320374);
     let diff = (penetration - expected).length();
     assert!(
-        diff < 0.001,
+        diff < 1e-6,
         "Penetration vector {penetration:?} differs from expected {expected:?} by {diff}"
     );
 }
