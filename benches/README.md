@@ -9,14 +9,17 @@ positions and turned by a `Transform2d`/`Transform3d`.
 - `segments2d` and `segments3d` time the pairs a game has most of segments and capsules: a ray
   against a segment, in 2D, a ball and a box against a segment, a ball against a capsule, and a
   capsule against a box, a segment and a capsule.
-- `enums2d` and `enums3d` time the basic pairs held in an enum of shapes, as a game with shapes
-  of several kinds holds them: auburn2d's `Shape2d` and auburn3d's `Shape3d`. Their ids end in
-  `/Shape2d` and `/Shape3d` before the implementation's. A pair held so takes its own types'
-  formulas, after a match on what each shape is, so it should take little longer than in
-  `queries2d` and `queries3d`. `enums2d` holds `segments2d`'s pairs too, as a platformer holds
-  its character and its level, and a polygon's, a ball against a ramp and two hulls, held in a
-  game's own enum of a `Shape2d` and a `Poly2d`, `Shape2d`'s second example's `Hitbox`, beside the
-  same pairs by their own types: their ids end in `/Hitbox`, or in neither.
+- `enums2d` and `enums3d` time the basic pairs, and `segments2d`'s and `segments3d`'s, held in an
+  enum of shapes, as a game with shapes of several kinds holds them, as a platformer its character
+  and its level: auburn2d's `Shape2d` and auburn3d's `Shape3d`. Their ids end in `/Shape2d` and
+  `/Shape3d` before the implementation's. A pair held so takes its own types' formulas, after a
+  match on what each shape is, so it should take little longer than in the other benchmarks.
+  `enums2d` holds a polygon's pairs too, a ball against a ramp and two hulls, held in a game's own
+  enum of a `Shape2d` and a `Poly2d`, `Shape2d`'s second example's `Hitbox`, beside the same pairs
+  by their own types: their ids end in `/Hitbox`, or in neither. `enums3d` has `Shape3d`'s
+  `Hitbox`, with a level's boxes and ramps in it, and a character against it by its own type: an
+  upright capsule against a box and a ramp, and a ball against a ramp, whose own types' times
+  `segments3d` and `polyhedra3d` have.
 - `polyhedra3d` times a polyhedron, `Poly3d`, against what moves against a level's ramps and
   rocks: a point, a ball, a box and an upright capsule, and another of its kind. It has no
   formula: a game's would be the separating axis test, which auburn takes for a point and a box

@@ -2,6 +2,7 @@
 //! holds them in 3D.
 
 use auburn3d::prelude::*;
+use auburn3d::shape::Primitive;
 
 #[test]
 fn shape3d_ball_box_toi() {
@@ -97,11 +98,11 @@ macro_rules! answers {
     }};
 }
 
-/// That `a` and `b`, held in `Shape3d`s as `held_a` and `held_b`, answer as they do with their
-/// own types, either or both held.
-fn answers_as_own_types<A: Shape, B: Shape, T: Transformation3d>(
-    (a, held_a): (&A, Shape3d),
-    (b, held_b): (&B, Shape3d),
+/// That `a` and `b`, held in an enum, as `Shape3d`, as `held_a` and `held_b`, answer as they do
+/// with their own types, either or both held.
+fn answers_as_own_types<A: Shape, B: Shape, H: Shape, T: Transformation3d>(
+    (a, held_a): (&A, H),
+    (b, held_b): (&B, H),
     (at_a, at_b): (&T, &T),
     vel: Vec3,
 ) {
@@ -228,6 +229,95 @@ fn shape3d_every_pair_answers_as_its_own_types() {
             4 - 2,
             4 - 3,
             4 - 4
+        );
+    }
+}
+
+/// A game's enum of a `Shape3d` and a polyhedron, as `Shape3d`'s second example is.
+#[derive(Clone)]
+enum Hitbox {
+    Shape(Shape3d),
+    Poly(Poly3d),
+}
+
+impl Shape for Hitbox {
+    fn support(&self, dir: Vec3) -> Vec3 {
+        match self {
+            Hitbox::Shape(shape) => shape.support(dir),
+            Hitbox::Poly(poly) => poly.support(dir),
+        }
+    }
+
+    fn primitive(&self) -> Primitive<'_> {
+        match self {
+            Hitbox::Shape(shape) => shape.primitive(),
+            Hitbox::Poly(poly) => poly.primitive(),
+        }
+    }
+}
+
+/// A polyhedron held in a game's own enum answers each query as its own type does, to the bit,
+/// against each built-in shape and itself, either or both held, as a character's against a level
+/// of boxes and ramps: a small one, which takes the separating axis test, and two of 12 vertices,
+/// which go through the support functions.
+#[test]
+fn a_polyhedron_in_a_games_enum_answers_as_its_own_type() {
+    let mut rng = Rng(13);
+    for case in 0..200 {
+        let point = Point;
+        let ball = Ball::new(rng.range(0.5, 1.5));
+        let box3d = Box3d::new(rng.vec3(0.5, 1.5));
+        let half = Vec3::Y * rng.range(0.5, 1.5);
+        let segment = Segment::new(-half, half);
+        let capsule = Capsule::new(-half, half, rng.range(0.2, 0.8));
+        let vertices = if case % 2 == 0 { 6 } else { 12 };
+        let poly = Poly3d::new(
+            (0..vertices)
+                .map(|_| rng.vec3(-1.0, 1.0).normalize_or(Vec3::X) * rng.range(1.0, 1.2))
+                .collect::<Vec<_>>(),
+        );
+        let shapes = (
+            (&point, Hitbox::Shape(Shape3d::Point(point))),
+            (&ball, Hitbox::Shape(Shape3d::Ball(ball))),
+            (&box3d, Hitbox::Shape(Shape3d::Box3d(box3d))),
+            (&segment, Hitbox::Shape(Shape3d::Segment(segment))),
+            (&capsule, Hitbox::Shape(Shape3d::Capsule(capsule))),
+            (&poly, Hitbox::Poly(poly.clone())),
+        );
+        let (pos_a, pos_b) = (rng.vec3(-2.0, 2.0), rng.vec3(-2.0, 2.0));
+        let turned = |pos, rng: &mut Rng| {
+            let axis = rng.vec3(-1.0, 1.0).normalize_or(Vec3::Z);
+            Transform3d::from_rotation(Quat::from_axis_angle(axis, rng.range(0.0, 6.3)))
+                .with_translation(pos)
+        };
+        let (turned_a, turned_b) = (turned(pos_a, &mut rng), turned(pos_b, &mut rng));
+        // At rest, now and then.
+        let vel = if case % 10 == 0 {
+            Vec3::ZERO
+        } else {
+            rng.vec3(-8.0, 8.0)
+        };
+        macro_rules! each_pair {
+            ($($a:tt-$b:tt),*) => {
+                $(
+                    let (a, b) = (shapes.$a.clone(), shapes.$b.clone());
+                    answers_as_own_types(a.clone(), b.clone(), (&pos_a, &pos_b), vel);
+                    answers_as_own_types(a, b, (&turned_a, &turned_b), vel);
+                )*
+            };
+        }
+        each_pair!(
+            0 - 5,
+            1 - 5,
+            2 - 5,
+            3 - 5,
+            4 - 5,
+            5 - 0,
+            5 - 1,
+            5 - 2,
+            5 - 3,
+            5 - 4,
+            5 - 5
         );
     }
 }
