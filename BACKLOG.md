@@ -2,9 +2,9 @@
 
 ## Now
 
-1. Two 3D capsules, or one and a segment, that overlap lying along each other within 1e-3 rad:
-   `penetrates`, and a cast at the start, give a way out up to 3.4 too long on 3% of them, and
-   `collides` can say yes 0.5 apart, as `segments_way_out` goes along their cross product, a rounding.
+1. Two 3D capsules, or one and a segment, that lie along each other within 1e-6 rad: `collides` has
+   1.7% of them touching up to 1.5 apart, and `penetrates`, and a cast at the start, part 3% by ways
+   up to 3.4 too long, as `segments_way_out` goes along their cross product, a rounding.
 
 ## Later
 
