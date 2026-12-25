@@ -198,14 +198,16 @@ The pairs by their types (#82, #83, #84, #206):
 - `Shape` isn't dyn compatible, as no trait with a constant is: a game with shapes of several kinds
   makes an enum of them.
 
-The pairs held in an enum (#94, #115, #200, #204), as 2D's `by_type.rs` says:
+The pairs held in an enum (#94, #115, #200, #204), as each crate's `by_type.rs` says:
 
 - Each query hands two points, balls or boxes that an enum hands out by `primitive` to itself first,
   as colliders of their own types, and the other pairs of those shapes to a copy out of line, as
   `toi_others`, so that the basic pairs' loops don't hold every pair's code: `collides_others`
   inlined moved ten of them. Only 2D's casts take an upright box and segment inline before that.
-- In 2D, that copy hands each built-in shape to its own types' path, as by their forms, a segment's
-  pairs held in `Shape2d`s took up to 10 times as long. 3D's takes them by their forms still (Later).
+- That copy hands each built-in shape to its own types' path, as by their forms, a segment's pairs
+  held in `Shape2d`s took up to 10 times as long. 3D's calls a function of each pair's own, with the
+  colliders by value: with the pairs inlined into the copy, as 2D's are, their forms went through
+  memory, and a box's `penetrates` against a segment took 2.4 times as long.
 - Each built-in shape's type gives up one of `BOX` and `SEGMENT`, and a new one has to: one that kept
   both could be any shape by `by_type::can_be_any`, and `by_own_type!` would hand it to itself for
   ever. So a new hidden constant needn't join that test (fourteenth review).

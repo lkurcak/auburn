@@ -38,7 +38,8 @@
 //! which have none of the other pairs' code, and `toi` takes them by a path without its test for
 //! a capsule's pairs. Two of them that a [`Shape3d`](crate::shape::Shape3d) or a game's enum of
 //! shapes hands out, by [`Shape::primitive`], each cast hands to itself first, with colliders of
-//! their own types, by [`by_types!`].
+//! their own types, by [`by_types!`], and the other pairs of those shapes out of line, to a copy
+//! that hands each built-in shape on as its own type too, as [`toi_others`].
 
 use crate::algorithm::toi::{
     Cores, Radii, Sweep, exit_along, nearest_to_origin, out_along, overlaps_now,
@@ -47,7 +48,7 @@ use crate::algorithm::toi::{
 use crate::algorithm::{epa, gjk};
 use crate::cast::{CastHit, against, direction_and_speed, from_span, is_at_rest, unit};
 use crate::collider::Collider;
-use crate::interactions::by_type::by_types;
+use crate::interactions::by_type::{self, by_own_types, by_types};
 use crate::interactions::generic::{
     in_rounded_aabb, length_and_direction, outside_aabb, penetration,
 };
@@ -71,17 +72,18 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    by_types!(
-        S1,
-        S2,
-        |a, b| toi_and_exit_of_types(*a, *b, vel.x, vel.y, vel.z),
-        else toi_and_exit_others(*a, *b, vel.x, vel.y, vel.z)
-    );
+    by_types!(S1, S2, |a, b| toi_and_exit_of_types(
+        *a, *b, vel.x, vel.y, vel.z
+    ));
+    if const { by_type::either_can_be_any::<S1, S2>() } {
+        return toi_and_exit_others(*a, *b, vel.x, vel.y, vel.z);
+    }
     toi_and_exit_of_shapes(a, b, vel)
 }
 
-/// [`toi_and_exit`] of any pair but two points, balls or boxes that a shape's `primitive` gives,
-/// which [`toi_and_exit_of_types`] takes.
+/// [`toi_and_exit`] of shapes whose types say what they are, or of a pair with a shape of the
+/// game's own: all but the built-in shapes that a shape's `primitive` gives, which
+/// [`toi_and_exit_of_types`] takes.
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn toi_and_exit_of_shapes<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
@@ -176,17 +178,17 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    by_types!(
-        S1,
-        S2,
-        |a, b| toi_of_types(*a, *b, vel.x, vel.y, vel.z),
-        else toi_others(*a, *b, vel.x, vel.y, vel.z)
-    );
+    by_types!(S1, S2, |a, b| toi_of_types(
+        *a, *b, vel.x, vel.y, vel.z
+    ));
+    if const { by_type::either_can_be_any::<S1, S2>() } {
+        return toi_others(*a, *b, vel.x, vel.y, vel.z);
+    }
     toi_of_shapes(a, b, vel)
 }
 
-/// [`toi`] of any pair but two points, balls or boxes that a shape's `primitive` gives, which
-/// [`toi_of_types`] takes.
+/// [`toi`] of shapes whose types say what they are, or of a pair with a shape of the game's own:
+/// all but the built-in shapes that a shape's `primitive` gives, which [`toi_of_types`] takes.
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn toi_of_shapes<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
@@ -378,13 +380,14 @@ where
     None
 }
 
-/// [`toi`] of two points, balls or boxes that a game's enum of shapes hands out, with colliders of
-/// their own types, out of line, and with `vel` as three `f32`s, as [`toi_out_of_line`] takes it:
-/// see [`by_types!`].
+/// [`toi`] of two built-in shapes that a game's enum of shapes hands out, with colliders of their
+/// own types, out of line, and with `vel` as three `f32`s, as [`toi_out_of_line`] takes it: see
+/// [`by_types!`] and [`by_own_types!`].
 ///
-/// Inlined, as in 2D, the nine pairs' casts were one loop, which copied `vel` to the stack in two
-/// stores and read it back with loads across both: ball–ball `toi` at `Vec3` took 19.5 ns, where
-/// it took 14.8 through the forms, and takes 12.4, to its own types' 11.9.
+/// Inlined, as in 2D, the nine pairs' casts of points, balls and boxes were one loop, which copied
+/// `vel` to the stack in two stores and read it back with loads across both: ball–ball `toi` at
+/// `Vec3` took 19.5 ns, where it took 14.8 through the forms, and takes 12.4, to its own types'
+/// 11.9. Inlined into [`toi_others`], the other pairs' did as badly.
 #[inline(never)]
 fn toi_of_types<S1, S2, T1, T2>(
     a: Collider<'_, S1, T1>,
@@ -402,8 +405,9 @@ where
     toi(&a, &b, Vec3::new(x, y, z))
 }
 
-/// [`toi_of_shapes`], out of line, with `vel` as three `f32`s, for the pairs of shapes whose
-/// types don't say what they are, but two points, balls or boxes: see [`toi`].
+/// [`toi`] of a pair of which either shape can be any shape, out of line, with `vel` as three
+/// `f32`s, but two points, balls or boxes: each built-in shape by its own types' path, and any
+/// other shape by [`toi_of_shapes`]. See [`by_type`].
 #[inline(never)]
 fn toi_others<S1, S2, T1, T2>(
     a: Collider<'_, S1, T1>,
@@ -418,7 +422,9 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    toi_of_shapes(&a, &b, Vec3::new(x, y, z))
+    let (a, b) = (&a, &b);
+    by_own_types!(S1, S2, |a, b| toi_of_types(*a, *b, x, y, z));
+    toi_of_shapes(a, b, Vec3::new(x, y, z))
 }
 
 /// [`toi_and_exit`] as [`toi_of_types`] takes [`toi`].
@@ -439,8 +445,8 @@ where
     toi_and_exit(&a, &b, Vec3::new(x, y, z))
 }
 
-/// [`toi_and_exit_of_shapes`], out of line, with `vel` as three `f32`s, for the pairs of shapes
-/// whose types don't say what they are, but two points, balls or boxes: see [`toi_and_exit`].
+/// [`toi_and_exit`] of a pair of which either shape can be any shape, as [`toi_others`] takes
+/// [`toi`].
 #[inline(never)]
 fn toi_and_exit_others<S1, S2, T1, T2>(
     a: Collider<'_, S1, T1>,
@@ -455,7 +461,9 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    toi_and_exit_of_shapes(&a, &b, Vec3::new(x, y, z))
+    let (a, b) = (&a, &b);
+    by_own_types!(S1, S2, |a, b| toi_and_exit_of_types(*a, *b, x, y, z));
+    toi_and_exit_of_shapes(a, b, Vec3::new(x, y, z))
 }
 
 /// [`hit`] as [`toi_of_types`] takes [`toi`].
@@ -476,8 +484,7 @@ where
     hit(&a, &b, Vec3::new(x, y, z))
 }
 
-/// [`hit_of_shapes`], out of line, with `vel` as three `f32`s, for the pairs of shapes whose
-/// types don't say what they are, but two points, balls or boxes: see [`hit`].
+/// [`hit`] of a pair of which either shape can be any shape, as [`toi_others`] takes [`toi`].
 #[inline(never)]
 fn hit_others<S1, S2, T1, T2>(
     a: Collider<'_, S1, T1>,
@@ -492,7 +499,9 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    hit_of_shapes(&a, &b, Vec3::new(x, y, z))
+    let (a, b) = (&a, &b);
+    by_own_types!(S1, S2, |a, b| hit_of_types(*a, *b, x, y, z));
+    hit_of_shapes(a, b, Vec3::new(x, y, z))
 }
 
 /// When `a`, moving at `vel`, overlaps `b` (touching counts), for a pair that the matches on the
@@ -594,17 +603,17 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    by_types!(
-        S1,
-        S2,
-        |a, b| hit_of_types(*a, *b, vel.x, vel.y, vel.z),
-        else hit_others(*a, *b, vel.x, vel.y, vel.z)
-    );
+    by_types!(S1, S2, |a, b| hit_of_types(
+        *a, *b, vel.x, vel.y, vel.z
+    ));
+    if const { by_type::either_can_be_any::<S1, S2>() } {
+        return hit_others(*a, *b, vel.x, vel.y, vel.z);
+    }
     hit_of_shapes(a, b, vel)
 }
 
-/// [`hit`] of any pair but two points, balls or boxes that a shape's `primitive` gives, which
-/// [`hit_of_types`] takes.
+/// [`hit`] of shapes whose types say what they are, or of a pair with a shape of the game's own:
+/// all but the built-in shapes that a shape's `primitive` gives, which [`hit_of_types`] takes.
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn hit_of_shapes<S1, S2, T1, T2>(
     a: &Collider<'_, S1, T1>,
