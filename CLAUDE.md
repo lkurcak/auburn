@@ -338,6 +338,10 @@ Its queries (#121, #123, #134, #159, #168):
   shapes' size, and only on the side that faces the way that face does. By the tolerance, 1e-5 of
   it, a sliver's slab let it past the sliver's edge, and by nothing, a wall whose side is two faces
   in one plane but for a rounding, as one rounded far from its middle, let a walker through.
+- A side against an edge nearly along it: `m`, their cross product, and where they are nearest both
+  come from the one's part across the other, taken once, so that its rounding is a move of an end by
+  as much. Taken each from the vectors themselves, they were roundings in two directions, over the
+  angle and its square. Edges within 8 roundings of parallel are the ends' and the corners'.
 
 ### Bounding boxes and moves
 
