@@ -4,7 +4,7 @@
 //! everywhere, so every platform sees the same cases.
 
 use crate::check::cases;
-use crate::truth::{Geometry, Polyhedron};
+use crate::truth::{Ellipsoid, Geometry, Polyhedron};
 use auburn3d::prelude::*;
 use bevy_math::{DQuat, DVec3};
 use std::cell::RefCell;
@@ -90,6 +90,8 @@ pub enum Scale {
     Positive,
     /// Positive or negative.
     Mirrored,
+    /// Positive or negative, and of its own along each axis, where the transformation has one for each.
+    Uneven,
 }
 
 /// The kind of scene a check samples.
@@ -140,6 +142,16 @@ impl Config {
         scale: Scale::Mirrored,
         ..Self::BASE
     };
+    /// Rotation, and a scale of either sign for each axis.
+    #[cfg_attr(
+        not(feature = "bevy"),
+        expect(dead_code, reason = "only bevy's has a scale for each axis")
+    )]
+    pub const UNEVEN: Self = Self {
+        name: "uneven",
+        scale: Scale::Uneven,
+        ..Self::BASE
+    };
     /// Everything 10⁴ times smaller.
     pub const TINY: Self = Self::BASE.scaled("tiny", 1e-4);
     /// Everything 10⁴ times larger.
@@ -162,6 +174,15 @@ impl Config {
         }
     }
 
+    /// How many cases a check draws of it: `base`, by [`cases`], or a quarter of them where the scales
+    /// are uneven, as the search for how deep two stretched shapes are takes most of the suite's time.
+    pub fn cases(&self, base: usize) -> usize {
+        match self.scale {
+            Scale::Uneven => cases(base) / 4,
+            _ => cases(base),
+        }
+    }
+
     /// Cases whose true depth is within this distance of zero are too close to call: the
     /// library may answer either way. It also bounds the error allowed in vectors and times.
     pub fn tolerance(&self) -> f64 {
@@ -180,8 +201,17 @@ impl Config {
             _ => rng.range(0.3, 3.0),
         };
         match self.scale {
-            Scale::Mirrored if rng.chance(0.5) => -magnitude,
+            Scale::Mirrored | Scale::Uneven if rng.chance(0.5) => -magnitude,
             _ => magnitude,
+        }
+    }
+
+    /// The scale along each axis: the same for all three, unless the config's is uneven.
+    #[cfg(feature = "bevy")]
+    fn scales(&self, rng: &mut Rng) -> Vec3 {
+        match self.scale {
+            Scale::Uneven => Vec3::new(self.scale(rng), self.scale(rng), self.scale(rng)),
+            _ => Vec3::splat(self.scale(rng)),
         }
     }
 
@@ -219,9 +249,9 @@ pub trait Place: Transformation3d + Clone + Debug + 'static {
     fn axes(&self) -> [DVec3; 3] {
         [DVec3::X, DVec3::Y, DVec3::Z]
     }
-    /// The factor by which the transformation scales lengths.
-    fn length_scale(&self) -> f64 {
-        1.0
+    /// The factors by which the transformation scales lengths along the local axes.
+    fn length_scales(&self) -> DVec3 {
+        DVec3::ONE
     }
     /// Where the local point `p` ends up, computed in f64 from the fields, mirrored by a
     /// negative scale.
@@ -255,8 +285,8 @@ impl Place for ScaleTranslate3d {
     fn origin(&self) -> DVec3 {
         wide(self.translation)
     }
-    fn length_scale(&self) -> f64 {
-        f64::from(self.scale.abs())
+    fn length_scales(&self) -> DVec3 {
+        DVec3::splat(f64::from(self.scale.abs()))
     }
     fn world(&self, p: Vec3) -> DVec3 {
         self.origin() + wide(p) * f64::from(self.scale)
@@ -297,8 +327,8 @@ impl Place for Transform3d {
     fn axes(&self) -> [DVec3; 3] {
         columns(self.rotation)
     }
-    fn length_scale(&self) -> f64 {
-        f64::from(self.scale.abs())
+    fn length_scales(&self) -> DVec3 {
+        DVec3::splat(f64::from(self.scale.abs()))
     }
     fn world(&self, p: Vec3) -> DVec3 {
         let [x, y, z] = self.axes();
@@ -316,11 +346,11 @@ impl Place for bevy::prelude::Transform {
     fn sample(rng: &mut Rng, cfg: &Config) -> Self {
         let translation = cfg.position(rng);
         let rotation = cfg.rotation(rng);
-        let scale = cfg.scale(rng);
+        let scale = cfg.scales(rng);
         bevy::prelude::Transform {
             translation,
             rotation,
-            scale: Vec3::splat(scale),
+            scale,
         }
     }
     fn origin(&self) -> DVec3 {
@@ -329,8 +359,8 @@ impl Place for bevy::prelude::Transform {
     fn axes(&self) -> [DVec3; 3] {
         columns(self.rotation)
     }
-    fn length_scale(&self) -> f64 {
-        f64::from(self.scale.x.abs())
+    fn length_scales(&self) -> DVec3 {
+        wide(self.scale.abs())
     }
     fn world(&self, p: Vec3) -> DVec3 {
         let [x, y, z] = self.axes();
@@ -368,11 +398,27 @@ impl Sample for Ball {
         Ball::new(rng.range(cfg.min_size, cfg.max_size))
     }
     fn geometry(&self, place: &impl Place) -> Geometry {
-        Geometry::Sphere {
-            center: place.origin(),
-            radius: f64::from(self.radius) * place.length_scale(),
+        let (center, scales) = (place.origin(), place.length_scales());
+        match stretched(self.radius, place) {
+            Some(round) => Geometry::Stretched {
+                a: center,
+                b: center,
+                round,
+            },
+            None => Geometry::Sphere {
+                center,
+                radius: f64::from(self.radius) * scales.x,
+            },
         }
     }
+}
+
+/// What a ball of `radius` becomes about its center where `place` scales it unevenly: `None` where it
+/// stays a ball.
+fn stretched(radius: f32, place: &impl Place) -> Option<Ellipsoid> {
+    let half = place.length_scales() * f64::from(radius);
+    let [x, y, z] = place.axes();
+    (half != DVec3::splat(half.x)).then(|| Ellipsoid::new([x * half.x, y * half.y, z * half.z]))
 }
 
 impl Sample for Box3d {
@@ -381,8 +427,7 @@ impl Sample for Box3d {
         Box3d::new(rng.vec3(cfg.min_size, cfg.max_size))
     }
     fn geometry(&self, place: &impl Place) -> Geometry {
-        let s = place.length_scale();
-        let h = wide(self.half_size) * s;
+        let h = wide(self.half_size) * place.length_scales();
         Geometry::Box {
             center: place.origin(),
             axes: place.axes(),
@@ -425,10 +470,14 @@ impl Sample for Capsule {
         Capsule::new(a, b, rng.range(cfg.min_size, cfg.max_size))
     }
     fn geometry(&self, place: &impl Place) -> Geometry {
-        Geometry::Capsule {
-            a: place.world(self.a),
-            b: place.world(self.b),
-            radius: f64::from(self.radius) * place.length_scale(),
+        let (a, b) = (place.world(self.a), place.world(self.b));
+        match stretched(self.radius, place) {
+            Some(round) => Geometry::Stretched { a, b, round },
+            None => Geometry::Capsule {
+                a,
+                b,
+                radius: f64::from(self.radius) * place.length_scales().x,
+            },
         }
     }
 }

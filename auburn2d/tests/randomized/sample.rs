@@ -3,7 +3,8 @@
 //! The generators use only `+`, `-`, `*`, `/` and `sqrt`, which IEEE 754 rounds the same way
 //! everywhere, so every platform sees the same cases.
 
-use crate::truth::Geometry;
+use crate::check::cases;
+use crate::truth::{Ellipse, Geometry};
 use auburn2d::prelude::*;
 use bevy_math::DVec2;
 use std::cmp::Ordering;
@@ -72,6 +73,8 @@ pub enum Scale {
     Positive,
     /// Positive or negative.
     Mirrored,
+    /// Positive or negative, and of its own along each axis, where the transformation has one for each.
+    Uneven,
 }
 
 /// The kind of scene a check samples.
@@ -122,6 +125,16 @@ impl Config {
         scale: Scale::Mirrored,
         ..Self::BASE
     };
+    /// Rotation, and a scale of either sign for each axis.
+    #[cfg_attr(
+        not(feature = "bevy"),
+        expect(dead_code, reason = "only bevy's has a scale for each axis")
+    )]
+    pub const UNEVEN: Self = Self {
+        name: "uneven",
+        scale: Scale::Uneven,
+        ..Self::BASE
+    };
     /// Everything 10⁴ times smaller.
     pub const TINY: Self = Self::BASE.scaled("tiny", 1e-4);
     /// Everything 10⁴ times larger.
@@ -144,6 +157,15 @@ impl Config {
         }
     }
 
+    /// How many cases a check draws of it: `base`, by [`cases`], or a quarter of them where the scales
+    /// are uneven, as the search for how deep two stretched shapes are takes most of the suite's time.
+    pub fn cases(&self, base: usize) -> usize {
+        match self.scale {
+            Scale::Uneven => cases(base) / 4,
+            _ => cases(base),
+        }
+    }
+
     /// Cases whose true depth is within this distance of zero are too close to call: the
     /// library may answer either way. It also bounds the error allowed in vectors and times.
     pub fn tolerance(&self) -> f64 {
@@ -162,7 +184,7 @@ impl Config {
             _ => rng.range(0.3, 3.0),
         };
         match self.scale {
-            Scale::Mirrored if rng.chance(0.5) => -magnitude,
+            Scale::Mirrored | Scale::Uneven if rng.chance(0.5) => -magnitude,
             _ => magnitude,
         }
     }
@@ -192,8 +214,12 @@ pub trait Place: Transformation2d + Clone + Debug + 'static {
     fn sample(rng: &mut Rng, cfg: &Config) -> Self;
     /// Where the local point `p` ends up, computed in f64 from the fields.
     fn world(&self, p: Vec2) -> DVec2;
-    /// The factor by which the transformation scales lengths.
-    fn length_scale(&self) -> f64;
+    /// Where the local axes point, as unit vectors, but for a mirror, which a ball and a box don't show.
+    fn axes(&self) -> [DVec2; 2] {
+        [DVec2::X, DVec2::Y]
+    }
+    /// The factors by which the transformation scales lengths along the local axes.
+    fn length_scales(&self) -> DVec2;
     /// The same, but that it puts the local origin at `translation`.
     fn translated_to(&self, translation: Vec2) -> Self;
 }
@@ -206,8 +232,8 @@ impl Place for Vec2 {
     fn world(&self, p: Vec2) -> DVec2 {
         wide(p) + wide(*self)
     }
-    fn length_scale(&self) -> f64 {
-        1.0
+    fn length_scales(&self) -> DVec2 {
+        DVec2::ONE
     }
     fn translated_to(&self, translation: Vec2) -> Self {
         translation
@@ -223,8 +249,8 @@ impl Place for ScaleTranslate2d {
     fn world(&self, p: Vec2) -> DVec2 {
         wide(p) * f64::from(self.scale) + wide(self.translation)
     }
-    fn length_scale(&self) -> f64 {
-        f64::from(self.scale.abs())
+    fn length_scales(&self) -> DVec2 {
+        DVec2::splat(f64::from(self.scale.abs()))
     }
     fn translated_to(&self, translation: Vec2) -> Self {
         self.with_translation(translation)
@@ -257,8 +283,8 @@ impl Place for Transform2d {
         let p = wide(p) * f64::from(self.scale);
         rotate((f64::from(c), f64::from(s)), p) + wide(self.translation)
     }
-    fn length_scale(&self) -> f64 {
-        f64::from(self.scale.abs())
+    fn length_scales(&self) -> DVec2 {
+        DVec2::splat(f64::from(self.scale.abs()))
     }
     fn translated_to(&self, translation: Vec2) -> Self {
         self.with_translation(translation)
@@ -269,7 +295,7 @@ impl Place for Transform2d {
 impl Place for bevy::prelude::Transform {
     const NAME: &'static str = "bevy Transform";
     /// Mirrored, it flips x and y independently, so it can mirror one axis, which
-    /// `Transform2d` can't. The z translation and z scale are random, and shouldn't matter.
+    /// `Transform2d` can't, and uneven, it scales them independently too. The z translation and z scale are random, and shouldn't matter.
     fn sample(rng: &mut Rng, cfg: &Config) -> Self {
         let pos = cfg.position(rng);
         // As a quaternion about z, by its half angle, with no trigonometry.
@@ -277,6 +303,7 @@ impl Place for bevy::prelude::Transform {
         let rotation = bevy::prelude::Transform::from(turn).rotation;
         let x = cfg.scale(rng);
         let y = match cfg.scale {
+            Scale::Uneven => cfg.scale(rng),
             Scale::Mirrored if rng.chance(0.5) => -x,
             _ => x,
         };
@@ -294,8 +321,13 @@ impl Place for bevy::prelude::Transform {
         let cos_sin = ((w * w - z * z) / norm, 2.0 * w * z / norm);
         rotate(cos_sin, p) + wide(self.translation.truncate())
     }
-    fn length_scale(&self) -> f64 {
-        f64::from(self.scale.x.abs())
+    fn axes(&self) -> [DVec2; 2] {
+        let (w, z) = (f64::from(self.rotation.w), f64::from(self.rotation.z));
+        let along = DVec2::new(w * w - z * z, 2.0 * w * z).normalize();
+        [along, along.perp()]
+    }
+    fn length_scales(&self) -> DVec2 {
+        wide(self.scale.truncate()).abs()
     }
     fn translated_to(&self, translation: Vec2) -> Self {
         self.with_translation(translation.extend(self.translation.z))
@@ -315,10 +347,7 @@ impl Sample for Point {
         Point
     }
     fn geometry(&self, place: &impl Place) -> Geometry {
-        Geometry {
-            points: vec![place.world(Vec2::ZERO)],
-            radius: 0.0,
-        }
+        Geometry::new(vec![place.world(Vec2::ZERO)], 0.0)
     }
 }
 
@@ -328,10 +357,22 @@ impl Sample for Ball {
         Ball::new(rng.range(cfg.min_size, cfg.max_size))
     }
     fn geometry(&self, place: &impl Place) -> Geometry {
-        Geometry {
-            points: vec![place.world(Vec2::ZERO)],
-            radius: f64::from(self.radius) * place.length_scale(),
-        }
+        rounded(vec![place.world(Vec2::ZERO)], self.radius, place)
+    }
+}
+
+/// The hull of `points`, already where `place` puts them, inflated by what it makes of a ball of
+/// `radius`: an ellipse, where it scales one axis by more than the other.
+fn rounded(points: Vec<DVec2>, radius: f32, place: &impl Place) -> Geometry {
+    let half = place.length_scales() * f64::from(radius);
+    if half.x == half.y {
+        return Geometry::new(points, half.x);
+    }
+    let [x, y] = place.axes();
+    Geometry {
+        points,
+        radius: 0.0,
+        ellipse: Some(Ellipse::new([x * half.x, y * half.y])),
     }
 }
 
@@ -343,13 +384,8 @@ impl Sample for Box2d {
     fn geometry(&self, place: &impl Place) -> Geometry {
         let h = self.half_size;
         let corners = [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)];
-        Geometry {
-            points: corners
-                .iter()
-                .map(|&(x, y)| place.world(Vec2::new(x * h.x, y * h.y)))
-                .collect(),
-            radius: 0.0,
-        }
+        let world = |&(x, y): &(f32, f32)| place.world(Vec2::new(x * h.x, y * h.y));
+        Geometry::new(corners.iter().map(world).collect(), 0.0)
     }
 }
 
@@ -390,10 +426,7 @@ impl Sample for Poly2d {
         Poly2d::new(points)
     }
     fn geometry(&self, place: &impl Place) -> Geometry {
-        Geometry {
-            points: self.points.iter().map(|&p| place.world(p)).collect(),
-            radius: 0.0,
-        }
+        Geometry::new(self.points.iter().map(|&p| place.world(p)).collect(), 0.0)
     }
 }
 
@@ -412,10 +445,7 @@ impl Sample for Segment {
         Segment::new(middle - half, middle + half)
     }
     fn geometry(&self, place: &impl Place) -> Geometry {
-        Geometry {
-            points: vec![place.world(self.a), place.world(self.b)],
-            radius: 0.0,
-        }
+        Geometry::new(vec![place.world(self.a), place.world(self.b)], 0.0)
     }
 }
 
@@ -428,10 +458,8 @@ impl Sample for Capsule {
         Capsule::new(a, b, rng.range(cfg.min_size, cfg.max_size))
     }
     fn geometry(&self, place: &impl Place) -> Geometry {
-        Geometry {
-            points: vec![place.world(self.a), place.world(self.b)],
-            radius: f64::from(self.radius) * place.length_scale(),
-        }
+        let ends = vec![place.world(self.a), place.world(self.b)];
+        rounded(ends, self.radius, place)
     }
 }
 

@@ -19,7 +19,7 @@ mod sample;
 mod truth;
 
 use auburn2d::prelude::*;
-use check::{Kind, Report, Slack, cases};
+use check::{Kind, Report, Slack};
 use sample::{Config, Hitbox, Pill, Round};
 
 const STATIC_CASES: usize = 1000;
@@ -37,7 +37,7 @@ macro_rules! static_test {
             let mut report = Report::default();
             $(
                 let pair = check::overlaps::<$A, $B, $T>();
-                report.push(check::$check(&pair, &$cfg, cases(STATIC_CASES)));
+                report.push(check::$check(&pair, &$cfg, $cfg.cases(STATIC_CASES)));
             )*
             report.finish();
         }
@@ -55,7 +55,7 @@ macro_rules! cast_test {
             let mut report = Report::default();
             $(
                 let pair = check::casts::<$A, $B, $TA, $TB>();
-                report.push(check::cast(&pair, &$cfg, cases(CAST_CASES), Kind::$kind));
+                report.push(check::cast(&pair, &$cfg, $cfg.cases(CAST_CASES), Kind::$kind));
             )*
             report.finish();
         }
@@ -67,7 +67,7 @@ macro_rules! cast_test {
             let mut report = Report::default();
             $(
                 let pair = check::casts::<$A, $B, $TA, $TB>();
-                report.push(check::cast_at_rest(&pair, &$cfg, cases(CAST_CASES), Kind::$kind));
+                report.push(check::cast_at_rest(&pair, &$cfg, $cfg.cases(CAST_CASES), Kind::$kind));
             )*
             report.finish();
         }
@@ -125,6 +125,10 @@ macro_rules! cast_tests {
         every_pair!(cast_test!(
             #[cfg(feature = "bevy")]
             bevy_transform_mirrored: $kind @ bevy::prelude::Transform, Config::MIRRORED,
+        ));
+        every_pair!(cast_test!(
+            #[cfg(feature = "bevy")]
+            bevy_transform_uneven: $kind @ bevy::prelude::Transform, Config::UNEVEN,
         ));
         every_pair!(cast_test!(vec2_and_transform2d: $kind @ (Vec2, Transform2d), Config::BASE,));
         every_pair!(cast_test!(
@@ -333,6 +337,17 @@ mod collides {
             Segment-Capsule, Segment-Shape2d, Capsule-Capsule, Capsule-Shape2d, Shape2d-Shape2d
         ]
     );
+    static_test!(
+        #[cfg(feature = "bevy")]
+        bevy_transform_uneven: collides @ bevy::prelude::Transform, Config::UNEVEN,
+        [
+            Point-Point, Point-Ball, Point-Box2d, Point-Poly2d, Point-Segment, Point-Capsule,
+            Point-Shape2d, Ball-Ball, Ball-Box2d, Ball-Poly2d, Ball-Segment, Ball-Capsule,
+            Ball-Shape2d, Box2d-Box2d, Box2d-Poly2d, Box2d-Segment, Box2d-Capsule, Box2d-Shape2d,
+            Poly2d-Poly2d, Poly2d-Segment, Poly2d-Capsule, Poly2d-Shape2d, Segment-Segment,
+            Segment-Capsule, Segment-Shape2d, Capsule-Capsule, Capsule-Shape2d, Shape2d-Shape2d
+        ]
+    );
 }
 
 mod penetrates {
@@ -443,6 +458,17 @@ mod penetrates {
             Segment-Shape2d, Capsule-Capsule, Capsule-Shape2d, Shape2d-Shape2d
         ]
     );
+    static_test!(
+        #[cfg(feature = "bevy")]
+        bevy_transform_uneven: penetrates @ bevy::prelude::Transform, Config::UNEVEN,
+        [
+            Point-Ball, Point-Box2d, Point-Poly2d, Point-Capsule, Point-Shape2d, Ball-Ball,
+            Ball-Box2d, Ball-Poly2d, Ball-Segment, Ball-Capsule, Ball-Shape2d, Box2d-Box2d,
+            Box2d-Poly2d, Box2d-Segment, Box2d-Capsule, Box2d-Shape2d, Poly2d-Poly2d,
+            Poly2d-Segment, Poly2d-Capsule, Poly2d-Shape2d, Segment-Segment, Segment-Capsule,
+            Segment-Shape2d, Capsule-Capsule, Capsule-Shape2d, Shape2d-Shape2d
+        ]
+    );
 }
 
 mod toi {
@@ -479,7 +505,7 @@ macro_rules! far_test {
             let mut report = Report::default();
             $(
                 let pair = check::casts::<$A, $B, $T, $T>();
-                report.push(check::far(&pair, &$cfg, cases(FAR_CASES), $slack));
+                report.push(check::far(&pair, &$cfg, $cfg.cases(FAR_CASES), $slack));
             )*
             report.finish();
         }
@@ -511,6 +537,10 @@ mod far {
     far_pairs!(far_test!(transform2d @ Transform2d, Config::BASE, Slack::EXACT,));
     own_pairs!(far_test!(own_vec2 @ Vec2, Config::BASE, Slack::EXACT,));
     own_pairs!(far_test!(own_transform2d @ Transform2d, Config::BASE, Slack::EXACT,));
+    far_pairs!(far_test!(
+        #[cfg(feature = "bevy")]
+        bevy_transform_uneven @ bevy::prelude::Transform, Config::UNEVEN, Slack::EXACT,
+    ));
     held_pairs!(far_test!(held_vec2 @ Vec2, Config::BASE, Slack::EXACT,));
     held_pairs!(far_test!(held_transform2d @ Transform2d, Config::BASE, Slack::EXACT,));
 }
@@ -525,7 +555,7 @@ macro_rules! deep_test {
             let mut report = Report::default();
             $(
                 let pair = check::casts::<$A, $B, $T, $T>();
-                report.push(check::deep(&pair, &$cfg, cases(DEEP_CASES)));
+                report.push(check::deep(&pair, &$cfg, $cfg.cases(DEEP_CASES)));
             )*
             report.finish();
         }
@@ -539,6 +569,16 @@ mod deep {
     own_pairs!(deep_test!(own_transform2d_tiny @ Transform2d, Config::TINY,));
     own_pairs!(deep_test!(own_transform2d_huge @ Transform2d, Config::HUGE,));
     own_pairs!(deep_test!(own_transform2d_far @ Transform2d, Config::FAR,));
+    // A ball and a capsule are curved as a game's own shapes are where they are stretched.
+    deep_test!(
+        #[cfg(feature = "bevy")]
+        bevy_transform_uneven @ bevy::prelude::Transform, Config::UNEVEN,
+        [
+            Ball-Point, Ball-Ball, Ball-Box2d, Ball-Segment, Ball-Capsule, Ball-Poly2d,
+            Capsule-Point, Capsule-Ball, Capsule-Box2d, Capsule-Segment, Capsule-Capsule,
+            Capsule-Poly2d
+        ]
+    );
 }
 
 /// `bounding_box_test!(name @ T, config)` checks the bounding box of every shape the checks
@@ -549,7 +589,7 @@ macro_rules! bounding_box_test {
         #[test]
         fn $name() {
             let mut report = Report::default();
-            let n = cases(STATIC_CASES);
+            let n = $cfg.cases(STATIC_CASES);
             report.push(check::bounding_box::<Point, $T>(&$cfg, n));
             report.push(check::bounding_box::<Ball, $T>(&$cfg, n));
             report.push(check::bounding_box::<Box2d, $T>(&$cfg, n));
@@ -584,5 +624,9 @@ mod bounding_box {
     bounding_box_test!(
         #[cfg(feature = "bevy")]
         bevy_transform_mirrored @ bevy::prelude::Transform, Config::MIRRORED
+    );
+    bounding_box_test!(
+        #[cfg(feature = "bevy")]
+        bevy_transform_uneven @ bevy::prelude::Transform, Config::UNEVEN
     );
 }

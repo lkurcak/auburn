@@ -451,6 +451,14 @@ impl Within {
     }
 }
 
+/// How far, in radians, the way along which the library finds where a curve touches can be from the
+/// contact's normal, as its own `TILT` has it. The point is then that times the curve's radius along
+/// the curve from where the shapes touch: within the casts' tolerance on a ball, but not on one
+/// stretched until its flat side's radius is 60, as an uneven scale from 0.3 to 3 can, where it was up
+/// to 3.5e-3 off, past the tolerance for 1 cast in 120,000. The point is still on both shapes, to the
+/// tolerance.
+const TILT: f64 = 1e-4;
+
 /// Why `hit` doesn't touch the way it says, if it doesn't: its normal is a unit vector out of
 /// `b`, and once `a` has moved to where they touch, the line across it through `point` keeps
 /// them apart, and `point` is on both. Where they overlap at time 0, `a` moves out along the
@@ -474,7 +482,8 @@ fn contact_error(
         + if hit.time > 0.0 {
             wide(vel) * f64::from(hit.time)
         } else {
-            n * truth.depth(start).max(0.0)
+            // As deep as a search has a stretched shape, unless it goes out this way by less.
+            n * truth.depth(start).min(-truth.gap(n, start)).max(0.0)
         };
     let into = n.dot(wide(vel).normalize());
     if hit.time > 0.0 && into > within.graze {
@@ -482,15 +491,13 @@ fn contact_error(
     }
     let gap = truth.gap(n, shift);
     let p = wide(hit.point);
-    let moved = Geometry {
-        points: a.points.iter().map(|&q| q + shift).collect(),
-        radius: a.radius,
-    };
+    let moved = a.shifted(shift);
     let (in_a, in_b) = (depth_of(p, &moved), depth_of(p, b));
     // Where a point or a ball touches, only one point will do.
     let off = contact(&moved, b).map_or(0.0, |q| (p - q).length());
-    let outside = (-in_a).max(-in_b).max(off);
-    (gap < -within.cut || outside > within.off).then(|| {
+    let outside = (-in_a).max(-in_b);
+    let along = within.off + TILT * a.flattest().max(b.flattest());
+    (gap < -within.cut || outside > within.off || off > along).then(|| {
         format!(
             "the line across the normal cuts {:.3e} into them, the point is {:.3e} outside a \
              and {:.3e} outside b, and {off:.3e} from where they touch",
@@ -657,6 +664,9 @@ impl Slack {
 /// or a quarter turn from it.
 fn by_formula(shapes: [Primitive<'_>; 2], a: &Geometry, b: &Geometry) -> bool {
     use Primitive::{Ball, Capsule, Other, Point, Poly2d};
+    if a.ellipse.is_some() || b.ellipse.is_some() {
+        return false;
+    }
     match shapes.into() {
         (Poly2d(_) | Other, _) | (_, Poly2d(_) | Other) => false,
         (Point | Ball(_), _) | (_, Point | Ball(_)) => a.radius + b.radius > 0.0,
@@ -734,12 +744,12 @@ pub fn far(pair: &Pair<dyn Casts>, cfg: &Config, n: usize, slack: Slack) -> Outc
             let start = s.origin() - middle;
             // When `a`'s middle passes `b`'s, and how deep it is in `b` then.
             let passes = -start.dot(v) / v.length_squared();
-            if truth.depth(start + v * passes) <= 2.0 * allowed {
+            if truth.depth_or_bound(start + v * passes, 2.0 * allowed) <= 2.0 * allowed {
                 continue;
             }
             cases += 1;
             let (got, hit) = (s.toi_and_exit(vel), s.cast(vel));
-            let depth = |t: f32| truth.depth(start + v * f64::from(t));
+            let depth = |t: f32| truth.depth_or_bound(start + v * f64::from(t), allowed);
             let depths = got.map(|(entry, exit)| (depth(entry), depth(exit)));
             let ok = got.is_some_and(|(entry, exit)| {
                 f64::from(entry) <= passes && passes <= f64::from(exit)
@@ -853,12 +863,15 @@ pub fn bounding_box<A: Sample, T: Place>(cfg: &Config, n: usize) -> Outcome {
     let tol = 16.0 * f64::from(f32::EPSILON) * f64::from(far);
     for _ in 0..n {
         let (shape, place) = (A::sample(&mut rng, cfg), T::sample(&mut rng, cfg));
-        let Geometry { points, radius } = shape.geometry(&place);
-        let first = points[0];
-        let (min, max) = points
-            .iter()
-            .fold((first, first), |(lo, hi), &p| (lo.min(p), hi.max(p)));
-        let (min, max) = (min - radius, max + radius);
+        let geometry = shape.geometry(&place);
+        let first = geometry.points[0];
+        let (min, max) =
+            (geometry.points.iter()).fold((first, first), |(lo, hi), &p| (lo.min(p), hi.max(p)));
+        let round = DVec2::new(
+            geometry.round_along(DVec2::X),
+            geometry.round_along(DVec2::Y),
+        );
+        let (min, max) = (min - round, max + round);
         let (lo, hi) = shape.at(&place).bounding_box();
         out.cases += 1;
         let off = (wide(lo) - min)

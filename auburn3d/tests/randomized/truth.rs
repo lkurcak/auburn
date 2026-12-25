@@ -12,6 +12,13 @@
 //! itself: the segment's from the box, by where along it that is least, or from the polyhedron's
 //! ends and edges.
 //!
+//! A ball or a capsule that an uneven scale stretches, an ellipsoid swept along a segment, has no
+//! closed form, but in the frame where it is round, a flat shape is still flat, and a rounded one is
+//! stretched instead: so whether two overlap is one of the above, or how far a segment is from an
+//! ellipsoid. How deep isn't, as lengths differ between the frames: it is the least that the set of the
+//! moves that put one onto the other reaches along any way, found by a search, each way's reach
+//! being exact ([`Truth::least_reach`]).
+//!
 //! A polyhedron's faces are found by brute force, once for each in its own frame.
 
 use bevy_math::{DVec2, DVec3};
@@ -36,8 +43,196 @@ pub enum Geometry {
         b: DVec3,
         radius: f64,
     },
+    /// The points of an ellipsoid put about each point of the segment from `a` to `b`: a capsule that
+    /// an uneven scale stretches, or a ball, whose `a` is its `b`.
+    Stretched {
+        a: DVec3,
+        b: DVec3,
+        round: Ellipsoid,
+    },
     /// A convex polyhedron: see [`Polyhedron`].
     Polyhedron(Polyhedron),
+}
+
+/// An ellipsoid about the origin: the unit ball, stretched.
+#[derive(Clone, Copy, Debug)]
+pub struct Ellipsoid {
+    /// Unit vectors along its axes, square on to each other.
+    axes: [DVec3; 3],
+    /// How far it reaches along each.
+    half: [f64; 3],
+}
+
+impl Ellipsoid {
+    /// The unit ball, by the linear map that takes x, y and z to `columns`. A turn of the ball before
+    /// the map changes nothing, so it is turned until they are square on to each other, by Jacobi's
+    /// rotations, two at a time.
+    pub fn new(mut columns: [DVec3; 3]) -> Self {
+        for (i, j) in [(0, 1), (0, 2), (1, 2)].into_iter().cycle().take(36) {
+            let (p, q) = (columns[i], columns[j]);
+            let dot = p.dot(q);
+            if dot != 0.0 {
+                let zeta = (q.length_squared() - p.length_squared()) / (2.0 * dot);
+                let tan = zeta.signum() / (zeta.abs() + (1.0 + zeta * zeta).sqrt());
+                let cos = 1.0 / (1.0 + tan * tan).sqrt();
+                (columns[i], columns[j]) = ((p - q * tan) * cos, (q + p * tan) * cos);
+            }
+        }
+        Self {
+            axes: columns.map(DVec3::normalize),
+            half: columns.map(DVec3::length),
+        }
+    }
+
+    /// Where `v` is in the frame where it is the unit ball.
+    fn unstretch(&self, v: DVec3) -> DVec3 {
+        DVec3::from(std::array::from_fn(|i| v.dot(self.axes[i]) / self.half[i]))
+    }
+
+    /// Where `v`, in the frame where it is the unit ball, is.
+    fn stretch(&self, v: DVec3) -> DVec3 {
+        let v = v.to_array();
+        (0..3).map(|i| self.axes[i] * (self.half[i] * v[i])).sum()
+    }
+
+    /// The least it reaches along any way.
+    fn least(&self) -> f64 {
+        DVec3::from(self.half).min_element()
+    }
+
+    /// The most it reaches along any way.
+    fn most(&self) -> f64 {
+        DVec3::from(self.half).max_element()
+    }
+
+    /// How far it reaches along the unit vector `n`.
+    pub fn reach_along(&self, n: DVec3) -> f64 {
+        DVec3::from(std::array::from_fn(|i| self.half[i] * self.axes[i].dot(n))).length()
+    }
+
+    /// Its point nearest to `x`: `x` itself if it is inside.
+    ///
+    /// The way from the nearest point to `x` goes along the normal there, by some `t` times the
+    /// gradient, which puts the point at `h² y / (h² + t)` along each axis, for `y` of `x` and a half
+    /// length `h`. It is on the surface at the one `t` above zero where the sum of the squares of
+    /// `h y / (h² + t)` is 1. That sum falls ever slower as `t` grows, so Newton's method goes up to
+    /// it from below, from where its largest term is 1.
+    fn nearest(&self, x: DVec3) -> DVec3 {
+        let (h, y) = (self.half, self.axes.map(|axis| x.dot(axis)));
+        let terms =
+            |t: f64| -> [f64; 3] { std::array::from_fn(|i| h[i] * y[i] / (h[i] * h[i] + t)) };
+        if terms(0.0).iter().map(|q| q * q).sum::<f64>() <= 1.0 {
+            return x;
+        }
+        let mut t = (0..3).fold(0.0, |t: f64, i| t.max(h[i] * y[i].abs() - h[i] * h[i]));
+        for _ in 0..50 {
+            let q = terms(t);
+            let over = q.iter().map(|q| q * q).sum::<f64>() - 1.0;
+            let slope: f64 = (0..3).map(|i| 2.0 * q[i] * q[i] / (h[i] * h[i] + t)).sum();
+            let next = t + over / slope;
+            if over <= 0.0 || next == t {
+                break;
+            }
+            t = next;
+        }
+        let q = terms(t);
+        (0..3).map(|i| self.axes[i] * (h[i] * q[i])).sum()
+    }
+
+    /// How far along the segment from `p` to `q`, from 0 to 1, it is nearest: its distance from a
+    /// point is convex along it, and grows as the way out of the nearest point to it goes along it.
+    fn nearest_along(&self, (p, q): (DVec3, DVec3)) -> f64 {
+        let e = q - p;
+        if e == DVec3::ZERO {
+            return 0.0;
+        }
+        let grows = |s: f64| {
+            let x = p + e * s;
+            (x - self.nearest(x)).dot(e)
+        };
+        let (mut lo, mut hi) = (0.0, 1.0);
+        if grows(lo) >= 0.0 {
+            return lo;
+        }
+        if grows(hi) <= 0.0 {
+            return hi;
+        }
+        for _ in 0..45 {
+            let mid = 0.5 * (lo + hi);
+            let slope = grows(mid);
+            if slope == 0.0 {
+                return mid;
+            }
+            if slope < 0.0 {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        0.5 * (lo + hi)
+    }
+
+    /// How far it is from the segment from `p` to `q`: 0 if they meet.
+    fn segment_distance(&self, (p, q): (DVec3, DVec3)) -> f64 {
+        let x = p + (q - p) * self.nearest_along((p, q));
+        (x - self.nearest(x)).length()
+    }
+
+    /// How far it, put about each point of the segment from `a` to `b`, is from the segment from `p`
+    /// to `q`: 0 if they meet. As far as it is, about the origin, from the parallelogram of the moves
+    /// from a point of the first segment to one of the second: from a side of it, or from inside it,
+    /// where the way there is square on to both segments.
+    fn swept_distance(&self, (a, b): (DVec3, DVec3), (p, q): (DVec3, DVec3)) -> f64 {
+        let corners = [p - a, q - a, q - b, p - b];
+        if a == b || p == q {
+            return self.segment_distance((corners[0], corners[2]));
+        }
+        let (e, f) = (corners[1] - corners[0], corners[3] - corners[0]);
+        let n = e.cross(f);
+        // Parallel segments' parallelogram is one of its sides.
+        if n.length() > 1e-9 * e.length() * f.length() {
+            let n = n.normalize();
+            let n = if n.dot(corners[0]) < 0.0 { -n } else { n };
+            let (plane, reach) = (n.dot(corners[0]), self.reach_along(n));
+            // The point of the ellipsoid furthest along the normal, across from the plane, or where the
+            // plane cuts it, the middle of the cut.
+            let furthest = (0..3)
+                .map(|i| self.axes[i] * (self.half[i] * self.half[i] * self.axes[i].dot(n)))
+                .sum::<DVec3>()
+                / reach;
+            let foot = if plane > reach {
+                furthest + n * (plane - reach)
+            } else {
+                furthest * (plane / reach)
+            };
+            let d = foot - corners[0];
+            let area = e.cross(f).dot(n);
+            let (s, t) = (d.cross(f).dot(n) / area, e.cross(d).dot(n) / area);
+            if (0.0..=1.0).contains(&s) && (0.0..=1.0).contains(&t) {
+                return (plane - reach).max(0.0);
+            }
+        }
+        (0..4)
+            .map(|i| self.segment_distance((corners[i], corners[(i + 1) % 4])))
+            .fold(f64::INFINITY, f64::min)
+    }
+}
+
+thread_local! {
+    /// The cube from -1 to 1 along each axis, its corners in the order of [`box_corners`].
+    static CUBE: Polyhedron = Polyhedron::new(box_corners(DVec3::ZERO, &DVec3::AXES, &[1.0; 3]));
+}
+
+/// The corners of a box.
+fn box_corners(center: DVec3, axes: &[DVec3; 3], half: &[f64; 3]) -> Vec<DVec3> {
+    (0..8)
+        .map(|i| {
+            (0..3).fold(center, |p, k| {
+                let sign = if i >> k & 1 == 0 { -1.0 } else { 1.0 };
+                p + axes[k] * (sign * half[k])
+            })
+        })
+        .collect()
 }
 
 /// A convex polyhedron, by its faces: each one the points in a plane that has all the others
@@ -334,14 +529,7 @@ impl Hull {
     fn of(shape: &Geometry) -> Option<Self> {
         match shape {
             Geometry::Box { center, axes, half } => Some(Self {
-                points: (0..8)
-                    .map(|i| {
-                        (0..3).fold(*center, |p, k| {
-                            let sign = if i >> k & 1 == 0 { -1.0 } else { 1.0 };
-                            p + axes[k] * (sign * half[k])
-                        })
-                    })
-                    .collect(),
+                points: box_corners(*center, axes, half),
                 faces: axes.to_vec(),
                 edges: axes.to_vec(),
             }),
@@ -350,11 +538,11 @@ impl Hull {
                 faces: poly.planes.iter().map(|&(normal, _)| normal).collect(),
                 edges: poly.edge_directions(),
             }),
-            // A segment, which has no faces.
-            Geometry::Capsule { a, b, .. } => Some(Self {
+            // A segment, which has no faces, and a point, which has no edges either.
+            Geometry::Capsule { a, b, .. } | Geometry::Stretched { a, b, .. } => Some(Self {
                 points: vec![*a, *b],
                 faces: Vec::new(),
-                edges: vec![(*b - *a).normalize()],
+                edges: (*b - *a).try_normalize().into_iter().collect(),
             }),
             Geometry::Sphere { .. } => None,
         }
@@ -414,6 +602,25 @@ pub struct Truth {
     /// Their separating axes, if one is a polyhedron and the other has flat faces or is a
     /// segment.
     axes: Vec<Axis>,
+    /// What finds how deep they are if either is stretched.
+    stretched: Option<Stretched>,
+}
+
+/// What [`Truth`] takes two shapes by where either is stretched.
+struct Stretched {
+    /// The frame where one of them is round, and the two in it, where neither of them is round as
+    /// they are.
+    frame: Option<(Ellipsoid, Box<Truth>)>,
+    /// The least that a length of 1 in the frame can be out of it.
+    least: f64,
+    /// The most that it can be.
+    most: f64,
+    /// The radius there of the one that is round.
+    radius: f64,
+    /// The unit normals of the faces of the two shapes' cores, and the cross products of their edges.
+    normals: Vec<DVec3>,
+    /// The directions of the edges.
+    edges: Vec<DVec3>,
 }
 
 /// What happens when the first shape moves along a line, over all of time.
@@ -430,7 +637,7 @@ impl Geometry {
     pub fn center(&self) -> DVec3 {
         match self {
             Geometry::Sphere { center, .. } | Geometry::Box { center, .. } => *center,
-            Geometry::Capsule { a, b, .. } => 0.5 * (*a + *b),
+            Geometry::Capsule { a, b, .. } | Geometry::Stretched { a, b, .. } => 0.5 * (*a + *b),
             Geometry::Polyhedron(poly) => {
                 poly.points.iter().sum::<DVec3>() / poly.points.len() as f64
             }
@@ -443,6 +650,7 @@ impl Geometry {
             Geometry::Sphere { radius, .. } => *radius,
             Geometry::Box { half, .. } => DVec3::from(*half).length(),
             Geometry::Capsule { a, b, radius } => 0.5 * (*b - *a).length() + radius,
+            Geometry::Stretched { a, b, round } => 0.5 * (*b - *a).length() + round.most(),
             Geometry::Polyhedron(poly) => (poly.points.iter())
                 .map(|p| (*p - self.center()).length())
                 .fold(0.0, f64::max),
@@ -457,17 +665,94 @@ impl Geometry {
                 (0..3).map(|i| half[i] * axes[i].dot(n).abs()).sum()
             }
             Geometry::Capsule { a, b, radius } => 0.5 * (*b - *a).dot(n).abs() + radius,
-            Geometry::Polyhedron(poly) => (poly.points.iter())
-                .map(|p| (*p - self.center()).dot(n))
-                .fold(f64::NEG_INFINITY, f64::max),
+            Geometry::Stretched { a, b, round } => {
+                0.5 * (*b - *a).dot(n).abs() + round.reach_along(n)
+            }
+            Geometry::Polyhedron(poly) => {
+                let center = self.center();
+                (poly.points.iter())
+                    .map(|p| (*p - center).dot(n))
+                    .fold(f64::NEG_INFINITY, f64::max)
+            }
         }
     }
 
-    /// How far it is rounded: a sphere's or a capsule's radius.
+    /// How far it is rounded, the same every way: a sphere's or a capsule's radius.
     pub fn radius(&self) -> f64 {
         match self {
             Geometry::Sphere { radius, .. } | Geometry::Capsule { radius, .. } => *radius,
-            Geometry::Box { .. } | Geometry::Polyhedron(_) => 0.0,
+            Geometry::Box { .. } | Geometry::Polyhedron(_) | Geometry::Stretched { .. } => 0.0,
+        }
+    }
+
+    /// The largest radius that a stretched shape curves by, across its shortest axis along its longest:
+    /// 0 if it isn't stretched.
+    pub fn flattest(&self) -> f64 {
+        self.ellipsoid()
+            .map_or(0.0, |round| round.most().powi(2) / round.least())
+    }
+
+    /// What rounds it, if it is stretched.
+    pub fn ellipsoid(&self) -> Option<Ellipsoid> {
+        match self {
+            Geometry::Stretched { round, .. } => Some(*round),
+            _ => None,
+        }
+    }
+
+    /// The same shape, stretched by `round`, in the frame where `round` is the unit ball: a ball or a
+    /// capsule of radius 1.
+    fn rounded(&self, round: &Ellipsoid) -> Self {
+        let Geometry::Stretched { a, b, .. } = self else {
+            unreachable!("a shape that isn't stretched");
+        };
+        let (a, b) = (round.unstretch(*a), round.unstretch(*b));
+        if a == b {
+            Geometry::Sphere {
+                center: a,
+                radius: 1.0,
+            }
+        } else {
+            Geometry::Capsule { a, b, radius: 1.0 }
+        }
+    }
+
+    /// The same shape in the frame where `round` is the unit ball: a rounded one is stretched there.
+    fn in_frame_of(&self, round: &Ellipsoid) -> Self {
+        let to = |p: DVec3| round.unstretch(p);
+        let stretched = |a: DVec3, b: DVec3, columns: [DVec3; 3]| Geometry::Stretched {
+            a: to(a),
+            b: to(b),
+            round: Ellipsoid::new(columns.map(to)),
+        };
+        match self {
+            Geometry::Sphere { center, radius } if *radius > 0.0 => {
+                stretched(*center, *center, DVec3::AXES.map(|axis| axis * *radius))
+            }
+            Geometry::Capsule { a, b, radius } if *radius > 0.0 => {
+                stretched(*a, *b, DVec3::AXES.map(|axis| axis * *radius))
+            }
+            Geometry::Stretched { a, b, round } => {
+                let columns = std::array::from_fn(|i| round.axes[i] * round.half[i]);
+                stretched(*a, *b, columns)
+            }
+            Geometry::Sphere { center, .. } => Geometry::Sphere {
+                center: to(*center),
+                radius: 0.0,
+            },
+            Geometry::Capsule { a, b, .. } => Geometry::Capsule {
+                a: to(*a),
+                b: to(*b),
+                radius: 0.0,
+            },
+            Geometry::Box { center, axes, half } => {
+                let corners = box_corners(*center, axes, half);
+                let corners = corners.into_iter().map(to).collect();
+                Geometry::Polyhedron(CUBE.with(|cube| cube.placed(corners)))
+            }
+            Geometry::Polyhedron(poly) => {
+                Geometry::Polyhedron(poly.placed(poly.points.iter().map(|&p| to(p)).collect()))
+            }
         }
     }
 
@@ -476,7 +761,7 @@ impl Geometry {
         let mut shape = self.clone();
         match &mut shape {
             Geometry::Sphere { center, .. } | Geometry::Box { center, .. } => *center += offset,
-            Geometry::Capsule { a, b, .. } => {
+            Geometry::Capsule { a, b, .. } | Geometry::Stretched { a, b, .. } => {
                 *a += offset;
                 *b += offset;
             }
@@ -493,7 +778,7 @@ impl Geometry {
     }
 
     /// The point of its core nearest to `x`: a sphere's center, or a box's or a capsule's
-    /// segment's nearest point.
+    /// segment's nearest point. A stretched shape is all core.
     fn nearest_on_core(&self, x: DVec3) -> DVec3 {
         match self {
             Geometry::Sphere { center, .. } => *center,
@@ -504,6 +789,10 @@ impl Geometry {
                 })
             }
             Geometry::Capsule { a, b, .. } => nearest_on_segment(x, *a, *b),
+            Geometry::Stretched { a, b, round } => {
+                let p = *a + (*b - *a) * round.nearest_along((x - *a, x - *b));
+                p + round.nearest(x - p)
+            }
             Geometry::Polyhedron(poly) => poly.nearest(x),
         }
     }
@@ -515,12 +804,13 @@ impl Geometry {
     }
 }
 
-/// How far `p` is inside `shape`: negative outside it.
+/// How far `p` is inside `shape`: negative outside it. A stretched shape's is 0 anywhere inside it.
 pub fn depth_of(p: DVec3, shape: &Geometry) -> f64 {
     match shape {
         Geometry::Sphere { center, radius } => radius - (p - *center).length(),
         Geometry::Box { center, axes, half } => -box_distance(p, *center, axes, half),
         Geometry::Capsule { a, b, radius } => radius - (p - nearest_on_segment(p, *a, *b)).length(),
+        Geometry::Stretched { .. } => -(p - shape.nearest_on_core(p)).length(),
         Geometry::Polyhedron(poly) => poly.depth_of(p),
     }
 }
@@ -559,7 +849,7 @@ fn segment_distance((p, q): (DVec3, DVec3), (r, s): (DVec3, DVec3)) -> f64 {
 }
 
 /// Where touching shapes touch, if that is a single point, as it is when either is a point or a
-/// ball: a single point with a radius.
+/// ball, stretched or not: a single point with a radius, or in the frame where it is round.
 pub fn contact(a: &Geometry, b: &Geometry) -> Option<DVec3> {
     match (a, b) {
         // From `b`'s center out towards `a`'s core by its radius.
@@ -568,6 +858,13 @@ pub fn contact(a: &Geometry, b: &Geometry) -> Option<DVec3> {
             Some(*center + towards.normalize_or_zero() * *radius)
         }
         (Geometry::Sphere { center, .. }, _) => Some(b.nearest(*center)),
+        (ball @ Geometry::Stretched { a, b, round }, other)
+        | (other, ball @ Geometry::Stretched { a, b, round })
+            if a == b =>
+        {
+            let (ball, other) = (ball.rounded(round), other.in_frame_of(round));
+            contact(&ball, &other).map(|p| round.stretch(p))
+        }
         _ => None,
     }
 }
@@ -639,6 +936,7 @@ impl Truth {
             a: a.clone(),
             b: b.clone(),
             axes,
+            stretched: Stretched::new(a, b),
         }
     }
 
@@ -659,12 +957,21 @@ impl Truth {
                     b: axis.a,
                 })
                 .collect(),
+            stretched: Stretched::new(&self.b, &self.a),
         }
     }
 
     /// Signed depth after translating the first shape by `offset`.
     pub fn depth(&self, offset: DVec3) -> f64 {
         use Geometry::{Box, Capsule, Polyhedron, Sphere};
+        if let Some(stretched) = &self.stretched {
+            let depth = self.framed_depth(offset, stretched);
+            return if depth > 0.0 {
+                self.least_reach(offset, stretched)
+            } else {
+                depth * stretched.least
+            };
+        }
         match (&self.a, &self.b) {
             (Sphere { center, radius }, Polyhedron(poly)) => {
                 radius + poly.depth_of(*center + offset)
@@ -723,7 +1030,91 @@ impl Truth {
                     radius: s,
                 },
             ) => r + s - segment_distance((*p + offset, *q + offset), (*u, *v)),
+            (Geometry::Stretched { .. }, _) | (_, Geometry::Stretched { .. }) => {
+                unreachable!("two shapes, one stretched, by its frame")
+            }
         }
+    }
+
+    /// [`depth`](Self::depth), or a bound of it that is on the same side of `limit`, which takes no
+    /// search: a way out is as long in the frame where one of the two is round as out of it, but for
+    /// how far that one is stretched, at least and at most.
+    pub fn depth_or_bound(&self, offset: DVec3, limit: f64) -> f64 {
+        if let Some(stretched) = &self.stretched {
+            let depth = self.framed_depth(offset, stretched);
+            if depth * stretched.least > limit.max(0.0) {
+                return depth * stretched.least;
+            }
+            // From the round one's radius on, by a rounding or more, the frame has it less deep than
+            // it is.
+            let round = 0.0..0.99 * stretched.radius;
+            if round.contains(&depth) && depth * stretched.most <= limit {
+                return depth * stretched.most;
+            }
+        }
+        self.depth(offset)
+    }
+
+    /// Signed depth after translating the first shape by `offset`, in the frame where one of the two
+    /// is round, `stretched`'s: above zero where they overlap, as out of the frame, and concave in
+    /// `offset`.
+    fn framed_depth(&self, offset: DVec3, stretched: &Stretched) -> f64 {
+        use Geometry::{Capsule, Sphere, Stretched};
+        if let Some((round, truth)) = &stretched.frame {
+            let offset = round.unstretch(offset);
+            return match &truth.stretched {
+                Some(stretched) => truth.framed_depth(offset, stretched),
+                None => truth.depth(offset),
+            };
+        }
+        let segment = |shape: &Geometry| match shape {
+            Sphere { center, .. } => (*center, *center),
+            Capsule { a, b, .. } => (*a, *b),
+            _ => unreachable!("neither shape is round in the frame"),
+        };
+        match (&self.a, &self.b) {
+            (Stretched { a, b, round }, core) => {
+                let swept = (*a + offset, *b + offset);
+                core.radius() - round.swept_distance(swept, segment(core))
+            }
+            (core, Stretched { a, b, round }) => {
+                let swept = (*a - offset, *b - offset);
+                core.radius() - round.swept_distance(swept, segment(core))
+            }
+            _ => unreachable!("neither shape is stretched"),
+        }
+    }
+
+    /// How deep the shapes are in each other once the first is translated by `offset`: the least that
+    /// the set of the moves that put the first onto the second reaches along any way.
+    ///
+    /// How far it reaches along a way is exact, by [`gap`](Self::gap), so a search can only take the
+    /// shapes for deeper than they are, never for less deep. The least is along the normal of a face of
+    /// the two cores' set, square on to an edge of it, or at a corner of it, where the reach is as
+    /// smooth as an ellipsoid's: so it tries each normal, goes round the circle square on to each
+    /// edge, and goes down from 26 ways.
+    fn least_reach(&self, offset: DVec3, stretched: &Stretched) -> f64 {
+        let reach = |n: DVec3| -self.gap(n, offset);
+        let normals = (stretched.normals.iter()).map(|&n| reach(n).min(reach(-n)));
+        let circles = stretched.edges.iter().map(|edge| {
+            let (u, w) = edge.any_orthonormal_pair();
+            least_on_circle(|cos, sin| reach(u * cos + w * sin))
+        });
+        let mut ends = Vec::new();
+        for i in (0..27).filter(|&i| i != 13) {
+            let way = [i % 3, i / 3 % 3, i / 9].map(|k| f64::from(k) - 1.0);
+            ends.push(down(&reach, DVec3::from(way).normalize(), 0.4, 0.05));
+        }
+        ends.sort_by(|(_, r), (_, s)| r.total_cmp(s));
+        // One of those that came to the same place.
+        let mut apart: Vec<DVec3> = Vec::new();
+        for (n, _) in ends {
+            if apart.iter().all(|m| m.dot(n) < 0.98) {
+                apart.push(n);
+            }
+        }
+        let corners = apart.into_iter().map(|n| down(&reach, n, 0.05, 1e-5).1);
+        (normals.chain(circles).chain(corners)).fold(f64::INFINITY, f64::min)
     }
 
     /// How deep a capsule of `radius` is in a box or a polyhedron, `flat`, once the first shape is
@@ -765,25 +1156,7 @@ impl Truth {
     /// moves that put the first shape onto the second reach least, down from `n`, by steps across
     /// it that halve once none goes down.
     pub fn shortest_near(&self, n: DVec3) -> DVec3 {
-        let reach = |n| -self.gap(n, DVec3::ZERO);
-        let (mut shortest, mut least) = (n, reach(n));
-        let mut step = 0.05;
-        while step > 1e-4 {
-            let (u, w) = shortest.any_orthonormal_pair();
-            let ways = [u, -u, w, -w, u + w, u - w, w - u, -u - w];
-            let mut moved = false;
-            for way in ways {
-                let next = (shortest + way * step).normalize();
-                let r = reach(next);
-                if r < least {
-                    (shortest, least, moved) = (next, r, true);
-                }
-            }
-            if !moved {
-                step *= 0.5;
-            }
-        }
-        shortest
+        down(&|n| -self.gap(n, DVec3::ZERO), n, 0.05, 1e-4).0
     }
 
     /// Moves the first shape with velocity `vel` over all of time.
@@ -809,7 +1182,19 @@ impl Truth {
         {
             return flat_sweep([*p - *r, *q - *r, *q - *s, *p - *s], vel);
         }
-        let depth_at = |t: f64| self.depth(vel * t);
+        if let Some(stretched) = &self.stretched {
+            let sweep = self.sweep_by(|offset| self.framed_depth(offset, stretched), vel);
+            return Sweep {
+                max_depth: sweep.max_depth * stretched.least,
+                ..sweep
+            };
+        }
+        self.sweep_by(|offset| self.depth(offset), vel)
+    }
+
+    /// [`sweep`](Self::sweep), by the depth once the first shape is translated by an offset.
+    fn sweep_by(&self, depth: impl Fn(DVec3) -> f64, vel: DVec3) -> Sweep {
+        let depth_at = |t: f64| depth(vel * t);
         let extent = (self.a.center() - self.b.center()).length() + self.a.reach() + self.b.reach();
         let horizon = 4.0 * extent.max(1e-30) / vel.length();
         // Each step keeps the part of the bracket that holds the deepest point, by the depths at
@@ -853,6 +1238,95 @@ impl Truth {
             overlap: Some((crossing(-horizon, deepest), crossing(horizon, deepest))),
         }
     }
+}
+
+impl Stretched {
+    /// `None` if neither shape is stretched.
+    fn new(a: &Geometry, b: &Geometry) -> Option<Self> {
+        let round = a.ellipsoid().or(b.ellipsoid())?;
+        // A shape that is rounded and not stretched is round as they are.
+        let frame = (a.radius() + b.radius() == 0.0).then(|| {
+            let (a, b) = if a.ellipsoid().is_some() {
+                (a.rounded(&round), b.in_frame_of(&round))
+            } else {
+                (a.in_frame_of(&round), b.rounded(&round))
+            };
+            (round, Box::new(Truth::new(&a, &b)))
+        });
+        let hulls: Vec<Hull> = [a, b].into_iter().filter_map(Hull::of).collect();
+        let mut normals: Vec<DVec3> = hulls.iter().flat_map(|h| h.faces.clone()).collect();
+        if let [a, b] = hulls.as_slice() {
+            let crosses = (a.edges.iter()).flat_map(|u| b.edges.iter().map(move |v| u.cross(*v)));
+            normals.extend(crosses.filter(|c| c.length() > 1e-9).map(DVec3::normalize));
+        }
+        Some(Self {
+            least: if frame.is_some() { round.least() } else { 1.0 },
+            most: if frame.is_some() { round.most() } else { 1.0 },
+            radius: if frame.is_some() {
+                1.0
+            } else {
+                a.radius() + b.radius()
+            },
+            frame,
+            normals,
+            edges: hulls.into_iter().flat_map(|h| h.edges).collect(),
+        })
+    }
+}
+
+/// Goes down from the unit vector `n` to a way along which `reach` is least near it, by steps across
+/// it, from `first` radians, that halve once none goes down, until they are no more than `last`: the
+/// way, and `reach` there.
+fn down(reach: &impl Fn(DVec3) -> f64, n: DVec3, first: f64, last: f64) -> (DVec3, f64) {
+    let (mut shortest, mut least) = (n, reach(n));
+    let mut step = first;
+    while step > last {
+        let (u, w) = shortest.any_orthonormal_pair();
+        let ways = [u, -u, w, -w, u + w, u - w, w - u, -u - w];
+        let mut moved = false;
+        for way in ways {
+            let next = (shortest + way * step).normalize();
+            let r = reach(next);
+            if r < least {
+                (shortest, least, moved) = (next, r, true);
+            }
+        }
+        if !moved {
+            step *= 0.5;
+        }
+    }
+    (shortest, least)
+}
+
+/// The least of `reach` round a circle, by an angle's cosine and sine: near each of 48 angles that is
+/// less than those beside it, by a golden-section search.
+fn least_on_circle(reach: impl Fn(f64, f64) -> f64) -> f64 {
+    const ANGLES: usize = 48;
+    let step = std::f64::consts::TAU / ANGLES as f64;
+    let at = |angle: f64| {
+        let (sin, cos) = angle.sin_cos();
+        reach(cos, sin)
+    };
+    let around: [f64; ANGLES] = std::array::from_fn(|i| at(i as f64 * step));
+    let ratio = 0.5 * (5f64.sqrt() - 1.0);
+    let mut least = f64::INFINITY;
+    for i in 0..ANGLES {
+        let (before, after) = (around[(i + ANGLES - 1) % ANGLES], around[(i + 1) % ANGLES]);
+        if around[i] > before || around[i] > after {
+            continue;
+        }
+        let (mut lo, mut hi) = ((i as f64 - 1.0) * step, (i as f64 + 1.0) * step);
+        for _ in 0..30 {
+            let [p, q] = [hi - ratio * (hi - lo), lo + ratio * (hi - lo)];
+            if at(p) < at(q) {
+                hi = q;
+            } else {
+                lo = p;
+            }
+        }
+        least = least.min(at(0.5 * (lo + hi)));
+    }
+    least
 }
 
 /// [`Truth::sweep`] for two segments, whose Minkowski difference, the parallelogram through
@@ -1166,6 +1640,96 @@ mod tests {
                 for _ in 0..1000 {
                     let x = point();
                     assert!((placed.depth_of(x) - found.depth_of(x)).abs() < 1e-12);
+                }
+            }
+        }
+    }
+
+    /// A shape of each kind about `center`, half of them stretched or rounded, turned any way.
+    fn any_shape(kind: usize, center: DVec3, point: &mut impl FnMut() -> DVec3) -> Geometry {
+        let u = point().normalize();
+        let w = u.cross(point()).normalize();
+        let axes = [u, w, u.cross(w)];
+        let half = point().abs() + 0.1;
+        let round = Ellipsoid::new([u * half.x, w * half.y, axes[2] * half.z]);
+        let e = point();
+        let radius = half.x;
+        match kind {
+            0 => Geometry::Stretched {
+                a: center,
+                b: center,
+                round,
+            },
+            1 => Geometry::Stretched {
+                a: center - e,
+                b: center + e,
+                round,
+            },
+            2 => Geometry::Sphere { center, radius },
+            3 => Geometry::Capsule {
+                a: center - e,
+                b: center + e,
+                radius,
+            },
+            4 => Geometry::Sphere {
+                center,
+                radius: 0.0,
+            },
+            5 => Geometry::Capsule {
+                a: center - e,
+                b: center + e,
+                radius: 0.0,
+            },
+            6 => Geometry::Box {
+                center,
+                axes,
+                half: half.to_array(),
+            },
+            _ => {
+                let points = (0..6).map(|_| center + point()).collect();
+                Geometry::Polyhedron(Polyhedron::new(points))
+            }
+        }
+    }
+
+    /// The two ways to take a stretched shape agree: where the frame has the shapes touch, moving one
+    /// into the other, the search has them no deeper than nothing, and past that, deeper the further.
+    #[test]
+    fn stretched_shapes_touch_where_no_way_reaches_past_them() {
+        let mut point = scattered(5, 1.0, DVec3::ZERO);
+        for i in 0..1000 {
+            let (kind, other) = (i % 2, i / 2 % 8);
+            let a = any_shape(kind, DVec3::ZERO, &mut point);
+            let b = any_shape(other, point() * 3.0, &mut point);
+            let (a, b) = if i % 32 < 16 { (a, b) } else { (b, a) };
+            let truth = Truth::new(&a, &b);
+            let vel = b.center() - a.center();
+            let (entry, exit) = truth
+                .sweep(vel)
+                .overlap
+                .expect("one goes through the other");
+            let stretched = truth.stretched.as_ref().unwrap();
+            for t in [entry, exit] {
+                let deep = truth.least_reach(vel * t, stretched);
+                assert!(deep.abs() < 1e-7, "{deep:e} deep at {t}: {a:?} and {b:?}");
+            }
+            // A bound is on its side of how deep they are, in passing and just inside.
+            for part in [0.5, 0.05, 0.001] {
+                let offset = vel * (entry + part * (exit - entry));
+                let deep = truth.depth(offset);
+                let bound = |limit| truth.depth_or_bound(offset, limit);
+                assert!(bound(0.0) <= deep + 1e-9, "{deep:e} deep: {a:?} and {b:?}");
+                let most = bound(100.0);
+                assert!(
+                    most >= deep - 1e-9,
+                    "{deep:e} deep, not {most:e}: {a:?} and {b:?}"
+                );
+            }
+            // As deep as the shapes reach apart, moved out along the way it is least.
+            if let Some(p) = contact(&a.shifted(vel * entry), &b) {
+                for shape in [&a.shifted(vel * entry), &b] {
+                    let outside = -depth_of(p, shape);
+                    assert!(outside < 1e-7, "{p} is {outside:e} outside {shape:?}");
                 }
             }
         }
