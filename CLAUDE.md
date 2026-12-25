@@ -382,6 +382,11 @@ The suites' truth (#117, #126, #183):
 - They sample a game's own ball and capsule, `Round` and `Pill`, by their support functions alone,
   as `a` against every shape, the casts under fewer transformations than the other pairs, as the
   support functions' cast is the same for every pair.
+- A ball or a capsule under an uneven scale is judged in the frame where one of the two is round,
+  where whether they overlap, and so when, is exact. How deep is a search over the ways out, each
+  one's reach exact, so that it can only take them for deeper. A new check asks for a side of a limit
+  by `depth_or_bound`, not for the depth: `far` took 20 times as long by the search. An uneven config
+  draws a quarter of the cases.
 
 What the suites don't hold (fifteenth review):
 
@@ -392,7 +397,12 @@ What the suites don't hold (fifteenth review):
   a little less can pass: for such a change, print each `Report`'s count before and after, at 200
   times the cases of the `cast::own` tests.
 - Before a step goes or stays on what the suites answer, count the cases that take it, and ask
-  which check would show what it does: no check draws an uneven scale (Later).
+  which check would show what it does.
+- A contact's point on a stretched curve is held along it only to the library's `TILT` times the
+  curve's radius, and to the tolerance off it. To take the curve's own point instead of those found
+  along tilted ways, a flat side has to be told from a curve: by how far the point moves with the
+  tilt, half as many casts were wrong in 2D at stretches up to 3 and as many in 3D, and at up to 10,
+  7 times as many in 3D.
 
 Neither glam nor bevy (#111):
 

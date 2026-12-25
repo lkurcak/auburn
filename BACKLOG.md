@@ -10,10 +10,10 @@
   the slab across the face and the one across the edges' cross product are entered at once, and
   the point is 5.6e-3 outside the moving box on 8% of nudges from 1 away and half from 10. 1 of
   the 28 million casts of 3D's `far` tests at 1000 times the cases.
-- [No check casts a ball or a capsule under an uneven scale](backlog/uneven-scales.md), the
-  second kind of core the steps at a curve are for: the suites give bevy's `Transform` one
-  number. By a scratch test, a ball stretched up to 3 times against a box is within the slack,
-  its worst point at 0.9 of it, and up to 10 times, 1.0% of its points are past it.
+- A ray's `cast` against a capsule stretched up to 10 times along its axes in 3D hits up to 1.1e-4
+  early, 3 of 17,916, with the ray up to 2.9e-3 outside it, past the slack of 2e-3. Up to 3 times,
+  none does, and up to 30, 92 of 644,332 casts of every pair are wrong, 90 of them of a ball or a
+  capsule. 2D has none up to 30.
 - A game's own ball about a box's or a polyhedron's middle, where two of its faces are nearly as
   near, goes out by the further at 1000 times the cases: 5 to 7 of the `deep` tests' 8 million in 3D,
   a `Round` against a `Box3d` or a `Poly3d` under a `Transform3d`, 1.6 to 2.8 times the slack
@@ -253,6 +253,10 @@
 
 ## Done
 
+- The randomized suites stretch shapes, by a scale of its own along each axis of bevy's `Transform`,
+  0.3 to 3 and either sign, in every module, for every pair it checks. When shapes touch, whether they
+  overlap and the shortest way out were all right already. A contact's point on the flat side of a
+  stretched ball can be up to 3.5e-3 along it from where they touch, as `CastHit`'s docs now say
 - `slide`'s docs, in both crates, say how far from the origin the skin holds for a shape of a
   size, and that a game with a larger world counts its positions from nearby
 - Released 0.7.48 on crates.io, which breaks nothing: `cast` of a ball, a capsule or a game's own
@@ -292,6 +296,3 @@
   held in a `Shape3d` or a game's enum takes its own types' path, so an upright capsule's
   `collides` against a box, both held in `Shape3d`s, takes 0.52 times as long at `Vec3`, and its
   `cast` 0.75; every answer is the same, to the bit, and 2D's code didn't change (#237)
-- Three docs say what the code does: the root README's line on the benchmarks, 2D's
-  `ball_ball_collides_2`, which holds the balls' way out to 1e-6, not GJK and EPA's 1e-3, and
-  auburn3d's `Shape`, which no longer says a `Poly3d` goes by GJK and EPA
