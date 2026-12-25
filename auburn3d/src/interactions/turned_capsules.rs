@@ -48,6 +48,7 @@
 //! support functions, after an `if` on [`can_be_pair`].
 
 use crate::{Vec3, Vec4};
+use crate::algorithm::toi::FAR_ROUNDED;
 use crate::cast::{CastHit, direction_and_speed, unit};
 use crate::interactions::cast::{
     Cuboid, Form, Segment, beside_edge, point_aabb_entry, rounded_edges_touch,
@@ -235,7 +236,7 @@ impl Sweep {
         let (time, (normal, point), shift) = match sweep.entry()? {
             Touch::At(time, first) => {
                 let shift = time * vel;
-                if is_far(shift, pair.size())
+                if is_far(shift, pair.size(), FAR_ROUNDED)
                     && let Some(hit) = pair.hit_from_nearby(vel, shift)
                 {
                     return Some(CastHit { time, ..hit });

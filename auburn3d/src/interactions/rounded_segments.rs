@@ -36,6 +36,7 @@
 //! a [`RoundedPair`](super::capsules::RoundedPair), and `move_and_slide` from its casts through
 //! support functions, after an `if` on [`can_be_pair`].
 
+use crate::algorithm::toi::FAR_ROUNDED;
 use crate::cast::{CastHit, direction_and_speed, unit};
 use crate::interactions::capsules::segments_way_out;
 use crate::interactions::cast::{Cuboid, Form, Segment};
@@ -289,7 +290,7 @@ impl Sweep {
         Some(match self.entry(&self.lines())? {
             Touch::At(time, first) => {
                 let shift = time * vel;
-                if is_far(shift, pair.size())
+                if is_far(shift, pair.size(), FAR_ROUNDED)
                     && let Some(hit) = pair.hit_from_nearby(vel, shift)
                 {
                     return Some(CastHit { time, ..hit });

@@ -43,6 +43,15 @@ const ROUNDING_TOLERANCE: f32 = 16.0 * f32::EPSILON;
 /// A ray cast that rounding keeps from getting any closer hits if it is this close, as a
 /// fraction of the set's size.
 const STALL_TOLERANCE: f32 = 1e-3;
+/// How many times the shapes' size a cast's path to where they touch is, from which a [`Sweep`], or a sweep of a capsule's segment,
+/// takes its contact again from nearby.
+///
+/// A rounding of a path that long is 4e-6 of the shapes' size, less than the casts' tolerance. A
+/// second look takes as long as the first: at 2 and 4 times the size, a cast from 40 away took up to
+/// 1.9 times as long, for the same contact. At 256 times, the randomized suites' `far` tests found
+/// nothing wrong at 400 times the cases, at 1024, 7 contacts of 10 million, and at 4096, 412.
+pub(crate) const FAR_ROUNDED: f32 = 64.0;
+
 /// How far out from where a ray reached a curved set with no radius [`Reached::hit`] settles on
 /// its nearest point, as a fraction of the set's size: far enough out for the way from there to
 /// the set to have a direction, near enough that the nearest point is close to where the ray
@@ -432,11 +441,11 @@ where
         })
     }
 
-    /// How far along the path to go on from, the set's length short of `entry`, if that is far:
-    /// more than twice the set's length along the path.
+    /// How far along the path to go on from, the set's length short of `entry`, if that is far: more
+    /// than [`FAR_ROUNDED`] times that length.
     pub(crate) fn far_ahead(&self, entry: &Entry) -> Option<f32> {
         let extent = self.hi - self.lo;
-        (entry.distance > 2.0 * extent).then_some(entry.distance - extent)
+        (entry.distance > FAR_ROUNDED * extent).then_some(entry.distance - extent)
     }
 
     /// How the shapes touch where the sweep's ray of entry reached the set, by

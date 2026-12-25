@@ -172,7 +172,7 @@ pub(super) fn hit_by_slabs<P: Axes>(
         let shift = span.entry * vel;
         // A point touches where it is, whichever of the slabs it enters at once is the last.
         if const { !<P::A as Placed>::POINT }
-            && is_far(shift, a.size() + b.size())
+            && is_far(shift, a.size() + b.size(), FAR)
             && let Some((normal, point)) = from_nearby::<P>(a, b, vel, shift, &contact_point)
         {
             let hit = CastHit {
@@ -201,9 +201,8 @@ pub(super) fn hit_by_slabs<P: Axes>(
     Some((hit, shift))
 }
 
-/// How many times the shapes' size a cast's path to where they touch is, from which the separating
-/// axis tests take its contact again from nearby, by [`from_nearby`], as 2D's do, and so do the
-/// sweeps of a capsule's segment.
+/// How many times the shapes' size a cast's path to where they touch is, from which the
+/// separating axis tests take its contact again from nearby, by [`from_nearby`], as 2D's do.
 ///
 /// A rounding of a path that long is a twentieth of [`TOLERANCE`], which finds the features
 /// that face each other. At all of it, from 84 sizes away, they were found short, and at a
@@ -212,10 +211,10 @@ pub(super) fn hit_by_slabs<P: Axes>(
 pub(super) const FAR: f32 = 4.0;
 
 /// Whether shapes of `size` that touch once `a` has moved by `shift` do so from far away: from
-/// more than [`FAR`] times their size.
+/// more than `times` their size.
 #[cfg_attr(not(debug_assertions), inline(always))]
-pub(super) fn is_far(shift: Vec3, size: f32) -> bool {
-    shift.length_squared() > (FAR * size) * (FAR * size)
+pub(super) fn is_far(shift: Vec3, size: f32, times: f32) -> bool {
+    shift.length_squared() > (times * size) * (times * size)
 }
 
 /// How `a`, moving at `vel`, touches `b` once it has moved by `shift`, from far away: the
