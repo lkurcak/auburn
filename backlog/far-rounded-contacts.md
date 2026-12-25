@@ -2,42 +2,48 @@
 
 # A rounded shape's contact from far away
 
-`check::far` holds `cast`'s contact where neither shape is rounded. With a ball, a capsule or a
-game's own shape, it holds the times alone, as before: at 20 times the cases, 4 of the 980,000
-contacts of such pairs from 1000 away or more are past the slack that the others are held to,
-none of them past three times it, and the same 4 before the separating axis tests took their
-contact again from nearby.
+Boxes, segments, polygons and polyhedra take a far cast's contact again from nearby since #227, by
+`from_nearby` in 3D and `hit_from_far` in 2D, as its time is good only to a rounding of how far it
+came. A pair with a ball, a capsule or a game's own shape doesn't, and `check::far` holds its times
+alone.
 
-| pair | from | the point |
+## What is wrong
+
+With the contact held in every pair, by taking out `check::far`'s test of the radii, 83 rounded
+contacts are past the slack at 200 times the cases, three in four of them from 1e5 away and all but
+one from 1e4 or more: by up to 5.6 times it, with the plane across the normal up to 0.3 into the
+shapes. The one, a capsule on a polyhedron from 100 away, is 1.08 times past it:
+
+| | wrong | after |
 | --- | --- | --- |
-| 2D `Ball`–`Poly2d` under a `Transform2d` | 1e4 | 1.5e-2 from where they touch |
-| 2D `Round`–`Capsule` under a `Transform2d` | 1e5 | 0.13 from where they touch |
-| 2D `Round`–`Shape2d`, a capsule, under a `Transform2d` | 1e5 | 1.2e-2 inside the capsule |
-| 3D `Round`–`Poly3d` under a `Transform3d` | 1e4 | 1.5e-2 from where they touch |
+| a game's own shapes, in 2D and 3D | 48 | 0 |
+| 2D's ball and polygon, by their own types or a game's enum | 14 | 0 |
+| 2D's ball or capsule against a box or a point, by a formula | 2 | 2 |
+| 2D's point and capsule held in `Shape2d`s, by a formula | 1 | 1 |
+| 3D's capsule against a box turned another way, or a segment | 17 | 0 |
+| 3D's capsule against a polyhedron | 1 | 0 |
 
-## Why, for the first
+## What the sixteenth review tried
 
-A ball of radius 4.80 lands on a side 0.237 long of a polygon, from 1e4 away, square on. The
-normal is 2.8e-3 rad from the side's, which the plane across it doesn't show, as the side is
-short, and the point, the ball's center less the radius along the normal, is that times the
-radius along the side from where they touch.
+"After" is a scratch copy that takes the contact of each again from one size short of where they
+touch, once the path there is more than 4 sizes long, as #227 does, and the time from the far cast:
 
-The support functions' cast measures both cores from `b`'s anchor, so the set of the moves
-that put `a` onto `b` is 1e4 from the origin, and each of its support points, the ball's
-center less one of the polygon's corners, is rounded to 1e-3 on its own: a side 0.237 long
-turns by up to 4e-3 rad. `Sweep` starts the ray where the path enters the set's slab, but the
-set stays where it is.
+- Through the support functions (`hit_by_forms` and `hit_by_cores`), by `a`'s core measured from
+  `origin - shift`, so that nothing is rounded where the cast starts. A game's own shape comes right
+  only with [its support points from its own origin](own-shapes-origin.md) too, which goes first:
+  at 20 times the cases, 3 of theirs are wrong as it is, 6 from their own origin alone, 2 from
+  nearby alone, and none by both.
+- 3D's sweeps of a capsule's segment, `Turned` and `Segments` in `capsules.rs`, by the form moved,
+  and `rounded_cast` in `polyhedra.rs`, by the core moved, as `Placed` has it.
 
-## What to try
+The three left are by the basic pairs' formula, or the same against a rounded box: at a corner, the
+normal is off by the path's rounding over the radius, 8e-3 over 0.22. A second look from nearby
+there would be a branch on the hot path, for a contact from 1e4 away or more: leave them.
 
-- Cast the offset between the anchors against the set of the cores about their own anchors:
-  `Form::core` takes an origin for each shape, and the ray starts at `a`'s anchor less `b`'s,
-  moved to where the path enters the slab, so that one rounding of how far it came moves the
-  whole set. All three casts take the same entry, so `toi` and `toi_and_exit` change with it:
-  time them, `own2d`, `own3d` and a ball against a polygon.
-- A game's own shape gives its support points in the world, `transformation.apply` of the
-  shape's own, each rounded where the shape is: nothing auburn does after that brings them back.
-  `Transformation2d` has no way to turn and scale a point without moving it. Whether a method
-  for that is worth a break of the API is the next breaking release's to say.
-- Then hold their contact in `check::far`, by taking out its test of the radii, and count at
-  20 and at 1000 times the cases.
+## What to do
+
+- Take each of those again from nearby, `#[cold]` and out of line, asked only once they touch, as
+  Design's casts from far away says. Time the capsules' casts, `segments3d` and `polyhedra3d`, and
+  `own2d` and `own3d`.
+- Hold every pair's contact in `check::far`: a formula's normal at a corner to its slack over the
+  radius too. Count at 20 and at 1000 times the cases.
