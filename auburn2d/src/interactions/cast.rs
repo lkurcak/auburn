@@ -448,7 +448,7 @@ where
         return turned_boxes::hit(&r, &s, (a, b), vel);
     }
     let hit = if const { S1::BASIC.0 && S2::BASIC.0 } {
-        return basic_formula_hit(&x, &y, vel).unwrap_or_else(|| basic_support_hit(*a, *b, vel));
+        basic_formula_hit(&x, &y, vel)
     } else if const { can_have_capsule::<S1, S2>() } && with_capsule(&x, &y) {
         return capsule_hit(a, b, &x, &y, vel);
     } else {
@@ -459,27 +459,6 @@ where
         return hit;
     }
     support_hit((a, &x), (b, &y), Vec2::ZERO, radii(a, &x, b, &y), vel)
-}
-
-/// [`support_hit`] for a pair of points, balls and boxes without a formula, as under an uneven
-/// scale, out of line, by the forms it finds again: by those that [`hit`] has, two boxes' `cast` took
-/// XXX times as long, though it never takes this.
-#[cold]
-#[inline(never)]
-fn basic_support_hit<S1, S2, T1, T2>(
-    a: Collider<'_, S1, T1>,
-    b: Collider<'_, S2, T2>,
-    vel: Vec2,
-) -> Option<CastHit>
-where
-    S1: Shape,
-    S2: Shape,
-    T1: Transformation2d,
-    T2: Transformation2d,
-{
-    let (x, y) = (Form::of(&a), Form::of(&b));
-    let radii = radii(&a, &x, &b, &y);
-    support_hit((&a, &x), (&b, &y), Vec2::ZERO, radii, vel)
 }
 
 /// [`hit`] for a pair with a capsule, whose forms are `x` and `y`: a [`RoundedPair`] by its
