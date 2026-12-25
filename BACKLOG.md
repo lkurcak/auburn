@@ -30,12 +30,6 @@
 - [A polyhedron's `cast` onto a capsule, wrong at 200 times the cases](backlog/poly-capsule-normal.md):
   1 of 59,934 in 3D's `cast::vec3_and_transform3d`, its normal 1.04 times the slack off, on
   0.7.40 too, where 20 times and 1000 pass, as they don't draw the same cases.
-- Light: three docs that no longer say what the code does: the root README's list has the
-  benchmarks time the basic queries, where they time segments, capsules, enums of shapes,
-  polyhedra and `move_and_slide` too; 2D's `ball_ball_collides_2` (`tests/basic.rs`) allows for
-  GJK and EPA, which balls haven't taken since they had a formula (thirteenth review); and
-  auburn3d's `Shape` sends a game's own shape through GJK, EPA and a ray cast "as with a
-  `Poly3d`", which has had tests of its own since #121 and #134.
 - Light: the randomized suites' f64 vectors from glam 0.32, a dependency already, not `bevy_math`,
   which brings 17 more crates to `cargo test` with the default features, derive_more and two
   versions of syn among them. Both suites pass on glam's, with the default features and with
@@ -266,6 +260,9 @@
 
 ## Done
 
+- Three docs say what the code does: the root README's line on the benchmarks, 2D's
+  `ball_ball_collides_2`, which holds the balls' way out to 1e-6, not GJK and EPA's 1e-3, and
+  auburn3d's `Shape`, which no longer says a `Poly3d` goes by GJK and EPA
 - Released 0.7.44 on crates.io, which breaks nothing: where a shape of a game's own, or a ball or
   a capsule under an uneven scale, overlaps another, `cast` takes 0.91 times as long for two balls
   in 3D, and 0.94 to 1.02 for the others timed, and far from the origin its normal is a little
@@ -305,7 +302,3 @@
   one under Later
 - almanac's token, which two core dumps in #216 held, is changed, and the runner's container writes
   no more of them; the files stay in the history.
-- Released 0.7.42 on crates.io, which breaks nothing: where a shape of a game's own, or a ball or
-  a capsule under an uneven scale, is deep in another, `cast`'s way out is the shortest, where
-  near the other's middle it went up to 0.3% of the depth past it; no time changes, and every
-  other query and pair answers the same (#222)
