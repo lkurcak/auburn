@@ -251,6 +251,11 @@
 
 ## Done
 
+- Released 0.7.49 on crates.io, which breaks nothing: in 3D, a capsule that lies along a `Poly3d`, a
+  capsule or a segment, on a flat floor made a `Poly3d` or beside another body, no longer hits what it
+  misses, or gives a `point` that isn't a number, and the contact points of turned boxes are on both
+  shapes, in 2D too; a 3D capsule's casts against a `Poly3d` take 1.03 to 1.08 times as long, 2D's
+  `cast` of two turned boxes 1.04, and every other one timed 0.93 to 1.03 (#252, #253, #254)
 - Two 3D capsules, or one and a segment, that lie along each other within 1e-6 rad, as two bodies side
   by side do: `collides` had 1.7% of them touching up to 1.5 apart, and a few that overlap apart, and
   `penetrates`, and a cast or a move at its start, parted 3% by ways up to 3.4 too long
@@ -285,9 +290,3 @@
   an uneven scale, answers as precisely far from the world's origin as near it, and in 3D, a game's
   own ball at the center of another overlaps it; such shapes' queries take from 0.67 times as
   long, two turned balls', to 1.10, two balls' in 2D that miss (#243)
-- A game's own shape, and a ball or a capsule under an uneven scale, answers as precisely far from the
-  world's origin as near it, measured from its own: at 1000 times the cases, 47 of 2.6 million ways
-  out at 1e4 from it are more than 1e-2 rad off in 2D and 4 of 1.5 million in 3D, where 223 of
-  516,000 and 152 of 310,000 were at 200. Newton's method on the turn went, and the suites allow
-  0.015% turned, for 0.2%. In 3D, a game's own ball at the center of another, which GJK missed for 1
-  pair in 90, overlaps it
