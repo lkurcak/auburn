@@ -257,6 +257,10 @@
 
 ## Done
 
+- Released 0.7.48 on crates.io, which breaks nothing: `cast` of a ball, a capsule or a game's own
+  shape that hits from more than 64 times the shapes' size away touches as it does from nearby, at
+  the same time; no other answer changes by more than a rounding, and a game's own shapes' casts
+  take from 0.87 times as long to 1.02, and every other cast 0.93 to 1.04 (#247)
 - A rounded shape's `cast` from far away touches as it does from nearby: from more than 64 times the
   shapes' size, a ball, a capsule or a game's own shape takes its contact again from near where it
   hits, as the others do since #227. The `far` tests hold it for every pair: at 200 times the cases,
@@ -298,8 +302,3 @@
   they took up to 3.3, an upright capsule's `collides` against a box 9.3 ns, from 17.9, and its
   `cast` 42.0, from 55.7; `enums3d` times `segments3d`'s pairs held in `Shape3d`s, and an upright
   capsule and a ball against a game's enum of boxes and ramps
-- Released 0.7.44 on crates.io, which breaks nothing: where a shape of a game's own, or a ball or
-  a capsule under an uneven scale, overlaps another, `cast` takes 0.91 times as long for two balls
-  in 3D, and 0.94 to 1.02 for the others timed, and far from the origin its normal is a little
-  nearer the shortest way out; no time changes, and every other query and pair answers the same
-  (#232)
