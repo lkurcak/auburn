@@ -257,12 +257,12 @@
 
 ## Done
 
-- A rounded shape's `cast` from far away touches as it does from nearby: a ball, a capsule or a game's
-  own shape takes its contact again from near where it hits, as the others do since #227. The `far`
-  tests hold it for every pair: at 200 times the cases, 407 of 5 million were wrong, and at 1000
-  times, 1 of 25 million is, the box's edge under Later. A ball's or a capsule's against a box by the
-  basic pairs' formula stays as it was, its normal at a corner off by the path's rounding over the
-  radius
+- A rounded shape's `cast` from far away touches as it does from nearby: from more than 64 times the
+  shapes' size, a ball, a capsule or a game's own shape takes its contact again from near where it
+  hits, as the others do since #227. The `far` tests hold it for every pair: at 200 times the cases,
+  407 of 5 million were wrong, and at 1000 times, 1 of 25 million is, the box's edge under Later. A
+  ball's or a capsule's against a box by the basic pairs' formula stays as it was, its normal at a
+  corner off by the path's rounding over the radius
 - Released 0.7.47 on crates.io, which breaks nothing: a game's own shape, and a ball or a capsule under
   an uneven scale, answers as precisely far from the world's origin as near it, and in 3D, a game's
   own ball at the center of another overlaps it; such shapes' queries take from 0.67 times as

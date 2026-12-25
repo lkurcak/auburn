@@ -97,9 +97,10 @@ default branch, so it has to be true there.
   next, with the addresses left out.
 - The pairs start within 3 of each other along each axis, so what a change costs pairs that are far
   apart, and miss, doesn't show: time those too, with the 3.0 in `pairs2d.rs` and `pairs3d.rs` at 12
-  and 40 in a scratch copy, for `main` and the branch alike (#227). To learn whether any pair takes a
-  rare path, put an `eprintln!` in it for a moment and run the benchmark with `--test`, whose check
-  against parry goes over all 1024 (#146).
+  and 40 in a scratch copy, for `main` and the branch alike (#227), and again with `vel` aimed from
+  `a` to `b`, for the hits from there. To learn whether any pair takes a rare path, put an
+  `eprintln!` in it for a moment and run the benchmark with `--test`, whose check against parry goes
+  over all 1024 (#146).
 - The pairs come in an order that never comes round, so that a branch on them costs what it would in
   a game (`Order` in `benches/common.rs`). So a query slower than the formula branches where the
   formula doesn't: count the conditional jumps in their loops. Times taken before #70, as in some of
@@ -237,6 +238,9 @@ Casts from far away (#162, #168, #174, #227):
   `touch_from_nearby`, but the formula of a ball against a box, where asking would be a branch on the
   hot path: at a corner, its normal is off by a rounding of the path over the radius, which the `far`
   tests allow it by `by_formula`, and no other pair.
+- A second look takes as long as the first cast, so ask for it by the rounding it takes back:
+  `FAR_ROUNDED` is 64 times the shapes' size, where the `far` tests find nothing wrong up to 256. At
+  2 and 4 times, a hit from 40 away took up to 1.9 times as long, for the same contact.
 - Go on from nearby by moving `a` in the world, before any frame takes it: moved in a polyhedron's, a
   capsule's ends had each been rounded far away, which turned its segment.
 - Ask whether shapes are far apart only once they touch: asked first, two turned boxes 40 apart took
