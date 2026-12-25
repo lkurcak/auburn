@@ -48,12 +48,11 @@ const STALL_TOLERANCE: f32 = 1e-3;
 /// the set to have a direction, near enough that the nearest point is close to where the ray
 /// reached it. Of 1e-3, 3e-3, 1e-2 and 1e-1, 1e-2 left the fewest of 3D's contacts wrong.
 const STEP_OUT: f32 = 1e-2;
-/// The most Newton steps [`out_along`] takes toward a curved set's way out.
-const OUT_STEPS: usize = 10;
-/// How far, in radians, [`out_along`] tilts the way out, at least, to measure how the turn of
-/// the normal where `a` leaves changes.
-const OUT_PROBE: f32 = 3e-3;
-/// The most times [`out_along`] halves a step along which the set reaches no less far.
+/// The most Newton steps [`out_along`] takes toward a curved set's way out: the first does most
+/// of what they do, by the randomized suites' count of its normals, and more than 6 do no more.
+const OUT_STEPS: usize = 6;
+/// The most times [`out_along`] halves a step along which the set reaches no less far: at 4, it
+/// took as many support points, and left a few more of its normals off, by the same count.
 const OUT_HALVINGS: usize = 8;
 /// How far, in radians, [`Simplex::refresh`] first tilts the normal toward a point it finds
 /// again, and the furthest it does.
@@ -94,7 +93,9 @@ const QUICK_TOLERANCE: f32 = 1e-5;
 /// The most Newton steps [`Simplex::align`] takes.
 const ALIGN_STEPS: usize = 6;
 /// How far, in radians, [`Simplex::align`] tilts the normal either way to measure how fast the
-/// support point moves.
+/// support point moves, and [`out_along`] tilts the way out, at least, to measure how the turn of
+/// the normal where `a` leaves changes: at 3e-3 there, a seventh more of the ways out far from the
+/// origin were over 1e-2 rad off.
 const PROBE: f32 = 1e-2;
 /// How evenly the support point moves either way on a curve, at least.
 const SYMMETRY: f32 = 0.5;
@@ -285,9 +286,8 @@ where
 /// Otherwise the way out is moved from there, up to [`OUT_STEPS`] times, by Newton's method on
 /// how far the normal where `a` leaves turns from it, until it turns by [`OUT_TOLERANCE`] at
 /// most, and kept only where the set reaches less far along it, or as far within a rounding
-/// and the normal turns less. Each of those tries takes the normal where `a` leaves by the
-/// steps at a curve alone, as [`Reached::touch`] says. The normal is the way out, and the point
-/// where `a` leaves along it.
+/// and the normal turns less. The normal is the way out, and the point where `a` leaves along
+/// it.
 ///
 /// `support_a` and `support_b` are as for [`rounded_shape_cast`].
 pub(crate) fn out_along<C, F1, F2>(
@@ -383,7 +383,7 @@ where
         // a capsule's side, so a step along one line, by a secant, went out to its end.
         let turn = hit.normal - dir;
         let (e1, e2) = dir.any_orthonormal_pair();
-        let h = turn.length().max(OUT_PROBE);
+        let h = turn.length().max(PROBE);
         let probe = |e: Vec3| {
             let next = unit(dir + e * h)?;
             let change = (out(next)?.normal - next - turn) / h;
@@ -505,8 +505,7 @@ where
     /// overlap now, or that `a` has left behind, need no exit to tell them apart. Cast from where
     /// the line enters the slab, behind, `toi` took as long as `toi_and_exit`.
     pub(crate) fn entry<C: Cores>(&self) -> Option<RayHit> {
-        let hit = self.reach_entry()?.hit::<C>(self.supports(), self.radii, self.dir);
-        Some(self.along(hit))
+        Some(self.touch::<C>(self.enter()?))
     }
 
     /// Where [`entry`](Self::entry)'s ray reached the set, with how the shapes touch there left
@@ -534,7 +533,7 @@ where
     /// Where `a` stops overlapping `b`, over all of time: `None` if never, or if rounding makes
     /// the ray cast miss a graze.
     pub(crate) fn exit<C: Cores>(&self) -> Option<RayHit> {
-        let hit = self.reach_exit()?.hit::<C>(self.supports(), self.radii, -self.dir);
+        let hit = self.reach_exit()?.touch::<C>(self.supports(), self.radii, -self.dir);
         Some(self.along(RayHit { t: -hit.t, ..hit }))
     }
 
@@ -738,26 +737,14 @@ impl Reached {
         self.simplex.size(self.x).max(self.extent)
     }
 
-    /// [`hit`](Self::hit), for a cast's hit from outside: a curved set's normal and point come
-    /// first by [`Simplex::quick`], from the last separating plane's normal, where the set
+    /// [`hit`](Self::hit), by a few support points where they do: a curved set's normal and point
+    /// come first by [`Simplex::quick`], from the last separating plane's normal, where the set
     /// there is a face, an edge or a point of a curve, as the set of a game's own ball or box is
     /// nearly everywhere, and `hit`'s steps are for where it finds none, as where a curve meets
     /// a face. With `hit` alone, a hit from outside took a game's own ball and box 1.6 to 2.2
-    /// times as long as with the normal as GJK left it.
-    ///
-    /// Not for the tries of a way out, in [`out_along`], which keep `hit`'s steps alone, so
-    /// that where `quick` and `align` find no way out, Newton's method on the turn finds the one
-    /// it found without them, to the bit. That method goes by how the normal where `a` leaves
-    /// changes with the way out, which is the tilt times the distance from the origin to the
-    /// set's middle over its radius, 2e-3 of it where a ball's center was 96 from a capsule's
-    /// core, 51,610 deep. So near the middle of a set that is nearly a ball, whether it finds a
-    /// slope goes by rounding: with `quick`'s normals, it stopped 0.76 rad short there, with the
-    /// set reaching 1.3 times the `huge` tests' slack further, where with the steps' it came
-    /// within 0.12, and with `b` nudged by 0.01 it stopped short with either. The way out
-    /// goes down the reach before that method starts now, by [`Simplex::lower`], and with
-    /// `quick`'s normals in the tries since, the suites answer the same at 1000 times the cases,
-    /// and the ways out turn as little from the shortest. The suites don't hold that turn, so the
-    /// tries stay as they are until a check does (`backlog/way-out-normal.md`).
+    /// times as long as with the normal as GJK left it, and with it alone in the tries of a way
+    /// out, in [`out_along`], a `cast` of two such balls took up to 862 support points of the pairs
+    /// `own3d` draws, where it takes 193.
     fn touch<C: Cores>(
         self,
         support: impl Fn(Vec3) -> Point,

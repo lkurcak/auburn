@@ -91,9 +91,9 @@ change here to any other pair, as a polygon's, with a benchmark of the pair it s
   a polyhedron in `huge`; at 1e-3, 59 are at 100 times. The ways out come nearer the slack,
   though: of `cast::own`'s 171,274 at 20 times the cases, 1 is more than a tenth of the slack
   longer than the shortest at 1e-5, 249 at 3e-5, and 2481 at 1e-4, 49 of them more than three
-  tenths, and 250, 407 and 680 turn more than 3e-3 rad from it. So hold the normal first
-  ([the way out's normal](way-out-normal.md)), and count and time `own3d`'s overlaps before
-  choosing.
+  tenths, and 250, 407 and 680 turn more than 3e-3 rad from it. The suites hold the normal since,
+  by how many of a test's ways out turn more than 1e-2 rad (`TURNED`, in their `check.rs`): so
+  compare that count, and count and time `own3d`'s overlaps, before choosing.
 - 2D EPA scans every edge too. Nearly concentric balls (centers less than about 1% of the
   radii apart) use most or all of its 64 iterations: a near-circle is refined evenly, so
   the closest edge never gets within the tolerance, though the answer is right to about

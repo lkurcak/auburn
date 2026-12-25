@@ -2,10 +2,6 @@
 
 ## Now
 
-1. [The way out's steps, by the suites' count of its normals](backlog/way-out-normal.md): the
-   tries of a way out by `quick` too, which take two balls' worst `cast` from 862 support points
-   to 189, 3D's `OUT_STEPS` 6, and a probe of 1e-2.
-
 ## Later
 
 ### Base layer and upkeep
@@ -270,6 +266,10 @@
 
 ## Done
 
+- `cast` of a game's own shapes that overlap tries each way out by a few support points first, as
+  a hit from outside does: in 3D, two balls take 0.91 times as long, and 193 support points at
+  most, where they took 862; 0.05% of the ways out far from the origin are more than 1e-2 rad from
+  the shortest in 3D and 0.04% in 2D, where 0.07% were, and 3D takes 2D's 6 Newton steps, for 10
 - Both randomized suites hold the normals of `cast`'s ways out, which no answer showed: they count
   those more than 1e-2 rad from the shortest way near them, and 0.2% of a test's can be, as 0.07%
   are far from the origin and none near it, where without Newton's method on the turn 7.2% are in
@@ -311,4 +311,3 @@
   suites' `deep` tests draw such pairs, none wrong of 1.6 million at 200 times the cases in 3D,
   where about 270 of 160,000 were at 20, and 3D's EPA takes 128 steps for a curved pair's way
   out.
-- Released 0.7.41 on crates.io, which breaks nothing: a game's own shapes' `cast` takes 0.18 to 0.47 times as long, what it took before the steps at a curve, as a few support points find most of their contacts; where two of a game's own balls touch, the normal is 1e-6 rad from the exact one in 3D, where it was 1e-4, and no time changes; a capsule's casts through the support functions under a `Transform2d` take 0.86 to 0.90 times as long, and every other query and pair answers the same (#219)
