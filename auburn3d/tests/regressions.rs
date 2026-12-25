@@ -974,6 +974,164 @@ fn a_box_touches_a_segment_along_its_face_on_both_from_far_away() {
     assert!(furthest < 0.02, "{furthest}");
 }
 
+/// How far a cast's contact is, at most, from the one that the same cast has from nearby: the
+/// angle between their normals, and how far apart their points are. Over 200 starts each with
+/// `a` nudged from `start` by up to 0.01 and by up to 1 along each axis, drawn by a xorshift:
+/// `cast` casts `a` from where it is put, at `vel`, and from nearby is `ahead` later on the same
+/// path, worked out in `f64`.
+fn furthest_from_nearby(
+    start: Vec3,
+    vel: Vec3,
+    ahead: f64,
+    cast: impl Fn(Vec3) -> Option<CastHit>,
+) -> (f32, f32) {
+    let mut draw = drawn();
+    let (mut turned, mut off) = (0.0_f32, 0.0_f32);
+    for nudge in [0.01, 1.0] {
+        for _ in 0..200 {
+            let far = start + Vec3::new(draw(), draw(), draw()) * nudge;
+            let near = wide(far) + wide(vel) * ahead;
+            let near = Vec3::new(near.x as f32, near.y as f32, near.z as f32);
+            if let (Some(far), Some(near)) = (cast(far), cast(near)) {
+                turned = turned.max(far.normal.angle_between(near.normal));
+                off = off.max(far.point.distance(near.point));
+            }
+        }
+    }
+    (turned, off)
+}
+
+/// The sweep of a capsule's segment across a box turned another way starts where the path enters the
+/// slabs across the box's faces, which is good only to a rounding of how far the capsule came. From
+/// 1e4 away, that was past where it touched the box on 73% of nudges, and the normal was that from
+/// the box to the capsule there: up to 5.2e-2 rad off, over 2000 nudges each by 0.01 and by 1. The contact is taken again from the shapes' size short of that: the furthest is 3.5e-4 rad,
+/// within `angle_between`'s own rounding, and 2.0e-4. Found, as the four below, by
+/// the randomized suite's `far` test, once it held the contact of rounded shapes.
+#[test]
+fn a_capsule_touches_a_box_from_far_away_as_from_nearby() {
+    let a = Capsule::new(
+        Vec3::new(-0.044_681_888, -1.349_545_6, -0.282_251_48),
+        Vec3::new(0.017_052_87, 2.145_403_9, 1.074_491),
+        0.696_638,
+    );
+    let b = Box3d::new(Vec3::new(0.463_895_4, 1.596_627, 1.783_815_1));
+    let tb = Vec3::new(-2.139_000_2, 1.688_657_8, -2.126_763_3);
+    let start = Vec3::new(-9_939.576, -1_100.278_4, -185.858_58);
+    let vel = Vec3::new(5.581_856_3, 0.618_750_3, 0.102_979_474);
+    let (turned, off) =
+        furthest_from_nearby(start, vel, 1779.0, |p| a.at(&p).cast(&b.at(&tb), vel));
+    assert!(turned < 1.5e-3 && off < 2e-3, "{turned} rad, {off}");
+}
+
+/// The same, for a box against a capsule, which the sweep takes the other way round: up to 5.0e-2 rad
+/// and 0.11 off, and now 1.1e-3 rad and 6.1e-4.
+#[test]
+fn a_box_touches_a_capsule_from_far_away_as_from_nearby() {
+    let a = Box3d::new(Vec3::new(0.600_654_84, 0.218_468_58, 0.253_355_77));
+    let b = Capsule::new(
+        Vec3::new(-0.079_340_175, 0.597_622_33, -2.377_399),
+        Vec3::new(-0.157_294_5, 0.376_074_4, 1.365_376_5),
+        0.466_575_8,
+    );
+    let tb = at(
+        [-0.000_306_129_46, 0.329_939_37, -2.003_955_6],
+        [-0.288_671_14, 0.538_495_84, 0.354_450_26, -0.707_853_2],
+        0.636_836_05,
+    );
+    let start = Vec3::new(-3_420.643_6, 9_314.793, 1_239.971_1);
+    let vel = Vec3::new(0.767_295_3, -2.089_081_8, -0.278_534_98);
+    let (turned, off) = furthest_from_nearby(start, vel, 4457.0, |p| {
+        let ta = at(p.into(), [0.0, 1.0, 0.0, 0.0], 2.453_410_1);
+        a.at(&ta).cast(&b.at(&tb), vel)
+    });
+    assert!(turned < 3e-3 && off < 3e-3, "{turned} rad, {off}");
+}
+
+/// The same, for a capsule's segment against another one, from 1e5 away: the sweep took the
+/// segment's other end for the one that touches, 0.36 off, and now the point is where it is from
+/// nearby.
+#[test]
+fn a_capsule_touches_a_segment_from_far_away_as_from_nearby() {
+    let a = Capsule::new(
+        Vec3::new(-1.895_501_4, -0.526_063_26, 0.018_794_477),
+        Vec3::new(1.874_919_4, -0.526_063_26, 0.018_794_477),
+        1.842_074_3,
+    );
+    let b = Segment::new(
+        Vec3::new(0.229_696_6, 0.225_243_3, -0.036_475_424),
+        Vec3::new(0.375_798_02, 0.400_995_17, 0.058_199_05),
+    );
+    let tb = at(
+        [2.505_275_7, -0.240_471_36, -1.107_605],
+        [0.916_057_05, 0.253_121_76, -0.250_630_2, -0.184_264_88],
+        1.456_086_6,
+    );
+    let start = Vec3::new(45_278.05, -11_625.46, 88_401.48);
+    let vel = Vec3::new(-4.439_703_5, 1.140_01, -8.668_883);
+    let (turned, off) = furthest_from_nearby(start, vel, 10_197.0, |p| {
+        let rotation = [0.208_708_24, 0.907_664_66, 0.286_532_13, -0.224_688_3];
+        a.at(&at(p.into(), rotation, 1.0)).cast(&b.at(&tb), vel)
+    });
+    assert!(turned < 3e-3 && off < 1e-2, "{turned} rad, {off}");
+}
+
+/// The same, for a capsule's segment against a polyhedron's edge, from 1e5 away: the sweep started
+/// again from nearby already, but from the segment in the polyhedron's frame, whose ends are each
+/// good only to a rounding of how far they are, which turned it. A short and thick capsule's normal
+/// was up to 3.2e-2 rad off, and its point 6.1e-2, and now 1.8e-3 rad and 6.4e-3, where a rounding of
+/// the path is 7.8e-3.
+#[test]
+fn a_capsule_touches_a_polyhedrons_edge_from_far_away_as_from_nearby() {
+    let a = Capsule::new(
+        Vec3::new(-0.2, 0.03, -0.07),
+        Vec3::new(0.25, -0.05, 0.08),
+        2.0,
+    );
+    // A wedge, with its edge along x at the top.
+    let b = Poly3d::new(vec![
+        Vec3::new(-2.0, 0.0, 0.0),
+        Vec3::new(2.0, 0.0, 0.0),
+        Vec3::new(-2.0, -1.0, 1.0),
+        Vec3::new(2.0, -1.0, 1.0),
+        Vec3::new(-2.0, -1.0, -1.0),
+        Vec3::new(2.0, -1.0, -1.0),
+    ]);
+    let tb = at(
+        [0.7, -0.4, 1.1],
+        [0.208_708_24, 0.107_664_66, 0.286_532_13, 0.924_688_3],
+        1.0,
+    );
+    let vel = Vec3::new(1.3, -4.4, -2.1);
+    let start = tb.translation - vel.normalize() * 1e5;
+    let ahead = (1e5 - 6.0) / f64::from(vel.length());
+    let (turned, off) = furthest_from_nearby(start, vel, ahead, |p| a.at(&p).cast(&b.at(&tb), vel));
+    assert!(turned < 5e-3 && off < 2e-2, "{turned} rad, {off}");
+}
+
+/// The same, for a game's own ball through the support functions, against a capsule's side: the point
+/// was up to 3.7e-2 along it from where they touch, and is 2.7e-4.
+#[test]
+fn a_round_touches_a_capsules_side_from_far_away_as_from_nearby() {
+    let b = Capsule::new(
+        Vec3::new(0.346_545_46, 1.507_326_8, -1.090_658_4),
+        Vec3::new(-0.016_259_775, -1.795_581_3, 0.551_054_95),
+        1.618_331_7,
+    );
+    let tb = at(
+        [2.902_253_2, -0.266_255_38, 0.841_911_3],
+        [0.0, 0.707_106_77, 0.0, 0.707_106_77],
+        1.0,
+    );
+    let start = Vec3::new(-9_860.777, 1_501.207_6, 677.645_6);
+    let vel = Vec3::new(2.606_4, -0.396_801_65, -0.178_888_6);
+    let (turned, off) = furthest_from_nearby(start, vel, 3782.0, |p| {
+        let rotation = [-0.747_807_74, 0.632_683_75, 0.201_197_37, 0.003_804_389_4];
+        let ta = at(p.into(), rotation, 0.652_657);
+        Round(1.555_941).at(&ta).cast(&b.at(&tb), vel)
+    });
+    assert!(turned < 1.5e-3 && off < 2e-3, "{turned} rad, {off}");
+}
+
 /// Two boxes turned different ways went through the GJK ray cast, which stalled short of the set
 /// and took what it reached for the exit: 0.4796, 0.06 further along the path than where they
 /// part. They have the separating axis test now.

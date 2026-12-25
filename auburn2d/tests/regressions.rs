@@ -430,6 +430,82 @@ fn segments_touch_on_both_from_far_away() {
     assert!(furthest < 0.05, "{furthest}");
 }
 
+/// How far a cast's contact is, at most, from the one that the same cast has from nearby: the
+/// angle between their normals, and how far apart their points are. Over 200 starts each with
+/// `a` nudged from `start` by up to 0.01 and by up to 1 along each axis, drawn by a xorshift:
+/// `cast` casts `a` from where it is put, at `vel`, and from nearby is `ahead` later on the same
+/// path, worked out in `f64`.
+fn furthest_from_nearby(
+    start: Vec2,
+    vel: Vec2,
+    ahead: f64,
+    cast: impl Fn(Vec2) -> Option<CastHit>,
+) -> (f32, f32) {
+    let mut draw = drawn();
+    let (mut turned, mut off) = (0.0_f32, 0.0_f32);
+    for nudge in [0.01, 1.0] {
+        for _ in 0..200 {
+            let far = start + Vec2::new(draw(), draw()) * nudge;
+            let near = wide(far) + wide(vel) * ahead;
+            let near = Vec2::new(near.x as f32, near.y as f32);
+            if let (Some(far), Some(near)) = (cast(far), cast(near)) {
+                turned = turned.max(far.normal.angle_to(near.normal).abs());
+                off = off.max(far.point.distance(near.point));
+            }
+        }
+    }
+    (turned, off)
+}
+
+/// Through the support functions, a cast measured each point of the shapes' set from where the
+/// moving one started, so each was good only to a rounding of how far that is, which turned the
+/// set's sides by as much over their length, and moved the point along one by that times the
+/// radius. From 1e4 away, a ball that lands on a polygon had its normal up to 5.6e-3 rad off, over
+/// 2000 nudges each by 0.01 and by 1, and its point 2.2e-2. The contact is taken again from the
+/// set's length short of that: the furthest is 4.9e-4 rad, within `angle_to`'s own rounding, and
+/// 1.3e-4. Found, as the one below, by the randomized suite's `far` test, once it held the contact
+/// of rounded shapes.
+#[test]
+fn a_ball_touches_a_polygon_from_far_away_as_from_nearby() {
+    let b = Poly2d::new(vec![
+        Vec2::new(-0.623_210_85, 1.648_084_6),
+        Vec2::new(-0.650_964_3, 1.428_657_5),
+        Vec2::new(0.073_924_646, -0.889_062_2),
+        Vec2::new(0.144_954_09, 0.628_234_2),
+    ]);
+    let tb = at(
+        2.851_881,
+        -2.477_787_5,
+        -0.141_361_64,
+        0.989_958,
+        0.611_854_9,
+    );
+    let start = Vec2::new(-1_062.86, -9_945.792);
+    let vel = Vec2::new(0.395_785_33, 3.694_077);
+    let (turned, off) = furthest_from_nearby(start, vel, 2689.0, |p| {
+        let ta = at(p.x, p.y, 0.191_735_95, -0.981_446_5, 2.546_221);
+        Ball::new(1.502_805_2).at(&ta).cast(&b.at(&tb), vel)
+    });
+    assert!(turned < 1.5e-3 && off < 1e-3, "{turned} rad, {off}");
+}
+
+/// The same, for a game's own ball that lands on a segment's side: the point was up to 2.9e-2 along
+/// it from where they touch, and is 3.4e-4.
+#[test]
+fn a_round_touches_a_segment_from_far_away_as_from_nearby() {
+    let b = Segment::new(
+        Vec2::new(-0.710_294_5, -0.196_717_59),
+        Vec2::new(0.178_069_23, -0.875_842_2),
+    );
+    let tb = Vec2::new(1.151_426_3, 1.123_457_9);
+    let start = Vec2::new(2_488.92, 9_686.127);
+    let vel = Vec2::new(-1.085_88, -4.227_165_7);
+    let (turned, off) = furthest_from_nearby(start, vel, 2290.0, |p| {
+        Round(0.949_555).at(&p).cast(&b.at(&tb), vel)
+    });
+    assert!(turned < 1.5e-3 && off < 2e-3, "{turned} rad, {off}");
+}
+
 /// The slab across `a`'s long side is the last that `a` enters, by a rounding, where `a`'s corner
 /// meets `b`'s side, which runs at 2.2e-5 rad to it: over its 24,000, too far from it to face `a`
 /// with it, so that `b`'s corner faced `a`'s side alone, 163 past its end. The middle of the two,
