@@ -23,7 +23,9 @@ glam = { workspace = true, optional = true }
 bevy = { workspace = true, optional = true }
 
 [dev-dependencies]
-bevy_math = { workspace = true }
+# The tests' ground truth takes its f64 vectors from here, with bevy's vectors too: `bevy_math`
+# brought 17 more crates for them.
+glam = { workspace = true }
 
 [lints]
 workspace = true

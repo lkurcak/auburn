@@ -11,7 +11,7 @@ use crate::sample::{Config, Place, Rng, Sample, velocity, wide};
 use crate::truth::{Geometry, Truth, contact, depth_of};
 use auburn3d::prelude::*;
 use auburn3d::shape::Primitive;
-use bevy_math::DVec3;
+use glam::DVec3;
 use std::fmt::Write;
 
 /// How many cases each check runs: `base`, times `AUBURN_RANDOMIZED_SCALE` when it is set.

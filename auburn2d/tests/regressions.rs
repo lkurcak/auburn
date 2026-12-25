@@ -6,7 +6,7 @@
 
 use auburn2d::prelude::*;
 use auburn2d::transformation::Transformation2d;
-use bevy_math::DVec2;
+use glam::DVec2;
 
 fn near(got: Option<f32>, want: f32) -> bool {
     got.is_some_and(|t| (t - want).abs() < 1e-3)

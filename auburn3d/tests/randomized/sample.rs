@@ -6,7 +6,7 @@
 use crate::check::cases;
 use crate::truth::{Ellipsoid, Geometry, Polyhedron};
 use auburn3d::prelude::*;
-use bevy_math::{DQuat, DVec3};
+use glam::{DQuat, DVec3};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt::Debug;

@@ -26,10 +26,6 @@
   its normal up to 1.2e-3 rad off, up to 2.3 times the slack: 8 of 3D's casts at 1000 times
   the cases since the suites draw walls of nearly parallel faces, one in each of 8 pairs of 300,000,
   and 1 of 59,934 at 200 times before. The time and the point are right.
-- Light: the randomized suites' f64 vectors from glam 0.32, a dependency already, not `bevy_math`,
-  which brings 17 more crates to `cargo test` with the default features, derive_more and two
-  versions of syn among them. Both suites pass on glam's, with the default features and with
-  `bevy` alone, though the build takes as long, 12.5 s here.
 - Light: `tools/api-diff.py` strips rustdoc's `span` keys, but not the spans it writes into an
   attribute's text, so a line moved above `Shape2d`'s `cfg_attr` lists `Shape2d` as changed.
 - [Performance](backlog/performance.md): GJK, EPA and the casts that have no formula.
@@ -72,8 +68,6 @@
   `forge deps` reports "Cargo.toml would have to change" (fifth review). glam 0.34.3 is out, and
   bevy 0.20.1 still takes 0.33 (sixth review).
 - no_std. Tried and reverted in 2024; the CI no-std job exists but is skipped. Low priority.
-- With `--all-features`, cargo warns that the optional `glam` dependency is unused in both crates,
-  because bevy's `Vec3` wins (cargo's `unused_dependencies` lint).
 - On steps shorter than about 1/1000 s, `move_and_slide` finds what a character touches where
   `vel` would take it into the skin, well ahead along a floor: at 10,000 steps a second, a
   character of size 0.5 running at 5 under gravity 30 stops hitting a floor 0.2 before its end,
@@ -253,6 +247,9 @@
 
 ## Done
 
+- The tests take their ground truth's f64 vectors from glam, not `bevy_math`: `cargo test` with the
+  default features builds 17 crates fewer. The randomized suites draw and judge the same cases, their
+  counts alike for every check at 1 and 20 times the cases
 - The randomized suites stretch shapes, by a scale of its own along each axis of bevy's `Transform`,
   0.3 to 3 and either sign, in every module, for every pair it checks. When shapes touch, whether they
   overlap and the shortest way out were all right already. A contact's point on the flat side of a
@@ -292,7 +289,3 @@
   `Poly3d`s, as the city's log had it, which reviews read from now on; a game's own shape asked for
   its support points from its own origin needs none of Newton's steps far from the world's, and with
   the contact taken again from nearby, all but 3 of 83 rounded contacts from far away come right
-- Released 0.7.45 on crates.io, which breaks nothing: in 3D, a segment, a capsule or a polyhedron
-  held in a `Shape3d` or a game's enum takes its own types' path, so an upright capsule's
-  `collides` against a box, both held in `Shape3d`s, takes 0.52 times as long at `Vec3`, and its
-  `cast` 0.75; every answer is the same, to the bit, and 2D's code didn't change (#237)
