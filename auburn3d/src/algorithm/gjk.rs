@@ -13,7 +13,8 @@ pub(super) const GJK_MAX_ITERATIONS: usize = 30;
 /// Where two balls of a game's own have the same center, the first two points are opposite, and
 /// the origin is on the edge between them but for a rounding, which put it just outside one face
 /// of each tetrahedron on that edge: the search turned around the edge by a quarter at a time
-/// until it gave up, on 1.1% of such pairs. None is missed at 1, of 120,000.
+/// until it gave up, on 1.1% of such pairs. By one unit of `f32`'s precision, half of this, none of
+/// 120,000 is missed.
 const TOUCHING: f32 = 2.0 * f32::EPSILON;
 
 /// A simplex is a set of up to 4 points that we use to determine if the origin is contained

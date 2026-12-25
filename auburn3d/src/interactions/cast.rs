@@ -1253,7 +1253,7 @@ impl Form {
     /// [`rotation_and_scale`](Transformation3d::rotation_and_scale) is `None`, does it go through
     /// `collider`'s support function, in the world, where a rounding of its position moves each
     /// support point on its own: by 1e-3 at 1e4 from the origin, which turned the way out of a
-    /// game's own shape by up to 0.5 rad.
+    /// game's own shape by up to 0.2 rad.
     pub(super) fn core<'s, S: Shape, T: Transformation3d>(
         &'s self,
         collider: &'s Collider<'_, S, T>,
