@@ -2,10 +2,6 @@
 
 ## Now
 
-1. Two 3D capsules, or one and a segment, that lie along each other within 1e-6 rad: `collides` has
-   1.7% of them touching up to 1.5 apart, and `penetrates`, and a cast at the start, part 3% by ways
-   up to 3.4 too long, as `segments_way_out` goes along their cross product, a rounding.
-
 ## Later
 
 ### Base layer and upkeep
@@ -255,6 +251,9 @@
 
 ## Done
 
+- Two 3D capsules, or one and a segment, that lie along each other within 1e-6 rad, as two bodies side
+  by side do: `collides` had 1.7% of them touching up to 1.5 apart, and a few that overlap apart, and
+  `penetrates`, and a cast or a move at its start, parted 3% by ways up to 3.4 too long
 - A capsule's casts and moves against a `Poly3d` it lies along, as one that lands flat on a floor or
   a roof made one: where it lay along the polyhedron's edges but for a rounding, 3.4% touched it at a
   wrong time, or where they miss it, or gave a `point` that isn't a number. At rest, the point
@@ -292,6 +291,3 @@
   516,000 and 152 of 310,000 were at 200. Newton's method on the turn went, and the suites allow
   0.015% turned, for 0.2%. In 3D, a game's own ball at the center of another, which GJK missed for 1
   pair in 90, overlaps it
-- Released 0.7.46 on crates.io, which breaks nothing: in 3D, a ball or a capsule stops at a slanted
-  `Poly3d` it could go through, where a side of it is two faces nearly in one plane, and its casts
-  against a `Poly3d` take 0.99 to 1.05 times as long; no other pair's code changed, nor 2D's (#241)

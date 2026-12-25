@@ -1133,6 +1133,63 @@ fn a_capsule_in_a_polyhedrons_face_it_lies_along_touches_it_on_both() {
     assert!(off < 1e-3, "{off}: {hit:?}");
 }
 
+/// Two capsules turned alike but about their own axis, and a capsule and a segment, beside each
+/// other: the way between their segments was along their cross product, which was all rounding.
+/// `collides` had 46 of these 2000 pairs that are apart touching, and 2 of the 2000 that overlap
+/// apart, and 94 of those parted by up to 1.32 more or less than they overlap. Now it is by the part
+/// of one across the other, and where that is all rounding, by the ends.
+#[test]
+fn capsules_that_lie_along_each_other_part_by_the_shortest_way() {
+    let mut draw = drawn();
+    let mut between = |lo: f32, hi: f32| lo + (hi - lo) * (0.5 * draw() + 0.5);
+    for i in 0..2000 {
+        let turn = Quat::from_xyzw(
+            between(-1.0, 1.0),
+            between(-1.0, 1.0),
+            between(-1.0, 1.0),
+            1.0,
+        )
+        .normalize();
+        // About its own axis, x, which leaves it lying along the other but for a rounding.
+        let spun = turn * Quat::from_rotation_x(between(0.0, 6.0));
+        let (half_a, half_b) = (between(0.2, 2.0), between(0.2, 2.0));
+        let (r, s) = (between(0.1, 1.0), between(0.1, 1.0));
+        // Beside each other, overlapping by a tenth of the radii, or as far apart.
+        let overlaps = i % 2 == 0;
+        let apart = (r + s) * if overlaps { 0.9 } else { 1.1 };
+        let along = between(-1.0, 1.0) * (half_a + half_b);
+        let ta = at(
+            (spun * Vec3::new(along, apart, 0.0)).into(),
+            spun.into(),
+            1.0,
+        );
+        let tb = at([0.0; 3], turn.into(), 1.0);
+        let capsule = |half: f32, radius| Capsule::new(Vec3::X * -half, Vec3::X * half, radius);
+        let (a, b) = (capsule(half_a, r), capsule(half_b, s));
+        let segment = Segment::new(Vec3::X * -half_b, Vec3::X * half_b);
+        // The segment, from a capsule as wide as both.
+        let wide = capsule(half_a, r + s);
+        for (collides, way) in [
+            (
+                a.at(&ta).collides(&b.at(&tb)),
+                a.at(&ta).penetrates(&b.at(&tb)),
+            ),
+            (
+                wide.at(&ta).collides(&segment.at(&tb)),
+                wide.at(&ta).penetrates(&segment.at(&tb)),
+            ),
+        ] {
+            assert_eq!(collides, overlaps, "{apart} apart, of {r} and {s}: {way:?}");
+            let depth = way.map_or(0.0, Vec3::length);
+            let want = if overlaps { r + s - apart } else { 0.0 };
+            assert!(
+                (depth - want).abs() < 1e-5,
+                "{depth} deep, not {want}: {way:?}"
+            );
+        }
+    }
+}
+
 /// How far a cast's contact is, at most, from the one that the same cast has from nearby: the
 /// angle between their normals, and how far apart their points are. Over 200 starts each with
 /// `a` nudged from `start` by up to 0.01 and by up to 1 along each axis, drawn by a xorshift:
