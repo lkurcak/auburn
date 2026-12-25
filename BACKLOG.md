@@ -266,6 +266,11 @@
 
 ## Done
 
+- Released 0.7.44 on crates.io, which breaks nothing: where a shape of a game's own, or a ball or
+  a capsule under an uneven scale, overlaps another, `cast` takes 0.91 times as long for two balls
+  in 3D, and 0.94 to 1.02 for the others timed, and far from the origin its normal is a little
+  nearer the shortest way out; no time changes, and every other query and pair answers the same
+  (#232)
 - `cast` of a game's own shapes that overlap tries each way out by a few support points first, as
   a hit from outside does: in 3D, two balls take 0.91 times as long, and 193 support points at
   most, where they took 862; 0.05% of the ways out far from the origin are more than 1e-2 rad from
@@ -304,10 +309,3 @@
   a capsule under an uneven scale, is deep in another, `cast`'s way out is the shortest, where
   near the other's middle it went up to 0.3% of the depth past it; no time changes, and every
   other query and pair answers the same (#222)
-- The way out of shapes deep in each other goes down how far the set reaches, by its support
-  points, before Newton's method on the turn, which has no slope near the middle of a set that is
-  nearly a ball: of 8000 nudges of a game's own ball 51,610 deep in its capsule, none is more
-  than 0.21 past the shortest way out, where 57% were more than the slack of 20 past it. The
-  suites' `deep` tests draw such pairs, none wrong of 1.6 million at 200 times the cases in 3D,
-  where about 270 of 160,000 were at 20, and 3D's EPA takes 128 steps for a curved pair's way
-  out.
