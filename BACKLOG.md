@@ -260,6 +260,10 @@
 
 ## Done
 
+- Released 0.7.45 on crates.io, which breaks nothing: in 3D, a segment, a capsule or a polyhedron
+  held in a `Shape3d` or a game's enum takes its own types' path, so an upright capsule's
+  `collides` against a box, both held in `Shape3d`s, takes 0.52 times as long at `Vec3`, and its
+  `cast` 0.75; every answer is the same, to the bit, and 2D's code didn't change (#237)
 - Three docs say what the code does: the root README's line on the benchmarks, 2D's
   `ball_ball_collides_2`, which holds the balls' way out to 1e-6, not GJK and EPA's 1e-3, and
   auburn3d's `Shape`, which no longer says a `Poly3d` goes by GJK and EPA
