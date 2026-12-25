@@ -213,7 +213,7 @@ pub(super) const FAR: f32 = 4.0;
 /// Whether shapes of `size` that touch once `a` has moved by `shift` do so from far away: from
 /// more than [`FAR`] times their size.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn is_far(shift: Vec3, size: f32) -> bool {
+pub(super) fn is_far(shift: Vec3, size: f32) -> bool {
     shift.length_squared() > (FAR * size) * (FAR * size)
 }
 

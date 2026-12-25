@@ -432,6 +432,13 @@ where
         })
     }
 
+    /// How far along the path to go on from, the set's length short of `entry`, if that is far:
+    /// more than twice the set's length along the path.
+    pub(crate) fn far_ahead(&self, entry: &Entry) -> Option<f32> {
+        let extent = self.hi - self.lo;
+        (entry.distance > 2.0 * extent).then_some(entry.distance - extent)
+    }
+
     /// How the shapes touch where the sweep's ray of entry reached the set, by
     /// [`Reached::touch`].
     pub(crate) fn touch<C: Cores>(&self, entry: Entry) -> RayHit {

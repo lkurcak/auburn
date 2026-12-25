@@ -42,7 +42,7 @@
 //! that hands each built-in shape on as its own type too, as [`toi_others`].
 
 use crate::algorithm::toi::{
-    Cores, Radii, Sweep, exit_along, nearest_to_origin, out_along, overlaps_now,
+    Cores, Radii, RayHit, Sweep, exit_along, nearest_to_origin, out_along, overlaps_now,
     rounded_shape_cast, rounded_shape_toi,
 };
 use crate::algorithm::{epa, gjk};
@@ -771,7 +771,7 @@ where
 {
     let (x, y) = (Form::of(a), Form::of(b));
     let origin = y.origin(b);
-    let (core_a, core_b) = (x.core(a, origin), y.core(b, origin));
+    let (core_a, core_b) = (|moved| x.core(a, origin - moved), y.core(b, origin));
     let hit = cores_hit::<(S1, S2, T1, T2), _, _>(core_a, core_b, radii(a, &x, b, &y), vel)?;
     Some(CastHit {
         point: hit.point + origin,
@@ -899,9 +899,11 @@ where
 }
 
 /// [`hit`], through the support functions of shapes' cores, rounded by `radii`, with the point
-/// in the frame they are in. `C` is the pair's types, which say whether a core can be curved.
+/// in the frame they are in. `core_a` gives `a`'s once `a` has moved by a shift, so that a hit far
+/// along the path takes its contact again from nearby, by [`touch_from_nearby`]. `C` is the
+/// pair's types, which say whether a core can be curved.
 pub(super) fn cores_hit<C, F1, F2>(
-    core_a: F1,
+    core_a_after: impl Fn(Vec3) -> F1,
     core_b: F2,
     radii: Radii,
     vel: Vec3,
@@ -911,6 +913,7 @@ where
     F1: Fn(Vec3) -> Vec3 + Copy,
     F2: Fn(Vec3) -> Vec3 + Copy,
 {
+    let core_a = core_a_after(Vec3::ZERO);
     if is_at_rest(vel) {
         // At rest, only shapes that overlap touch.
         if !overlaps_now(core_a, core_b, radii) {
@@ -924,7 +927,10 @@ where
         let entry = sweep.enter()?;
         let time = entry.distance / speed;
         if time > 0.0 {
-            let hit = sweep.touch::<C>(entry);
+            let nearby = (sweep.far_ahead(&entry)).and_then(|ahead| {
+                touch_from_nearby::<C, _, _>(&core_a_after, core_b, radii, dir, ahead)
+            });
+            let hit = nearby.unwrap_or_else(|| sweep.touch::<C>(entry));
             return Some(CastHit {
                 time,
                 normal: hit.normal,
@@ -944,6 +950,28 @@ where
         normal,
         point,
     })
+}
+
+/// How `a`, moving along the unit vector `dir`, touches `b`, from far away: by the same cast from
+/// `ahead` along the path, the set's length short of where they touch. `None` if it doesn't first
+/// touch `b` from there, by rounding: the contact is then the far cast's.
+#[cold]
+#[inline(never)]
+fn touch_from_nearby<C, F1, F2>(
+    core_a_after: &impl Fn(Vec3) -> F1,
+    core_b: F2,
+    radii: Radii,
+    dir: Vec3,
+    ahead: f32,
+) -> Option<RayHit>
+where
+    C: Cores,
+    F1: Fn(Vec3) -> Vec3 + Copy,
+    F2: Fn(Vec3) -> Vec3 + Copy,
+{
+    let sweep = Sweep::new(core_a_after(ahead * dir), core_b, radii, dir);
+    let entry = sweep.enter().filter(|entry| entry.distance > 0.0)?;
+    Some(sweep.touch::<C>(entry))
 }
 
 /// The shortest way out for `a`, which overlaps `b` now: the unit normal out of `b`. `None` if
