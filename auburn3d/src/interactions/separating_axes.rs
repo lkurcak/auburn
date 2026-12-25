@@ -31,6 +31,7 @@
 //! long. A segment's tests stay out of line, as only a segment needs them, with the helpers
 //! inlined into them: its `toi` against a box took 77.7 ns instead of 80.7.
 
+use crate::algorithm::toi::nearest_to_origin;
 use crate::cast::{CastHit, against, direction_and_speed, is_at_rest, unit};
 use crate::interactions::cast::{Cuboid, Segment};
 use crate::interactions::generic::length_and_direction;
@@ -355,7 +356,8 @@ fn slab(lo: f32, hi: f32, speed: f32) -> Option<(f32, f32)> {
 /// clipped to it, in its plane, and it is the middle of what is left, or for a face, the mean of
 /// its corners. So too for `b`'s edge against `a`'s face. Two edges meet where they cross, or
 /// for edges parallel, in the middle of where they run side by side. A face or an edge is as
-/// found within rounding, as for 2D's polygons, so the point is within that of both boxes.
+/// found within rounding, as for 2D's polygons, so the point is within that of both boxes. Where
+/// the two miss each other by more, it is `b`'s point [`nearest`] to `a`.
 fn contact_point(a: &Cuboid, b: &Cuboid, shift: Vec3, normal: Vec3) -> Vec3 {
     let moved = Cuboid {
         center: a.center + shift,
@@ -365,8 +367,43 @@ fn contact_point(a: &Cuboid, b: &Cuboid, shift: Vec3, normal: Vec3) -> Vec3 {
     let normal = b.turned_in(normal);
     let on_b = Facing::of(pair.half_b, normal);
     let on_a = Facing::of(pair.half_a, -pair.vector_in_a(normal));
-    let p = pair.touching(&on_b, &on_a);
-    b.center + b.in_world(p.clamp(-pair.half_b, pair.half_b))
+    let p = pair.touching(&on_b, &on_a).clamp(-pair.half_b, pair.half_b);
+    let tolerance = TOLERANCE * a.size().max(b.size());
+    let p = if pair.a_holds(p, &on_a, normal, tolerance) {
+        p
+    } else {
+        nearest(|dir| pair.support_a(dir), pair.half_b, normal, tolerance).unwrap_or(p)
+    };
+    b.center + b.in_world(p)
+}
+
+/// Where a shape with support function `support_a`, in the frame of the box of half size
+/// `half_b`, touches that box across the unit vector `n`, out of it, where the face, edge or
+/// corner of each that faces the other miss each other: the box's point nearest to the shape,
+/// moved along `n` until it is `tolerance` apart from it, by GJK. `None` if they overlap even so.
+///
+/// Where an edge lies nearly along the other's face, the slabs across the face and across the
+/// edge and one of the face's sides are entered within a rounding of each other, and either can
+/// come out the last. Across the face, the edge is then a corner, which can be past the face's
+/// side by a rounding over the edge's slope, and the box's point nearest that corner, as it was,
+/// was off the shape by up to 0.19, for boxes of about 1 from 10 away and an edge a few times 1e-6
+/// rad from the face. The normal is right to that angle, and so is the time. As for polyhedra,
+/// in [`polyhedra`](super::polyhedra) (#146).
+///
+/// It is moved from where it is along `n`, not from where the time put it, as far from the
+/// world's origin, that is good to more than the tolerance.
+#[cold]
+#[inline(never)]
+fn nearest(
+    support_a: impl Fn(Vec3) -> Vec3,
+    half_b: Vec3,
+    n: Vec3,
+    tolerance: f32,
+) -> Option<Vec3> {
+    let support_b = |dir: Vec3| half_b.copysign(dir);
+    let gap = (support_a(-n) - support_b(n)).dot(n);
+    let apart = (tolerance - gap) * n;
+    nearest_to_origin(|dir| support_a(dir) + apart, support_b).map(|(_, on_b)| on_b)
 }
 
 /// Two shapes, `a` and box `b`, in `b`'s frame, with the axes that could separate them.
@@ -515,6 +552,20 @@ impl Pair {
         Vec3::from_array(self.axes.map(|axis| axis.dot(v)))
     }
 
+    /// `a`'s point furthest along `dir`, in `b`'s frame.
+    fn support_a(&self, dir: Vec3) -> Vec3 {
+        self.point_of_a(self.half_a.copysign(self.vector_in_a(dir)))
+    }
+
+    /// Whether `a` holds `p`, a point of `b`, within `tolerance`, but for how far it is from
+    /// `on_a`, `a`'s face, edge or corner that faces `b`, along the contact's normal `n`: that is a
+    /// rounding of where the shapes are, which can be more than the tolerance.
+    fn a_holds(&self, p: Vec3, on_a: &Facing, n: Vec3, tolerance: f32) -> bool {
+        let p = p + n * (self.point_of_a(on_a.center) - p).dot(n);
+        let beyond = self.vector_in_a(p - self.offset).abs() - self.half_a;
+        beyond.max_element() <= tolerance
+    }
+
     /// Where `b`'s face, edge or corner `on_b` overlaps `a`'s `on_a`, which touch, as
     /// [`contact_point`] has it: in `b`'s frame.
     fn touching(&self, on_b: &Facing, on_a: &Facing) -> Vec3 {
@@ -624,7 +675,8 @@ impl Axes for SegmentInBox {
 /// A point where segment `a`, moved by `shift`, touches box `b`, with `normal` the contact's
 /// normal, out of `b`: where the segment's end or the segment itself, if it lies square on to
 /// the normal, overlaps the face, edge or corner of `b` that faces it, on `b`, as
-/// [`contact_point`] has it for two boxes.
+/// [`contact_point`] has it for two boxes, or the box's point [`nearest`] to the segment, if
+/// those miss each other.
 pub(super) fn segment_contact_point(a: &Segment, b: &Cuboid, shift: Vec3, normal: Vec3) -> Vec3 {
     let moved = Segment {
         origin: a.origin + shift,
@@ -637,9 +689,15 @@ pub(super) fn segment_contact_point(a: &Segment, b: &Cuboid, shift: Vec3, normal
     } = SegmentInBox::new(&moved, b);
     let normal = b.turned_in(normal);
     let (along, reach) = (half.dot(normal), half.length());
-    // Square on to the normal within rounding, as a box's face is in [`Facing::of`].
-    let p = if reach > 0.0 && 2.0 * along.abs() <= TOLERANCE * reach {
-        let dir = half / reach;
+    // Square on to the normal within rounding, as a box's face is in [`Facing::of`]: the segment
+    // itself faces `b`, as far as it reaches either way from its middle.
+    let (at_a, dir, reach) = if reach > 0.0 && 2.0 * along.abs() <= TOLERANCE * reach {
+        (middle, half / reach, reach)
+    } else {
+        // The end nearer `b` along the normal, or the middle of a segment of one point.
+        (middle - half * along.signum(), Vec3::ZERO, 0.0)
+    };
+    let p = if reach > 0.0 {
         let on_b = Facing::of(half_b, normal);
         let at_b = on_b.center;
         match on_b.spans {
@@ -657,10 +715,22 @@ pub(super) fn segment_contact_point(a: &Segment, b: &Cuboid, shift: Vec3, normal
             }
         }
     } else {
-        // The end nearer `b` along the normal, or the middle of a segment of one point.
-        middle - half * along.signum()
+        at_a
     };
-    b.center + b.in_world(p.clamp(-half_b, half_b))
+    let p = p.clamp(-half_b, half_b);
+    // Whether the segment holds it, but for how far it is from it along the normal, as for a box
+    // in [`Pair::a_holds`].
+    let off = p - at_a;
+    let off = off - normal * off.dot(normal);
+    let off = off - dir * off.dot(dir).clamp(-reach, reach);
+    let tolerance = TOLERANCE * half.length().max(b.size());
+    let p = if off.length_squared() <= tolerance * tolerance {
+        p
+    } else {
+        let support = |dir: Vec3| middle + half * half.dot(dir).signum();
+        nearest(support, half_b, normal, tolerance).unwrap_or(p)
+    };
+    b.center + b.in_world(p)
 }
 
 /// As found within rounding, as a fraction of a box's size: as for 2D's polygons.

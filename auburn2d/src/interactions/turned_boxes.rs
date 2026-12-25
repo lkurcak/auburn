@@ -243,6 +243,18 @@ pub(super) fn entry_and_exit(a: &Rect, b: &Rect, vel: Vec2) -> Option<(f32, f32)
 /// A point where box `a`, moved by `shift`, touches box `b`, turned a different way, with
 /// `normal` the contact's normal, out of `b`: where the side or corner of each that faces the
 /// other overlap, along the contact, the middle of it, on `b`'s side, as for the polygons.
+///
+/// Where a side of one lies nearly along a side of the other, `a` enters the slabs across both
+/// within a rounding of each other, and either can come out the last. The box whose side isn't
+/// the normal's then faces it by a corner, and where that is past the end of the other's side, the
+/// two miss each other, by up to a rounding over the angle between the sides: for boxes of about
+/// 1 from 10 away, by 0.37, and the middle of the two, as it was, is off the box whose side it is
+/// by half that. They touch at that side's end, as by the slab along the side the other box
+/// reaches as far as that, and is within a rounding of the side there. So the point is kept to
+/// the longer of the two, where the polygons, whose sides can be as short as they like, ask GJK.
+/// Two corners, as a capsule's end and a box's where rounding turns the way out, keep the
+/// middle. It is a branch, as hardly any two miss: by selects, two turned boxes' `cast` took
+/// 1.11 times as long.
 #[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn contact_point(a: &Rect, b: &Rect, shift: Vec2, normal: Vec2) -> Vec2 {
     let to_b = b.rot.inverse();
@@ -252,8 +264,18 @@ pub(super) fn contact_point(a: &Rect, b: &Rect, shift: Vec2, normal: Vec2) -> Ve
     let (b_lo, b_hi, level) = facing(Rotation2d::IDENTITY, b.half, m, across);
     let (a_lo, a_hi, _) = facing(turn, a.half, -m, across);
     let offset = offset.dot(across);
-    let (lo, hi) = (greater(b_lo, a_lo + offset), lesser(b_hi, a_hi + offset));
-    b.center + b.in_world(m * level + across * (0.5 * (lo + hi)))
+    let (a_lo, a_hi) = (a_lo + offset, a_hi + offset);
+    let (lo, hi) = (greater(b_lo, a_lo), lesser(b_hi, a_hi));
+    let mut along = 0.5 * (lo + hi);
+    if lo > hi {
+        let (a_length, b_length) = (a_hi - a_lo, b_hi - b_lo);
+        if a_length > b_length {
+            along = greater(a_lo, lesser(a_hi, along));
+        } else if b_length > 0.0 {
+            along = greater(b_lo, lesser(b_hi, along));
+        }
+    }
+    b.center + b.in_world(m * level + across * along)
 }
 
 /// The side or corner of a box turned by `turn`, with half size `half`, that faces the unit

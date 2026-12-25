@@ -430,6 +430,62 @@ fn segments_touch_on_both_from_far_away() {
     assert!(furthest < 0.05, "{furthest}");
 }
 
+/// A box whose side lies 5.8e-6 rad from the side of another that it lands on, past its end: `a`
+/// enters the slabs across both sides within a rounding of each other. Where `b`'s came out the
+/// last, `a` faced it by its corner, 0.37 past the end of `b`'s side, and the point was the middle
+/// of the two: of 2000 nudges of `a` by 0.01, up to 0.19 outside `b`, and past 1e-3 on 188, and by
+/// 1, up to 0.20. It is the end of `b`'s side now, and the furthest of 2000 each is 2.9e-6, so the
+/// test allows 1e-4.
+#[test]
+fn a_box_touches_a_side_its_own_lies_along_on_both() {
+    let half_a = Vec2::new(1.008_015_2, 0.656_871_2);
+    let half_b = Vec2::new(1.660_279, 1.373_875_6);
+    let (a, b) = (Box2d::new(half_a), Box2d::new(half_b));
+    let start = Vec2::new(-4.838_716, 12.498_462);
+    let tb = at(0.885_836_54, 1.719_927_5, 0.970_427, 0.241_394_85, 1.0);
+    let vel = Vec2::new(2.160_112_6, -4.605_339_5);
+    let furthest = furthest_outside(vel, &placed(&corners(half_b), &tb), |nudge| {
+        let p = start + nudge;
+        let ta = at(p.x, p.y, 0.970_425_55, 0.241_400_51, 1.0);
+        (
+            placed(&corners(half_a), &ta),
+            a.at(&ta).cast(&b.at(&tb), vel),
+        )
+    });
+    assert!(furthest < 1e-4, "{furthest}");
+}
+
+/// The same, at rest, for a box in the side of a capsule, whose core is a box of no width: the
+/// point was up to 0.061 outside the box once it was out, and past 1e-3 on 167 of 2000 nudges of it
+/// by 0.01, and the furthest is 1.7e-6 now.
+#[test]
+fn a_box_in_a_capsules_side_it_lies_along_touches_it_on_both() {
+    let half = Vec2::new(0.204_817_18, 1.516_243_6);
+    let ends = [Vec2::X * -0.639_227_15, Vec2::X * 0.639_227_15];
+    let radius = 0.914_121_45;
+    let (a, b) = (Box2d::new(half), Capsule::new(ends[0], ends[1], radius));
+    let tb = at(1.289_682_5, -0.527_65, -0.299_181_64, -0.954_196_16, 1.0);
+    let core = placed(&ends, &tb);
+    let mut draw = drawn();
+    let mut furthest = 0.0_f64;
+    for _ in 0..400 {
+        let p = Vec2::new(-0.874_717_1, 0.489_507_7) + Vec2::new(draw(), draw()) * 0.01;
+        let ta = at(p.x, p.y, -0.299_187_1, -0.954_194_5, 1.0);
+        let (a, b) = (a.at(&ta), b.at(&tb));
+        let (hit, out) = (a.cast(&b, Vec2::ZERO), a.penetrates(&b));
+        let (hit, out) = (hit.expect("they overlap"), out.expect("they overlap"));
+        let moved: Vec<DVec2> = placed(&corners(half), &ta)
+            .iter()
+            .map(|&q| q + wide(out))
+            .collect();
+        let p = wide(hit.point);
+        furthest = furthest
+            .max(outside(p, &moved))
+            .max(outside(p, &core) - f64::from(radius));
+    }
+    assert!(furthest < 1e-4, "{furthest}");
+}
+
 /// How far a cast's contact is, at most, from the one that the same cast has from nearby: the
 /// angle between their normals, and how far apart their points are. Over 200 starts each with
 /// `a` nudged from `start` by up to 0.01 and by up to 1 along each axis, drawn by a xorshift:
