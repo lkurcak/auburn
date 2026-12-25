@@ -280,7 +280,10 @@ Ties, and where the facing features miss (#146, #148, #159, #161, #163, #165):
 - Rounding can take an axis only nearly that of the touch, and the facing features then miss each
   other by a rounding over an edge's slope. So the point is where they overlap, or a corner only
   where the other holds it, and otherwise from GJK's nearest points, out of line and cold: `b`'s in
-  3D, where `b` is the polyhedron, and their middle in 2D, as `b` can be a capsule's core.
+  3D, where `b` is the polyhedron, and their middle in 2D, as `b` can be a capsule's core. 3D's boxes
+  and segments find the point first, and ask whether `a` holds it, but for its distance along the
+  normal, as far from the origin that is a rounding of more than the tolerance. 2D's turned boxes
+  take the end of the longer side, by a branch, as the other box reaches it by that side's slab.
 
 ### Boxes, segments and capsules
 

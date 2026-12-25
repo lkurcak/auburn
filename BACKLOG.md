@@ -2,14 +2,19 @@
 
 ## Now
 
+1. [A capsule that lies along a polyhedron's face](backlog/capsule-along-face.md): 1 of 18,000 of its
+   casts so gives a `point` that isn't a number, and at rest the point can be 3 off the capsule.
+
 ## Later
 
 ### Base layer and upkeep
 
-- [A box's edge that lies along another's face](backlog/edge-along-face.md), within 2e-5 rad:
-  the slab across the face and the one across the edges' cross product are entered at once, and
-  the point is 5.6e-3 outside the moving box on 8% of nudges from 1 away and half from 10. 1 of
-  the 28 million casts of 3D's `far` tests at 1000 times the cases.
+- The randomized suites draw shapes turned nearly alike, an edge or a segment 1e-8 to 1e-1 rad from
+  the other's face, as a crate on a floor lies, in each module for every pair. They turn shapes any
+  way or by quarter turns, so they needed 28 million casts for one contact point 5e-3 off, where a
+  scan of such boxes has 1 in 200 up to 0.2 off, and found a point that isn't a number. By the same
+  scan, a 3D capsule's `cast` against a `Box3d` it lies 1e-8 to 1e-3 rad from has its normal's plane
+  cut up to 1.0e-3 into them from 10 away and 1.4e-2 from 100, and 2D's 6.5e-4.
 - A ray's `cast` against a capsule stretched up to 10 times along its axes in 3D hits up to 1.1e-4
   early, 3 of 17,916, with the ray up to 2.9e-3 outside it, past the slack of 2e-3. Up to 3 times,
   none does, and up to 30, 92 of 644,332 casts of every pair are wrong, 90 of them of a ball or a
@@ -247,6 +252,10 @@
 
 ## Done
 
+- A box's or a segment's contact point is on both shapes where an edge lies nearly along the other's
+  face, 1e-7 to 1e-3 rad from it, as rounding leaves a crate turned on a floor: it was up to 0.2 off
+  the moving shape, on up to 1 cast in 200 of those, in 2D too, and for a 2D capsule at rest. Times
+  and normals were right, and don't change
 - The tests take their ground truth's f64 vectors from glam, not `bevy_math`: `cargo test` with the
   default features builds 17 crates fewer. The randomized suites draw and judge the same cases, their
   counts alike for every check at 1 and 20 times the cases
@@ -283,9 +292,3 @@
   one plane but for a rounding, as a wall's is whose corners were rounded far from its middle: moved
   onto either face's plane, its core was past the other's by a rounding, and touched neither. The
   city's walker got through a tent's side so. The randomized suites draw such hulls now
-- The sixteenth review, of the API since 0.7.42 and of what the pull requests since #226 chose:
-  nothing a game can name changed, and 0.8.0 isn't due; 2D's suite passes whole at 1000 times the
-  cases, and 3D's but for the 6 cases under Later; a capsule and a ball go through some slanted
-  `Poly3d`s, as the city's log had it, which reviews read from now on; a game's own shape asked for
-  its support points from its own origin needs none of Newton's steps far from the world's, and with
-  the contact taken again from nearby, all but 3 of 83 rounded contacts from far away come right

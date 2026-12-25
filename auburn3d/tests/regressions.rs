@@ -974,6 +974,64 @@ fn a_box_touches_a_segment_along_its_face_on_both_from_far_away() {
     assert!(furthest < 0.02, "{furthest}");
 }
 
+/// A box's edge that lies 2.8e-6 rad from the face of another that it lands on, past the face's
+/// side: the slabs across the face and across the two edges that cross are entered within a
+/// rounding of each other. Where the face's came out the last, the point was the box's corner,
+/// past the face's side, kept to the face: of 2000 nudges of the box by 0.01, up to 0.21 outside
+/// it, and past 1e-3 on 995, and by 1, up to 0.31. It is GJK's nearest now where the box doesn't
+/// hold it: the furthest of 2000 each is 5.8e-6, so the test allows 1e-4. Found as 1 of the 28
+/// million casts of the randomized suite's `far` tests at 1000 times the cases.
+#[test]
+fn a_box_touches_a_face_its_edge_lies_along_on_both() {
+    let half_a = Vec3::new(0.986_545_6, 0.928_852_3, 0.433_833_24);
+    let half_b = Vec3::new(1.807_216_5, 1.685_677_8, 1.464_865_4);
+    let (a, b) = (Box3d::new(half_a), Box3d::new(half_b));
+    let start = Vec3::new(-9.083_585, -11.261_87, 1.135_229_1);
+    let tb = at(
+        [-1.671_277_8, -1.528_020_7, 1.661_380_8],
+        [-0.299_663_54, -0.755_944_6, 0.530_521, -0.239_367_9],
+        1.0,
+    );
+    let vel = Vec3::new(3.716_957_6, 3.871_978_3, 0.118_800_44);
+    let furthest = furthest_outside(vel, &placed(&corners(half_b), &tb), |nudge| {
+        let ta = at(
+            (start + nudge).into(),
+            [-0.792_227_7, 0.141_307_09, -0.590_090_16, 0.064_816_62],
+            1.0,
+        );
+        (
+            placed(&corners(half_a), &ta),
+            a.at(&ta).cast(&b.at(&tb), vel),
+        )
+    });
+    assert!(furthest < 1e-4, "{furthest}");
+}
+
+/// The same, for a segment that lies 1.7e-6 rad from a box's face: the point was up to 0.17 off
+/// the segment, and past 1e-3 on 60 of 2000 nudges of it by 0.01, and the furthest is 3.4e-6 now.
+#[test]
+fn a_segment_touches_a_face_it_lies_along_on_both() {
+    let half = Vec3::new(1.166_590_1, 1.309_784_5, 0.578_783_6);
+    let ends = [Vec3::X * -1.860_297, Vec3::X * 1.860_297];
+    let (a, b) = (Segment::new(ends[0], ends[1]), Box3d::new(half));
+    let start = Vec3::new(6.980_422, 5.779_742, 2.142_239_6);
+    let tb = at(
+        [-1.575_825_1, 1.752_557_4, -0.546_991],
+        [-0.426_850_5, 0.769_187_8, 0.134_506_96, 0.456_132_32],
+        1.0,
+    );
+    let vel = Vec3::new(-2.284_628_2, -0.808_991_5, -0.819_731_8);
+    let furthest = furthest_outside(vel, &placed(&corners(half), &tb), |nudge| {
+        let ta = at(
+            (start + nudge).into(),
+            [0.578_031_3, 0.668_669_1, 0.148_267_79, -0.443_596_75],
+            1.0,
+        );
+        (placed(&ends, &ta), a.at(&ta).cast(&b.at(&tb), vel))
+    });
+    assert!(furthest < 1e-4, "{furthest}");
+}
+
 /// How far a cast's contact is, at most, from the one that the same cast has from nearby: the
 /// angle between their normals, and how far apart their points are. Over 200 starts each with
 /// `a` nudged from `start` by up to 0.01 and by up to 1 along each axis, drawn by a xorshift:
