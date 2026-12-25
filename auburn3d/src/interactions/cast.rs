@@ -20,7 +20,10 @@
 //!
 //! If the shapes overlap already, [`Collider::cast`] parts them by the shortest move instead, as
 //! [`Collider::penetrates`] does, in [`generic`](super::generic). Either way, [`contact_point`]
-//! finds where they touch.
+//! finds where they touch. Shapes that touch far along the path take their contact again from
+//! nearby, as in 2D, by each test's own `from_nearby` or `hit_from_nearby`, and through the support
+//! functions by [`touch_from_nearby`], but for a point, a ball or a capsule by the formula of a
+//! ball against a box: at a corner, its normal is off by a rounding of the path over the radius.
 //!
 //! The formulas are `#[inline]`: without it they aren't inlined into the crate that casts.
 //! `toi` and `toi_and_exit` themselves, the formulas of the casts for the basic pairs, the
@@ -899,8 +902,8 @@ where
 }
 
 /// [`hit`], through the support functions of shapes' cores, rounded by `radii`, with the point
-/// in the frame they are in. `core_a` gives `a`'s once `a` has moved by a shift, so that a hit far
-/// along the path takes its contact again from nearby, by [`touch_from_nearby`]. `C` is the
+/// in the frame they are in. `core_a_after` gives `a`'s once `a` has moved by a shift, so that a hit
+/// far along the path takes its contact again from nearby, by [`touch_from_nearby`]. `C` is the
 /// pair's types, which say whether a core can be curved.
 pub(super) fn cores_hit<C, F1, F2>(
     core_a_after: impl Fn(Vec3) -> F1,

@@ -20,7 +20,9 @@
 //!
 //! First of all, the path is in the ball around `b`'s middle that holds every place where `a`'s
 //! middle is within the radius of `b`: most paths that miss the capsule miss it, and the rest
-//! start where they enter it, so that a cast from far away is as precise as one from nearby.
+//! start where they enter it. From far away, that is good only to a rounding of how far `a` came,
+//! so a cast that touches there takes its contact again from nearby, by
+//! [`Segments::hit_from_nearby`].
 //!
 //! At rest, and overlapping now, the casts take `collides`' and `penetrates`' answers, the way out
 //! of two segments, [`segments_way_out`].

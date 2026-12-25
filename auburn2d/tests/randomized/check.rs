@@ -652,9 +652,9 @@ impl Slack {
 }
 
 /// Whether the library takes a pair, of geometries `a` and `b`, as a point against a rounded box,
-/// by one formula: a point or a ball against any shape but a polygon or one of the game's own, where
-/// one is rounded, and a capsule against a box, a segment or a capsule turned the same way, or a
-/// quarter turn from it.
+/// by one formula: a point or a ball against any shape but a polygon or one of the game's own,
+/// where one is rounded, and a capsule against a box, a segment or a capsule turned the same way,
+/// or a quarter turn from it.
 fn by_formula(shapes: [Primitive<'_>; 2], a: &Geometry, b: &Geometry) -> bool {
     use Primitive::{Ball, Capsule, Other, Point, Poly2d};
     match shapes.into() {
@@ -679,14 +679,14 @@ const FAR: [f64; 5] = [10.0, 100.0, 1e3, 1e4, 1e5];
 /// into it than twice that, as through a sliver from far away, is too close to call. Both
 /// shapes are placed by a `T`.
 ///
-/// Where neither shape is rounded, `cast`'s contact is held too, as [`contact_error`] has it,
-/// to the casts' tolerance and `slack`, and its point to `slack` over the cosine of the path's
-/// angle to the normal: the time is good to `slack` across the side it meets, so `a` is where
-/// the time puts it only to that along the path. From 1000 away or more, 0.18% of the points of
-/// boxes, polygons and segments were past that, up to 1.7 outside `a`, until their tests took
-/// the contact again from nearby. A rounded shape's comes from the set's support points, each
-/// rounded where the cast starts, and is good to that over the length of the side it meets,
-/// times its radius (`BACKLOG.md`, Later).
+/// `cast`'s contact is held too, as [`contact_error`] has it, to the casts' tolerance and `slack`,
+/// and its point to `slack` over the cosine of the path's angle to the normal: the time is good to
+/// `slack` across the side it meets, so `a` is where the time puts it only to that along the path.
+/// From 1000 away or more, 0.18% of the points of boxes, polygons and segments were past that, up
+/// to 1.7 outside `a`, until their tests took the contact again from nearby (#227), and 218 of 3
+/// million contacts of rounded shapes were past it at 200 times the cases, until theirs did. A
+/// formula's normal, where [`by_formula`] says that one takes it, doesn't: at a corner it is held
+/// to `slack` over the radius too.
 ///
 /// By the depth, the shapes are as far into each other as the time is late along the normal of
 /// where they touch, and near an edge, along the normal of either face: in 3D, a polyhedron's cast

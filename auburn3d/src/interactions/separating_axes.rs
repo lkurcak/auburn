@@ -201,8 +201,9 @@ pub(super) fn hit_by_slabs<P: Axes>(
     Some((hit, shift))
 }
 
-/// How many times the shapes' size a cast's path to where they touch is, from which the
-/// separating axis tests take its contact again from nearby, by [`from_nearby`], as 2D's do.
+/// How many times the shapes' size a cast's path to where they touch is, from which the separating
+/// axis tests take its contact again from nearby, by [`from_nearby`], as 2D's do, and so do the
+/// sweeps of a capsule's segment.
 ///
 /// A rounding of a path that long is a twentieth of [`TOLERANCE`], which finds the features
 /// that face each other. At all of it, from 84 sizes away, they were found short, and at a

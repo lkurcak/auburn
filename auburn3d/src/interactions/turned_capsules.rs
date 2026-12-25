@@ -27,8 +27,9 @@
 //!
 //! First of all, the segment is in the slabs across the box's faces, each widened by how far
 //! the segment reaches across it and by the radius, no later than it touches the box: most
-//! paths that miss the box miss those, [`Slabs`], and the rest start where they enter them, so
-//! that a cast from far away is as precise as one from nearby.
+//! paths that miss the box miss those, [`Slabs`], and the rest start where they enter them. From
+//! far away, that is good only to a rounding of how far the capsule came, so a cast that touches
+//! there takes its contact again from nearby, by [`Turned::hit_from_nearby`].
 //!
 //! At rest, and overlapping now, the casts take `collides`' and `penetrates`' answers, the way
 //! out of the box, [`segment_cuboid_way_out`]. Where no face of the box has the segment beyond it

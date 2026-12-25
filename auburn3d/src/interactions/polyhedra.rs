@@ -1631,8 +1631,8 @@ impl<'a, A: CoreIn<'a>> RoundedCast<'a, A> {
     }
 
     /// The core of `a` moved `ahead` along `vel`, from far away to near where it enters the slabs,
-    /// when it gets there, and the slabs worked out again from there: out of line, so that the casts
-    /// that start nearby, which a game makes most, keep one copy of the slabs' work.
+    /// when it gets there, and the slabs worked out again from there: out of line, so that the
+    /// casts that start nearby, which a game makes most, keep one copy of the slabs' work.
     ///
     /// `a` moves in the world, before `b`'s frame takes it: in that, from far away, each end of a
     /// capsule's segment is good only to a rounding of how far it is, which turns the segment.

@@ -1001,12 +1001,13 @@ fn furthest_from_nearby(
     (turned, off)
 }
 
-/// The sweep of a capsule's segment across a box turned another way starts where the path enters the
-/// slabs across the box's faces, which is good only to a rounding of how far the capsule came. From
-/// 1e4 away, that was past where it touched the box on 73% of nudges, and the normal was that from
-/// the box to the capsule there: up to 5.2e-2 rad off, over 2000 nudges each by 0.01 and by 1. The contact is taken again from the shapes' size short of that: the furthest is 3.5e-4 rad,
-/// within `angle_between`'s own rounding, and 2.0e-4. Found, as the four below, by
-/// the randomized suite's `far` test, once it held the contact of rounded shapes.
+/// The sweep of a capsule's segment across a box turned another way starts where the path enters
+/// the slabs across the box's faces, which is good only to a rounding of how far the capsule came.
+/// From 1e4 away, that was past where it touched the box on 73% of 400 nudges, and the normal was
+/// that from the box to the capsule there: up to 5.2e-2 rad off, over 2000 nudges each by 0.01 and
+/// by 1. The contact is taken again from the shapes' size short of that: the furthest is 3.5e-4
+/// rad, within `angle_between`'s own rounding, and 2.0e-4. Found, as the four below, by the
+/// randomized suite's `far` test, once it held the contact of rounded shapes.
 #[test]
 fn a_capsule_touches_a_box_from_far_away_as_from_nearby() {
     let a = Capsule::new(
@@ -1023,8 +1024,8 @@ fn a_capsule_touches_a_box_from_far_away_as_from_nearby() {
     assert!(turned < 1.5e-3 && off < 2e-3, "{turned} rad, {off}");
 }
 
-/// The same, for a box against a capsule, which the sweep takes the other way round: up to 5.0e-2 rad
-/// and 0.11 off, and now 1.1e-3 rad and 6.1e-4.
+/// The same, for a box against a capsule, which the sweep takes the other way round: up to 5.0e-2
+/// rad and 0.11 off, and now 1.1e-3 rad and 6.1e-4.
 #[test]
 fn a_box_touches_a_capsule_from_far_away_as_from_nearby() {
     let a = Box3d::new(Vec3::new(0.600_654_84, 0.218_468_58, 0.253_355_77));
@@ -1078,8 +1079,8 @@ fn a_capsule_touches_a_segment_from_far_away_as_from_nearby() {
 /// The same, for a capsule's segment against a polyhedron's edge, from 1e5 away: the sweep started
 /// again from nearby already, but from the segment in the polyhedron's frame, whose ends are each
 /// good only to a rounding of how far they are, which turned it. A short and thick capsule's normal
-/// was up to 3.2e-2 rad off, and its point 6.1e-2, and now 1.8e-3 rad and 6.4e-3, where a rounding of
-/// the path is 7.8e-3.
+/// was up to 3.2e-2 rad off, and its point 6.1e-2, and now 1.8e-3 rad and 6.4e-3, where a rounding
+/// of the path is 7.8e-3.
 #[test]
 fn a_capsule_touches_a_polyhedrons_edge_from_far_away_as_from_nearby() {
     let a = Capsule::new(
@@ -1108,8 +1109,8 @@ fn a_capsule_touches_a_polyhedrons_edge_from_far_away_as_from_nearby() {
     assert!(turned < 5e-3 && off < 2e-2, "{turned} rad, {off}");
 }
 
-/// The same, for a game's own ball through the support functions, against a capsule's side: the point
-/// was up to 3.7e-2 along it from where they touch, and is 2.7e-4.
+/// The same, for a game's own ball through the support functions, against a capsule's side: the
+/// point was up to 3.7e-2 along it from where they touch, and is 2.7e-4.
 #[test]
 fn a_round_touches_a_capsules_side_from_far_away_as_from_nearby() {
     let b = Capsule::new(

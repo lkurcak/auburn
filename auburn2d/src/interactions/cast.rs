@@ -24,9 +24,12 @@
 //!
 //! If the shapes overlap already, [`Collider::cast`] parts them by the shortest move instead, as
 //! [`Collider::penetrates`] does, in [`generic`](super::generic). Either way, [`contact_point`]
-//! finds where they touch. Boxes, polygons and segments that touch far along the path take
-//! their contact again from nearby, by [`hit_from_far`]: the time is good to a rounding of how
-//! far `a` came, which is more than the sides that face each other are found by.
+//! finds where they touch. Shapes that touch far along the path take their contact again from
+//! nearby, boxes, polygons and segments by [`hit_from_far`], and any pair that goes through the
+//! support functions by [`touch_from_nearby`]: the time is good to a rounding of how far `a` came,
+//! which is more than the sides that face each other are found by. The formulas of a ball against a
+//! box, and so a [`RoundedPair`]'s, don't, as asking would cost the hot path a branch: at a corner,
+//! their normal is off by that rounding over the radius.
 //!
 //! None of the formulas has a tolerance to tune for the shapes' size. Boxes turned the same
 //! way, as boxes that don't rotate are, take the fewest steps.
@@ -518,7 +521,7 @@ where
     T2: Transformation2d,
 {
     let (x, y) = (Form::of(&a), Form::of(&b));
-    // A pair with a capsule has no contact to take again from nearby.
+    // A formula for a capsule takes no contact again from nearby: only `support_hit` does.
     if let Some(hit) = formula_hit(&x, &y, vel, false) {
         return hit;
     }
@@ -1100,8 +1103,8 @@ where
 }
 
 /// [`hit`], through the support functions of shapes' cores, rounded by `radii`, with the point
-/// in the frame they are in. `core_a` gives `a`'s once `a` has moved by a shift, so that a hit far
-/// along the path takes its contact again from nearby, by [`touch_from_nearby`]. `C` is the
+/// in the frame they are in. `core_a_after` gives `a`'s once `a` has moved by a shift, so that a hit
+/// far along the path takes its contact again from nearby, by [`touch_from_nearby`]. `C` is the
 /// pair's types, which say whether a core can be curved.
 pub(super) fn support_hit<C, F1, F2>(
     core_a_after: impl Fn(Vec2) -> F1,
