@@ -172,7 +172,7 @@ pub(super) fn hit_by_slabs<P: Axes>(
         let shift = span.entry * vel;
         // A point touches where it is, whichever of the slabs it enters at once is the last.
         if const { !<P::A as Placed>::POINT }
-            && is_far(shift, a.size() + b.size())
+            && is_far(shift, a.size() + b.size(), FAR)
             && let Some((normal, point)) = from_nearby::<P>(a, b, vel, shift, &contact_point)
         {
             let hit = CastHit {
@@ -211,10 +211,10 @@ pub(super) fn hit_by_slabs<P: Axes>(
 pub(super) const FAR: f32 = 4.0;
 
 /// Whether shapes of `size` that touch once `a` has moved by `shift` do so from far away: from
-/// more than [`FAR`] times their size.
+/// more than `times` their size.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn is_far(shift: Vec3, size: f32) -> bool {
-    shift.length_squared() > (FAR * size) * (FAR * size)
+pub(super) fn is_far(shift: Vec3, size: f32, times: f32) -> bool {
+    shift.length_squared() > (times * size) * (times * size)
 }
 
 /// How `a`, moving at `vel`, touches `b` once it has moved by `shift`, from far away: the

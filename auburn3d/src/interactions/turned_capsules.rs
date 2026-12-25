@@ -27,8 +27,9 @@
 //!
 //! First of all, the segment is in the slabs across the box's faces, each widened by how far
 //! the segment reaches across it and by the radius, no later than it touches the box: most
-//! paths that miss the box miss those, [`Slabs`], and the rest start where they enter them, so
-//! that a cast from far away is as precise as one from nearby.
+//! paths that miss the box miss those, [`Slabs`], and the rest start where they enter them. From
+//! far away, that is good only to a rounding of how far the capsule came, so a cast that touches
+//! there takes its contact again from nearby, by [`Turned::hit_from_nearby`].
 //!
 //! At rest, and overlapping now, the casts take `collides`' and `penetrates`' answers, the way
 //! out of the box, [`segment_cuboid_way_out`]. Where no face of the box has the segment beyond it
@@ -47,13 +48,14 @@
 //! support functions, after an `if` on [`can_be_pair`].
 
 use crate::{Vec3, Vec4};
+use crate::algorithm::toi::FAR_ROUNDED;
 use crate::cast::{CastHit, direction_and_speed, unit};
 use crate::interactions::cast::{
     Cuboid, Form, Segment, beside_edge, point_aabb_entry, rounded_edges_touch,
 };
 use crate::interactions::generic::{length_and_direction, outside_aabb};
 use crate::interactions::separating_axes::{
-    TOLERANCE, segment_contact_point, segment_overlap, segment_penetration,
+    Placed, TOLERANCE, is_far, segment_contact_point, segment_overlap, segment_penetration,
 };
 use crate::shape::Shape;
 
@@ -177,6 +179,35 @@ impl Turned {
         let vel = self.moving(vel);
         Sweep::new(self, vel)?.hit(self, vel)
     }
+
+    /// How far the two shapes reach, as [`Placed::size`] has it.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn size(&self) -> f32 {
+        self.segment.size() + self.cuboid.size() + self.radius
+    }
+
+    /// How the capsule, moving at `vel` against the box, touches it once it has moved by `shift`,
+    /// from far away: by the same sweep from their size short of that, which moves `a`, as the
+    /// other casts do, so that `b` stays where it is. `None` if it doesn't first touch the box from
+    /// there, by rounding: the contact is then the far sweep's.
+    #[cold]
+    #[inline(never)]
+    fn hit_from_nearby(&self, vel: Vec3, shift: Vec3) -> Option<CastHit> {
+        let (dir, _) = direction_and_speed(vel);
+        let shift = shift - self.size() * dir;
+        let near = if self.swapped {
+            Self {
+                cuboid: self.cuboid.moved(-shift),
+                ..*self
+            }
+        } else {
+            Self {
+                segment: self.segment.moved(shift),
+                ..*self
+            }
+        };
+        (Sweep::new(&near, vel)?.hit(&near, vel)).filter(|hit| hit.time > 0.0)
+    }
 }
 
 impl Sweep {
@@ -204,8 +235,14 @@ impl Sweep {
         // capsule has moved by then.
         let (time, (normal, point), shift) = match sweep.entry()? {
             Touch::At(time, first) => {
+                let shift = time * vel;
+                if is_far(shift, pair.size(), FAR_ROUNDED)
+                    && let Some(hit) = pair.hit_from_nearby(vel, shift)
+                {
+                    return Some(CastHit { time, ..hit });
+                }
                 let point = sweep.point(time, &first);
-                (time, in_world(first.normal, point), time * vel)
+                (time, in_world(first.normal, point), shift)
             }
             Touch::Now(normal, point) => match way_out_and_point(pair) {
                 Some((normal, point, shift)) => (0.0, (normal, point), shift),

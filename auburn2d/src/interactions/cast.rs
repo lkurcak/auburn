@@ -24,9 +24,12 @@
 //!
 //! If the shapes overlap already, [`Collider::cast`] parts them by the shortest move instead, as
 //! [`Collider::penetrates`] does, in [`generic`](super::generic). Either way, [`contact_point`]
-//! finds where they touch. Boxes, polygons and segments that touch far along the path take
-//! their contact again from nearby, by [`hit_from_far`]: the time is good to a rounding of how
-//! far `a` came, which is more than the sides that face each other are found by.
+//! finds where they touch. Shapes that touch far along the path take their contact again from
+//! nearby, boxes, polygons and segments by [`hit_from_far`], and any pair that goes through the
+//! support functions by [`touch_from_nearby`]: the time is good to a rounding of how far `a` came,
+//! which is more than the sides that face each other are found by. The formulas of a ball against a
+//! box, and so a [`RoundedPair`]'s, don't, as asking would cost the hot path a branch: at a corner,
+//! their normal is off by that rounding over the radius.
 //!
 //! None of the formulas has a tolerance to tune for the shapes' size. Boxes turned the same
 //! way, as boxes that don't rotate are, take the fewest steps.
@@ -60,7 +63,7 @@
 use crate::Rotation2d;
 use crate::Vec2;
 use crate::algorithm::toi::{
-    Cores, Radii, Sweep, exit_along, nearest_to_origin, out_along, overlaps_now,
+    Cores, Radii, RayHit, Sweep, exit_along, nearest_to_origin, out_along, overlaps_now,
     rounded_shape_cast, rounded_shape_toi,
 };
 use crate::algorithm::{epa, gjk};
@@ -343,8 +346,8 @@ where
     T1: Transformation2d,
     T2: Transformation2d,
 {
-    let origin = y.origin(b);
-    let (core_a, core_b) = (x.core(a, origin), y.core(b, origin));
+    let place = x.origin(a) - y.origin(b);
+    let (core_a, core_b) = (x.core(a, place), y.core(b, Vec2::ZERO));
     rounded_shape_cast(core_a, core_b, radii(a, x, b, y), vel)
 }
 
@@ -363,8 +366,8 @@ where
     T1: Transformation2d,
     T2: Transformation2d,
 {
-    let origin = y.origin(b);
-    let (core_a, core_b) = (x.core(a, origin), y.core(b, origin));
+    let place = x.origin(a) - y.origin(b);
+    let (core_a, core_b) = (x.core(a, place), y.core(b, Vec2::ZERO));
     rounded_shape_toi(core_a, core_b, radii(a, x, b, y), vel)
 }
 
@@ -455,15 +458,7 @@ where
     if let Some(hit) = hit {
         return hit;
     }
-    // Written out here and in `hit_by_cores`: one function for both moved three of the basic
-    // pairs' loops.
-    let origin = y.origin(b);
-    let (core_a, core_b) = (x.core(a, origin), y.core(b, origin));
-    let hit = support_hit::<(S1, S2, T1, T2), _, _>(core_a, core_b, radii(a, &x, b, &y), vel)?;
-    Some(CastHit {
-        point: hit.point + origin,
-        ..hit
-    })
+    support_hit((a, &x), (b, &y), Vec2::ZERO, radii(a, &x, b, &y), vel)
 }
 
 /// [`hit`] for a pair with a capsule, whose forms are `x` and `y`: a [`RoundedPair`] by its
@@ -518,18 +513,11 @@ where
     T2: Transformation2d,
 {
     let (x, y) = (Form::of(&a), Form::of(&b));
-    // A pair with a capsule has no contact to take again from nearby.
+    // A formula for a capsule takes no contact again from nearby: only `support_hit` does.
     if let Some(hit) = formula_hit(&x, &y, vel, false) {
         return hit;
     }
-    let origin = y.origin(&b);
-    let (core_a, core_b) = (x.core(&a, origin), y.core(&b, origin));
-    let radii = radii(&a, &x, &b, &y);
-    let hit = support_hit::<(S1, S2, T1, T2), _, _>(core_a, core_b, radii, vel)?;
-    Some(CastHit {
-        point: hit.point + origin,
-        ..hit
-    })
+    support_hit((&a, &x), (&b, &y), Vec2::ZERO, radii(&a, &x, &b, &y), vel)
 }
 
 /// Whether `a` or `b` is a capsule, and the other any shape.
@@ -1099,19 +1087,25 @@ where
     }
 }
 
-/// [`hit`], through the support functions of shapes' cores, rounded by `radii`, with the point
-/// in the frame they are in. `C` is the pair's types, which say whether a core can be curved.
-pub(super) fn support_hit<C, F1, F2>(
-    core_a: F1,
-    core_b: F2,
+/// [`hit`], through the support functions of shapes' cores, rounded by `radii`, for `a` once it has
+/// moved by `shift`, each shape with its form. A hit far along the path takes its contact again from
+/// nearby, by [`touch_from_nearby`].
+pub(super) fn support_hit<S1, S2, T1, T2>(
+    (a, x): (&Collider<'_, S1, T1>, &Form<'_>),
+    (b, y): (&Collider<'_, S2, T2>, &Form<'_>),
+    shift: Vec2,
     radii: Radii,
     vel: Vec2,
 ) -> Option<CastHit>
 where
-    C: Cores,
-    F1: Fn(Vec2) -> Vec2 + Copy,
-    F2: Fn(Vec2) -> Vec2 + Copy,
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation2d,
+    T2: Transformation2d,
 {
+    let origin = y.origin(b);
+    let place = x.origin(a) - origin + shift;
+    let (core_a, core_b) = (x.core(a, place), y.core(b, Vec2::ZERO));
     if is_at_rest(vel) {
         // At rest, only shapes that overlap touch.
         if !overlaps_now(core_a, core_b, radii) {
@@ -1125,26 +1119,53 @@ where
         let entry = sweep.enter()?;
         let time = entry.distance / speed;
         if time > 0.0 {
-            let hit = sweep.touch::<C>(entry);
+            let nearby = (sweep.far_ahead(&entry)).and_then(|ahead| {
+                touch_from_nearby((a, x), (b, y), place + ahead * dir, radii, dir)
+            });
+            let hit = nearby.unwrap_or_else(|| sweep.touch::<(S1, S2, T1, T2)>(entry));
             return Some(CastHit {
                 time,
                 normal: hit.normal,
-                point: hit.point,
+                point: hit.point + origin,
             });
         }
     }
     // They overlap now, touching counts: out by the shortest move.
-    let normal = way_out::<C, _, _>(core_a, core_b, radii).unwrap_or_else(|| against(vel));
+    let normal = way_out::<(S1, S2, T1, T2), _, _>(core_a, core_b, radii).unwrap_or_else(|| against(vel));
     // Where `a`, moving out along `normal`, stops overlapping `b`, and the normal there.
-    let (normal, point) = match out_along::<C, _, _>(core_a, core_b, radii, normal) {
+    let (normal, point) = match out_along::<(S1, S2, T1, T2), _, _>(core_a, core_b, radii, normal) {
         Some(out) => (out.normal, out.point),
         None => (normal, core_b(normal) + normal * radii.b),
     };
     Some(CastHit {
         time: 0.0,
         normal,
-        point,
+        point: point + origin,
     })
+}
+
+/// How `a`, moving along the unit vector `dir`, touches `b`, from far away: by the same cast from
+/// where its [`origin`](Form::origin) is at `place` from `b`'s, the set's length short of where they
+/// touch. `None` if it doesn't first touch `b` from there, by rounding: the contact is then the far
+/// cast's.
+#[cold]
+#[inline(never)]
+fn touch_from_nearby<S1, S2, T1, T2>(
+    (a, x): (&Collider<'_, S1, T1>, &Form<'_>),
+    (b, y): (&Collider<'_, S2, T2>, &Form<'_>),
+    place: Vec2,
+    radii: Radii,
+    dir: Vec2,
+) -> Option<RayHit>
+where
+    S1: Shape,
+    S2: Shape,
+    T1: Transformation2d,
+    T2: Transformation2d,
+{
+    let sweep = Sweep::new(x.core(a, place), y.core(b, Vec2::ZERO), radii, dir);
+    let entry = sweep.enter().filter(|entry| entry.distance > 0.0)?;
+    Some(sweep.touch::<(S1, S2, T1, T2)>(entry))
 }
 
 /// The shortest way out for `a`, which overlaps `b` now: the unit normal out of `b`. `None` if
@@ -1852,29 +1873,32 @@ impl<'a> Form<'a> {
         }
     }
 
-    /// The support function of its core, measured from `origin`: a ball is its center, and a
-    /// capsule its segment, rounded by its radius, and any other shape is its own core.
+    /// The support function of its core, with its [`origin`](Self::origin) at `place`: a ball is
+    /// its center, and a capsule its segment, rounded by its radius, and any other shape is its own
+    /// core.
     ///
     /// Each shape is measured from its own anchor first, so that it is as precise far from the
-    /// world's origin as near it, and one without a form as [`support_from`] has it.
+    /// world's origin as near it, and one without a form as [`own_support`] has it. `place` is a
+    /// number, and not a closure of each caller's own around this one, so that a build has one copy
+    /// for each pair of what takes it, whether `a` is where it is, or moved.
     pub(super) fn core<'s, S: Shape, T: Transformation2d>(
         &'s self,
         collider: &'s Collider<'_, S, T>,
-        origin: Vec2,
+        place: Vec2,
     ) -> impl Fn(Vec2) -> Vec2 + Copy + 's {
         // Of a shape without a form, and used only for such a shape.
-        let other = support_from(collider, origin);
+        let other = own_support(collider);
         move |dir: Vec2| match self {
-            Form::Point(p) | Form::Ball(p, _) => *p - origin,
+            Form::Point(_) | Form::Ball(..) => place,
             Form::Rect(rect) | Form::Rounded(rect, _) => {
                 let [x, y] = rect.axes;
                 let x = x * rect.half.x.copysign(dir.dot(x));
                 let y = y * rect.half.y.copysign(dir.dot(y));
-                rect.center - origin + x + y
+                place + x + y
             }
-            Form::Polygon(polygon) => polygon.origin - origin + furthest(&polygon.vertices, dir),
-            Form::Segment(segment) => segment.origin - origin + furthest(&segment.ends, dir),
-            Form::Other => other(dir),
+            Form::Polygon(polygon) => place + furthest(&polygon.vertices, dir),
+            Form::Segment(segment) => place + furthest(&segment.ends, dir),
+            Form::Other => place + other(dir),
         }
     }
 

@@ -1602,7 +1602,7 @@ impl<'a, A: CoreIn<'a>> RoundedCast<'a, A> {
     /// The cast of `a`, rounded by `radius`, moving at `vel`, not at rest, against `b`: `None` if
     /// it is never in the slabs from now on, so that it never touches `b`.
     fn new(a: &A::World, radius: f32, b: &Polyhedron<'a>, vel: Vec3) -> Option<Self> {
-        let (core, vel) = (A::new(a, b), b.turned_in(vel));
+        let (core, in_world, vel) = (A::new(a, b), vel, b.turned_in(vel));
         let slabs = rounded_slabs(&core, radius, b, vel).filter(|slabs| slabs.exit >= 0.0)?;
         let (dir, speed) = direction_and_speed(vel);
         // The shapes' size short of where it enters the slabs, which is off by a rounding of how
@@ -1611,7 +1611,7 @@ impl<'a, A: CoreIn<'a>> RoundedCast<'a, A> {
         let size = b.size() + core.length() + 2.0 * radius;
         let ahead = slabs.entry * speed - size;
         let (core, start, slabs) = if ahead > size {
-            Self::from_nearby(core, radius, b, vel, dir * ahead)?
+            Self::from_nearby(a, radius, b, in_world, ahead)?
         } else {
             (core, 0.0, slabs)
         };
@@ -1630,21 +1630,25 @@ impl<'a, A: CoreIn<'a>> RoundedCast<'a, A> {
         })
     }
 
-    /// The core moved by `ahead`, from far away to near where it enters the slabs, when it gets
-    /// there, and the slabs worked out again from there: out of line, so that the casts that start
-    /// nearby, which a game makes most, keep one copy of the slabs' work.
+    /// The core of `a` moved `ahead` along `vel`, from far away to near where it enters the slabs,
+    /// when it gets there, and the slabs worked out again from there: out of line, so that the
+    /// casts that start nearby, which a game makes most, keep one copy of the slabs' work.
+    ///
+    /// `a` moves in the world, before `b`'s frame takes it: in that, from far away, each end of a
+    /// capsule's segment is good only to a rounding of how far it is, which turns the segment.
     #[cold]
     #[inline(never)]
     fn from_nearby(
-        core: A,
+        a: &A::World,
         radius: f32,
         b: &Polyhedron<'a>,
         vel: Vec3,
-        ahead: Vec3,
+        ahead: f32,
     ) -> Option<(A, f32, Slabs)> {
-        let core = core.moved(ahead);
-        let slabs = rounded_slabs(&core, radius, b, vel)?;
-        Some((core, ahead.length() / vel.length(), slabs))
+        let (dir, speed) = direction_and_speed(vel);
+        let core = A::new(&a.moved(dir * ahead), b);
+        let slabs = rounded_slabs(&core, radius, b, b.turned_in(vel))?;
+        Some((core, ahead / speed, slabs))
     }
 
     fn tolerance(&self) -> f32 {

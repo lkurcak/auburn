@@ -10,6 +10,7 @@
 use crate::sample::{Config, Place, Rng, Sample, velocity, wide};
 use crate::truth::{Geometry, Truth, contact, depth_of};
 use auburn2d::prelude::*;
+use auburn2d::shape::Primitive;
 use bevy_math::DVec2;
 use std::fmt::Write;
 
@@ -261,6 +262,9 @@ pub trait Casts: Case {
     fn toi_and_exit(&self, vel: Vec2) -> Option<(f32, f32)>;
     fn cast(&self, vel: Vec2) -> Option<CastHit>;
 
+    /// What `a` and `b` are, for the library's formulas.
+    fn primitives(&self) -> [Primitive<'_>; 2];
+
     /// Where `a`'s origin is, computed in f64.
     fn origin(&self) -> DVec2;
 
@@ -283,6 +287,10 @@ impl<A: Sample, B: Sample, TA: Place, TB: Place> Casts for Scene<A, B, TA, TB> {
 
     fn cast(&self, vel: Vec2) -> Option<CastHit> {
         self.a.at(&self.ta).cast(&self.b.at(&self.tb), vel)
+    }
+
+    fn primitives(&self) -> [Primitive<'_>; 2] {
+        [self.a.primitive(), self.b.primitive()]
     }
 
     fn origin(&self) -> DVec2 {
@@ -421,6 +429,28 @@ impl Hit {
     }
 }
 
+/// How far off [`contact_error`] lets a contact be.
+#[derive(Clone, Copy)]
+struct Within {
+    /// How far the line across the normal can cut into the shapes.
+    cut: f64,
+    /// How far the point can be outside either shape, or from the one where they touch.
+    off: f64,
+    /// How far the normal can go along `vel`, both unit vectors: a graze goes square on to it.
+    graze: f64,
+}
+
+impl Within {
+    /// A contact as good as the casts' tolerance.
+    fn tolerance(tolerance: f64) -> Self {
+        Self {
+            cut: tolerance,
+            off: tolerance,
+            graze: 1e-3,
+        }
+    }
+}
+
 /// Why `hit` doesn't touch the way it says, if it doesn't: its normal is a unit vector out of
 /// `b`, and once `a` has moved to where they touch, the line across it through `point` keeps
 /// them apart, and `point` is on both. Where they overlap at time 0, `a` moves out along the
@@ -434,7 +464,7 @@ fn contact_error(
     truth: &Truth,
     (a, b): (&Geometry, &Geometry),
     start: DVec2,
-    (slack, along): (f64, f64),
+    within: Within,
 ) -> Option<String> {
     let n = wide(hit.normal);
     if !hit.point.is_finite() || (n.length() - 1.0).abs() > 1e-5 {
@@ -446,9 +476,8 @@ fn contact_error(
         } else {
             n * truth.depth(start).max(0.0)
         };
-    // Allowing for a graze, which goes along the normal.
     let into = n.dot(wide(vel).normalize());
-    if hit.time > 0.0 && into > 1e-3 {
+    if hit.time > 0.0 && into > within.graze {
         return Some(format!("the normal goes along vel, by {into:.3e}"));
     }
     let gap = truth.gap(n, shift);
@@ -460,7 +489,8 @@ fn contact_error(
     let (in_a, in_b) = (depth_of(p, &moved), depth_of(p, b));
     // Where a point or a ball touches, only one point will do.
     let off = contact(&moved, b).map_or(0.0, |q| (p - q).length());
-    (gap < -slack || in_a < -along || in_b < -along || off > along).then(|| {
+    let outside = (-in_a).max(-in_b).max(off);
+    (gap < -within.cut || outside > within.off).then(|| {
         format!(
             "the line across the normal cuts {:.3e} into them, the point is {:.3e} outside a \
              and {:.3e} outside b, and {off:.3e} from where they touch",
@@ -521,7 +551,14 @@ pub fn cast(pair: &Pair<dyn Casts>, cfg: &Config, n: usize, kind: Kind) -> Outco
             },
             Hit::Contact(hit, toi) => {
                 error = hit.and_then(|hit| {
-                    contact_error(hit, vel, &truth, (&a, &b), DVec2::ZERO, (tol, tol))
+                    contact_error(
+                        hit,
+                        vel,
+                        &truth,
+                        (&a, &b),
+                        DVec2::ZERO,
+                        Within::tolerance(tol),
+                    )
                 });
                 if let Some(hit) = hit.filter(|hit| hit.time == 0.0 && error.is_none()) {
                     out.way_out(hit.normal, &truth, &*s);
@@ -569,7 +606,14 @@ pub fn cast_at_rest(pair: &Pair<dyn Casts>, cfg: &Config, n: usize, kind: Kind) 
             Hit::Span(span, _) => span == want,
             Hit::Contact(hit, toi) => {
                 error = hit.and_then(|hit| {
-                    contact_error(hit, vel, &truth, (&a, &b), DVec2::ZERO, (tol, tol))
+                    contact_error(
+                        hit,
+                        vel,
+                        &truth,
+                        (&a, &b),
+                        DVec2::ZERO,
+                        Within::tolerance(tol),
+                    )
                 });
                 if let Some(hit) = hit.filter(|hit| hit.time == 0.0 && error.is_none()) {
                     out.way_out(hit.normal, &truth, &*s);
@@ -607,6 +651,24 @@ impl Slack {
     };
 }
 
+/// Whether the library takes a pair, of geometries `a` and `b`, as a point against a rounded box,
+/// by one formula: a point or a ball against any shape but a polygon or one of the game's own,
+/// where one is rounded, and a capsule against a box, a segment or a capsule turned the same way,
+/// or a quarter turn from it.
+fn by_formula(shapes: [Primitive<'_>; 2], a: &Geometry, b: &Geometry) -> bool {
+    use Primitive::{Ball, Capsule, Other, Point, Poly2d};
+    match shapes.into() {
+        (Poly2d(_) | Other, _) | (_, Poly2d(_) | Other) => false,
+        (Point | Ball(_), _) | (_, Point | Ball(_)) => a.radius + b.radius > 0.0,
+        // The first side of each: a capsule's segment, or a box's.
+        (Capsule(_), _) | (_, Capsule(_)) => {
+            let [u, w] = [a, b].map(|g| (g.points[1] - g.points[0]).normalize());
+            u.dot(w).abs().min(u.perp_dot(w).abs()) < 1e-6
+        }
+        _ => false,
+    }
+}
+
 /// How far away [`far`] casts from: from `b`'s middle to `a`'s.
 const FAR: [f64; 5] = [10.0, 100.0, 1e3, 1e4, 1e5];
 
@@ -617,14 +679,14 @@ const FAR: [f64; 5] = [10.0, 100.0, 1e3, 1e4, 1e5];
 /// into it than twice that, as through a sliver from far away, is too close to call. Both
 /// shapes are placed by a `T`.
 ///
-/// Where neither shape is rounded, `cast`'s contact is held too, as [`contact_error`] has it,
-/// to the casts' tolerance and `slack`, and its point to `slack` over the cosine of the path's
-/// angle to the normal: the time is good to `slack` across the side it meets, so `a` is where
-/// the time puts it only to that along the path. From 1000 away or more, 0.18% of the points of
-/// boxes, polygons and segments were past that, up to 1.7 outside `a`, until their tests took
-/// the contact again from nearby. A rounded shape's comes from the set's support points, each
-/// rounded where the cast starts, and is good to that over the length of the side it meets,
-/// times its radius (`BACKLOG.md`, Later).
+/// `cast`'s contact is held too, as [`contact_error`] has it, to the casts' tolerance and `slack`,
+/// and its point to `slack` over the cosine of the path's angle to the normal: the time is good to
+/// `slack` across the side it meets, so `a` is where the time puts it only to that along the path.
+/// From 1000 away or more, 0.18% of the points of boxes, polygons and segments were past that, up
+/// to 1.7 outside `a`, until their tests took the contact again from nearby (#227), and 218 of 3
+/// million contacts, all of them rounded shapes', were past it at 200 times the cases, until theirs
+/// did. A formula's normal, where [`by_formula`] says that one takes it, doesn't: at a corner it is
+/// held to `slack` over the radius too.
 ///
 /// By the depth, the shapes are as far into each other as the time is late along the normal of
 /// where they touch, and near an edge, along the normal of either face: in 3D, a polyhedron's cast
@@ -655,6 +717,12 @@ pub fn far(pair: &Pair<dyn Casts>, cfg: &Config, n: usize, slack: Slack) -> Outc
         let ga = s.a();
         let truth = Truth::new(&ga, &gb);
         let size = slack.of_size * (ga.reach() + gb.reach());
+        // How far a formula's normal at a corner turns for each `allowed` that the path is off by.
+        let turn = if by_formula(s.primitives(), &ga, &gb) {
+            1.0 / (ga.radius + gb.radius)
+        } else {
+            0.0
+        };
         let mut cases = 0;
         for far in FAR
             .into_iter()
@@ -677,16 +745,20 @@ pub fn far(pair: &Pair<dyn Casts>, cfg: &Config, n: usize, slack: Slack) -> Outc
                 f64::from(entry) <= passes && passes <= f64::from(exit)
             }) && depths.is_some_and(|(e, x)| e.abs() <= allowed && x.abs() <= allowed)
                 && hit.map(|hit| hit.time) == got.map(|(entry, _)| entry);
-            // The contact, where neither shape is rounded. The time is good to `allowed` across
-            // the side it meets, so `a` is where the time puts it to that over the cosine of the
-            // path's angle to the normal, along the path, and so is the point.
-            let error = hit
-                .filter(|_| ok && ga.radius == 0.0 && gb.radius == 0.0)
-                .and_then(|hit| {
-                    let cosine = wide(hit.normal).dot(v.normalize()).abs();
-                    let (across, along) = (tolerance + allowed, tolerance + allowed / cosine);
-                    contact_error(hit, vel, &truth, (&ga, &gb), start, (across, along))
-                });
+            // The time is good to `allowed` across the side it meets, so `a` is where the time
+            // puts it to that over the cosine of the path's angle to the normal, along the path,
+            // and so is the point.
+            let error = hit.filter(|_| ok).and_then(|hit| {
+                let cosine = wide(hit.normal).dot(v.normalize()).abs();
+                let turn = allowed * turn;
+                let exact = Within::tolerance(tolerance);
+                let within = Within {
+                    cut: exact.cut + allowed + turn * (ga.reach() + gb.reach()),
+                    off: exact.off + allowed / cosine,
+                    graze: exact.graze + turn,
+                };
+                contact_error(hit, vel, &truth, (&ga, &gb), start, within)
+            });
             if !ok || error.is_some() {
                 out.fail(format!(
                     "{}, vel = {vel:?}, {far} away: got {got:?}, cast {hit:?}, the shapes {} \
@@ -749,9 +821,14 @@ pub fn deep(pair: &Pair<dyn Casts>, cfg: &Config, n: usize) -> Outcome {
         out.cases += 1;
         let (hit, toi) = (s.cast(vel), s.toi(vel));
         let error = match hit {
-            Some(hit) if hit.time == 0.0 => {
-                contact_error(hit, vel, &truth, (&a, &gb), DVec2::ZERO, (tol, tol))
-            }
+            Some(hit) if hit.time == 0.0 => contact_error(
+                hit,
+                vel,
+                &truth,
+                (&a, &gb),
+                DVec2::ZERO,
+                Within::tolerance(tol),
+            ),
             _ => Some("no hit now".into()),
         };
         if toi != Some(0.0) || error.is_some() {

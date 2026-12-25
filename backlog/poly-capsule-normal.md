@@ -2,17 +2,19 @@
 
 # A ball's or a capsule's `cast` against a polyhedron's edge, its normal off
 
-At 200 times the cases, 3D's `cast::vec3_and_transform3d` gets 1 `Poly3d`–`Capsule` cast of
-59,934 wrong. It passes at 20 times and at 1000, which don't draw the same cases, so neither a
-pull request's run nor a review's finds it. It is the same on 0.7.40 (5627ff5) and since
-`Simplex::quick`, found on 21 Dec 2026 beside that change, which it takes none of:
+At 200 times the cases, `cast::vec3_tiny` gets 1 `Poly3d`–`Capsule` cast of 59,938 wrong, and
+`cast::bevy_transform_and_transform3d` 1 `Capsule`–`Poly3d` of 59,958, on 0.7.47 (25 Dec 2026):
 
 ```sh
 AUBURN_RANDOMIZED_SCALE=200 cargo test --profile randomized --all-features -p auburn3d \
-  --test randomized -- --exact cast::vec3_and_transform3d
+  --test randomized -- --exact cast::vec3_tiny cast::bevy_transform_and_transform3d
 ```
 
-The case, as the suite prints it:
+Before the suites drew walls whose sides are nearly parallel faces, which changed their cases, it
+was 1 of `cast::vec3_and_transform3d`'s, found on 21 Dec 2026, which passed at 20 times and at 1000.
+Those don't draw the same cases as 200, so neither a pull request's run nor a review's need find
+one. It was the same on 0.7.40 (5627ff5), and `Simplex::quick` has no part in it. The case, as the
+suite printed it:
 
 ```text
 a = Poly3d { vertices: [Vec3(0.8466431, -0.49536777, 1.5023704), Vec3(-1.1013713, 1.0465535, 0.62920713), Vec3(-0.86635876, 0.13499326, 2.4874148), Vec3(1.0382509, -1.1721015, 2.4813948), Vec3(2.2799773, -1.2315462, -1.293022), Vec3(1.3513612, -1.3463986, 2.1281168)], volume: 1.0604678, .. } at Vec3(-1.8827373, -1.8951924, 2.2526789)

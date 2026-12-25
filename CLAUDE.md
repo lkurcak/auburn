@@ -97,9 +97,10 @@ default branch, so it has to be true there.
   next, with the addresses left out.
 - The pairs start within 3 of each other along each axis, so what a change costs pairs that are far
   apart, and miss, doesn't show: time those too, with the 3.0 in `pairs2d.rs` and `pairs3d.rs` at 12
-  and 40 in a scratch copy, for `main` and the branch alike (#227). To learn whether any pair takes a
-  rare path, put an `eprintln!` in it for a moment and run the benchmark with `--test`, whose check
-  against parry goes over all 1024 (#146).
+  and 40 in a scratch copy, for `main` and the branch alike (#227), and again with `vel` aimed from
+  `a` to `b`, for the hits from there. To learn whether any pair takes a rare path, put an
+  `eprintln!` in it for a moment and run the benchmark with `--test`, whose check against parry goes
+  over all 1024 (#146).
 - The pairs come in an order that never comes round, so that a branch on them costs what it would in
   a game (`Order` in `benches/common.rs`). So a query slower than the formula branches where the
   formula doesn't: count the conditional jumps in their loops. Times taken before #70, as in some of
@@ -233,6 +234,15 @@ Casts from far away (#162, #168, #174, #227):
   capsule 0.18 above a face as on it, from 1e5 away (#162).
 - So the separating axis tests take a far cast's contact again from nearby, by 3D's `from_nearby` and
   2D's `hit_from_far`, and not by a wider tolerance. The time stays the far test's.
+- Every other cast of a rounded shape does so too, through the support functions by
+  `touch_from_nearby`, but the formula of a ball against a box, where asking would be a branch on the
+  hot path: at a corner, its normal is off by a rounding of the path over the radius, which the `far`
+  tests allow it by `by_formula`, and no other pair.
+- A second look takes as long as the first cast, so ask for it by the rounding it takes back:
+  `FAR_ROUNDED` is 64 times the shapes' size, where the `far` tests find nothing wrong up to 256. At
+  2 and 4 times, a hit from 40 away took up to 1.9 times as long, for the same contact.
+- Go on from nearby by moving `a` in the world, before any frame takes it: moved in a polyhedron's, a
+  capsule's ends had each been rounded far away, which turned its segment.
 - Ask whether shapes are far apart only once they touch: asked first, two turned boxes 40 apart took
   1.7 times as long to miss, and a game with no broad phase casts against many such. No benchmark's
   pair takes 2D's `hit_from_far`, yet how it is called moved the casts by up to 1.2 times.
@@ -382,8 +392,7 @@ What the suites don't hold (fifteenth review):
   a little less can pass: for such a change, print each `Report`'s count before and after, at 200
   times the cases of the `cast::own` tests.
 - Before a step goes or stays on what the suites answer, count the cases that take it, and ask
-  which check would show what it does: the `far` tests hold a rounded shape's times from far
-  away, not its contact, and no check draws an uneven scale (Later).
+  which check would show what it does: no check draws an uneven scale (Later).
 
 Neither glam nor bevy (#111):
 

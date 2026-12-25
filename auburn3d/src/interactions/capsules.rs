@@ -340,8 +340,9 @@ where
     {
         return way_out.map(|_| (0.0, f32::INFINITY));
     }
-    let origin = y.origin(b);
-    rounded_shape_cast(x.core(a, origin), y.core(b, origin), radii(a, &x, b, &y), vel)
+    let place = x.origin(a) - y.origin(b);
+    let (core_a, core_b) = (x.core(a, place), y.core(b, Vec3::ZERO));
+    rounded_shape_cast(core_a, core_b, radii(a, &x, b, &y), vel)
 }
 
 /// [`span_by_cores`]' entry, with no exit: when `a`, moving at `vel`, first touches `b` from now
@@ -364,8 +365,9 @@ where
     {
         return way_out.map(|_| 0.0);
     }
-    let origin = y.origin(b);
-    rounded_shape_toi(x.core(a, origin), y.core(b, origin), radii(a, &x, b, &y), vel)
+    let place = x.origin(a) - y.origin(b);
+    let (core_a, core_b) = (x.core(a, place), y.core(b, Vec3::ZERO));
+    rounded_shape_toi(core_a, core_b, radii(a, &x, b, &y), vel)
 }
 
 /// [`hit`] for a pair that isn't a [`RoundedPair`], as [`toi_by_cores`] has it, so that the time
@@ -409,14 +411,7 @@ where
     {
         return pair.hit(vel);
     }
-    let origin = y.origin(&b);
-    let (core_a, core_b) = (x.core(&a, origin), y.core(&b, origin));
-    let radii = radii(&a, &x, &b, &y);
-    let hit = cores_hit::<(S1, S2, T1, T2), _, _>(core_a, core_b, radii, vel)?;
-    Some(CastHit {
-        point: hit.point + origin,
-        ..hit
-    })
+    cores_hit((&a, &x), (&b, &y), Vec3::ZERO, radii(&a, &x, &b, &y), vel)
 }
 
 /// A pair of shapes as a point that moves against a box rounded by a radius: the ball–box

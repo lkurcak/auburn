@@ -20,7 +20,9 @@
 //!
 //! First of all, the path is in the ball around `b`'s middle that holds every place where `a`'s
 //! middle is within the radius of `b`: most paths that miss the capsule miss it, and the rest
-//! start where they enter it, so that a cast from far away is as precise as one from nearby.
+//! start where they enter it. From far away, that is good only to a rounding of how far `a` came,
+//! so a cast that touches there takes its contact again from nearby, by
+//! [`Segments::hit_from_nearby`].
 //!
 //! At rest, and overlapping now, the casts take `collides`' and `penetrates`' answers, the way out
 //! of two segments, [`segments_way_out`].
@@ -34,11 +36,12 @@
 //! a [`RoundedPair`](super::capsules::RoundedPair), and `move_and_slide` from its casts through
 //! support functions, after an `if` on [`can_be_pair`].
 
+use crate::algorithm::toi::FAR_ROUNDED;
 use crate::cast::{CastHit, direction_and_speed, unit};
 use crate::interactions::capsules::segments_way_out;
 use crate::interactions::cast::{Cuboid, Form, Segment};
 use crate::interactions::segments::{between, nearest_between};
-use crate::interactions::separating_axes::TOLERANCE;
+use crate::interactions::separating_axes::{Placed, TOLERANCE, is_far};
 use crate::shape::Shape;
 use crate::{Vec3, Vec4};
 
@@ -122,6 +125,26 @@ impl Segments {
     #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn hit(&self, vel: Vec3) -> Option<CastHit> {
         Sweep::new(self, vel)?.hit(self, vel)
+    }
+
+    /// How far the two shapes reach, as [`Placed::size`] has it.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn size(&self) -> f32 {
+        self.a.size() + self.b.size() + self.radius
+    }
+
+    /// How `a`, moving at `vel`, touches `b` once it has moved by `shift`, from far away: by the
+    /// same sweep from their size short of that. `None` if it doesn't first touch `b` from there,
+    /// by rounding: the contact is then the far sweep's.
+    #[cold]
+    #[inline(never)]
+    fn hit_from_nearby(&self, vel: Vec3, shift: Vec3) -> Option<CastHit> {
+        let (dir, _) = direction_and_speed(vel);
+        let near = Self {
+            a: self.a.moved(shift - self.size() * dir),
+            ..*self
+        };
+        (Sweep::new(&near, vel)?.hit(&near, vel)).filter(|hit| hit.time > 0.0)
     }
 
     /// How `a` overlaps `b` now, if it does, as `penetrates` has it: the unit normal out of `b`,
@@ -265,11 +288,19 @@ impl Sweep {
             b.origin + (0.5 * (s + t) + point) + normal * pair.out
         };
         Some(match self.entry(&self.lines())? {
-            Touch::At(time, first) => CastHit {
-                time,
-                normal: first.normal,
-                point: in_world(first.point, first.normal),
-            },
+            Touch::At(time, first) => {
+                let shift = time * vel;
+                if is_far(shift, pair.size(), FAR_ROUNDED)
+                    && let Some(hit) = pair.hit_from_nearby(vel, shift)
+                {
+                    return Some(CastHit { time, ..hit });
+                }
+                CastHit {
+                    time,
+                    normal: first.normal,
+                    point: in_world(first.point, first.normal),
+                }
+            }
             Touch::Now(normal, point) => match pair.way_out_and_point(vel) {
                 Some((normal, point)) => CastHit {
                     time: 0.0,
