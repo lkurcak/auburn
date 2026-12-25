@@ -50,8 +50,8 @@ default branch, so it has to be true there.
   `a_round_deep_in_a_pill_near_its_core_goes_out_the_shortest_way` does.
 - auburn forces inlining by `#[cfg_attr(not(debug_assertions), inline(always))]`, never
   `#[inline(always)]` alone: forced in the suites' unoptimized build too, 2D's took 27 GB to
-  compile, more than CI's runners have (#76). Built as CI builds them, 2D's takes 2.6 GB now, and
-  3D's 1.6 (fifteenth review).
+  compile, more than CI's runners have (#76). Built as CI builds them, 2D's takes 2.2 GB now, and
+  3D's 1.6 (sixteenth review).
 - In that build, each copy of a generic function is compiled whole, one for each pair under each
   transformation, whether the pair runs it or not, and one for each closure it is handed, as each
   closure is a type of its own. So what few pairs run goes behind a constant of the pair's types, as
@@ -207,7 +207,8 @@ The pairs held in an enum (#94, #115, #200, #204), as each crate's `by_type.rs` 
 - That copy hands each built-in shape to its own types' path, as by their forms, a segment's pairs
   held in `Shape2d`s took up to 10 times as long. 3D's calls a function of each pair's own, with the
   colliders by value: with the pairs inlined into the copy, as 2D's are, their forms went through
-  memory, and a box's `penetrates` against a segment took 2.4 times as long.
+  memory, and a box's `penetrates` against a segment took 2.4 times as long. In 2D, such calls gained
+  a capsule's casts against a segment alone (sixteenth review).
 - Each built-in shape's type gives up one of `BOX` and `SEGMENT`, and a new one has to: one that kept
   both could be any shape by `by_type::can_be_any`, and `by_own_type!` would hand it to itself for
   ever. So a new hidden constant needn't join that test (fourteenth review).
@@ -449,18 +450,22 @@ What waits, and for what (#99 to #167):
 - A review is an item under Now, with a details file of what it is to look at. Its findings
   go into `BACKLOG.md`, and what it settles under Design, as rules, in a few lines: not the
   timings it checked, which its pull request keeps. Put the next one in when it is due.
+- It reads the city's log of what got in its way, `git -C ~/repos/city show origin/main:FRICTION.md`
+  once that is fetched, and doesn't wait to be handed it: a capsule that went through a `Poly3d`
+  since 0.7.13 was in it, with the code that shows it, and no suite drew such a hull (sixteenth
+  review).
 - It cuts this file back under 40 KB, by what Design's opening says belongs here: every session reads
   it whole, and it grew to 140 KB in 18 days (#179), and from 39 to 63 in the nine after.
 - It runs both randomized suites whole at 1000 times the cases, which a pull request's 20 times
   can't reach: `AUBURN_RANDOMIZED_SCALE=1000 cargo test --profile randomized --all-features -p
-  auburn3d --test randomized -- --test-threads=22`, and `-p auburn2d` beside it. They take 5.0 and
-  3.7 hours of CPU, 16 minutes on the 48 CPUs that the runner's container has by
-  `/sys/fs/cgroup/cpu.max` (fifteenth review). The tenth's found 12 wrong casts of 3 million there
-  that 100 times had missed.
+  auburn3d --test randomized -- --test-threads=22`, and `-p auburn2d` beside it. They take 5.3 and
+  4.4 hours of CPU, 16 minutes on the 48 CPUs that the runner's container has by
+  `/sys/fs/cgroup/cpu.max`, and 23 beside other sessions (sixteenth review). The tenth's found 12
+  wrong casts of 3 million there that 100 times had missed.
 - To try a constant's values, a scratch build reads it from the environment, one build for every
   value. A switch for each step, and a count of the casts that take it, printed as the process ends,
   say which steps still run and what each is for (fifteenth review).
-- `python3 tools/api-diff.py v0.7.36`, with the last review's release, says which public items
+- `python3 tools/api-diff.py v0.7.45`, with the last review's release, says which public items
   came, went or changed since, their docs too, by rustdoc's JSON with every feature and the
   hidden items.
 

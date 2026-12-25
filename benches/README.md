@@ -45,7 +45,7 @@ positions and turned by a `Transform2d`/`Transform3d`.
   change to it gains.
 
 ```sh
-cargo bench -p auburn-benches                     # all of them, about forty minutes
+cargo bench -p auburn-benches                     # all of them, about an hour
 cargo bench -p auburn-benches --bench queries2d   # the basic pairs in 2D
 cargo bench -p auburn-benches -- 2d/collides      # those whose id starts so
 cargo bench -p auburn-benches -- --save-baseline before   # then, after a change:

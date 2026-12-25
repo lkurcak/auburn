@@ -2,18 +2,21 @@
 
 ## Now
 
-1. Deep: [The sixteenth review](backlog/sixteenth-review.md): the public API since 0.7.42, and what
-   the pull requests since the fifteenth (#226) chose, against what came of it.
+1. [A capsule or a ball goes through a slanted `Poly3d`](backlog/parallel-faces.md), with no hit,
+   where two of its faces are parallel but for a rounding, as a wall's are whose corners were rounded
+   far from its middle: the city's walker gets through a tent's side. A few roundings of tolerance on
+   one side of each slab fix it in a scratch copy. Then a release, as the city waits for it.
+1. Deep: [A game's own shape, measured from its own origin](backlog/own-shapes-origin.md), as the
+   built-in ones are, not in the world, where a rounding of its position turns its way out: far from
+   the origin, 7 ways out of 515,606 are then turned, for 223, and Newton's method has none to turn.
+1. [A rounded shape's contact from far away](backlog/far-rounded-contacts.md), taken again from
+   nearby as the others' are since #227: with the item above, 83 wrong ones at 200 times the cases
+   come down to 3, and the `far` tests can hold them.
 
 ## Later
 
 ### Base layer and upkeep
 
-- [A rounded shape's contact from far away](backlog/far-rounded-contacts.md), which the `far`
-  tests don't hold: the support functions' cast rounds each support point of the set where the
-  cast starts, so a ball of radius 4.8 on a side 0.24 long, from 1e4 away, has its normal 2.8e-3
-  rad off and its point 1.5e-2. 4 of 980,000 such contacts are past the slack at 20 times the
-  cases, none past three times it.
 - [A box's edge that lies along another's face](backlog/edge-along-face.md), within 2e-5 rad:
   the slab across the face and the one across the edges' cross product are entered at once, and
   the point is 5.6e-3 outside the moving box on 8% of nudges from 1 away and half from 10. 1 of
@@ -33,6 +36,10 @@
 - [A polyhedron's `cast` onto a capsule, wrong at 200 times the cases](backlog/poly-capsule-normal.md):
   1 of 59,934 in 3D's `cast::vec3_and_transform3d`, its normal 1.04 times the slack off, on
   0.7.40 too, where 20 times and 1000 pass, as they don't draw the same cases.
+- Light: `slide`'s docs, in both crates, say how far from the origin its skin holds: 1/256 of the
+  shape's size, and 1/16 of that beyond it, which for a walker of radius 0.3 is as thin as a rounding
+  from about 1000 and 8000 away. A game counts its world from nearby past that, as the city's Alpine
+  does, which found it by a test (its `FRICTION.md`).
 - Light: the randomized suites' f64 vectors from glam 0.32, a dependency already, not `bevy_math`,
   which brings 17 more crates to `cargo test` with the default features, derive_more and two
   versions of syn among them. Both suites pass on glam's, with the default features and with
@@ -152,11 +159,10 @@
   and point–box and box–box `toi` at `Vec2` 3.8 and 4.0, to 2.5 and 2.7 (#200); through `Shape3d`,
   3D's casts of a point at `Vec3` take 1.28 to 1.47 times their own types' time, a call each (#94,
   twelfth review).
-- 2D's copies out of line for a `Shape2d`'s other pairs, as `toi_others`, have each pair's code
-  inlined into them, where 3D's call a function of each pair's own, which took a box's
-  `penetrates` against a segment held in `Shape3d`s 0.4 times as long as inlined, and its casts
-  about half. A point's `collides` and `penetrates` against a segment held in `Shape2d`s, 2.9 and
-  4.0 times their own types' time, may gain by the same: `enums2d` times it.
+- A capsule's `toi` and `cast` against a segment, both held in `Shape2d`s, take 0.84 and 0.81 times
+  as long where 2D's copies out of line, as `toi_others`, call a function of each pair's own, as
+  3D's do, and the 14 other queries of a segment's pairs timed 0.96 to 1.05: not worth it for them
+  all, but maybe for that pair alone (sixteenth review).
 - A ball's `collides` against a 2D segment along an axis takes 2.9 ns at `Vec2`, to the formula's
   1.8, where its other queries take 0.89 to 1.02 times the formula's time: LLVM leaves it a call,
   with a copy of the formula for each of the segment's boxes, and the segment's form is two ends
@@ -246,12 +252,10 @@
   heightfield would take the heights as they are, and look at only the cells under a move. A
   `Poly3d` of three points is a triangle already (eighth review).
 - A character controller, in 2D or 3D. The city's walker (`crates/walker/src/body.rs` in its
-  repo) is one, on `move_and_slide`, where it grows first: it stands on the ground by a cast
-  down, steps up stairs by three moves and a cast, and stands at the edge of a ledge (fifth
-  review). It rides movers and is pushed by them, by a `move_and_slide` in each one's frame. It
-  keeps twice the skin clear by its own reckoning, where `move_and_collide` (#100) would keep it,
-  though it pins 0.7.9 (#125) since its Highlands (sixth and eighth reviews), where its steps on
-  the Highlands' slopes take 4.7 times their time on 0.7.15 (ninth review). Rising from a jump
+  repo) is one, on `move_and_slide`, where it grows first: it moves down onto the ground and
+  up a step by `move_and_collide` (#100), which took out all it reckoned of the skin, and stands at
+  the edge of a ledge. It rides movers and is pushed by them, by a `move_and_slide` in each one's
+  frame. It pins 0.7.42 (sixteenth review). Rising from a jump
   into a slope it could stand on, it ran up the hillside in the air, as `Slide::vel` turns the
   speed into the slope up it, so it keeps the lesser of its own `vel.y` and `Slide::vel`'s while
   it rises: a controller of auburn's would need the same (eighth review). The playground's
@@ -263,6 +267,12 @@
 
 ## Done
 
+- The sixteenth review, of the API since 0.7.42 and of what the pull requests since #226 chose:
+  nothing a game can name changed, and 0.8.0 isn't due; 2D's suite passes whole at 1000 times the
+  cases, and 3D's but for the 6 cases under Later; a capsule and a ball go through some slanted
+  `Poly3d`s, as the city's log had it, which reviews read from now on; a game's own shape asked for
+  its support points from its own origin needs none of Newton's steps far from the world's, and with
+  the contact taken again from nearby, all but 3 of 83 rounded contacts from far away come right
 - Released 0.7.45 on crates.io, which breaks nothing: in 3D, a segment, a capsule or a polyhedron
   held in a `Shape3d` or a game's enum takes its own types' path, so an upright capsule's
   `collides` against a box, both held in `Shape3d`s, takes 0.52 times as long at `Vec3`, and its
@@ -300,15 +310,3 @@
   the point the shapes touch by, where between boxes, polygons, polyhedra and segments the point
   could be outside them, by 2.4 from 1000 away; no time changes, and the casts take 0.78 to 1.04
   times as long, but for two of 2D's turned boxes 40 apart, 1.09 (#227)
-- A cast's contact from far away: the separating axis tests, 3D's of boxes, segments and
-  polyhedra and 2D's of polygons, turned boxes and two segments, take its normal and point again
-  from one size short of the entry, once the path there is more than 4 sizes long, and the `far`
-  tests hold the contact of shapes with corners: from 1000 away or more, 2.1% of 3D's and 0.18%
-  of 2D's were past the slack, up to 5.9 outside the moving shape, and none are at 20 times the
-  cases; a rounded shape's and one tie at 1000 times are under Later
-- The fifteenth review, of the API since 0.7.36 and of what the pull requests since #203 chose:
-  nothing a game can name changed, and 0.8.0 isn't due; both suites ran at 1000 times the cases,
-  2D's whole and 3D's but for the 5 `deep` cases under Later; the suites hold neither a cast's
-  contact from far away, where two polytopes' point is wrong, nor a way out's normal, which
-  Newton's method on the turn is for, and none draws an uneven scale: four items under Now and
-  one under Later
