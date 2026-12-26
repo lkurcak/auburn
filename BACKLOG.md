@@ -6,6 +6,23 @@
 
 ### Base layer and upkeep
 
+- [A 2D ball's or upright capsule's `cast` from where it touches a box](backlog/cast-from-touching.md)
+  gives a wall's normal on a flat floor, ±x for +y, on 1 of 16 of a ball's: a game that moves by its
+  own casts stops on nothing. It has no branch to add, and 3D is right.
+- [The randomized suites check `move_and_slide` and `move_and_collide`](backlog/moves-in-the-suites.md),
+  and queries from where a cast had the shapes touch, by the exact truth: nothing does, and a scratch
+  copy that did found the item above, the one below, and the capsule that went through a `Poly3d` in
+  0.7.45.
+- A 3D box that touches a segment but for a rounding, as its own `cast` leaves it, is moved into it by
+  `move_and_slide`, by up to the skin, on 1 of 190, and on 4 of 843,480 it goes on through with no
+  hit. `overlap` in `turned_capsules.rs` takes the way out from the nearest points, 1e-8 apart, so it
+  points anywhere: within 16 roundings of the shapes' size, `segment_penetration`'s normal, as it
+  takes where they are 0 apart, cleared it in a scratch copy, and the suite passes. In 2D, a point on
+  a `Poly2d`'s side does so too, on 7 of 40,000: a move takes EPA's normal there, along the side,
+  where `cast` takes the separating axis test's.
+- Light: the randomized suites' `main.rs` writes out one list of 28 pairs 11 times in 2D, and one of
+  26, and in 3D one of 21 pairs 10 times, and one of 18: `collides` and `penetrates` take each by a
+  macro, as the casts take `every_pair!`, so that a new shape joins every test at once.
 - The randomized suites draw shapes turned nearly alike, an edge or a segment 1e-8 to 1e-1 rad from
   the other's face, as a crate on a floor lies, in each module for every pair. They turn shapes any
   way or by quarter turns, so they needed 28 million casts for one contact point 5e-3 off, where a
@@ -251,6 +268,9 @@
 
 ## Done
 
+- A review of auburn, of what changed since the sixteenth, left four findings, first under Later: a
+  2D `cast` with a wall's normal on a flat floor, no check of the moves by the exact truth, a 3D box
+  that moves into a segment it touches, and the suites' repeated lists of pairs
 - Released 0.7.49 on crates.io, which breaks nothing: in 3D, a capsule that lies along a `Poly3d`, a
   capsule or a segment, on a flat floor made a `Poly3d` or beside another body, no longer hits what it
   misses, or gives a `point` that isn't a number, and the contact points of turned boxes are on both
@@ -286,7 +306,3 @@
   407 of 5 million were wrong, and at 1000 times, 1 of 25 million is, the box's edge under Later. A
   ball's or a capsule's against a box by the basic pairs' formula stays as it was, its normal at a
   corner off by the path's rounding over the radius
-- Released 0.7.47 on crates.io, which breaks nothing: a game's own shape, and a ball or a capsule under
-  an uneven scale, answers as precisely far from the world's origin as near it, and in 3D, a game's
-  own ball at the center of another overlaps it; such shapes' queries take from 0.67 times as
-  long, two turned balls', to 1.10, two balls' in 2D that miss (#243)
