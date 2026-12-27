@@ -61,6 +61,11 @@ impl Rng {
         }
     }
 
+    /// A velocity any way, at a speed that [`Config::BASE`] draws.
+    pub fn velocity(&mut self) -> Vec2 {
+        self.direction() * (self.range(0.2, 1.0) * Config::BASE.max_speed)
+    }
+
     /// `0.0` or `-0.0`, which take different paths in some casts.
     pub fn zero(&mut self) -> f32 {
         if self.chance(0.5) { 0.0 } else { -0.0 }

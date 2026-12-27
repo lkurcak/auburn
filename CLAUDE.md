@@ -50,8 +50,8 @@ default branch, so it has to be true there.
   `a_round_deep_in_a_pill_near_its_core_goes_out_the_shortest_way` does.
 - auburn forces inlining by `#[cfg_attr(not(debug_assertions), inline(always))]`, never
   `#[inline(always)]` alone: forced in the suites' unoptimized build too, 2D's took 27 GB to
-  compile, more than CI's runners have (#76). Built as CI builds them, 2D's takes 2.7 GB now, and
-  3D's 1.9, 0.5 of each for the moves.
+  compile, more than CI's runners have (#76). Built as CI builds them, 2D's takes 3.1 GB now, and
+  3D's 2.1, 1.0 and 0.7 of them for the moves' checks (#261).
 - In that build, each copy of a generic function is compiled whole, one for each pair under each
   transformation, whether the pair runs it or not, and one for each closure it is handed, as each
   closure is a type of its own. So what few pairs run goes behind a constant of the pair's types, as
@@ -275,6 +275,8 @@ Ties, and where the facing features miss (#146, #148, #159, #161, #163, #165):
   normal has the shapes the further apart, by `furthest_apart`: only the right one reaches their
   distance, so a wider tolerance can't make the answer worse. A rounding of the square of a distance
   is the distance times the shapes' size.
+- Where two cores touch but for a rounding, the way from one's nearest point to the other's is that
+  rounding, and points anywhere: take the normal from the separating axis test, or a move goes in.
 - The three sweeps, a polyhedron's, a box's and two segments', share their method, not their code,
   as what they could share is small (eleventh review).
 - Rounding can take an axis only nearly that of the touch, and the facing features then miss each

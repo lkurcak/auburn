@@ -2,10 +2,6 @@
 
 ## Now
 
-1. [The randomized suites check queries from where a cast had the shapes touch](backlog/from-touching.md),
-   by the exact truth, as their `moves` tests check `move_and_slide`: that start found a 2D `cast` with a
-   wall's normal on a flat floor, and the 3D box that moves into a segment (below).
-
 ## Later
 
 ### Base layer and upkeep
@@ -14,13 +10,13 @@
   goes into it with no hit near an edge, or has a normal that cuts into it, where its `cast` is right:
   with the skin for a radius, GJK stalls. The randomized suites' `moves` tests found it, and hold
   against obstacles up to 10 times larger, and up to 100 in 2D.
-- A 3D box that touches a segment but for a rounding, as its own `cast` leaves it, is moved into it by
-  `move_and_slide`, by up to the skin, on 1 of 190, and on 4 of 843,480 it goes on through with no
-  hit. `overlap` in `turned_capsules.rs` takes the way out from the nearest points, 1e-8 apart, so it
-  points anywhere: within 16 roundings of the shapes' size, `segment_penetration`'s normal, as it
-  takes where they are 0 apart, cleared it in a scratch copy, and the suite passes. In 2D, a point on
-  a `Poly2d`'s side does so too, on 7 of 40,000: a move takes EPA's normal there, along the side,
-  where `cast` takes the separating axis test's.
+- From where a `cast` had two shapes touch but for a rounding, what still goes wrong, by the
+  randomized suites' `touching` tests at 300 times the cases, on 17 of 5.8 million scenes in 3D: a
+  game's own ball or capsule ends a `move_and_slide` up to the skin inside on 15, and a capsule's
+  `cast` against a `Poly3d` has a normal whose plane cuts 0.07 and 0.17 into them on 2. In 2D, which
+  passes at 500 times, a point on a `Poly2d`'s side is moved into it on 7 of 40,000, by less than the
+  tests allow: a move takes EPA's normal there, along the side, where `cast` takes the separating
+  axis test's.
 - The randomized suites draw shapes turned nearly alike, an edge or a segment 1e-8 to 1e-1 rad from
   the other's face, as a crate on a floor lies, in each module for every pair. They turn shapes any
   way or by quarter turns, so they needed 28 million casts for one contact point 5e-3 off, where a
@@ -266,6 +262,11 @@
 
 ## Done
 
+- A 3D box that touches a segment but for a rounding, as its own `cast` leaves it, stays out of it:
+  it was moved in by up to the skin, on 1 of 190, and on 5 of a million went through
+- The randomized suites check `cast`, `cast` at rest and `move_and_slide` from where a `cast` had the
+  shapes touch, by the exact truth: against 0.7.49 they find the 2D `cast` with a wall's normal on a
+  flat floor, on up to 1 in 5 of a ball's against a box, and in 3D the box that moved into a segment
 - The randomized suites check `move_and_slide` and `move_and_collide` by the exact truth, up to
   obstacles 100 times larger than what moves: against 0.7.45 they find the capsule that went through a
   `Poly3d`. In 2D they pass, and in 3D up to 10 times larger
@@ -292,11 +293,3 @@
 - Two 3D capsules, or one and a segment, that lie along each other within 1e-6 rad, as two bodies side
   by side do: `collides` had 1.7% of them touching up to 1.5 apart, and a few that overlap apart, and
   `penetrates`, and a cast or a move at its start, parted 3% by ways up to 3.4 too long
-- A capsule's casts and moves against a `Poly3d` it lies along, as one that lands flat on a floor or
-  a roof made one: where it lay along the polyhedron's edges but for a rounding, 3.4% touched it at a
-  wrong time, or where they miss it, or gave a `point` that isn't a number. At rest, the point
-  could be 3 off the capsule
-- A box's or a segment's contact point is on both shapes where an edge lies nearly along the other's
-  face, 1e-7 to 1e-3 rad from it, as rounding leaves a crate turned on a floor: it was up to 0.2 off
-  the moving shape, on up to 1 cast in 200 of those, in 2D too, and for a 2D capsule at rest. Times
-  and normals were right, and don't change

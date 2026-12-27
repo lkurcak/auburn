@@ -302,7 +302,7 @@ impl<A: Sample, B: Sample, TA: Place, TB: Place> Casts for Scene<A, B, TA, TB> {
     }
 }
 
-/// An `A` that moves up to a `B`, both placed by a `T`, for [`moves`]: the `A` is of
+/// An `A` that moves up to a `B`, both placed by a `T`, for [`moves`] and [`touching`]: the `A` is of
 /// [`Config::BASE`], and the `B` of the check's config.
 pub fn approaches<A: Sample, B: Sample, T: Place>() -> Pair<dyn Moves> {
     Pair {
@@ -1037,6 +1037,21 @@ impl Approach {
     }
 }
 
+/// `a` and `b` where `a`, moving at `vel`, meets `b` now, at some point of it: `b` is moved to where the
+/// path takes `a`'s center through a point of `b`, and back along it to where `a` meets it now. So the
+/// two meet near the origin, however large `b` is. `false` where rounding has the path miss.
+fn meet(s: &mut dyn Moves, rng: &mut Rng, vel: Vec2) -> bool {
+    let narrow = |p: DVec2| Vec2::new(p.x as f32, p.y as f32);
+    let b = s.b();
+    let towards = wide(rng.direction()) * b.reach() * f64::from(rng.unit());
+    s.move_b_by(narrow(s.a().center() - b.nearest(b.center() + towards)));
+    let overlap = Truth::new(&s.a(), &s.b()).sweep(wide(vel)).overlap;
+    if let Some((entry, _)) = overlap {
+        s.move_b_by(narrow(-wide(vel) * entry));
+    }
+    overlap.is_some()
+}
+
 /// `move_and_collide` and `move_and_slide` keep `a` out of `b`, as `cfg` has it, by the exact truth: `a`
 /// goes up to `b` from up to three times its own size away, near the origin, and then slides on along it
 /// ten times, mostly by a small part of its size at a velocity that goes into it. Each move
@@ -1053,8 +1068,6 @@ pub fn moves(pair: &Pair<dyn Moves>, cfg: &Config, n: usize) -> Outcome {
     let mut rng = Rng::from_label(&label);
     let mut out = Outcome::new(label, n);
     let narrow = |p: DVec2| Vec2::new(p.x as f32, p.y as f32);
-    let any_velocity =
-        |rng: &mut Rng| rng.direction() * (rng.range(0.2, 1.0) * Config::BASE.max_speed);
     for _ in 0..n {
         let mut s = (pair.draw)(&mut rng, cfg);
         let size = size(s.primitives()[0], &s.a());
@@ -1062,17 +1075,11 @@ pub fn moves(pair: &Pair<dyn Moves>, cfg: &Config, n: usize) -> Outcome {
             out.skipped += 1;
             continue;
         }
-        let vel = any_velocity(&mut rng);
-        // `b` to where the path takes `a`'s center through a point of it, and back along the path to
-        // where `a` meets it now, so that the two meet near the origin, however large `b` is.
-        let b = s.b();
-        let towards = wide(rng.direction()) * b.reach() * f64::from(rng.unit());
-        s.move_b_by(narrow(s.a().center() - b.nearest(b.center() + towards)));
-        let Some((entry, _)) = Truth::new(&s.a(), &s.b()).sweep(wide(vel)).overlap else {
+        let vel = rng.velocity();
+        if !meet(&mut *s, &mut rng, vel) {
             out.skipped += 1;
             continue;
-        };
-        s.move_b_by(narrow(-wide(vel) * entry));
+        }
         let (a, b, origin) = (s.a(), s.b(), s.origin());
         let approach = Approach {
             truth: Truth::new(&a, &b),
@@ -1102,7 +1109,7 @@ pub fn moves(pair: &Pair<dyn Moves>, cfg: &Config, n: usize) -> Outcome {
             let made = if step == 0 { collide } else { slide };
             normal = made.hits().first().map_or(normal, |hit| hit.normal);
             s.move_a_to(s.origins()[0] + made.moved);
-            let vel = any_velocity(&mut rng);
+            let vel = rng.velocity();
             let vel = if vel.dot(normal) > 0.0 && rng.chance(0.8) {
                 -vel
             } else {
@@ -1112,6 +1119,89 @@ pub fn moves(pair: &Pair<dyn Moves>, cfg: &Config, n: usize) -> Outcome {
                 vel,
                 2.0 * size as f32 / vel.length() * rng.range(0.1, 1.0).powi(3),
             );
+        }
+    }
+    out
+}
+
+/// The queries from where a `cast` had `a` touch `b`, as `cfg` has it, by the exact truth: a game that
+/// moves by its own casts asks its next one there. From where they touch, within the casts' tolerance,
+/// and at a new velocity, mostly into `b`,
+///
+/// - `cast` has a hit if the path goes into `b`, and they touch as it says;
+/// - `cast` at rest has one if they overlap, by the same;
+/// - `move_and_slide` doesn't end inside.
+///
+/// Where the path hardly goes in, or they hardly overlap, a miss is right too, and so is a hit that
+/// `vel` leaves.
+pub fn touching(pair: &Pair<dyn Moves>, cfg: &Config, n: usize) -> Outcome {
+    let label = pair.label("touching", cfg);
+    let mut rng = Rng::from_label(&label);
+    let mut out = Outcome::new(label, n);
+    for _ in 0..n {
+        let mut s = (pair.draw)(&mut rng, cfg);
+        let first = rng.velocity();
+        if !meet(&mut *s, &mut rng, first) {
+            out.skipped += 1;
+            continue;
+        }
+        let back = rng.range(0.1, 2.0) * Config::BASE.max_size / first.length();
+        s.move_a_to(s.origins()[0] - first * back);
+        let Some(hit) = s.cast(first) else {
+            out.skipped += 1;
+            continue;
+        };
+        s.move_a_to(s.origins()[0] + first * hit.time);
+        out.cases += 1;
+        let (a, b) = (s.a(), s.b());
+        let truth = Truth::new(&a, &b);
+        // Thirty times the casts' tolerance: at ten times it, 17 of 3D's contacts of 5.8 million are
+        // further off, where a ball or a capsule touches an edge but for a rounding, and at thirty, 2.
+        let reach = a.reach() + b.reach();
+        let slack = 3e-4 * reach;
+        let error = |cast: Option<CastHit>, vel: Vec2, deepest: f64| match cast {
+            None => (deepest > slack).then(|| format!("no hit on a path {deepest:.3e} deep")),
+            Some(hit) if deepest < slack && wide(hit.normal).dot(wide(vel)) >= 0.0 => None,
+            Some(hit) => contact_error(
+                hit,
+                vel,
+                &truth,
+                (&a, &b),
+                DVec2::ZERO,
+                Within::tolerance(slack),
+            )
+            .map(|error| format!("{hit:?}: {error}")),
+        };
+        let vel = rng.velocity();
+        let vel = if vel.dot(hit.normal) > 0.0 && rng.chance(0.8) {
+            -vel
+        } else {
+            vel
+        };
+        let on = s.cast(vel);
+        let at_rest = s.cast(Vec2::ZERO);
+        let size = size(s.primitives()[0], &a);
+        let time = 2.0 * size as f32 / vel.length() * rng.range(0.1, 1.0).powi(3);
+        let slide = s.move_and_slide(vel, time);
+        // On to where `a` is past `b`.
+        let past = wide(vel).normalize() * (2.0 * reach);
+        let error = error(on, vel, truth.deepest_along(DVec2::ZERO, past))
+            .or_else(|| {
+                error(at_rest, Vec2::ZERO, truth.depth(DVec2::ZERO))
+                    .map(|error| format!("at rest, {error}"))
+            })
+            .or_else(|| {
+                // A point or a segment has no skin, so a move leaves it as near as a cast does.
+                let inside = truth.depth(wide(slide.moved));
+                let most = if size > 0.0 { 1e-7 * size } else { slack };
+                (inside > most).then(|| format!("in {time}, {slide:?} ends {inside:.3e} inside"))
+            });
+        if let Some(error) = error {
+            let depth = truth.depth(DVec2::ZERO);
+            out.fail(format!(
+                "{}, {depth:.3e} deep, vel = {vel:?}: {error}",
+                s.describe()
+            ));
         }
     }
     out

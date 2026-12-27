@@ -376,17 +376,17 @@ mod deep {
     );
 }
 
-/// `moves_test!(name @ T, config, [A-B, ...])` runs `check::moves` on each pair, against a `B` of
-/// `config`, with both shapes placed by a `T`.
+/// `moves_test!(name: check @ T, config, [A-B, ...])` runs `check::check`, `moves` or `touching`, on
+/// each pair, against a `B` of `config`, with both shapes placed by a `T`.
 macro_rules! moves_test {
-    ($(#[$attr:meta])* $name:ident @ $T:ty, $cfg:expr, [$($A:ident-$B:ident),* $(,)?]) => {
+    ($(#[$attr:meta])* $name:ident: $check:ident @ $T:ty, $cfg:expr, [$($A:ident-$B:ident),* $(,)?]) => {
         $(#[$attr])*
         #[test]
         fn $name() {
             let mut report = Report::default();
             $(
                 let pair = check::approaches::<$A, $B, $T>();
-                report.push(check::moves(&pair, &$cfg, $cfg.cases(MOVE_CASES)));
+                report.push(check::$check(&pair, &$cfg, $cfg.cases(MOVE_CASES)));
             )*
             report.finish();
         }
@@ -410,18 +410,30 @@ macro_rules! moving_pairs {
 
 mod moves {
     use super::*;
-    moving_pairs!(moves_test!(vec3 @ Vec3, Config::BASE,));
-    moving_pairs!(moves_test!(vec3_10_times @ Vec3, Config::TIMES_10,));
+    moving_pairs!(moves_test!(vec3: moves @ Vec3, Config::BASE,));
+    moving_pairs!(moves_test!(vec3_10_times: moves @ Vec3, Config::TIMES_10,));
     moving_pairs!(moves_test!(
         #[ignore = "backlog/large-obstacles.md"]
-        vec3_100_times @ Vec3, Config::TIMES_100,
+        vec3_100_times: moves @ Vec3, Config::TIMES_100,
     ));
-    moving_pairs!(moves_test!(transform3d @ Transform3d, Config::BASE,));
-    moving_pairs!(moves_test!(transform3d_10_times @ Transform3d, Config::TIMES_10,));
+    moving_pairs!(moves_test!(transform3d: moves @ Transform3d, Config::BASE,));
+    moving_pairs!(moves_test!(transform3d_10_times: moves @ Transform3d, Config::TIMES_10,));
     moving_pairs!(moves_test!(
         #[ignore = "backlog/large-obstacles.md"]
-        transform3d_100_times @ Transform3d, Config::TIMES_100,
+        transform3d_100_times: moves @ Transform3d, Config::TIMES_100,
     ));
+}
+
+mod touching {
+    use super::*;
+    far_pairs!(moves_test!(vec3: touching @ Vec3, Config::BASE,));
+    far_pairs!(moves_test!(vec3_10_times: touching @ Vec3, Config::TIMES_10,));
+    far_pairs!(moves_test!(transform3d: touching @ Transform3d, Config::BASE,));
+    far_pairs!(moves_test!(transform3d_10_times: touching @ Transform3d, Config::TIMES_10,));
+    own_pairs!(moves_test!(own_vec3: touching @ Vec3, Config::BASE,));
+    own_pairs!(moves_test!(own_vec3_10_times: touching @ Vec3, Config::TIMES_10,));
+    own_pairs!(moves_test!(own_transform3d: touching @ Transform3d, Config::BASE,));
+    own_pairs!(moves_test!(own_transform3d_10_times: touching @ Transform3d, Config::TIMES_10,));
 }
 
 /// `bounding_box_test!(name @ T, config)` checks the bounding box of every shape the checks
