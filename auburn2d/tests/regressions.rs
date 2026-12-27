@@ -486,6 +486,162 @@ fn a_box_in_a_capsules_side_it_lies_along_touches_it_on_both() {
     assert!(furthest < 1e-4, "{furthest}");
 }
 
+/// How much further apart than touching `a` and `b` are along `normal`, out of `b`, by their half
+/// sizes and radii: a box that doesn't turn, a ball, or an upright capsule, each at its place. As
+/// they touch, it is 0 along the contact's normal, and less along any other.
+fn gap(a: (Vec2, Vec2, f32), b: (Vec2, Vec2, f32), normal: Vec2) -> f32 {
+    let ((p, half_a, r), (q, half_b, s)) = (a, b);
+    (p - q).dot(normal) - (half_a + half_b).dot(normal.abs()) - (r + s)
+}
+
+/// The least [`gap`] along the normal of a cast from where another had `a` touch `b`, over 2000
+/// starts of `a` drawn around `b`: the second goes into `b` by a tenth of its speed at least, and
+/// along it by the rest, so it hits at once.
+fn least_gap_from_touching<A: Shape, B: Shape>(
+    (a, half_a, r): (A, Vec2, f32),
+    (b, half_b, s): (B, Vec2, f32),
+) -> f32 {
+    let mut draw = drawn();
+    let mut least = 0.0_f32;
+    let mut touched = 0;
+    for _ in 0..2000 {
+        let q = Vec2::new(draw(), draw());
+        let reach = half_a + half_b + r + s;
+        let p = q + Vec2::new(draw(), draw()) * (reach + 2.0);
+        let vel = q + Vec2::new(draw(), draw()) * reach - p;
+        let (first, b) = (a.at(&p).cast(&b.at(&q), vel), b.at(&q));
+        let Some(first) = first.filter(|hit| hit.time > 0.0) else {
+            continue;
+        };
+        touched += 1;
+        let p = p + vel * first.time;
+        let vel = first.normal.perp() * draw() - first.normal * (0.55 + 0.45 * draw());
+        let hit = a.at(&p).cast(&b, vel).expect("it goes into `b`");
+        assert!(hit.time < 1e-4, "{hit:?}, {first:?}");
+        least = least.min(gap((p, half_a, r), (q, half_b, s), hit.normal));
+    }
+    assert!(touched > 500, "{touched}");
+    least
+}
+
+/// A ball or an upright capsule that a cast leaves touching a box is outside the box rounded by its
+/// radius, but by a rounding, and can be in the box widened by it. Cast again from there, as a game
+/// that moves by its own casts does, it entered the widened box at 0 along both axes, and took x's
+/// side for the tie: a wall's normal on a flat floor, on 1 in 18 of a ball's casts.
+#[test]
+fn a_ball_on_a_floor_casts_onto_it_from_where_a_cast_left_it() {
+    let half = Vec2::new(1.872_113_8, 0.729_570_6);
+    let (ball, floor) = (Ball::new(0.593_396_37), Box2d::new(half));
+    let at = Vec2::new(-0.798_077, -0.712_891_8);
+    let floor_at = Vec2::new(-0.009_120_226, -2.035_858_9);
+    let (a, b) = (ball.at(&at), floor.at(&floor_at));
+    for vel in [Vec2::new(1.0, -1.0), Vec2::new(-1.0, -0.1), Vec2::NEG_Y] {
+        let hit = a.cast(&b, vel).unwrap();
+        assert_eq!((hit.time, hit.normal), (0.0, Vec2::Y), "{hit:?}");
+        let below = Vec2::new(at.x, floor_at.y + half.y);
+        assert!((hit.point - below).length() < 1e-6, "{hit:?}");
+        let hit = b.cast(&a, -vel).unwrap();
+        assert_eq!((hit.time, hit.normal), (0.0, Vec2::NEG_Y), "{hit:?}");
+    }
+
+    let block = (Box2d::new(half), half, 0.0);
+    let ball = (Ball::new(0.6), Vec2::ZERO, 0.6);
+    let end = Vec2::Y * 0.5;
+    let capsule = (Capsule::new(-end, end, 0.3), end, 0.3);
+    let end = Vec2::X * 1.3;
+    let segment = (Segment::new(-end, end), end, 0.0);
+    for (pair, least) in [
+        ("ball-box", least_gap_from_touching(ball, block)),
+        ("box-ball", least_gap_from_touching(block, ball)),
+        ("ball-segment", least_gap_from_touching(ball, segment)),
+        ("ball-capsule", least_gap_from_touching(ball, capsule)),
+        ("capsule-box", least_gap_from_touching(capsule, block)),
+        ("box-capsule", least_gap_from_touching(block, capsule)),
+        ("capsule-segment", least_gap_from_touching(capsule, segment)),
+        ("capsule-capsule", least_gap_from_touching(capsule, capsule)),
+    ] {
+        assert!(least > -1e-4, "{pair}: {least}");
+    }
+}
+
+/// The same, as a game has it: a ball and a capsule run along a flat floor by their own casts, three
+/// a step at most, under gravity. Stopped by a wall that isn't there, they lost steps.
+#[test]
+fn a_walk_along_a_floor_by_casts_loses_no_step() {
+    fn walk(shape: impl Shape, bottom: f32, draw: &mut impl FnMut() -> f32) -> f32 {
+        let dt = 1.0 / 60.0;
+        let half = Vec2::new(20.0, 0.75 + 0.25 * draw());
+        let (floor, at) = (Box2d::new(half), Vec2::new(draw(), draw()));
+        let speed = 4.0 + 3.0 * draw();
+        let mut p = at + Vec2::new(draw(), half.y + bottom + 0.01);
+        let (mut worst, mut fall) = (1.0_f32, 0.0);
+        for _ in 0..60 {
+            let (from, mut left) = (p, dt);
+            let mut vel = Vec2::new(speed, fall - 10.0 * dt);
+            for _ in 0..3 {
+                let hit = shape.at(&p).cast(&floor.at(&at), vel);
+                // What it touches but doesn't go into doesn't stop it.
+                let stops = |hit: &CastHit| hit.time < left && vel.dot(hit.normal) < 0.0;
+                let Some(hit) = hit.filter(stops) else {
+                    p += vel * left;
+                    break;
+                };
+                p += vel * hit.time;
+                left -= hit.time;
+                vel -= hit.normal * vel.dot(hit.normal);
+            }
+            fall = vel.y;
+            worst = worst.min((p.x - from.x) / (speed * dt));
+        }
+        worst
+    }
+    let mut draw = drawn();
+    let (mut ball, mut capsule) = (1.0_f32, 1.0_f32);
+    let end = Vec2::Y * 0.6;
+    for _ in 0..200 {
+        let r = 0.5 + 0.3 * draw();
+        ball = ball.min(walk(Ball::new(r), r, &mut draw));
+        let upright = Capsule::new(-end, end, r);
+        capsule = capsule.min(walk(upright, end.y + r, &mut draw));
+    }
+    assert!(ball > 0.99 && capsule > 0.99, "{ball}, {capsule}");
+}
+
+/// `move_and_slide` takes the same casts for a shape grown by its skin. On a block of ground 1000
+/// times its size, rounding outdoes the step back that keeps it clear of the skin, and by a wall's
+/// normal it slid on down through the ground: of 1000 runs of ten moves each, 18 of the ball's, 83
+/// of the box's and 12 of the capsule's ended inside.
+#[test]
+fn moves_on_a_block_1000_times_their_size_stay_out_of_it() {
+    fn deepest((shape, half, radius): (impl Shape, Vec2, f32)) -> f32 {
+        let mut draw = drawn();
+        let mut deepest = 0.0_f32;
+        for _ in 0..1000 {
+            let size = Vec2::new(1.1 + draw(), 1.1 + draw()) * 1000.0;
+            let (ground, at) = (Box2d::new(size), Vec2::new(draw(), draw()) * 1000.0);
+            let above = size.y + half.y + radius + 0.5 + 0.5 * draw();
+            // Further from the ends of the ground, at least 50, than it goes, 15 at most.
+            let mut p = at + Vec2::new(0.5 * draw() * size.x, above);
+            for _ in 0..10 {
+                let vel = Vec2::new(draw(), draw() - 1.0) * 5.0;
+                p += shape
+                    .at(&p)
+                    .move_and_slide([ground.at(&at)], vel, 0.3)
+                    .moved;
+            }
+            deepest = deepest.min(gap((p, half, radius), (at, size, 0.0), Vec2::Y));
+        }
+        deepest
+    }
+    let (half, end) = (Vec2::new(0.4, 0.9), Vec2::Y * 0.6);
+    let ball = deepest((Ball::new(0.47), Vec2::ZERO, 0.47));
+    let square = deepest((Box2d::new(half), half, 0.0));
+    let capsule = deepest((Capsule::new(-end, end, 0.3), end, 0.3));
+    // Two positions next to each other are up to 2.4e-4 apart there.
+    let least = ball.min(square).min(capsule);
+    assert!(least > -5e-3, "{ball}, {square}, {capsule}");
+}
+
 /// How far a cast's contact is, at most, from the one that the same cast has from nearby: the
 /// angle between their normals, and how far apart their points are. Over 200 starts each with
 /// `a` nudged from `start` by up to 0.01 and by up to 1 along each axis, drawn by a xorshift:
