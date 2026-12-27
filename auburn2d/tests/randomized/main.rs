@@ -433,17 +433,17 @@ mod deep {
     );
 }
 
-/// `moves_test!(name @ T, config, [A-B, ...])` runs `check::moves` on each pair, against a `B` of
-/// `config`, with both shapes placed by a `T`.
+/// `moves_test!(name: check @ T, config, [A-B, ...])` runs `check::check`, `moves` or `touching`, on
+/// each pair, against a `B` of `config`, with both shapes placed by a `T`.
 macro_rules! moves_test {
-    ($(#[$attr:meta])* $name:ident @ $T:ty, $cfg:expr, [$($A:ident-$B:ident),* $(,)?]) => {
+    ($(#[$attr:meta])* $name:ident: $check:ident @ $T:ty, $cfg:expr, [$($A:ident-$B:ident),* $(,)?]) => {
         $(#[$attr])*
         #[test]
         fn $name() {
             let mut report = Report::default();
             $(
                 let pair = check::approaches::<$A, $B, $T>();
-                report.push(check::moves(&pair, &$cfg, $cfg.cases(MOVE_CASES)));
+                report.push(check::$check(&pair, &$cfg, $cfg.cases(MOVE_CASES)));
             )*
             report.finish();
         }
@@ -468,12 +468,24 @@ macro_rules! moving_pairs {
 
 mod moves {
     use super::*;
-    moving_pairs!(moves_test!(vec2 @ Vec2, Config::BASE,));
-    moving_pairs!(moves_test!(vec2_10_times @ Vec2, Config::TIMES_10,));
-    moving_pairs!(moves_test!(vec2_100_times @ Vec2, Config::TIMES_100,));
-    moving_pairs!(moves_test!(transform2d @ Transform2d, Config::BASE,));
-    moving_pairs!(moves_test!(transform2d_10_times @ Transform2d, Config::TIMES_10,));
-    moving_pairs!(moves_test!(transform2d_100_times @ Transform2d, Config::TIMES_100,));
+    moving_pairs!(moves_test!(vec2: moves @ Vec2, Config::BASE,));
+    moving_pairs!(moves_test!(vec2_10_times: moves @ Vec2, Config::TIMES_10,));
+    moving_pairs!(moves_test!(vec2_100_times: moves @ Vec2, Config::TIMES_100,));
+    moving_pairs!(moves_test!(transform2d: moves @ Transform2d, Config::BASE,));
+    moving_pairs!(moves_test!(transform2d_10_times: moves @ Transform2d, Config::TIMES_10,));
+    moving_pairs!(moves_test!(transform2d_100_times: moves @ Transform2d, Config::TIMES_100,));
+}
+
+mod touching {
+    use super::*;
+    far_pairs!(moves_test!(vec2: touching @ Vec2, Config::BASE,));
+    far_pairs!(moves_test!(vec2_10_times: touching @ Vec2, Config::TIMES_10,));
+    far_pairs!(moves_test!(transform2d: touching @ Transform2d, Config::BASE,));
+    far_pairs!(moves_test!(transform2d_10_times: touching @ Transform2d, Config::TIMES_10,));
+    own_pairs!(moves_test!(own_vec2: touching @ Vec2, Config::BASE,));
+    own_pairs!(moves_test!(own_vec2_10_times: touching @ Vec2, Config::TIMES_10,));
+    own_pairs!(moves_test!(own_transform2d: touching @ Transform2d, Config::BASE,));
+    own_pairs!(moves_test!(own_transform2d_10_times: touching @ Transform2d, Config::TIMES_10,));
 }
 
 /// `bounding_box_test!(name @ T, config)` checks the bounding box of every shape the checks
