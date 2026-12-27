@@ -197,6 +197,21 @@ impl Geometry {
         self.points.iter().sum::<DVec2>() / self.points.len() as f64
     }
 
+    /// The least and the greatest corner of the box around it, along the world's axes.
+    pub fn bounds(&self) -> (DVec2, DVec2) {
+        let first = self.points[0];
+        let (min, max) =
+            (self.points.iter()).fold((first, first), |(lo, hi), &p| (lo.min(p), hi.max(p)));
+        let round = DVec2::new(self.round_along(DVec2::X), self.round_along(DVec2::Y));
+        (min - round, max + round)
+    }
+
+    /// Its point nearest to `x`, outside it: out from its core's by its radius.
+    pub fn nearest(&self, x: DVec2) -> DVec2 {
+        let core = nearest_on_core(self, x);
+        core + (x - core).normalize_or_zero() * self.radius
+    }
+
     /// How far it reaches from its [`center`](Self::center).
     pub fn reach(&self) -> f64 {
         let center = self.center();
@@ -391,6 +406,30 @@ impl Truth {
             least = least.min(at(0.5 * (lo + hi)));
         }
         least
+    }
+
+    /// How deep the shapes get in each other as the first goes from `offset` to `offset + path`: the
+    /// depth is concave along it, so a golden-section search finds the deepest point.
+    pub fn deepest_along(&self, offset: DVec2, path: DVec2) -> f64 {
+        let depth = |t: f64| self.depth(offset + path * t);
+        let ratio = 0.5 * (5f64.sqrt() - 1.0);
+        let (mut lo, mut hi) = (0.0, 1.0);
+        let mut deepest = depth(lo).max(depth(hi));
+        let mut inner = [hi - ratio * (hi - lo), lo + ratio * (hi - lo)];
+        let mut depths = inner.map(depth);
+        for _ in 0..40 {
+            deepest = deepest.max(depths[0]).max(depths[1]);
+            if depths[0] < depths[1] {
+                lo = inner[0];
+                inner = [inner[1], lo + ratio * (hi - lo)];
+                depths = [depths[1], depth(inner[1])];
+            } else {
+                hi = inner[1];
+                inner = [hi - ratio * (hi - lo), inner[0]];
+                depths = [depth(inner[0]), depths[0]];
+            }
+        }
+        deepest
     }
 
     /// How far apart the line across the unit vector `n` keeps the shapes, once the first is

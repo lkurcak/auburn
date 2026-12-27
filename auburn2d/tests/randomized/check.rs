@@ -2,7 +2,7 @@
 //! type and compares the library with the ground truth.
 //!
 //! A check is compiled once. It takes a [`Pair`], which draws it scenes with their types
-//! forgotten, a `dyn` [`Overlaps`] or [`Casts`], and only that trait's few methods, which ask
+//! forgotten, a `dyn` [`Overlaps`], [`Casts`] or [`Moves`], and only that trait's few methods, which ask
 //! the library, are compiled for each pair under each transformation: as CI builds the suite,
 //! each copy of a generic function is compiled whole, and the checks, generic over the pair,
 //! were a third of it (`CLAUDE.md`, Tests).
@@ -146,7 +146,7 @@ impl Report {
 }
 
 /// A pair of shapes, `a` placed by one type of transformation and `b` by another, for a check to
-/// draw scenes of: `S` is what the check asks of a scene, [`Overlaps`] or [`Casts`].
+/// draw scenes of: `S` is what the check asks of a scene, [`Overlaps`], [`Casts`] or [`Moves`].
 pub struct Pair<S: ?Sized> {
     /// The names of `a` and `b`, and of what places each.
     names: [&'static str; 4],
@@ -299,6 +299,47 @@ impl<A: Sample, B: Sample, TA: Place, TB: Place> Casts for Scene<A, B, TA, TB> {
 
     fn move_a_to(&mut self, to: Vec2) {
         self.ta = self.ta.translated_to(to);
+    }
+}
+
+/// An `A` that moves up to a `B`, both placed by a `T`, for [`moves`]: the `A` is of
+/// [`Config::BASE`], and the `B` of the check's config.
+pub fn approaches<A: Sample, B: Sample, T: Place>() -> Pair<dyn Moves> {
+    Pair {
+        names: [A::NAME, B::NAME, T::NAME, T::NAME],
+        draw: |rng, cfg| {
+            Box::new(Scene::<A, B, T, T> {
+                a: A::sample(rng, &Config::BASE),
+                b: B::sample(rng, cfg),
+                ta: T::sample(rng, &Config::BASE),
+                tb: T::sample(rng, cfg),
+            })
+        },
+    }
+}
+
+/// How the library moves the `a` of a scene, with `b` in its way.
+pub trait Moves: Casts {
+    fn move_and_collide(&self, vel: Vec2, time: f32) -> Slide;
+    fn move_and_slide(&self, vel: Vec2, time: f32) -> Slide;
+
+    /// Moves `b` by `by`, turned and scaled as it is.
+    fn move_b_by(&mut self, by: Vec2);
+}
+
+impl<A: Sample, B: Sample, T: Place> Moves for Scene<A, B, T, T> {
+    fn move_and_collide(&self, vel: Vec2, time: f32) -> Slide {
+        let obstacles = [self.b.at(&self.tb)];
+        self.a.at(&self.ta).move_and_collide(obstacles, vel, time)
+    }
+
+    fn move_and_slide(&self, vel: Vec2, time: f32) -> Slide {
+        let obstacles = [self.b.at(&self.tb)];
+        self.a.at(&self.ta).move_and_slide(obstacles, vel, time)
+    }
+
+    fn move_b_by(&mut self, by: Vec2) {
+        self.tb = self.tb.translated_to(self.tb.apply_to_origin() + by);
     }
 }
 
@@ -852,6 +893,230 @@ pub fn deep(pair: &Pair<dyn Casts>, cfg: &Config, n: usize) -> Outcome {
     out
 }
 
+/// How large `shape` is, for the skin that a move keeps, by `move_and_slide`'s docs: a ball's or a
+/// capsule's radius, a box's shorter half side, 0 for a point or a segment, and for any other
+/// shape, the shorter half side of the box around it.
+fn size(shape: Primitive<'_>, geometry: &Geometry) -> f64 {
+    match shape {
+        Primitive::Point | Primitive::Segment(_) => 0.0,
+        Primitive::Ball(_) | Primitive::Capsule(_) if geometry.ellipse.is_none() => geometry.radius,
+        Primitive::Box2d(_) => {
+            let side = |i: usize| (geometry.points[i + 1] - geometry.points[i]).length();
+            0.5 * side(0).min(side(1))
+        }
+        _ => {
+            let (min, max) = geometry.bounds();
+            0.5 * (max - min).min_element()
+        }
+    }
+}
+
+/// A scene of [`moves`], and what its moves are held to.
+struct Approach {
+    truth: Truth,
+    shapes: [Geometry; 2],
+    /// Where `a`'s origin was for `truth`.
+    origin: DVec2,
+    /// How large `a` is, and the skin it keeps.
+    size: f64,
+    skin: f64,
+    /// The casts' tolerance: the two shapes' sizes times 1e-5, and as much again for the rounding of
+    /// where they are.
+    slack: f64,
+    /// How far a few roundings put a point of either.
+    rounding: f64,
+}
+
+impl Approach {
+    /// Moves `a` from where it is in `s` at `vel` for `time`, by `move_and_collide` and by
+    /// `move_and_slide`: how, and what is wrong with it, as [`moves`] says.
+    fn step(&self, s: &dyn Moves, vel: Vec2, time: f32) -> ([Slide; 2], Option<String>) {
+        let start = s.origin() - self.origin;
+        // Out of what it starts in, as either move goes first.
+        let out = s.move_and_collide(Vec2::ZERO, 0.0).moved;
+        let both = [s.move_and_collide(vel, time), s.move_and_slide(vel, time)];
+        let [collide, slide] = &both;
+        let error = self
+            .out_error(start, out)
+            .or_else(|| self.end_error(start, wide(out), vel, time, collide))
+            .or_else(|| self.end_error(start, wide(out), vel, time, slide))
+            .or_else(|| match (collide.hits(), slide.hits()) {
+                ([], []) => {
+                    let path = wide(vel) * f64::from(time);
+                    let deep = self.truth.deepest_along(start + wide(out), path);
+                    (deep > self.inside()).then(|| format!("no hit on a path {deep:.3e} deep"))
+                }
+                (&[hit], &[first, ..]) => {
+                    let same = (hit.normal, hit.point) == (first.normal, first.point)
+                        && (hit.time - first.time).abs() <= 1e-6 * time;
+                    if same {
+                        self.hit_error(start + wide(out), vel, time, &hit)
+                    } else {
+                        Some("the two moves' first hits differ".to_string())
+                    }
+                }
+                _ => Some("only one of the two moves has a hit".to_string()),
+            });
+        let error = error.map(|error| {
+            let apart = -self.truth.depth(start) / self.skin;
+            format!("{error}, from {apart:.3} skins apart, moved out by {out}: {both:?}")
+        });
+        (both, error)
+    }
+
+    /// How deep in `b` a move can leave `a`: by a rounding of its size, and of where a point of the
+    /// two is, by what of that the skin doesn't take.
+    fn inside(&self) -> f64 {
+        1e-7 * self.size + (self.rounding - self.skin).max(0.0)
+    }
+
+    /// What is wrong with a move from `start` that moves `a` out by `out` of what it starts in.
+    fn out_error(&self, start: DVec2, out: Vec2) -> Option<String> {
+        let most = self.truth.depth(start) + 17.0 / 16.0 * self.skin + self.slack;
+        let far = wide(out).length();
+        (out != Vec2::ZERO && far > most).then(|| format!("moves out by {far:.3e} of {most:.3e}"))
+    }
+
+    /// What is wrong with where `slide` leaves `a`, from `start` and `out` of what it starts in.
+    fn end_error(
+        &self,
+        start: DVec2,
+        out: DVec2,
+        vel: Vec2,
+        time: f32,
+        slide: &Slide,
+    ) -> Option<String> {
+        if !(slide.moved.is_finite() && slide.vel.is_finite()) {
+            return Some("not finite".to_string());
+        }
+        let moved = wide(slide.moved);
+        let deep = self.truth.depth(start + moved);
+        if deep > self.inside() {
+            return Some(format!("ends {:.3} skins inside", deep / self.skin));
+        }
+        // Each hit steps back by 1/16 of the skin along its normal, which `vel` then goes along.
+        let path = wide(vel).length() * f64::from(time);
+        let most = path * (1.0 + 1e-6) + self.skin * slide.hits().len() as f64 / 8.0;
+        let far = (moved - out).length();
+        (far > most + 1e-6 * self.size).then(|| format!("moves by {far:.3e} of {most:.3e}"))
+    }
+
+    /// What is wrong with the first hit of a move that sets out from `start`.
+    fn hit_error(&self, start: DVec2, vel: Vec2, time: f32, hit: &SlideHit) -> Option<String> {
+        let (skin, slack, v, n) = (self.skin, self.slack, wide(vel), wide(hit.normal));
+        if (n.length() - 1.0).abs() > 1e-5 || n.dot(v) >= 0.0 || !(0.0..=time).contains(&hit.time) {
+            return Some(
+                "a normal that isn't a unit one against `vel`, or no such time".to_string(),
+            );
+        }
+        let at = start + v * f64::from(hit.time);
+        let [a, b] = &self.shapes;
+        let gap = self.truth.gap(n, at);
+        // Already touching, `a` is up to 1/8 of the skin further off, and what it hits is where `vel`
+        // would take it into the skin, as far ahead as it takes at that slant.
+        let (beyond, ahead) = if hit.time > 0.0 {
+            (0.0, 0.0)
+        } else {
+            (skin / 8.0, skin / 8.0 * v.length() / -n.dot(v))
+        };
+        // The normal goes from where the two are nearest, no more than the skin apart, so that a
+        // rounding of their sizes turns it by that over the skin, and its line cuts into them by
+        // that over their sizes.
+        let turned = self.rounding * (a.reach() + b.reach()) / self.size;
+        if gap < 0.5 * skin - slack - turned || gap > skin + beyond + slack {
+            return Some(format!(
+                "the line of the hit is {:.3} skins off",
+                gap / skin
+            ));
+        }
+        let point = wide(hit.point);
+        let on_a = a.shifted(at - n * gap.clamp(skin, skin + beyond));
+        let off = -depth_of(point, &on_a).min(depth_of(point, b));
+        let most = 4.0 * slack + ahead + TILT * (a.radius + b.radius);
+        (off > most).then(|| format!("the point is {off:.3e} off the two, of {most:.3e}"))
+    }
+}
+
+/// `move_and_collide` and `move_and_slide` keep `a` out of `b`, as `cfg` has it, by the exact truth: `a`
+/// goes up to `b` from up to three times its own size away, near the origin, and then slides on along it
+/// ten times, mostly by a small part of its size at a velocity that goes into it. Each move
+///
+/// - moves out of what it starts within the skin of, no further than that takes;
+/// - doesn't end inside `b`, and goes no further than `vel` takes it;
+/// - has a hit if its path goes into `b`, the same first one by both, about where `a` comes within the
+///   skin of `b`: by a wrong time or normal, `a` would be nearer or further along the normal.
+///
+/// A point or a segment has no skin, so a move leaves it as near as a cast does: they are skipped as
+/// `a`.
+pub fn moves(pair: &Pair<dyn Moves>, cfg: &Config, n: usize) -> Outcome {
+    let label = pair.label("moves", cfg);
+    let mut rng = Rng::from_label(&label);
+    let mut out = Outcome::new(label, n);
+    let narrow = |p: DVec2| Vec2::new(p.x as f32, p.y as f32);
+    let any_velocity =
+        |rng: &mut Rng| rng.direction() * (rng.range(0.2, 1.0) * Config::BASE.max_speed);
+    for _ in 0..n {
+        let mut s = (pair.draw)(&mut rng, cfg);
+        let size = size(s.primitives()[0], &s.a());
+        if size == 0.0 {
+            out.skipped += 1;
+            continue;
+        }
+        let vel = any_velocity(&mut rng);
+        // `b` to where the path takes `a`'s center through a point of it, and back along the path to
+        // where `a` meets it now, so that the two meet near the origin, however large `b` is.
+        let b = s.b();
+        let towards = wide(rng.direction()) * b.reach() * f64::from(rng.unit());
+        s.move_b_by(narrow(s.a().center() - b.nearest(b.center() + towards)));
+        let Some((entry, _)) = Truth::new(&s.a(), &s.b()).sweep(wide(vel)).overlap else {
+            out.skipped += 1;
+            continue;
+        };
+        s.move_b_by(narrow(-wide(vel) * entry));
+        let (a, b, origin) = (s.a(), s.b(), s.origin());
+        let approach = Approach {
+            truth: Truth::new(&a, &b),
+            origin,
+            size,
+            skin: size / 256.0,
+            slack: 2e-5 * (a.reach() + b.reach()),
+            rounding: 8.0 * f64::from(f32::EPSILON) * (a.reach() + b.reach()),
+            shapes: [a, b],
+        };
+        let back = 3.0 * size as f32 * rng.unit();
+        s.move_a_to(narrow(origin - wide(vel).normalize() * f64::from(back)));
+        out.cases += 1;
+        let time = back / vel.length() * rng.range(0.5, 3.0);
+        let mut normal = -vel;
+        let mut next = (vel, time);
+        for step in 0..=10 {
+            let (vel, time) = next;
+            let ([collide, slide], error) = approach.step(&*s, vel, time);
+            if let Some(error) = error {
+                let scene = s.describe();
+                out.fail(format!(
+                    "{scene}, vel = {vel:?}, time = {time}, move {step}: {error}"
+                ));
+                break;
+            }
+            let made = if step == 0 { collide } else { slide };
+            normal = made.hits().first().map_or(normal, |hit| hit.normal);
+            s.move_a_to(s.origins()[0] + made.moved);
+            let vel = any_velocity(&mut rng);
+            let vel = if vel.dot(normal) > 0.0 && rng.chance(0.8) {
+                -vel
+            } else {
+                vel
+            };
+            next = (
+                vel,
+                2.0 * size as f32 / vel.length() * rng.range(0.1, 1.0).powi(3),
+            );
+        }
+    }
+    out
+}
+
 /// `bounding_box` reaches as far as the shape does along each way of each axis: no less, so that
 /// it holds the shape, and no more, within a few roundings of where the shape is and of its size,
 /// far tighter than the queries' tolerance.
@@ -863,15 +1128,7 @@ pub fn bounding_box<A: Sample, T: Place>(cfg: &Config, n: usize) -> Outcome {
     let tol = 16.0 * f64::from(f32::EPSILON) * f64::from(far);
     for _ in 0..n {
         let (shape, place) = (A::sample(&mut rng, cfg), T::sample(&mut rng, cfg));
-        let geometry = shape.geometry(&place);
-        let first = geometry.points[0];
-        let (min, max) =
-            (geometry.points.iter()).fold((first, first), |(lo, hi), &p| (lo.min(p), hi.max(p)));
-        let round = DVec2::new(
-            geometry.round_along(DVec2::X),
-            geometry.round_along(DVec2::Y),
-        );
-        let (min, max) = (min - round, max + round);
+        let (min, max) = shape.geometry(&place).bounds();
         let (lo, hi) = shape.at(&place).bounding_box();
         out.cases += 1;
         let off = (wide(lo) - min)
