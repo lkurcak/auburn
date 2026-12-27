@@ -232,6 +232,10 @@ mod collides {
     ));
     collides_pairs!(static_test!(
         #[cfg(feature = "bevy")]
+        bevy_transform_mirrored: collides @ bevy::prelude::Transform, Config::MIRRORED,
+    ));
+    collides_pairs!(static_test!(
+        #[cfg(feature = "bevy")]
         bevy_transform_uneven: collides @ bevy::prelude::Transform, Config::UNEVEN,
     ));
 }
@@ -258,6 +262,10 @@ mod penetrates {
     penetrates_pairs!(static_test!(
         #[cfg(feature = "bevy")]
         bevy_transform: penetrates @ bevy::prelude::Transform, Config::BASE,
+    ));
+    penetrates_pairs!(static_test!(
+        #[cfg(feature = "bevy")]
+        bevy_transform_mirrored: penetrates @ bevy::prelude::Transform, Config::MIRRORED,
     ));
     penetrates_pairs!(static_test!(
         #[cfg(feature = "bevy")]
