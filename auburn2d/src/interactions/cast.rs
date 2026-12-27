@@ -2502,10 +2502,22 @@ fn ball_rect_touch(center: Vec2, radius: f32, rect: &Rect, vel: Vec2) -> Option<
         return Some(touch.in_world(rect));
     }
     // Along a side, it is in the widened box at time 0 only by rounding: at rest, apart, as
-    // `collides` finds it.
-    if time == 0.0 && is_at_rest(vel) {
-        return None;
-    }
+    // `collides` finds it. Moving, it is on that side, and has entered along both axes at 0, so
+    // the normal goes by which it is outside the box along: by the entry, a ball on a floor, where
+    // a cast left it, hit a wall.
+    let normal = if time == 0.0 {
+        if is_at_rest(vel) {
+            return None;
+        }
+        let out = Vec2::ONE.copysign(p);
+        if p.x.abs() > half.x {
+            Vec2::new(out.x, 0.0)
+        } else {
+            Vec2::new(0.0, out.y)
+        }
+    } else {
+        normal
+    };
     Some(Touch::At {
         time,
         normal: rect.in_world(normal),

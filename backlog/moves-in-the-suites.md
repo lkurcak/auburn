@@ -12,8 +12,8 @@ exact truth:
   alone. In both, the obstacles are about the size of what moves.
 
 Nor do they draw a query from where a cast had the shapes touch, which is where a game's next one
-starts. That start alone finds [a 2D ball's sideways normal](cast-from-touching.md), on 1 in 16, and
-the 3D box that moves into a segment (`BACKLOG.md`).
+starts. That start alone found a 2D ball's `cast` with a wall's normal on a flat floor, on 1 in 16,
+which `tests/regressions.rs` holds now, and the 3D box that moves into a segment (`BACKLOG.md`).
 
 ## What a scan of them found
 
@@ -40,6 +40,10 @@ A review of 26 Dec 2026 wrote both checks in a scratch copy, on the suites' own 
    other shape, `cast` at rest, and a `move_and_slide`. The first two by `contact_error` with
    `Within::tolerance`, but for a miss, or a normal along `vel`, where it hardly goes in, as either
    answer is right there, and the last by its depth.
+
+With the 2D normal mended in the scratch copy, what still ended inside was a 2D box against a segment
+1000 times its size, which isn't traced. In 20,000 runs of ten `move_and_slide`s of a box from within
+1 of such a segment, none did by more than the skin (27 Dec 2026).
 
 A `Poly2d`'s skin goes by the box around it as it is turned: the scan had it unturned, and counted
 stops as wrong that aren't.

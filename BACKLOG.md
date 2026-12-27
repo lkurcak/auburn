@@ -6,13 +6,10 @@
 
 ### Base layer and upkeep
 
-- [A 2D ball's or upright capsule's `cast` from where it touches a box](backlog/cast-from-touching.md)
-  gives a wall's normal on a flat floor, ±x for +y, on 1 of 16 of a ball's: a game that moves by its
-  own casts stops on nothing. It has no branch to add, and 3D is right.
 - [The randomized suites check `move_and_slide` and `move_and_collide`](backlog/moves-in-the-suites.md),
   and queries from where a cast had the shapes touch, by the exact truth: nothing does, and a scratch
-  copy that did found the item above, the one below, and the capsule that went through a `Poly3d` in
-  0.7.45.
+  copy that did found a 2D `cast` with a wall's normal on a flat floor, the item below, and the
+  capsule that went through a `Poly3d` in 0.7.45.
 - A 3D box that touches a segment but for a rounding, as its own `cast` leaves it, is moved into it by
   `move_and_slide`, by up to the skin, on 1 of 190, and on 4 of 843,480 it goes on through with no
   hit. `overlap` in `turned_capsules.rs` takes the way out from the nearest points, 1e-8 apart, so it
@@ -268,6 +265,10 @@
 
 ## Done
 
+- A 2D ball or upright capsule that a `cast` left touching a flat floor hit a wall that isn't there as
+  it was cast on from there, on 1 in 18 of a ball's: a game that moves by its own casts stopped. By the
+  same normal, `move_and_slide` went into a block 1000 times the character's size, on up to 8% of runs
+  of ten moves
 - The randomized suites list the pairs of `collides` and of `penetrates` once in each crate, by
   `collides_pairs!` and `penetrates_pairs!`: they run the same tests, on the same cases
 - A review of auburn, of what changed since the sixteenth, left four findings, first under Later: a
@@ -298,7 +299,3 @@
   stretched ball can be up to 3.5e-3 along it from where they touch, as `CastHit`'s docs now say
 - `slide`'s docs, in both crates, say how far from the origin the skin holds for a shape of a
   size, and that a game with a larger world counts its positions from nearby
-- Released 0.7.48 on crates.io, which breaks nothing: `cast` of a ball, a capsule or a game's own
-  shape that hits from more than 64 times the shapes' size away touches as it does from nearby, at
-  the same time; no other answer changes by more than a rounding, and a game's own shapes' casts
-  take from 0.87 times as long to 1.02, and every other cast 0.93 to 1.04 (#247)
