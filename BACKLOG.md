@@ -19,13 +19,9 @@
   goes into it with no hit near an edge, or has a normal that cuts into it, where its `cast` is right:
   with the skin for a radius, GJK stalls. The randomized suites' `moves` tests found it, and hold
   against obstacles up to 10 times larger, and up to 100 in 2D.
-- From where a `cast` had two shapes touch but for a rounding, what still goes wrong, by the
-  randomized suites' `touching` tests at 300 times the cases, on 17 of 5.8 million scenes in 3D: a
-  game's own ball or capsule ends a `move_and_slide` up to the skin inside on 15, and a capsule's
-  `cast` against a `Poly3d` has a normal whose plane cuts 0.07 and 0.17 into them on 2. In 2D, which
-  passes at 500 times, a point on a `Poly2d`'s side is moved into it on 7 of 40,000, by less than the
-  tests allow: a move takes EPA's normal there, along the side, where `cast` takes the separating
-  axis test's.
+- From where a `cast` had two shapes touch but for a rounding, the next `cast` of a ball or a capsule
+  against a `Poly3d` can have a normal whose plane cuts into them, by 0.026 and 0.008: 2 of the
+  randomized suites' 20.6 million `touching` scenes in 3D at 1000 times the cases. 2D has none.
 - The randomized suites draw shapes turned nearly alike, an edge or a segment 1e-8 to 1e-1 rad from
   the other's face, as a crate on a floor lies, in each module for every pair. They turn shapes any
   way or by quarter turns, so they needed 28 million casts for one contact point 5e-3 off, where a
@@ -271,7 +267,8 @@
 
 - A `Poly3d` or a game's own hull that only touches a point stays by `move_and_slide`, which moved it up
   to 3.6 away, and the normal of a point's `cast` from there is right, where it was over 90° off. In 2D,
-  a segment that touched one, or a point, was moved too far on up to 1 in 34
+  a point on a `Poly2d`'s side went through it on 1 in 3,700, and a segment that touched a point or
+  another was moved too far on up to 1 in 35
 - A review of auburn, of what changed since #256, left three findings, first under Later: a `Poly3d` or
   a game's own hull that only touches a point, no check of moves among several obstacles by the exact
   truth, and docs that don't say what bevy takes as components

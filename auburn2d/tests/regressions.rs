@@ -1513,3 +1513,30 @@ fn a_triangle_that_touches_a_point_stays_and_the_point_hits_its_side() {
         assert!((known.normal - normal).length() < 1e-3, "{on}: {known:?}");
     }
 }
+
+/// A point that a cast left on this triangle's side went through it as it moved on, 0.48 deep, from 72
+/// of these 20,000 places.
+#[test]
+fn a_point_on_a_triangles_side_does_not_go_through_it() {
+    let ends = [
+        Vec2::new(-1.999_344, -2.244_402_6),
+        Vec2::new(0.932_995_56, 2.842_692_9),
+    ];
+    let triangle = Poly2d::new(vec![ends[0], ends[1], Vec2::new(-1.768_667_3, 2.276_913)]);
+    let at = Vec2::new(1.662_729_3, 0.953_513_6);
+    let out = Vec2::new(0.866_371_45, -0.499_4);
+    let vel = Vec2::new(-1.180_494_4, 2.757_976_3);
+    for i in 1..20_000 {
+        let from = at + ends[0].lerp(ends[1], i as f32 / 20_000.0) + 5.0 * out;
+        let on = from
+            - out
+                * Point
+                    .at(&from)
+                    .toi(&triangle.at(&at), -out)
+                    .expect("it hits");
+        let slide = Point.at(&on).move_and_slide([triangle.at(&at)], vel, 0.2);
+        // Along the side, whose end is further than it goes, or past it.
+        let deep = (at + ends[0] - on - slide.moved).dot(out);
+        assert!(deep < 1e-5, "{on}: {deep} deep, {slide:?}");
+    }
+}
