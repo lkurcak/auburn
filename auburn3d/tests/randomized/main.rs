@@ -20,7 +20,7 @@ mod truth;
 
 use auburn3d::prelude::*;
 use check::{Kind, Report, Slack};
-use sample::{Config, Pill, Round};
+use sample::{Config, Hull, Pill, Round};
 
 const STATIC_CASES: usize = 1000;
 const CAST_CASES: usize = 300;
@@ -424,6 +424,16 @@ mod moves {
     ));
 }
 
+/// `hull_pairs!(test!(args,))` is `test!(args, [A-B, ...])` with a game's own polyhedron, [`Hull`], against
+/// a point and a segment, each way round: the set of the moves that put one onto the other has as few
+/// corners as they do, and where they only touch, the way out is a face's, which no support function
+/// says.
+macro_rules! hull_pairs {
+    ($test:ident!($($args:tt)*)) => {
+        $test!($($args)* [Hull-Point, Hull-Segment, Point-Hull, Segment-Hull]);
+    };
+}
+
 mod touching {
     use super::*;
     far_pairs!(moves_test!(vec3: touching @ Vec3, Config::BASE,));
@@ -434,6 +444,19 @@ mod touching {
     own_pairs!(moves_test!(own_vec3_10_times: touching @ Vec3, Config::TIMES_10,));
     own_pairs!(moves_test!(own_transform3d: touching @ Transform3d, Config::BASE,));
     own_pairs!(moves_test!(own_transform3d_10_times: touching @ Transform3d, Config::TIMES_10,));
+    hull_pairs!(moves_test!(hull_vec3: touching @ Vec3, Config::BASE,));
+    hull_pairs!(moves_test!(hull_transform3d: touching @ Transform3d, Config::BASE,));
+    hull_pairs!(moves_test!(hull_transform3d_10_times: touching @ Transform3d, Config::TIMES_10,));
+    // A stretched polyhedron takes no formula against a point or a segment, as a game's own doesn't.
+    moves_test!(
+        #[cfg(feature = "bevy")]
+        bevy_transform_uneven: touching @ bevy::prelude::Transform, Config::UNEVEN,
+        [Point-Poly3d, Segment-Poly3d, Poly3d-Point, Poly3d-Segment]
+    );
+    hull_pairs!(moves_test!(
+        #[cfg(feature = "bevy")]
+        hull_bevy_transform_uneven: touching @ bevy::prelude::Transform, Config::UNEVEN,
+    ));
 }
 
 /// `bounding_box_test!(name @ T, config)` checks the bounding box of every shape the checks

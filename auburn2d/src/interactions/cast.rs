@@ -63,8 +63,8 @@
 use crate::Rotation2d;
 use crate::Vec2;
 use crate::algorithm::toi::{
-    Cores, Radii, RayHit, Sweep, exit_along, nearest_to_origin, out_along, overlaps_now,
-    rounded_shape_cast, rounded_shape_toi,
+    Cores, Radii, RayHit, Sweep, nearest_to_origin, out_along, overlaps_now, rounded_shape_cast,
+    rounded_shape_toi,
 };
 use crate::algorithm::{epa, gjk};
 use crate::cast::{CastHit, against, direction_and_speed, from_span, is_at_rest, unit};
@@ -1131,11 +1131,15 @@ where
         }
     }
     // They overlap now, touching counts: out by the shortest move.
-    let normal = way_out::<(S1, S2, T1, T2), _, _>(core_a, core_b, radii).unwrap_or_else(|| against(vel));
+    let normal = way_out(core_a, core_b).unwrap_or_else(|| against(vel));
     // Where `a`, moving out along `normal`, stops overlapping `b`, and the normal there.
     let (normal, point) = match out_along::<(S1, S2, T1, T2), _, _>(core_a, core_b, radii, normal) {
         Some(out) => (out.normal, out.point),
-        None => (normal, core_b(normal) + normal * radii.b),
+        // The line misses the set by a rounding, as where they touch at a corner.
+        None => {
+            let nearest = nearest_to_origin(core_a, core_b).map(|(_, on_b)| on_b);
+            (normal, nearest.unwrap_or_else(|| core_b(normal)) + normal * radii.b)
+        }
     };
     Some(CastHit {
         time: 0.0,
@@ -1169,41 +1173,47 @@ where
 }
 
 /// The shortest way out for `a`, which overlaps `b` now: the unit normal out of `b`. `None` if
-/// it can't be found, which happens only for shapes that touch.
-pub(super) fn way_out<C, F1, F2>(core_a: F1, core_b: F2, radii: Radii) -> Option<Vec2>
+/// it can't be found, which happens only for shapes of no size.
+pub(super) fn way_out<F1, F2>(core_a: F1, core_b: F2) -> Option<Vec2>
 where
-    C: Cores,
     F1: Fn(Vec2) -> Vec2 + Copy,
     F2: Fn(Vec2) -> Vec2 + Copy,
 {
     // If the cores don't overlap, out of the rounding, straight away from their nearest points.
-    if let Some((near, _)) = nearest_to_origin(core_a, core_b) {
-        return unit(-near);
+    let near = nearest_to_origin(core_a, core_b).and_then(|(near, _)| unit(-near));
+    let near = near.map(|normal| (normal, reach_past(core_a, core_b, normal)));
+    if let Some((normal, past)) = near
+        && past <= 0.0
+    {
+        return Some(normal);
     }
-    // Otherwise EPA has the way out of the cores, unless they only touch and GJK and EPA find
-    // no direction.
-    gjk(core_a, core_b)
+    // Otherwise EPA has the way out of the cores. Where they only touch, GJK finds no simplex with a
+    // direction for it to start from.
+    let out = gjk(core_a, core_b)
         .and_then(|simplex| epa::penetration(simplex, core_a, core_b))
+        .or_else(|| epa::touching(core_a, core_b));
+    match (near, out) {
+        (Some((normal, past)), Some((_, reach))) if past <= reach => Some(normal),
         // EPA's normal pushes `b` away from `a`.
-        .map(|(normal, _)| -normal)
-        .or_else(|| across_middles::<C, _, _>(core_a, core_b, radii))
+        (_, Some((normal, _))) => Some(-normal),
+        (near, None) => near.map(|(normal, _)| normal),
+    }
 }
 
-/// The normal of shapes that touch, where GJK and EPA find none: where `a`, moving away from
-/// `b` along the line through their cores' middles, stops overlapping it. Any line from a
-/// point inside `b` to one inside `a` crosses where they touch.
-fn across_middles<C, F1, F2>(core_a: F1, core_b: F2, radii: Radii) -> Option<Vec2>
+/// How far cores that are apart reach past each other along `normal`, the way between their nearest
+/// points, a unit normal out of `b`, beyond a few roundings: not at all where it is the way out.
+///
+/// Where they are only a rounding apart, the way between the points is that rounding, and points
+/// anywhere, so that they reach past each other along it by up to their size. With 1 rounding to 64 for
+/// the few, the randomized suites' `touching` tests gave the same answers.
+pub(super) fn reach_past<F1, F2>(core_a: F1, core_b: F2, normal: Vec2) -> f32
 where
-    C: Cores,
-    F1: Fn(Vec2) -> Vec2 + Copy,
-    F2: Fn(Vec2) -> Vec2 + Copy,
+    F1: Fn(Vec2) -> Vec2,
+    F2: Fn(Vec2) -> Vec2,
 {
-    let middle = |support: &dyn Fn(Vec2) -> Vec2| {
-        let sides = [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y];
-        sides.iter().map(|&dir| support(dir)).sum::<Vec2>() / 4.0
-    };
-    let dir = unit(middle(&core_a) - middle(&core_b))?;
-    Some(exit_along::<C, _, _>(core_a, core_b, radii, dir)?.normal)
+    let (a, b) = (core_a(-normal), core_b(normal));
+    let size = a.abs().max(b.abs()).max_element();
+    (b - a).dot(normal) - 4.0 * f32::EPSILON * size
 }
 
 /// How `a`, moving at `vel`, first touches `b` from now on.

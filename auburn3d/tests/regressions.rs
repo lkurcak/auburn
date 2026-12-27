@@ -1900,6 +1900,78 @@ fn turned_balls_penetrate_exactly() {
     );
 }
 
+/// A polyhedron with only a support function, as a game's own is.
+struct Hull(Poly3d);
+
+impl Shape for Hull {
+    fn support(&self, dir: Vec3) -> Vec3 {
+        self.0.support(dir)
+    }
+}
+
+/// A polyhedron whose first three corners are the furthest along every axis, and points on the face
+/// between them, whose plane is x + y + z = 0.
+fn wide_face() -> (Poly3d, Vec<Vec3>) {
+    let corners = [
+        Vec3::new(2.0, -1.0, -1.0),
+        Vec3::new(-1.0, 2.0, -1.0),
+        Vec3::new(-1.0, -1.0, 2.0),
+    ];
+    let mut draw = drawn();
+    let points = (0..2000).map(|_| {
+        let [a, b, c] = [draw(), draw(), draw()].map(|w| 1.05 + w);
+        (corners[0] * a + corners[1] * b + corners[2] * c) / (a + b + c)
+    });
+    let points = points.collect();
+    let [a, b, c] = corners;
+    (Poly3d::new([a, b, c, Vec3::ONE]), points)
+}
+
+/// The way out of shapes that only touch went along a ray through their middles, where GJK and EPA
+/// found none, each the mean of its support points along the axes: on this polyhedron, all of them on
+/// the face that the point is on, so that the ray ran along it, and a move by nothing went up to 1.7
+/// out.
+#[test]
+fn a_polyhedron_that_touches_a_point_stays() {
+    let (hull, points) = wide_face();
+    let out = Vec3::ONE.normalize();
+    for on in points {
+        let slide = hull
+            .at(&Vec3::ZERO)
+            .move_and_slide([Point.at(&on)], Vec3::ZERO, 0.0);
+        // Out by the skin: 1/256 of its half size, 1.5, and 1/16 of that more.
+        let skin = 1.5 / 256.0;
+        let moved = slide.moved;
+        assert!(moved.length() < 1.07 * skin, "{on}: moved by {moved}");
+        assert!(
+            moved == Vec3::ZERO || moved.dot(out) > 0.99 * moved.length(),
+            "{on}: {moved}"
+        );
+    }
+}
+
+/// The normal of a cast from there was that ray's too, and where the point is a rounding outside, that
+/// rounding's way: up to 125° off. The polyhedron's own is right, by its separating axis test.
+#[test]
+fn a_point_that_touches_a_hull_of_a_games_own_hits_its_face() {
+    let (poly, points) = wide_face();
+    let (hull, origin) = (Hull(poly.clone()), Vec3::ZERO);
+    let (vel, normal) = (Vec3::new(0.5, 1.0, 0.75), -Vec3::ONE.normalize());
+    for on in points {
+        let own = Point
+            .at(&on)
+            .cast(&hull.at(&origin), vel)
+            .expect("they touch");
+        assert!((own.normal - normal).length() < 1e-3, "{on}: {own:?}");
+        assert!((own.point - on).length() < 1e-4, "{on}: {own:?}");
+        let known = Point
+            .at(&on)
+            .cast(&poly.at(&origin), vel)
+            .expect("they touch");
+        assert!((known.normal - normal).length() < 1e-3, "{on}: {known:?}");
+    }
+}
+
 // Degenerate shapes that work today.
 
 #[test]

@@ -1,6 +1,7 @@
 //! Expanding Polytope Algorithm (EPA) for penetration depth calculation.
 use super::gjk::Simplex;
 use crate::Vec3;
+use crate::cast::unit;
 
 /// The most steps EPA takes.
 pub(crate) const EPA_MAX_ITERATIONS: usize = 64;
@@ -116,26 +117,103 @@ where
     F1: Fn(Vec3) -> Vec3,
     F2: Fn(Vec3) -> Vec3,
 {
+    // GJK only returns fewer points when its first one is the origin: the shapes touch.
+    if initial_simplex.count() < 4 {
+        return None;
+    }
+    let simplex = initial_simplex;
+    let corners = [simplex.get(0), simplex.get(1), simplex.get(2), simplex.get(3)];
+    expand(corners, None, support_a, support_b, steps)
+}
+
+/// The way out of shapes that only touch, or that are apart or overlap by a rounding, where GJK's
+/// simplex has no direction, or a way between their nearest points is that rounding: a unit normal and
+/// the depth along it, as [`penetration`] has them, after `steps` steps at most. `None` where neither
+/// shape has any size.
+///
+/// The origin is then on the Minkowski difference's boundary, and which way is out there is a matter of
+/// what the set is like, not of the origin's place in it. So EPA starts from a tetrahedron as thick as
+/// the set, by [`thick_tetrahedron`], wherever the origin is. From there it grows toward the origin,
+/// though that is outside at first, as each step takes the face that the origin is the furthest out of.
+///
+/// It was a ray through both shapes' middles, each the mean of its support points along the axes: on a
+/// hull of few corners, those can all be on the face that touches, and the ray ran along it.
+pub(crate) fn touching<F1, F2>(support_a: F1, support_b: F2, steps: usize) -> Option<(Vec3, f32)>
+where
+    F1: Fn(Vec3) -> Vec3,
+    F2: Fn(Vec3) -> Vec3,
+{
+    let (corners, least) = thick_tetrahedron(&|dir| support_a(dir) - support_b(-dir))?;
+    expand(corners, Some(least), support_a, support_b, steps)
+}
+
+/// A tetrahedron of points of the convex set that `support` describes, about as thick as the set: the
+/// set's ends along the axis it is widest along, its point furthest from the line through them, of four
+/// square on to it, and the one furthest from the plane of those three. Beside it, of the ways it was
+/// looked for along, the one along which the set reaches the least far, and how far: where the set is
+/// flat, and the tetrahedron with it, that is the way out of it. `None` if the set is one point.
+///
+/// It takes `support` as a `dyn`, so that a build has one copy of it, not one for each pair, as only
+/// shapes that touch take it.
+fn thick_tetrahedron(support: &dyn Fn(Vec3) -> Vec3) -> Option<([Vec3; 4], (Vec3, f32))> {
+    let mut least = (Vec3::ZERO, f32::INFINITY);
+    let mut ends = |dir: Vec3| {
+        [dir, -dir].map(|dir| {
+            let point = support(dir);
+            let reach = point.dot(dir);
+            if reach < least.1 {
+                least = (dir, reach);
+            }
+            point
+        })
+    };
+    let further = |by: &dyn Fn(Vec3) -> f32, [p, q]: [Vec3; 2]| if by(p) >= by(q) { p } else { q };
+
+    let along = [Vec3::X, Vec3::Y, Vec3::Z].map(&mut ends);
+    let [a, b] = (along.into_iter())
+        .max_by(|[a, b], [c, d]| a.distance_squared(*b).total_cmp(&c.distance_squared(*d)))?;
+    let line = unit(b - a)?;
+    let (u, v) = line.any_orthonormal_pair();
+    let off_line = |p: Vec3| (p - a).cross(line).length_squared();
+    let across = [u, v].map(|dir| further(&off_line, ends(dir)));
+    let c = further(&off_line, across);
+    let Some(normal) = unit(line.cross(c - a)) else {
+        // A segment.
+        return Some(([a, b, a, b], least));
+    };
+    let d = further(&|p| (p - a).dot(normal).abs(), ends(normal));
+    Some(([a, b, c, d], least))
+}
+
+/// EPA from the tetrahedron of `corners`, points of the Minkowski difference, as [`penetration`] and
+/// [`touching`] have it, with the way out `best` found before it, if any. `best` itself if they are on a
+/// plane.
+fn expand<F1, F2>(
+    corners: [Vec3; 4],
+    mut best: Option<(Vec3, f32)>,
+    support_a: F1,
+    support_b: F2,
+    steps: usize,
+) -> Option<(Vec3, f32)>
+where
+    F1: Fn(Vec3) -> Vec3,
+    F2: Fn(Vec3) -> Vec3,
+{
     // Minkowski difference support function, and the size of the points it is from
     let support = |dir: Vec3| -> (Vec3, f32) {
         let (a, b) = (support_a(dir), support_b(-dir));
         (a - b, a.abs().max(b.abs()).max_element())
     };
-
-    // GJK only returns fewer points when its first one is the origin: the shapes touch.
-    if initial_simplex.count() < 4 {
-        return None;
-    }
-    let mut points: Vec<Vec3> = (0..4).map(|i| initial_simplex.get(i)).collect();
+    let mut points = corners.to_vec();
 
     // Orient the tetrahedron by its corners, not by the origin, which can be on a face's
     // plane: the last corner goes behind the first face.
-    let [p0, p1, p2, p3] = [points[0], points[1], points[2], points[3]];
+    let [p0, p1, p2, p3] = corners;
     let orientation = (p1 - p0).cross(p2 - p0).dot(p3 - p0);
     if orientation == 0.0 || orientation.is_nan() {
         // Flat. GJK finds the last corner past the origin, off the others' plane, unless the
         // origin is on the Minkowski difference's boundary: the shapes touch.
-        return None;
+        return best;
     }
     if orientation > 0.0 {
         points.swap(1, 2);
@@ -154,8 +232,7 @@ where
 
     // The closest face's distance is a lower bound on the penetration depth, and the support
     // point in its direction an upper one. EPA stops when they meet.
-    let mut best = None;
-    let mut best_depth = f32::INFINITY;
+    let mut best_depth = best.map_or(f32::INFINITY, |(_, depth)| depth);
     let mut horizon = Vec::new();
 
     for _ in 0..steps {

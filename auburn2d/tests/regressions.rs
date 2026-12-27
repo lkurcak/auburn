@@ -1463,3 +1463,53 @@ fn ball_casts_at_any_speed() {
     assert_eq!(Point.at(&head_on).toi(&ball.at(&z), at_rest), None);
     assert_eq!(ball.at(&head_on).cast(&ball.at(&z), at_rest), None);
 }
+
+/// A polygon with only a support function, as a game's own is.
+struct Hull(Poly2d);
+
+impl Shape for Hull {
+    fn support(&self, dir: Vec2) -> Vec2 {
+        self.0.support(dir)
+    }
+}
+
+/// The way out of shapes that only touch went along a ray through their middles, where GJK and EPA
+/// found none, each the mean of its support points along x and y: on this triangle, all of them the two
+/// ends of the side that the point is on, so that the ray ran along it. A move by nothing went up to
+/// 2.8 out, and the normal of a cast was up to 90° off. Where the point is a rounding outside, it was
+/// that rounding's way.
+#[test]
+fn a_triangle_that_touches_a_point_stays_and_the_point_hits_its_side() {
+    // The first two corners are the furthest along both axes, and the side between them is on the
+    // line x + y = 0.
+    let ends = [Vec2::new(2.0, -2.0), Vec2::new(-2.0, 2.0)];
+    let triangle = Poly2d::new(vec![ends[0], Vec2::ONE, ends[1]]);
+    let (hull, origin) = (Hull(triangle.clone()), Vec2::ZERO);
+    let (vel, normal) = (Vec2::new(0.5, 1.0), -Vec2::ONE.normalize());
+    for i in 1..2000 {
+        let on = ends[0].lerp(ends[1], i as f32 / 2000.0);
+        let moves = [
+            triangle
+                .at(&origin)
+                .move_and_slide([Point.at(&on)], Vec2::ZERO, 0.0),
+            Point
+                .at(&on)
+                .move_and_slide([triangle.at(&origin)], Vec2::ZERO, 0.0),
+        ];
+        for slide in moves {
+            // Out by the skin: 1/256 of the triangle's half size, 2, and 1/16 of that more.
+            assert!(slide.moved.length() < 1.07 * 2.0 / 256.0, "{on}: {slide:?}");
+        }
+        let own = Point
+            .at(&on)
+            .cast(&hull.at(&origin), vel)
+            .expect("they touch");
+        assert!((own.normal - normal).length() < 1e-3, "{on}: {own:?}");
+        assert!((own.point - on).length() < 1e-4, "{on}: {own:?}");
+        let known = Point
+            .at(&on)
+            .cast(&triangle.at(&origin), vel)
+            .expect("they touch");
+        assert!((known.normal - normal).length() < 1e-3, "{on}: {known:?}");
+    }
+}

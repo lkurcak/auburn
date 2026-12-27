@@ -6,10 +6,6 @@
 
 ### Base layer and upkeep
 
-- [A `Poly3d` that only touches a point is moved away by `move_and_slide`](backlog/touching-polytopes.md),
-  by up to 3.6 on 1 in 300, and a point's `cast` from where it touches a game's own hull, or a `Poly3d`
-  that bevy's `Transform` stretches, has a normal up to 90° off, on 1 in 500 and 1 in 100. The way out's
-  fallback takes a middle that can be on the face they touch at.
 - The randomized suites' `moves` have one obstacle, so what 3D's move does at a crease or in a corner is
   checked by hand-worked tests, and by scenes of balls, boxes and capsules that ask `collides`. Two
   reviews wrote several obstacles in a scratch copy of 3D's, the last with every kind and a game's own
@@ -273,6 +269,9 @@
 
 ## Done
 
+- A `Poly3d` or a game's own hull that only touches a point stays by `move_and_slide`, which moved it up
+  to 3.6 away, and the normal of a point's `cast` from there is right, where it was over 90° off. In 2D,
+  a segment that touched one, or a point, was moved too far on up to 1 in 34
 - A review of auburn, of what changed since #256, left three findings, first under Later: a `Poly3d` or
   a game's own hull that only touches a point, no check of moves among several obstacles by the exact
   truth, and docs that don't say what bevy takes as components
@@ -298,5 +297,3 @@
   it was cast on from there, on 1 in 18 of a ball's: a game that moves by its own casts stopped. By the
   same normal, `move_and_slide` went into a block 1000 times the character's size, on up to 8% of runs
   of ten moves
-- The randomized suites list the pairs of `collides` and of `penetrates` once in each crate, by
-  `collides_pairs!` and `penetrates_pairs!`: they run the same tests, on the same cases

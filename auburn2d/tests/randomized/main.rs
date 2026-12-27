@@ -20,7 +20,7 @@ mod truth;
 
 use auburn2d::prelude::*;
 use check::{Kind, Report, Slack};
-use sample::{Config, Hitbox, Pill, Round};
+use sample::{Config, Hitbox, Hull, Pill, Round};
 
 const STATIC_CASES: usize = 1000;
 const CAST_CASES: usize = 300;
@@ -476,6 +476,16 @@ mod moves {
     moving_pairs!(moves_test!(transform2d_100_times: moves @ Transform2d, Config::TIMES_100,));
 }
 
+/// `hull_pairs!(test!(args,))` is `test!(args, [A-B, ...])` with a game's own polygon, [`Hull`], against
+/// a point and a segment, each way round: the set of the moves that put one onto the other has as few
+/// corners as they do, and where they only touch, the way out is a side's, which no support function
+/// says.
+macro_rules! hull_pairs {
+    ($test:ident!($($args:tt)*)) => {
+        $test!($($args)* [Hull-Point, Hull-Segment, Point-Hull, Segment-Hull]);
+    };
+}
+
 mod touching {
     use super::*;
     far_pairs!(moves_test!(vec2: touching @ Vec2, Config::BASE,));
@@ -486,6 +496,19 @@ mod touching {
     own_pairs!(moves_test!(own_vec2_10_times: touching @ Vec2, Config::TIMES_10,));
     own_pairs!(moves_test!(own_transform2d: touching @ Transform2d, Config::BASE,));
     own_pairs!(moves_test!(own_transform2d_10_times: touching @ Transform2d, Config::TIMES_10,));
+    hull_pairs!(moves_test!(hull_vec2: touching @ Vec2, Config::BASE,));
+    hull_pairs!(moves_test!(hull_transform2d: touching @ Transform2d, Config::BASE,));
+    hull_pairs!(moves_test!(hull_transform2d_10_times: touching @ Transform2d, Config::TIMES_10,));
+    // Moves out of a polygon, and a polygon's, go through the support functions, stretched or not.
+    moves_test!(
+        #[cfg(feature = "bevy")]
+        bevy_transform_uneven: touching @ bevy::prelude::Transform, Config::UNEVEN,
+        [Point-Poly2d, Segment-Poly2d, Poly2d-Point, Poly2d-Segment]
+    );
+    hull_pairs!(moves_test!(
+        #[cfg(feature = "bevy")]
+        hull_bevy_transform_uneven: touching @ bevy::prelude::Transform, Config::UNEVEN,
+    ));
 }
 
 /// `bounding_box_test!(name @ T, config)` checks the bounding box of every shape the checks

@@ -95,6 +95,9 @@ default branch, so it has to be true there.
   doesn't settle a longer one: time a build beside it whose code for the loop is the same, and
   compare the functions in the binaries that were timed, by `objdump -d` from each symbol to the
   next, with the addresses left out.
+- How rustc splits the crate among codegen units moves a longer loop too: a change to code that 2D's
+  moves never run took them to 1.01 to 1.10 times as long, and to 0.98 to 1.03 with both sides built
+  under `CARGO_PROFILE_BENCH_CODEGEN_UNITS=1`, which tells such a move from a slower loop.
 - The pairs start within 3 of each other along each axis, so what a change costs pairs that are far
   apart, and miss, doesn't show: time those too, with the 3.0 in `pairs2d.rs` and `pairs3d.rs` at 12
   and 40 in a scratch copy, for `main` and the branch alike (#227), and again with `vel` aimed from
@@ -277,6 +280,9 @@ Ties, and where the facing features miss (#146, #148, #159, #161, #163, #165):
   is the distance times the shapes' size.
 - Where two cores touch but for a rounding, the way from one's nearest point to the other's is that
   rounding, and points anywhere: take the normal from the separating axis test, or a move goes in.
+  Without that test, it is EPA's from a start as thick as the set, by `epa::touching`: a line through
+  the shapes' middles can run along the face they touch at. Cores further apart than their radii don't
+  touch, whatever that way is.
 - The three sweeps, a polyhedron's, a box's and two segments', share their method, not their code,
   as what they could share is small (eleventh review).
 - Rounding can take an axis only nearly that of the touch, and the facing features then miss each

@@ -4,6 +4,7 @@
 //! inside the Minkowski difference towards the origin's nearest boundary.
 use super::gjk::Simplex;
 use crate::Vec2;
+use crate::cast::unit;
 
 const EPA_MAX_ITERATIONS: usize = 64;
 /// EPA stops once the penetration it has found is no more than this fraction of the
@@ -73,25 +74,87 @@ where
     F1: Fn(Vec2) -> Vec2,
     F2: Fn(Vec2) -> Vec2,
 {
+    // GJK only returns fewer points when its first one is the origin: the shapes touch.
+    if initial_simplex.count() < 3 {
+        return None;
+    }
+    let simplex = initial_simplex;
+    let corners = [simplex.get(0), simplex.get(1), simplex.get(2)];
+    expand(corners, None, support_a, support_b)
+}
+
+/// The way out of shapes that only touch, or that are apart or overlap by a rounding, where GJK's
+/// simplex has no direction, or a way between their nearest points is that rounding: a unit normal and
+/// the depth along it, as [`penetration`] has them. `None` where neither shape has any size.
+///
+/// As in 3D, EPA starts from a triangle as thick as the Minkowski difference, by [`thick_triangle`],
+/// wherever the origin is. From there it grows toward the origin, though that is outside at first, as
+/// each step takes the edge that the origin is the furthest out of.
+pub(crate) fn touching<F1, F2>(support_a: F1, support_b: F2) -> Option<(Vec2, f32)>
+where
+    F1: Fn(Vec2) -> Vec2,
+    F2: Fn(Vec2) -> Vec2,
+{
+    let (corners, least) = thick_triangle(&|dir| support_a(dir) - support_b(-dir))?;
+    expand(corners, Some(least), support_a, support_b)
+}
+
+/// A triangle of points of the convex set that `support` describes, about as thick as the set: the
+/// set's ends along the axis it is widest along, and its point furthest from the line through them.
+/// Beside it, of the ways it was looked for along, the one along which the set reaches the least far,
+/// and how far: where the set is flat, and the triangle with it, that is the way out of it. `None` if
+/// the set is one point.
+///
+/// It takes `support` as a `dyn`, so that a build has one copy of it, not one for each pair, as only
+/// shapes that touch take it.
+fn thick_triangle(support: &dyn Fn(Vec2) -> Vec2) -> Option<([Vec2; 3], (Vec2, f32))> {
+    let mut least = (Vec2::ZERO, f32::INFINITY);
+    let mut ends = |dir: Vec2| {
+        [dir, -dir].map(|dir| {
+            let point = support(dir);
+            let reach = point.dot(dir);
+            if reach < least.1 {
+                least = (dir, reach);
+            }
+            point
+        })
+    };
+    let along = [Vec2::X, Vec2::Y].map(&mut ends);
+    let [a, b] = (along.into_iter())
+        .max_by(|[a, b], [c, d]| a.distance_squared(*b).total_cmp(&c.distance_squared(*d)))?;
+    let normal = unit(b - a)?.perp();
+    let [c, d] = ends(normal);
+    let off = |p: Vec2| (p - a).dot(normal).abs();
+    Some(([a, b, if off(c) >= off(d) { c } else { d }], least))
+}
+
+/// EPA from the triangle of `corners`, points of the Minkowski difference, as [`penetration`] and
+/// [`touching`] have it, with the way out `best` found before it, if any. `best` itself if they are on a
+/// line.
+fn expand<F1, F2>(
+    corners: [Vec2; 3],
+    mut best: Option<(Vec2, f32)>,
+    support_a: F1,
+    support_b: F2,
+) -> Option<(Vec2, f32)>
+where
+    F1: Fn(Vec2) -> Vec2,
+    F2: Fn(Vec2) -> Vec2,
+{
     // Minkowski difference support function, and the size of the points it is from
     let support = |dir: Vec2| -> (Vec2, f32) {
         let (a, b) = (support_a(dir), support_b(-dir));
         (a - b, a.abs().max(b.abs()).max_element())
     };
-
-    // GJK only returns fewer points when its first one is the origin: the shapes touch.
-    if initial_simplex.count() < 3 {
-        return None;
-    }
-    let mut vertices: Vec<Vec2> = (0..3).map(|i| initial_simplex.get(i)).collect();
+    let mut vertices = corners.to_vec();
 
     // Wind the triangle counter-clockwise, judging by its corners.
-    let [p0, p1, p2] = [vertices[0], vertices[1], vertices[2]];
+    let [p0, p1, p2] = corners;
     let orientation = (p1 - p0).perp_dot(p2 - p0);
     if orientation == 0.0 || orientation.is_nan() {
         // Flat. GJK finds the last corner past the origin, off the others' line, unless the
         // origin is on the Minkowski difference's boundary: the shapes touch.
-        return None;
+        return best;
     }
     if orientation < 0.0 {
         vertices.swap(1, 2);
@@ -107,8 +170,7 @@ where
 
     // The closest edge's distance is a lower bound on the penetration depth, and the support
     // point in its direction an upper one. EPA stops when they meet.
-    let mut best = None;
-    let mut best_depth = f32::INFINITY;
+    let mut best_depth = best.map_or(f32::INFINITY, |(_, depth)| depth);
 
     for _ in 0..EPA_MAX_ITERATIONS {
         let Some(closest) = closest_edge(&edges) else {
