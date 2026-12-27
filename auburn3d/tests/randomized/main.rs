@@ -26,6 +26,7 @@ const STATIC_CASES: usize = 1000;
 const CAST_CASES: usize = 300;
 const FAR_CASES: usize = 100;
 const DEEP_CASES: usize = 100;
+const MOVE_CASES: usize = 100;
 
 /// `static_test!(name: check @ T, config, [A-B, ...])` runs `check::check` on each pair,
 /// with both shapes placed by a `T`.
@@ -373,6 +374,54 @@ mod deep {
             Capsule-Poly3d
         ]
     );
+}
+
+/// `moves_test!(name @ T, config, [A-B, ...])` runs `check::moves` on each pair, against a `B` of
+/// `config`, with both shapes placed by a `T`.
+macro_rules! moves_test {
+    ($(#[$attr:meta])* $name:ident @ $T:ty, $cfg:expr, [$($A:ident-$B:ident),* $(,)?]) => {
+        $(#[$attr])*
+        #[test]
+        fn $name() {
+            let mut report = Report::default();
+            $(
+                let pair = check::approaches::<$A, $B, $T>();
+                report.push(check::moves(&pair, &$cfg, $cfg.cases(MOVE_CASES)));
+            )*
+            report.finish();
+        }
+    };
+}
+
+/// `moving_pairs!(test!(args,))` is `test!(args, [A-B, ...])` with each shape that has a skin against
+/// each, and against a segment.
+macro_rules! moving_pairs {
+    ($test:ident!($($args:tt)*)) => {
+        $test!($($args)* [
+            Ball-Ball, Ball-Box3d, Ball-Segment, Ball-Capsule, Ball-Poly3d, Ball-Round, Ball-Pill,
+            Box3d-Ball, Box3d-Box3d, Box3d-Segment, Box3d-Capsule, Box3d-Poly3d, Box3d-Round,
+            Capsule-Ball, Capsule-Box3d, Capsule-Segment, Capsule-Capsule, Capsule-Poly3d,
+            Capsule-Round, Poly3d-Ball, Poly3d-Box3d, Poly3d-Segment, Poly3d-Capsule, Poly3d-Poly3d,
+            Poly3d-Round, Round-Ball, Round-Box3d, Round-Segment, Round-Capsule, Round-Poly3d,
+            Round-Round, Pill-Ball, Pill-Box3d, Pill-Segment, Pill-Capsule, Pill-Poly3d, Pill-Round
+        ]);
+    };
+}
+
+mod moves {
+    use super::*;
+    moving_pairs!(moves_test!(vec3 @ Vec3, Config::BASE,));
+    moving_pairs!(moves_test!(vec3_10_times @ Vec3, Config::TIMES_10,));
+    moving_pairs!(moves_test!(
+        #[ignore = "backlog/large-obstacles.md"]
+        vec3_100_times @ Vec3, Config::TIMES_100,
+    ));
+    moving_pairs!(moves_test!(transform3d @ Transform3d, Config::BASE,));
+    moving_pairs!(moves_test!(transform3d_10_times @ Transform3d, Config::TIMES_10,));
+    moving_pairs!(moves_test!(
+        #[ignore = "backlog/large-obstacles.md"]
+        transform3d_100_times @ Transform3d, Config::TIMES_100,
+    ));
 }
 
 /// `bounding_box_test!(name @ T, config)` checks the bounding box of every shape the checks

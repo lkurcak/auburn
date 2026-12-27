@@ -644,6 +644,23 @@ impl Geometry {
         }
     }
 
+    /// The least and the greatest corner of the box around it, along the world's axes.
+    pub fn bounds(&self) -> (DVec3, DVec3) {
+        match self {
+            Geometry::Sphere { center, radius } => (*center - *radius, *center + *radius),
+            Geometry::Box { center, axes, half } => {
+                let reach = (0..3).fold(DVec3::ZERO, |sum, i| sum + axes[i].abs() * half[i]);
+                (*center - reach, *center + reach)
+            }
+            Geometry::Capsule { a, b, radius } => (a.min(*b) - *radius, a.max(*b) + *radius),
+            Geometry::Stretched { a, b, round } => {
+                let reach = DVec3::from(DVec3::AXES.map(|axis| round.reach_along(axis)));
+                (a.min(*b) - reach, a.max(*b) + reach)
+            }
+            Geometry::Polyhedron(poly) => poly.bounds(),
+        }
+    }
+
     /// How far it reaches from its [`center`](Self::center).
     pub fn reach(&self) -> f64 {
         match self {
@@ -798,7 +815,7 @@ impl Geometry {
     }
 
     /// Its point nearest to `x`, outside it: out from its core's by its radius.
-    fn nearest(&self, x: DVec3) -> DVec3 {
+    pub fn nearest(&self, x: DVec3) -> DVec3 {
         let core = self.nearest_on_core(x);
         core + (x - core).normalize_or_zero() * self.radius()
     }
@@ -1141,6 +1158,30 @@ impl Truth {
                 Geometry::Polyhedron(poly) => poly.segment_distance(segment),
                 _ => unreachable!("a capsule's depth in a flat shape"),
             }
+    }
+
+    /// How deep the shapes get in each other as the first goes from `offset` to `offset + path`: the
+    /// depth is concave along it, so a golden-section search finds the deepest point.
+    pub fn deepest_along(&self, offset: DVec3, path: DVec3) -> f64 {
+        let depth = |t: f64| self.depth(offset + path * t);
+        let ratio = 0.5 * (5f64.sqrt() - 1.0);
+        let (mut lo, mut hi) = (0.0, 1.0);
+        let mut deepest = depth(lo).max(depth(hi));
+        let mut inner = [hi - ratio * (hi - lo), lo + ratio * (hi - lo)];
+        let mut depths = inner.map(depth);
+        for _ in 0..40 {
+            deepest = deepest.max(depths[0]).max(depths[1]);
+            if depths[0] < depths[1] {
+                lo = inner[0];
+                inner = [inner[1], lo + ratio * (hi - lo)];
+                depths = [depths[1], depth(inner[1])];
+            } else {
+                hi = inner[1];
+                inner = [hi - ratio * (hi - lo), inner[0]];
+                depths = [depth(inner[0]), depths[0]];
+            }
+        }
+        deepest
     }
 
     /// How far apart the plane across the unit vector `n` keeps the shapes, once the first is

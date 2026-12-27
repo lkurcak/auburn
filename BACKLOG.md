@@ -2,14 +2,18 @@
 
 ## Now
 
+1. [The randomized suites check queries from where a cast had the shapes touch](backlog/from-touching.md),
+   by the exact truth, as their `moves` tests check `move_and_slide`: that start found a 2D `cast` with a
+   wall's normal on a flat floor, and the 3D box that moves into a segment (below).
+
 ## Later
 
 ### Base layer and upkeep
 
-- [The randomized suites check `move_and_slide` and `move_and_collide`](backlog/moves-in-the-suites.md),
-  and queries from where a cast had the shapes touch, by the exact truth: nothing does, and a scratch
-  copy that did found a 2D `cast` with a wall's normal on a flat floor, the item below, and the
-  capsule that went through a `Poly3d` in 0.7.45.
+- [A 3D box or `Poly3d` that moves up to an obstacle 30 times its size or more](backlog/large-obstacles.md)
+  goes into it with no hit near an edge, or has a normal that cuts into it, where its `cast` is right:
+  with the skin for a radius, GJK stalls. The randomized suites' `moves` tests found it, and hold
+  against obstacles up to 10 times larger, and up to 100 in 2D.
 - A 3D box that touches a segment but for a rounding, as its own `cast` leaves it, is moved into it by
   `move_and_slide`, by up to the skin, on 1 of 190, and on 4 of 843,480 it goes on through with no
   hit. `overlap` in `turned_capsules.rs` takes the way out from the nearest points, 1e-8 apart, so it
@@ -262,6 +266,9 @@
 
 ## Done
 
+- The randomized suites check `move_and_slide` and `move_and_collide` by the exact truth, up to
+  obstacles 100 times larger than what moves: against 0.7.45 they find the capsule that went through a
+  `Poly3d`. In 2D they pass, and in 3D up to 10 times larger
 - 3D's randomized suite checks `collides` and `penetrates` under a mirrored bevy `Transform`, as
   2D's does and both crates' casts did: they pass, at 20 times the cases too
 - Released 0.7.50 on crates.io, which breaks nothing: a 2D ball or upright capsule on a flat floor, cast
@@ -293,6 +300,3 @@
   face, 1e-7 to 1e-3 rad from it, as rounding leaves a crate turned on a floor: it was up to 0.2 off
   the moving shape, on up to 1 cast in 200 of those, in 2D too, and for a 2D capsule at rest. Times
   and normals were right, and don't change
-- The tests take their ground truth's f64 vectors from glam, not `bevy_math`: `cargo test` with the
-  default features builds 17 crates fewer. The randomized suites draw and judge the same cases, their
-  counts alike for every check at 1 and 20 times the cases

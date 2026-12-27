@@ -163,6 +163,10 @@ impl Config {
         ..Self::BASE
     };
 
+    /// What a move goes up to, as a level's walls and floor are: 10 times the base's size, and 100.
+    pub const TIMES_10: Self = Self::BASE.scaled("10 times", 10.0);
+    pub const TIMES_100: Self = Self::BASE.scaled("100 times", 100.0);
+
     const fn scaled(self, name: &'static str, k: f32) -> Self {
         Self {
             name,

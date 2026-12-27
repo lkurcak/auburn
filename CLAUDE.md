@@ -50,8 +50,8 @@ default branch, so it has to be true there.
   `a_round_deep_in_a_pill_near_its_core_goes_out_the_shortest_way` does.
 - auburn forces inlining by `#[cfg_attr(not(debug_assertions), inline(always))]`, never
   `#[inline(always)]` alone: forced in the suites' unoptimized build too, 2D's took 27 GB to
-  compile, more than CI's runners have (#76). Built as CI builds them, 2D's takes 2.2 GB now, and
-  3D's 1.6 (sixteenth review).
+  compile, more than CI's runners have (#76). Built as CI builds them, 2D's takes 2.7 GB now, and
+  3D's 1.9, 0.5 of each for the moves.
 - In that build, each copy of a generic function is compiled whole, one for each pair under each
   transformation, whether the pair runs it or not, and one for each closure it is handed, as each
   closure is a type of its own. So what few pairs run goes behind a constant of the pair's types, as
@@ -398,6 +398,10 @@ The suites' truth (#117, #126, #183):
   one's reach exact, so that it can only take them for deeper. A new check asks for a side of a limit
   by `depth_or_bound`, not for the depth: `far` took 20 times as long by the search. An uneven config
   draws a quarter of the cases.
+- `moves` moves the obstacle to where the two meet near the origin, as the skin of what moves is
+  within a rounding of a place 1e4 away: aimed at from inside, a large one had them meet far out, and
+  moves that the docs don't promise end inside. Its moves are a small part of the mover's size, as
+  those that go wrong start within a few skins of a surface.
 
 What the suites don't hold (fifteenth review):
 
@@ -409,6 +413,8 @@ What the suites don't hold (fifteenth review):
   times the cases of the `cast::own` tests.
 - Before a step goes or stays on what the suites answer, count the cases that take it, and ask
   which check would show what it does.
+- A move's first hit is held by the plane of its normal, which can cut half a skin into the two, and
+  its later hits by where the move ends alone.
 - A contact's point on a stretched curve is held along it only to the library's `TILT` times the
   curve's radius, and to the tolerance off it. To take the curve's own point instead of those found
   along tilted ways, a flat side has to be told from a curve: by how far the point moves with the
