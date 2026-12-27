@@ -17,9 +17,6 @@
   takes where they are 0 apart, cleared it in a scratch copy, and the suite passes. In 2D, a point on
   a `Poly2d`'s side does so too, on 7 of 40,000: a move takes EPA's normal there, along the side,
   where `cast` takes the separating axis test's.
-- Light: 3D's randomized suite checks `collides` and `penetrates` under no mirrored bevy
-  `Transform`, where 2D's does, and both crates' casts do: add `bevy_transform_mirrored` to both,
-  and check it at 20 times the cases.
 - The randomized suites draw shapes turned nearly alike, an edge or a segment 1e-8 to 1e-1 rad from
   the other's face, as a crate on a floor lies, in each module for every pair. They turn shapes any
   way or by quarter turns, so they needed 28 million casts for one contact point 5e-3 off, where a
@@ -265,6 +262,8 @@
 
 ## Done
 
+- 3D's randomized suite checks `collides` and `penetrates` under a mirrored bevy `Transform`, as
+  2D's does and both crates' casts did: they pass, at 20 times the cases too
 - Released 0.7.50 on crates.io, which breaks nothing: a 2D ball or upright capsule on a flat floor, cast
   on from where a `cast` left it, no longer hits a wall that isn't there, and `move_and_slide` in 2D
   stays out of a block 1000 times the character's size; what it changed takes 0.94 to 1.02 times as
@@ -297,7 +296,3 @@
 - The tests take their ground truth's f64 vectors from glam, not `bevy_math`: `cargo test` with the
   default features builds 17 crates fewer. The randomized suites draw and judge the same cases, their
   counts alike for every check at 1 and 20 times the cases
-- The randomized suites stretch shapes, by a scale of its own along each axis of bevy's `Transform`,
-  0.3 to 3 and either sign, in every module, for every pair it checks. When shapes touch, whether they
-  overlap and the shortest way out were all right already. A contact's point on the flat side of a
-  stretched ball can be up to 3.5e-3 along it from where they touch, as `CastHit`'s docs now say
