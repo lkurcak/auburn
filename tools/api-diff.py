@@ -20,6 +20,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -28,6 +29,8 @@ CRATES = ["auburn2d", "auburn3d"]
 # a tuple type's are types.
 ID_KEYS = {"id", "items", "fields", "impls", "variants", "implementations", "tuple", "root"}
 PARTS = ("items", "fields", "impls", "variants", "implementations", "tuple")
+# A span as rustc writes it into an attribute's text: `src/lib.rs:6:12: 6:28 (#0)`.
+SPAN = re.compile(r"[^\s()\[\]]+\.rs:\d+:\d+: \d+:\d+ \(#\d+\)")
 
 
 def listing(path):
@@ -74,7 +77,9 @@ def listing(path):
             for k, v in x.items():
                 if k in ("span", "crate_id"):
                     continue
-                if k == "links":
+                if k == "other" and isinstance(v, str):
+                    out[k] = SPAN.sub("_", v)
+                elif k == "links":
                     out[k] = {name: name_of(i) for name, i in v.items()}
                 elif k in ID_KEYS and isinstance(v, int):
                     out[k] = name_of(v)

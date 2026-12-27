@@ -41,8 +41,6 @@
   its normal up to 1.2e-3 rad off, up to 2.3 times the slack: 8 of 3D's casts at 1000 times
   the cases since the suites draw walls of nearly parallel faces, one in each of 8 pairs of 300,000,
   and 1 of 59,934 at 200 times before. The time and the point are right.
-- Light: `tools/api-diff.py` strips rustdoc's `span` keys, but not the spans it writes into an
-  attribute's text, so a line moved above `Shape2d`'s `cfg_attr` lists `Shape2d` as changed.
 - [Performance](backlog/performance.md): GJK, EPA and the casts that have no formula.
 - A game's debug build builds auburn with debug assertions, so without its forced inlining, which
   goes by them (`CLAUDE.md`, Tests): with the game's crate at opt-level 1 and its dependencies at
@@ -262,6 +260,8 @@
 
 ## Done
 
+- `tools/api-diff.py` no longer lists an item as changed when only the lines its `cfg` attributes are on
+  move: against 0.7.45, 6 items a crate were listed for that alone
 - Released 0.7.51 on crates.io, which breaks nothing: in 3D, `move_and_slide` no longer moves a box that
   touches a segment into it; what it changed takes 0.96 to 1.02 times as long (#262)
 - A 3D box that touches a segment but for a rounding, as its own `cast` leaves it, stays out of it:
@@ -287,8 +287,3 @@
 - A review of auburn, of what changed since the sixteenth, left four findings, first under Later: a
   2D `cast` with a wall's normal on a flat floor, no check of the moves by the exact truth, a 3D box
   that moves into a segment it touches, and the suites' repeated lists of pairs
-- Released 0.7.49 on crates.io, which breaks nothing: in 3D, a capsule that lies along a `Poly3d`, a
-  capsule or a segment, on a flat floor made a `Poly3d` or beside another body, no longer hits what it
-  misses, or gives a `point` that isn't a number, and the contact points of turned boxes are on both
-  shapes, in 2D too; a 3D capsule's casts against a `Poly3d` take 1.03 to 1.08 times as long, 2D's
-  `cast` of two turned boxes 1.04, and every other one timed 0.93 to 1.03 (#252, #253, #254)
