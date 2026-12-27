@@ -262,6 +262,8 @@
 
 ## Done
 
+- Released 0.7.51 on crates.io, which breaks nothing: in 3D, `move_and_slide` no longer moves a box that
+  touches a segment into it; what it changed takes 0.96 to 1.02 times as long (#262)
 - A 3D box that touches a segment but for a rounding, as its own `cast` leaves it, stays out of it:
   it was moved in by up to the skin, on 1 of 190, and on 5 of a million went through
 - The randomized suites check `cast`, `cast` at rest and `move_and_slide` from where a `cast` had the
@@ -290,6 +292,3 @@
   misses, or gives a `point` that isn't a number, and the contact points of turned boxes are on both
   shapes, in 2D too; a 3D capsule's casts against a `Poly3d` take 1.03 to 1.08 times as long, 2D's
   `cast` of two turned boxes 1.04, and every other one timed 0.93 to 1.03 (#252, #253, #254)
-- Two 3D capsules, or one and a segment, that lie along each other within 1e-6 rad, as two bodies side
-  by side do: `collides` had 1.7% of them touching up to 1.5 apart, and a few that overlap apart, and
-  `penetrates`, and a cast or a move at its start, parted 3% by ways up to 3.4 too long
