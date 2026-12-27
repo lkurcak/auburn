@@ -20,9 +20,9 @@
   takes where they are 0 apart, cleared it in a scratch copy, and the suite passes. In 2D, a point on
   a `Poly2d`'s side does so too, on 7 of 40,000: a move takes EPA's normal there, along the side,
   where `cast` takes the separating axis test's.
-- Light: the randomized suites' `main.rs` writes out one list of 28 pairs 11 times in 2D, and one of
-  26, and in 3D one of 21 pairs 10 times, and one of 18: `collides` and `penetrates` take each by a
-  macro, as the casts take `every_pair!`, so that a new shape joins every test at once.
+- Light: 3D's randomized suite checks `collides` and `penetrates` under no mirrored bevy
+  `Transform`, where 2D's does, and both crates' casts do: add `bevy_transform_mirrored` to both,
+  and check it at 20 times the cases.
 - The randomized suites draw shapes turned nearly alike, an edge or a segment 1e-8 to 1e-1 rad from
   the other's face, as a crate on a floor lies, in each module for every pair. They turn shapes any
   way or by quarter turns, so they needed 28 million casts for one contact point 5e-3 off, where a
@@ -268,6 +268,8 @@
 
 ## Done
 
+- The randomized suites list the pairs of `collides` and of `penetrates` once in each crate, by
+  `collides_pairs!` and `penetrates_pairs!`: they run the same tests, on the same cases
 - A review of auburn, of what changed since the sixteenth, left four findings, first under Later: a
   2D `cast` with a wall's normal on a flat floor, no check of the moves by the exact truth, a 3D box
   that moves into a segment it touches, and the suites' repeated lists of pairs
@@ -300,9 +302,3 @@
   shape that hits from more than 64 times the shapes' size away touches as it does from nearby, at
   the same time; no other answer changes by more than a rounding, and a game's own shapes' casts
   take from 0.87 times as long to 1.02, and every other cast 0.93 to 1.04 (#247)
-- A rounded shape's `cast` from far away touches as it does from nearby: from more than 64 times the
-  shapes' size, a ball, a capsule or a game's own shape takes its contact again from near where it
-  hits, as the others do since #227. The `far` tests hold it for every pair: at 200 times the cases,
-  407 of 5 million were wrong, and at 1000 times, 1 of 25 million is, the box's edge under Later. A
-  ball's or a capsule's against a box by the basic pairs' formula stays as it was, its normal at a
-  corner off by the path's rounding over the radius

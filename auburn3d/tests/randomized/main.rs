@@ -183,103 +183,57 @@ macro_rules! own_cast_tests {
     };
 }
 
+/// `collides_pairs!(test!(args,))` is `test!(args, [A-B, ...])` with every pair of the shapes
+/// the checks sample, one way round, as `collides` is checked both ways.
+macro_rules! collides_pairs {
+    ($test:ident!($($args:tt)*)) => {
+        $test!($($args)* [
+            Point-Point, Point-Ball, Point-Box3d, Point-Segment, Point-Capsule, Point-Poly3d,
+            Ball-Ball, Ball-Box3d, Ball-Segment, Ball-Capsule, Ball-Poly3d, Box3d-Box3d,
+            Box3d-Segment, Box3d-Capsule, Box3d-Poly3d, Segment-Segment, Segment-Capsule,
+            Segment-Poly3d, Capsule-Capsule, Capsule-Poly3d, Poly3d-Poly3d
+        ]);
+    };
+}
+
+/// `penetrates_pairs!(test!(args,))` is `test!(args, [A-B, ...])` with the pairs of
+/// [`collides_pairs`] but two points, two segments, and a point and a segment, which meet only
+/// where one's path crosses the other, with no depth to check. `penetrates` is checked both ways
+/// too.
+macro_rules! penetrates_pairs {
+    ($test:ident!($($args:tt)*)) => {
+        $test!($($args)* [
+            Point-Ball, Point-Box3d, Point-Capsule, Point-Poly3d, Ball-Ball, Ball-Box3d,
+            Ball-Segment, Ball-Capsule, Ball-Poly3d, Box3d-Box3d, Box3d-Segment, Box3d-Capsule,
+            Box3d-Poly3d, Segment-Capsule, Segment-Poly3d, Capsule-Capsule, Capsule-Poly3d,
+            Poly3d-Poly3d
+        ]);
+    };
+}
+
 mod collides {
     use super::*;
     own_pairs!(static_test!(own_vec3: collides @ Vec3, Config::BASE,));
     own_pairs!(static_test!(own_transform3d: collides @ Transform3d, Config::BASE,));
     own_pairs!(static_test!(own_transform3d_far: collides @ Transform3d, Config::FAR,));
-    static_test!(
-        vec3: collides @ Vec3, Config::BASE,
-        [
-            Point-Point, Point-Ball, Point-Box3d, Point-Segment, Point-Capsule, Point-Poly3d,
-            Ball-Ball, Ball-Box3d, Ball-Segment, Ball-Capsule, Ball-Poly3d, Box3d-Box3d,
-            Box3d-Segment, Box3d-Capsule, Box3d-Poly3d, Segment-Segment, Segment-Capsule,
-            Segment-Poly3d, Capsule-Capsule, Capsule-Poly3d, Poly3d-Poly3d
-        ]
+    collides_pairs!(static_test!(vec3: collides @ Vec3, Config::BASE,));
+    collides_pairs!(static_test!(scale_translate3d: collides @ ScaleTranslate3d, Config::BASE,));
+    collides_pairs!(
+        static_test!(scale_translate3d_mirrored: collides @ ScaleTranslate3d, Config::MIRRORED,)
     );
-    static_test!(
-        scale_translate3d: collides @ ScaleTranslate3d, Config::BASE,
-        [
-            Point-Point, Point-Ball, Point-Box3d, Point-Segment, Point-Capsule, Point-Poly3d,
-            Ball-Ball, Ball-Box3d, Ball-Segment, Ball-Capsule, Ball-Poly3d, Box3d-Box3d,
-            Box3d-Segment, Box3d-Capsule, Box3d-Poly3d, Segment-Segment, Segment-Capsule,
-            Segment-Poly3d, Capsule-Capsule, Capsule-Poly3d, Poly3d-Poly3d
-        ]
-    );
-    static_test!(
-        scale_translate3d_mirrored: collides @ ScaleTranslate3d, Config::MIRRORED,
-        [
-            Point-Point, Point-Ball, Point-Box3d, Point-Segment, Point-Capsule, Point-Poly3d,
-            Ball-Ball, Ball-Box3d, Ball-Segment, Ball-Capsule, Ball-Poly3d, Box3d-Box3d,
-            Box3d-Segment, Box3d-Capsule, Box3d-Poly3d, Segment-Segment, Segment-Capsule,
-            Segment-Poly3d, Capsule-Capsule, Capsule-Poly3d, Poly3d-Poly3d
-        ]
-    );
-    static_test!(
-        transform3d: collides @ Transform3d, Config::BASE,
-        [
-            Point-Point, Point-Ball, Point-Box3d, Point-Segment, Point-Capsule, Point-Poly3d,
-            Ball-Ball, Ball-Box3d, Ball-Segment, Ball-Capsule, Ball-Poly3d, Box3d-Box3d,
-            Box3d-Segment, Box3d-Capsule, Box3d-Poly3d, Segment-Segment, Segment-Capsule,
-            Segment-Poly3d, Capsule-Capsule, Capsule-Poly3d, Poly3d-Poly3d
-        ]
-    );
-    static_test!(
-        transform3d_mirrored: collides @ Transform3d, Config::MIRRORED,
-        [
-            Point-Point, Point-Ball, Point-Box3d, Point-Segment, Point-Capsule, Point-Poly3d,
-            Ball-Ball, Ball-Box3d, Ball-Segment, Ball-Capsule, Ball-Poly3d, Box3d-Box3d,
-            Box3d-Segment, Box3d-Capsule, Box3d-Poly3d, Segment-Segment, Segment-Capsule,
-            Segment-Poly3d, Capsule-Capsule, Capsule-Poly3d, Poly3d-Poly3d
-        ]
-    );
-    static_test!(
-        transform3d_tiny: collides @ Transform3d, Config::TINY,
-        [
-            Point-Point, Point-Ball, Point-Box3d, Point-Segment, Point-Capsule, Point-Poly3d,
-            Ball-Ball, Ball-Box3d, Ball-Segment, Ball-Capsule, Ball-Poly3d, Box3d-Box3d,
-            Box3d-Segment, Box3d-Capsule, Box3d-Poly3d, Segment-Segment, Segment-Capsule,
-            Segment-Poly3d, Capsule-Capsule, Capsule-Poly3d, Poly3d-Poly3d
-        ]
-    );
-    static_test!(
-        transform3d_huge: collides @ Transform3d, Config::HUGE,
-        [
-            Point-Point, Point-Ball, Point-Box3d, Point-Segment, Point-Capsule, Point-Poly3d,
-            Ball-Ball, Ball-Box3d, Ball-Segment, Ball-Capsule, Ball-Poly3d, Box3d-Box3d,
-            Box3d-Segment, Box3d-Capsule, Box3d-Poly3d, Segment-Segment, Segment-Capsule,
-            Segment-Poly3d, Capsule-Capsule, Capsule-Poly3d, Poly3d-Poly3d
-        ]
-    );
-    static_test!(
-        vec3_far: collides @ Vec3, Config::FAR,
-        [
-            Point-Point, Point-Ball, Point-Box3d, Point-Segment, Point-Capsule, Point-Poly3d,
-            Ball-Ball, Ball-Box3d, Ball-Segment, Ball-Capsule, Ball-Poly3d, Box3d-Box3d,
-            Box3d-Segment, Box3d-Capsule, Box3d-Poly3d, Segment-Segment, Segment-Capsule,
-            Segment-Poly3d, Capsule-Capsule, Capsule-Poly3d, Poly3d-Poly3d
-        ]
-    );
-    static_test!(
+    collides_pairs!(static_test!(transform3d: collides @ Transform3d, Config::BASE,));
+    collides_pairs!(static_test!(transform3d_mirrored: collides @ Transform3d, Config::MIRRORED,));
+    collides_pairs!(static_test!(transform3d_tiny: collides @ Transform3d, Config::TINY,));
+    collides_pairs!(static_test!(transform3d_huge: collides @ Transform3d, Config::HUGE,));
+    collides_pairs!(static_test!(vec3_far: collides @ Vec3, Config::FAR,));
+    collides_pairs!(static_test!(
         #[cfg(feature = "bevy")]
         bevy_transform: collides @ bevy::prelude::Transform, Config::BASE,
-        [
-            Point-Point, Point-Ball, Point-Box3d, Point-Segment, Point-Capsule, Point-Poly3d,
-            Ball-Ball, Ball-Box3d, Ball-Segment, Ball-Capsule, Ball-Poly3d, Box3d-Box3d,
-            Box3d-Segment, Box3d-Capsule, Box3d-Poly3d, Segment-Segment, Segment-Capsule,
-            Segment-Poly3d, Capsule-Capsule, Capsule-Poly3d, Poly3d-Poly3d
-        ]
-    );
-    static_test!(
+    ));
+    collides_pairs!(static_test!(
         #[cfg(feature = "bevy")]
         bevy_transform_uneven: collides @ bevy::prelude::Transform, Config::UNEVEN,
-        [
-            Point-Point, Point-Ball, Point-Box3d, Point-Segment, Point-Capsule, Point-Poly3d,
-            Ball-Ball, Ball-Box3d, Ball-Segment, Ball-Capsule, Ball-Poly3d, Box3d-Box3d,
-            Box3d-Segment, Box3d-Capsule, Box3d-Poly3d, Segment-Segment, Segment-Capsule,
-            Segment-Poly3d, Capsule-Capsule, Capsule-Poly3d, Poly3d-Poly3d
-        ]
-    );
+    ));
 }
 
 mod penetrates {
@@ -287,98 +241,28 @@ mod penetrates {
     own_pairs!(static_test!(own_vec3: penetrates @ Vec3, Config::BASE,));
     own_pairs!(static_test!(own_transform3d: penetrates @ Transform3d, Config::BASE,));
     own_pairs!(static_test!(own_transform3d_far: penetrates @ Transform3d, Config::FAR,));
-    static_test!(
-        vec3: penetrates @ Vec3, Config::BASE,
-        [
-            Point-Ball, Point-Box3d, Point-Capsule, Point-Poly3d, Ball-Ball, Ball-Box3d,
-            Ball-Segment, Ball-Capsule, Ball-Poly3d, Box3d-Box3d, Box3d-Segment, Box3d-Capsule,
-            Box3d-Poly3d, Segment-Capsule, Segment-Poly3d, Capsule-Capsule, Capsule-Poly3d,
-            Poly3d-Poly3d
-        ]
+    penetrates_pairs!(static_test!(vec3: penetrates @ Vec3, Config::BASE,));
+    penetrates_pairs!(
+        static_test!(scale_translate3d: penetrates @ ScaleTranslate3d, Config::BASE,)
     );
-    static_test!(
-        scale_translate3d: penetrates @ ScaleTranslate3d, Config::BASE,
-        [
-            Point-Ball, Point-Box3d, Point-Capsule, Point-Poly3d, Ball-Ball, Ball-Box3d,
-            Ball-Segment, Ball-Capsule, Ball-Poly3d, Box3d-Box3d, Box3d-Segment, Box3d-Capsule,
-            Box3d-Poly3d, Segment-Capsule, Segment-Poly3d, Capsule-Capsule, Capsule-Poly3d,
-            Poly3d-Poly3d
-        ]
+    penetrates_pairs!(
+        static_test!(scale_translate3d_mirrored: penetrates @ ScaleTranslate3d, Config::MIRRORED,)
     );
-    static_test!(
-        scale_translate3d_mirrored: penetrates @ ScaleTranslate3d, Config::MIRRORED,
-        [
-            Point-Ball, Point-Box3d, Point-Capsule, Point-Poly3d, Ball-Ball, Ball-Box3d,
-            Ball-Segment, Ball-Capsule, Ball-Poly3d, Box3d-Box3d, Box3d-Segment, Box3d-Capsule,
-            Box3d-Poly3d, Segment-Capsule, Segment-Poly3d, Capsule-Capsule, Capsule-Poly3d,
-            Poly3d-Poly3d
-        ]
+    penetrates_pairs!(static_test!(transform3d: penetrates @ Transform3d, Config::BASE,));
+    penetrates_pairs!(
+        static_test!(transform3d_mirrored: penetrates @ Transform3d, Config::MIRRORED,)
     );
-    static_test!(
-        transform3d: penetrates @ Transform3d, Config::BASE,
-        [
-            Point-Ball, Point-Box3d, Point-Capsule, Point-Poly3d, Ball-Ball, Ball-Box3d,
-            Ball-Segment, Ball-Capsule, Ball-Poly3d, Box3d-Box3d, Box3d-Segment, Box3d-Capsule,
-            Box3d-Poly3d, Segment-Capsule, Segment-Poly3d, Capsule-Capsule, Capsule-Poly3d,
-            Poly3d-Poly3d
-        ]
-    );
-    static_test!(
-        transform3d_mirrored: penetrates @ Transform3d, Config::MIRRORED,
-        [
-            Point-Ball, Point-Box3d, Point-Capsule, Point-Poly3d, Ball-Ball, Ball-Box3d,
-            Ball-Segment, Ball-Capsule, Ball-Poly3d, Box3d-Box3d, Box3d-Segment, Box3d-Capsule,
-            Box3d-Poly3d, Segment-Capsule, Segment-Poly3d, Capsule-Capsule, Capsule-Poly3d,
-            Poly3d-Poly3d
-        ]
-    );
-    static_test!(
-        transform3d_tiny: penetrates @ Transform3d, Config::TINY,
-        [
-            Point-Ball, Point-Box3d, Point-Capsule, Point-Poly3d, Ball-Ball, Ball-Box3d,
-            Ball-Segment, Ball-Capsule, Ball-Poly3d, Box3d-Box3d, Box3d-Segment, Box3d-Capsule,
-            Box3d-Poly3d, Segment-Capsule, Segment-Poly3d, Capsule-Capsule, Capsule-Poly3d,
-            Poly3d-Poly3d
-        ]
-    );
-    static_test!(
-        transform3d_huge: penetrates @ Transform3d, Config::HUGE,
-        [
-            Point-Ball, Point-Box3d, Point-Capsule, Point-Poly3d, Ball-Ball, Ball-Box3d,
-            Ball-Segment, Ball-Capsule, Ball-Poly3d, Box3d-Box3d, Box3d-Segment, Box3d-Capsule,
-            Box3d-Poly3d, Segment-Capsule, Segment-Poly3d, Capsule-Capsule, Capsule-Poly3d,
-            Poly3d-Poly3d
-        ]
-    );
-    static_test!(
-        vec3_far: penetrates @ Vec3, Config::FAR,
-        [
-            Point-Ball, Point-Box3d, Point-Capsule, Point-Poly3d, Ball-Ball, Ball-Box3d,
-            Ball-Segment, Ball-Capsule, Ball-Poly3d, Box3d-Box3d, Box3d-Segment, Box3d-Capsule,
-            Box3d-Poly3d, Segment-Capsule, Segment-Poly3d, Capsule-Capsule, Capsule-Poly3d,
-            Poly3d-Poly3d
-        ]
-    );
-    static_test!(
+    penetrates_pairs!(static_test!(transform3d_tiny: penetrates @ Transform3d, Config::TINY,));
+    penetrates_pairs!(static_test!(transform3d_huge: penetrates @ Transform3d, Config::HUGE,));
+    penetrates_pairs!(static_test!(vec3_far: penetrates @ Vec3, Config::FAR,));
+    penetrates_pairs!(static_test!(
         #[cfg(feature = "bevy")]
         bevy_transform: penetrates @ bevy::prelude::Transform, Config::BASE,
-        [
-            Point-Ball, Point-Box3d, Point-Capsule, Point-Poly3d, Ball-Ball, Ball-Box3d,
-            Ball-Segment, Ball-Capsule, Ball-Poly3d, Box3d-Box3d, Box3d-Segment, Box3d-Capsule,
-            Box3d-Poly3d, Segment-Capsule, Segment-Poly3d, Capsule-Capsule, Capsule-Poly3d,
-            Poly3d-Poly3d
-        ]
-    );
-    static_test!(
+    ));
+    penetrates_pairs!(static_test!(
         #[cfg(feature = "bevy")]
         bevy_transform_uneven: penetrates @ bevy::prelude::Transform, Config::UNEVEN,
-        [
-            Point-Ball, Point-Box3d, Point-Capsule, Point-Poly3d, Ball-Ball, Ball-Box3d,
-            Ball-Segment, Ball-Capsule, Ball-Poly3d, Box3d-Box3d, Box3d-Segment, Box3d-Capsule,
-            Box3d-Poly3d, Segment-Capsule, Segment-Poly3d, Capsule-Capsule, Capsule-Poly3d,
-            Poly3d-Poly3d
-        ]
-    );
+    ));
 }
 
 mod toi {
