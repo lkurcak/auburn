@@ -6,6 +6,19 @@
 
 ### Base layer and upkeep
 
+- [A `Poly3d` that only touches a point is moved away by `move_and_slide`](backlog/touching-polytopes.md),
+  by up to 3.6 on 1 in 300, and a point's `cast` from where it touches a game's own hull, or a `Poly3d`
+  that bevy's `Transform` stretches, has a normal up to 90° off, on 1 in 500 and 1 in 100. The way out's
+  fallback takes a middle that can be on the face they touch at.
+- The randomized suites' `moves` have one obstacle, so what 3D's move does at a crease or in a corner is
+  checked by hand-worked tests, and by scenes of balls, boxes and capsules that ask `collides`. Two
+  reviews wrote several obstacles in a scratch copy of 3D's, the last with every kind and a game's own
+  shapes, by the exact truth, and 5.3 million moves among 2 to 6 of them ended in none and went through
+  none: keep such a test in both suites, by one enum of the shapes, as a check for each pair is large.
+- Light: with `bevy`, every shape, `Transform2d` and `Transform3d` are `Component`s, and `ScaleTranslate2d`
+  and `ScaleTranslate3d` aren't. The docs and the READMEs don't say so under Features, only the
+  `bevy-integration` example and `Shape2d`'s docs do, of shapes alone: say it there, and derive it for
+  the two.
 - [A 3D box or `Poly3d` that moves up to an obstacle 30 times its size or more](backlog/large-obstacles.md)
   goes into it with no hit near an edge, or has a normal that cuts into it, where its `cast` is right:
   with the skin for a radius, GJK stalls. The randomized suites' `moves` tests found it, and hold
@@ -260,6 +273,9 @@
 
 ## Done
 
+- A review of auburn, of what changed since #256, left three findings, first under Later: a `Poly3d` or
+  a game's own hull that only touches a point, no check of moves among several obstacles by the exact
+  truth, and docs that don't say what bevy takes as components
 - `tools/api-diff.py` no longer lists an item as changed when only the lines its `cfg` attributes are on
   move: against 0.7.45, 6 items a crate were listed for that alone
 - Released 0.7.51 on crates.io, which breaks nothing: in 3D, `move_and_slide` no longer moves a box that
@@ -284,6 +300,3 @@
   of ten moves
 - The randomized suites list the pairs of `collides` and of `penetrates` once in each crate, by
   `collides_pairs!` and `penetrates_pairs!`: they run the same tests, on the same cases
-- A review of auburn, of what changed since the sixteenth, left four findings, first under Later: a
-  2D `cast` with a wall's normal on a flat floor, no check of the moves by the exact truth, a 3D box
-  that moves into a segment it touches, and the suites' repeated lists of pairs
