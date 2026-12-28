@@ -276,6 +276,8 @@
 
 ## Done
 
+- Released 0.7.56 on crates.io, which breaks nothing: motors for joints, and joints and contacts that start
+  a step from what the last one pushed, in `auburn3d::dynamics` (#276)
 - Motors for joints, which turn to an angle by no more than a torque, and joints and contacts that start
   from what the last step pushed, for a humanoid that stands
 - Released 0.7.55 on crates.io, which breaks nothing: joints between rigid bodies, and contacts between
@@ -298,10 +300,3 @@
   to 3.6 away, and the normal of a point's `cast` from there is right, where it was over 90° off. In 2D,
   a point on a `Poly2d`'s side went through it on 1 in 3,700, and a segment that touched a point or
   another was moved too far on up to 1 in 35
-- A review of auburn, of what changed since #256, left three findings, first under Later: a `Poly3d` or
-  a game's own hull that only touches a point, no check of moves among several obstacles by the exact
-  truth, and docs that don't say what bevy takes as components
-- `tools/api-diff.py` no longer lists an item as changed when only the lines its `cfg` attributes are on
-  move: against 0.7.45, 6 items a crate were listed for that alone
-- Released 0.7.51 on crates.io, which breaks nothing: in 3D, `move_and_slide` no longer moves a box that
-  touches a segment into it; what it changed takes 0.96 to 1.02 times as long (#262)
