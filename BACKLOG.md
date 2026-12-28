@@ -271,6 +271,7 @@
 
 ## Done
 
+- Released 0.7.54 on crates.io, which breaks nothing: `auburn3d::dynamics`, rigid bodies (#270)
 - Rigid bodies, `auburn3d::dynamics`, from tarmac: a body, contacts with friction, and the way out of what it sank into
 - Released 0.7.53 on crates.io, which breaks nothing: with `bevy`, `ScaleTranslate2d` and
   `ScaleTranslate3d` are `Component`s too, and each crate's docs and README say under Features that its
@@ -294,8 +295,3 @@
 - The randomized suites check `cast`, `cast` at rest and `move_and_slide` from where a `cast` had the
   shapes touch, by the exact truth: against 0.7.49 they find the 2D `cast` with a wall's normal on a
   flat floor, on up to 1 in 5 of a ball's against a box, and in 3D the box that moved into a segment
-- The randomized suites check `move_and_slide` and `move_and_collide` by the exact truth, up to
-  obstacles 100 times larger than what moves: against 0.7.45 they find the capsule that went through a
-  `Poly3d`. In 2D they pass, and in 3D up to 10 times larger
-- 3D's randomized suite checks `collides` and `penetrates` under a mirrored bevy `Transform`, as
-  2D's does and both crates' casts did: they pass, at 20 times the cases too
