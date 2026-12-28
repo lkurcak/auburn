@@ -8,6 +8,22 @@ use crate::{DMat3, DQuat, DVec3};
 /// apart: without it, one a meter apart would come together at 240 m/s.
 const MENDS: f64 = 2.0;
 
+/// How much of what a joint is past a limit by each step takes back. All of it at once would leave
+/// the body with the speed it came back at.
+const EASES: f64 = 0.1;
+
+/// How far past a limit, in radians, a joint is brought back at no more than its own pace, whatever
+/// else moves it, so that it comes back slowly and doesn't fly on. A swing into a limit goes past it
+/// by far less.
+const FORCED: f64 = 0.01;
+
+/// The most that a limit may let a joint turn by, in radians, either way: well short of half a turn,
+/// where one way round is the other.
+const FURTHEST: f64 = 3.0;
+
+/// After how many rounds a [`Hold`] looks anew at where the step takes the bodies.
+const LOOKS: usize = 4;
+
 /// A joint between two bodies: a place on each that stays in one place, and the ways they may turn
 /// about it.
 ///
@@ -52,12 +68,12 @@ impl Joint {
     ///   way: a cone.
     /// - `twist`: how far the second may turn about it, either way.
     ///
-    /// Both are in radians, from 0 to less than π.
+    /// Both are in radians, from 0 to 3. By 0 and 0, the two bodies are held as one.
     pub fn ball_within(on_a: DVec3, on_b: DVec3, axis: DVec3, swing: f64, twist: f64) -> Self {
-        let limits = 0.0..std::f64::consts::PI;
+        let limits = 0.0..=FURTHEST;
         debug_assert!(
             limits.contains(&swing) && limits.contains(&twist),
-            "a ball joint's limits are from 0 to less than π: {swing}, {twist}"
+            "a ball joint's limits are from 0 to 3 radians: {swing}, {twist}"
         );
         let axis = unit(axis);
         Self {
@@ -77,12 +93,12 @@ impl Joint {
     }
 
     /// A hinge that turns no further than from `least` to `most`, in radians: the
-    /// [`angle`](Self::angle) of the second body, from more than -π to less than π.
+    /// [`angle`](Self::angle) of the second body, from -π to π, and by no more than 6 in all.
     pub fn hinge_within(on_a: DVec3, on_b: DVec3, axis: DVec3, least: f64, most: f64) -> Self {
         let pi = std::f64::consts::PI;
         debug_assert!(
-            -pi < least && least <= most && most < pi,
-            "a hinge turns from its least angle to its most, between -π and π: {least}, {most}"
+            -pi <= least && least <= most && most <= pi && most - least <= 2.0 * FURTHEST,
+            "a hinge turns from its least angle to its most, between -π and π, by 6 at most: {least}, {most}"
         );
         let axis = unit(axis);
         let range = Some([least, most]);
@@ -94,6 +110,7 @@ impl Joint {
 
     /// The same, at rest while the second body is turned by `rest` in the first one's frame.
     pub fn with_rest(self, rest: DQuat) -> Self {
+        debug_assert!(rest.is_normalized(), "a turn is of unit length: {rest}");
         Self { rest, ..self }
     }
 
@@ -143,6 +160,9 @@ impl Joint {
         let mut hold = Hold {
             joint: *self,
             dt,
+            start: [*a, *b],
+            rounds: 0,
+            pushed: DVec3::ZERO,
             arms,
             inverse,
             apart: places[1] - places[0],
@@ -155,19 +175,11 @@ impl Joint {
             Turns::Any => {}
             Turns::Within { axis, swing, twist } => {
                 let axes = self.axes(a, b, axis);
-                let across = axes[0].cross(axes[1]);
-                let length = across.length();
-                // In line, it leans no way yet, so any way across does.
-                let leaning = if length > 1e-9 {
-                    across / length
-                } else {
-                    axes[0].any_orthonormal_vector()
-                };
-                hold.row(Reads::Swing, leaning, Some(swing));
+                hold.row(Reads::Swing(DVec3::ZERO), DVec3::ZERO, Some(swing));
                 // What twists it turns it about the way between the two axes.
                 let about = (axes[0] + axes[1]) / (1.0 + axes[0].dot(axes[1])).max(1e-3);
-                hold.row(Reads::Twist(1.0), about, Some(twist));
-                hold.row(Reads::Twist(-1.0), -about, Some(twist));
+                hold.row(Reads::Twist(1.0, 0.0), about, Some(twist));
+                hold.row(Reads::Twist(-1.0, 0.0), -about, Some(twist));
             }
             Turns::About { axis, range } => {
                 let along = a.turn * axis;
@@ -176,13 +188,11 @@ impl Joint {
                     hold.row(Reads::Out(across), across, None);
                 }
                 if let Some([least, most]) = range {
-                    hold.row(Reads::Twist(1.0), along, Some(most));
-                    hold.row(Reads::Twist(-1.0), -along, Some(-least));
+                    let middle = 0.5 * (least + most);
+                    hold.row(Reads::Twist(1.0, middle), along, Some(most));
+                    hold.row(Reads::Twist(-1.0, middle), -along, Some(-least));
                 }
             }
-        }
-        for row in &mut hold.rows[..hold.count] {
-            row.now = self.reads(row.reads, a, b);
         }
         hold.look_ahead(a, b);
         hold
@@ -194,13 +204,39 @@ impl Joint {
     }
 
     fn reads(&self, reads: Reads, a: &Body, b: &Body) -> f64 {
-        match (reads, self.turns) {
-            (_, Turns::Any) => 0.0,
-            (Reads::Swing, _) => self.swing(a, b),
-            (Reads::Twist(way), _) => way * self.angle(a, b),
-            (Reads::Out(across), Turns::Within { axis, .. } | Turns::About { axis, .. }) => {
+        match reads {
+            Reads::Swing(way) => {
+                let (leaning, by) = self.leans(a, b);
+                by * way.dot(leaning)
+            }
+            // From the middle of what it may be, so that just past either limit it is just past.
+            Reads::Twist(way, middle) => way * (middle + wrap(self.angle(a, b) - middle)),
+            Reads::Out(across) => match self.turns {
+                Turns::Any => 0.0,
+                Turns::Within { axis, .. } | Turns::About { axis, .. } => {
+                    let axes = self.axes(a, b, axis);
+                    across.dot(axes[0].cross(axes[1]))
+                }
+            },
+        }
+    }
+
+    /// The way that the second body's axis leans from the first one's, as what it turned about to
+    /// get there, and how far.
+    fn leans(&self, a: &Body, b: &Body) -> (DVec3, f64) {
+        match self.turns {
+            Turns::Any => (DVec3::ZERO, 0.0),
+            Turns::Within { axis, .. } | Turns::About { axis, .. } => {
                 let axes = self.axes(a, b, axis);
-                across.dot(axes[0].cross(axes[1]))
+                let across = axes[0].cross(axes[1]);
+                let length = across.length();
+                // In line, it leans no way, and any across will do.
+                let way = if length > 1e-12 {
+                    across / length
+                } else {
+                    axes[0].any_orthonormal_vector()
+                };
+                (way, libm::atan2(length, axes[0].dot(axes[1])))
             }
         }
     }
@@ -210,11 +246,17 @@ impl Joint {
 ///
 /// [`solve`](Self::solve) gives the bodies the speeds by which they are together where the step
 /// ends, and not only where it starts, as they turn on the way. So nothing has to move them back
-/// together after, and what swings keeps its energy.
+/// together after, and what swings keeps its energy, nearly: an arm of two parts to 3% over a minute,
+/// at 240 steps a second. A long chain of thin links that whips round, by a third of a radian a step,
+/// can still gain more, by shorter steps less, and by few rounds it loses some.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hold {
     joint: Joint,
     dt: f64,
+    /// The bodies as the step starts.
+    start: [Body; 2],
+    rounds: usize,
+    pushed: DVec3,
     arms: [DVec3; 2],
     inverse: [DMat3; 2],
     /// From the first body's place to the second's, as the step starts.
@@ -235,26 +277,39 @@ struct Row {
     along: DVec3,
     /// The most that may be read. None where it is held to 0.
     most: Option<f64>,
-    /// What is read as the step starts.
-    now: f64,
     /// How fast it has to turn back to be where it may as the step ends.
     due: f64,
     give: f64,
+    /// Whether it only holds back, as a limit, and doesn't pull.
+    one_way: bool,
     twisted: f64,
 }
 
 /// What a [`Row`] holds, in radians.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Reads {
-    #[default]
-    Swing,
-    /// The angle about the axis, or that backwards.
-    Twist(f64),
+    /// How far the axis leans the way that turning about a direction leans it.
+    Swing(DVec3),
+    /// The angle about the axis, by 1, or that backwards, by -1, and the middle of what it may be.
+    Twist(f64, f64),
     /// How far a hinge's two halves are out of line, about a direction.
     Out(DVec3),
 }
 
+impl Default for Reads {
+    fn default() -> Self {
+        Self::Swing(DVec3::ZERO)
+    }
+}
+
 impl Hold {
+    /// The impulse that has held the second body at the joint so far in this step, in N s, and the
+    /// first one by as much the other way. Over the step's length, it is the force that the joint
+    /// bears, as to break it by.
+    pub fn pushed(&self) -> DVec3 {
+        self.pushed
+    }
+
     fn row(&mut self, reads: Reads, along: DVec3, most: Option<f64>) {
         self.rows[self.count] = Row {
             reads,
@@ -266,11 +321,10 @@ impl Hold {
         self.count += 1;
     }
 
-    /// Looks anew at where the step will take the bodies, as they move now. [`Joint::hold`] has,
-    /// from how they moved before any round. The rounds change how they turn, and so how their
-    /// paths bend: looked at again halfway through the rounds, a swinging arm of two parts keeps
-    /// its energy more than ten times as well.
-    pub fn look_ahead(&mut self, a: &Body, b: &Body) {
+    /// Looks at where the step will take the bodies, as they move now. The rounds change how they
+    /// turn, and so how their paths bend, so it is looked at again as they go: once alone, before
+    /// them, a chain that swings gains energy out of nothing.
+    fn look_ahead(&mut self, a: &Body, b: &Body) {
         let dt = self.dt;
         let ahead = [a, b].map(|body| {
             let mut ahead = *body;
@@ -282,26 +336,44 @@ impl Hold {
         let bends = end_b - end_a - self.apart - self.moving(a, b) * dt;
         self.due = (bends + self.apart.clamp_length_max(MENDS * dt)) / dt;
         for row in &mut self.rows[..self.count] {
-            let turns = row.along.dot(b.spin - a.spin) * dt;
+            if let Reads::Swing(_) = row.reads {
+                // The way it leans as the step ends, which is the one to stop: in line, it leans
+                // none yet, and through the middle, another.
+                let (way, _) = self.joint.leans(&ahead[0], &ahead[1]);
+                // What it was held back by so far, as far as that is about the new way too.
+                row.twisted = (row.twisted * row.along.dot(way)).min(0.0);
+                row.reads = Reads::Swing(way);
+                row.along = way;
+                row.give = way.dot((self.inverse[0] + self.inverse[1]) * way);
+            }
+            let now = self.joint.reads(row.reads, &self.start[0], &self.start[1]);
             let end = self.joint.reads(row.reads, &ahead[0], &ahead[1]);
-            let bends = wrap(end - row.now) - turns;
+            let bends = wrap(end - now) - row.along.dot(b.spin - a.spin) * dt;
             let past = match row.most {
-                Some(most) => (row.now - most).min(MENDS * dt),
-                None => row.now.clamp(-MENDS * dt, MENDS * dt),
+                Some(most) if now > most => ((now - most) * EASES).min(MENDS * dt),
+                Some(most) => now - most,
+                None => now.clamp(-MENDS * dt, MENDS * dt),
             };
+            row.one_way = row.most.is_some_and(|most| now < most + FORCED);
             row.due = (bends + past) / dt;
         }
     }
 
     /// One round: holds the bodies together, and to the ways they may turn. As each joint and
     /// [`Contact`](super::Contact) of a body changes what the others have to do, a game solves
-    /// them all, a few rounds.
+    /// them all, a few rounds: 8 do for a limb, and a long chain takes more.
     pub fn solve(&mut self, a: &mut Body, b: &mut Body) {
+        if a.mass == f64::INFINITY && b.mass == f64::INFINITY {
+            return;
+        }
+        if self.rounds > 0 && self.rounds.is_multiple_of(LOOKS) {
+            self.look_ahead(a, b);
+        }
+        self.rounds += 1;
         for row in &mut self.rows[..self.count] {
             let turning = row.along.dot(b.spin - a.spin) + row.due;
             let mut twisted = row.twisted - turning / row.give;
-            if row.most.is_some() {
-                // A limit only holds back.
+            if row.one_way {
                 twisted = twisted.min(0.0);
             }
             let more = row.along * (twisted - row.twisted);
@@ -310,6 +382,7 @@ impl Hold {
             b.spin += self.inverse[1] * more;
         }
         let push = self.give * -(self.moving(a, b) + self.due);
+        self.pushed += push;
         a.vel -= push / a.mass;
         a.spin -= self.inverse[0] * self.arms[0].cross(push);
         b.vel += push / b.mass;
@@ -388,7 +461,7 @@ fn unit(axis: DVec3) -> DVec3 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dynamics::turn_by;
+    use crate::dynamics::{Contact, turn_by, unsink};
 
     const DT: f64 = 1.0 / 240.0;
     const SECOND: usize = 240;
@@ -436,17 +509,13 @@ mod tests {
 
         /// A step, and its energy halfway through it, where its places and its speeds are of one
         /// time.
-        fn step(&mut self, gravity: f64) -> f64 {
+        fn step(&mut self, gravity: f64, rounds: usize) -> f64 {
             let [still, upper, fore] = &mut self.bodies;
             upper.vel.y -= gravity * DT;
             fore.vel.y -= gravity * DT;
             let mut shoulder = self.joints[0].hold(still, upper, DT);
             let mut elbow = self.joints[1].hold(upper, fore, DT);
-            for round in 0..16 {
-                if round == 8 {
-                    shoulder.look_ahead(still, upper);
-                    elbow.look_ahead(upper, fore);
-                }
+            for _ in 0..rounds {
                 shoulder.solve(still, upper);
                 elbow.solve(upper, fore);
             }
@@ -473,32 +542,36 @@ mod tests {
 
     #[test]
     fn an_arm_that_swings_for_a_minute_stays_together_and_keeps_its_energy() {
-        let mut arm = Arm::new(false);
-        let start = arm.step(GRAVITY);
-        // What it has to swing by, from there to hanging down.
-        let hanging = -GRAVITY * (2.0 * 0.15 + 1.5 * 0.44);
-        let (mut most, mut least) = (start, start);
-        for _ in 0..60 * SECOND {
-            let energy = arm.step(GRAVITY);
-            (most, least) = (most.max(energy), least.min(energy));
-            assert!(arm.gap() < 1e-4, "{} m apart", arm.gap());
-            let out = arm.joints[1].swing(&arm.bodies[1], &arm.bodies[2]);
-            assert!(out < 0.2_f64.to_radians(), "the elbow is {out} out of line");
+        // How far the joints come apart, and the elbow out of line in degrees: twice the rounds,
+        // far less.
+        for (rounds, apart, bent) in [(8, 5e-4, 0.5_f64), (16, 1e-4, 0.2)] {
+            let mut arm = Arm::new(false);
+            let start = arm.step(GRAVITY, rounds);
+            // What it has to swing by, from there to hanging down.
+            let hanging = -GRAVITY * (2.0 * 0.15 + 1.5 * 0.44);
+            let (mut most, mut least) = (start, start);
+            for _ in 0..60 * SECOND {
+                let energy = arm.step(GRAVITY, rounds);
+                (most, least) = (most.max(energy), least.min(energy));
+                assert!(arm.gap() < apart, "{} m apart", arm.gap());
+                let out = arm.joints[1].swing(&arm.bodies[1], &arm.bodies[2]);
+                assert!(out < bent.to_radians(), "the elbow is {out} out of line");
+            }
+            let swing = start - hanging;
+            assert!(most - start < 0.03 * swing, "{start} rose to {most}");
+            assert!(start - least < 0.03 * swing, "{start} fell to {least}");
         }
-        let swing = start - hanging;
-        assert!(most - start < 0.03 * swing, "{start} rose to {most}");
-        assert!(start - least < 0.03 * swing, "{start} fell to {least}");
     }
 
     #[test]
     fn limits_hold_and_give_no_energy() {
         let mut arm = Arm::new(true);
-        let mut before = arm.step(GRAVITY);
+        let mut before = arm.step(GRAVITY, 8);
         let start = before;
         let slack = 0.5_f64.to_radians();
         let mut reached = [false; 2];
         for _ in 0..60 * SECOND {
-            let energy = arm.step(GRAVITY);
+            let energy = arm.step(GRAVITY, 8);
             assert!(energy < start + 0.01, "{start} rose to {energy}");
             before = energy.min(before);
             assert!(arm.gap() < 1e-3, "{} m apart", arm.gap());
@@ -538,10 +611,6 @@ mod tests {
         for _ in 0..10 * SECOND {
             let [a, b] = &mut bodies;
             let mut hold = joint.hold(a, b, DT);
-            for _ in 0..8 {
-                hold.solve(a, b);
-            }
-            hold.look_ahead(a, b);
             for _ in 0..8 {
                 hold.solve(a, b);
             }
@@ -588,13 +657,222 @@ mod tests {
         assert!((ball.angle(&a, &b) + 0.3).abs() < 1e-12);
     }
 
+    /// Steps two bodies held by one joint, the first of them unmoved.
+    fn step(joint: &Joint, still: &mut Body, body: &mut Body, gravity: f64) -> DVec3 {
+        body.vel.y -= gravity * DT;
+        let mut hold = joint.hold(still, body, DT);
+        for _ in 0..8 {
+            hold.solve(still, body);
+        }
+        body.advance(DT);
+        hold.pushed()
+    }
+
+    #[test]
+    fn a_chain_that_swings_gains_little_however_many_rounds() {
+        // Three links, let go straight out to the side. By one look ahead, before the rounds, they
+        // gained up to 0.9 of what they have to swing by.
+        for rounds in [8, 16, 32] {
+            let turn = turn_by(DVec3::Z * 1.57);
+            let reach = 0.145;
+            let link = |i: u32| {
+                let mut body = Body::capsule(2.0, 0.1, 0.045);
+                body.turn = turn;
+                body.pos = turn * (DVec3::Y * -reach * f64::from(2 * i + 1));
+                body
+            };
+            let still = Body::unmoved(DVec3::ZERO, DQuat::IDENTITY);
+            let mut bodies = [still, link(0), link(1), link(2)];
+            let next = Joint::ball(DVec3::Y * -reach, DVec3::Y * reach);
+            let joints = [Joint::ball(DVec3::ZERO, DVec3::Y * reach), next, next];
+            let swing = 2.0 * GRAVITY * reach * (1.0 + 3.0 + 5.0);
+            for _ in 0..20 * SECOND {
+                for body in &mut bodies[1..] {
+                    body.vel.y -= GRAVITY * DT;
+                }
+                let mut holds =
+                    [0, 1, 2].map(|i| joints[i].hold(&bodies[i], &bodies[i + 1], DT));
+                for _ in 0..rounds {
+                    for (i, hold) in holds.iter_mut().enumerate() {
+                        let (a, b) = bodies.split_at_mut(i + 1);
+                        hold.solve(&mut a[i], &mut b[0]);
+                    }
+                }
+                let mut energy = 0.0;
+                for body in &mut bodies[1..] {
+                    let height = body.pos.y + 0.5 * DT * body.vel.y;
+                    energy += body.energy() + body.mass * GRAVITY * height;
+                    body.advance(DT);
+                }
+                assert!(energy < 0.1 * swing, "{rounds} rounds: rose to {energy}");
+            }
+        }
+    }
+
+    #[test]
+    fn two_bodies_with_no_way_to_turn_are_held_as_one() {
+        // A rod held out to the side by its end, as a flagpole.
+        let mut still = Body::unmoved(DVec3::ZERO, DQuat::IDENTITY);
+        let mut rod = Body::capsule(2.0, 0.4, 0.1);
+        rod.pos = DVec3::X * 0.5;
+        rod.turn = turn_by(DVec3::Z * std::f64::consts::FRAC_PI_2);
+        let joint = Joint::ball_within(DVec3::ZERO, DVec3::Y * 0.5, DVec3::X, 0.0, 0.0)
+            .with_rest(rod.turn);
+        rod.spin = DVec3::new(3.0, 2.0, 1.0);
+        rod.vel = rod.spin.cross(rod.pos);
+        for _ in 0..10 * SECOND {
+            step(&joint, &mut still, &mut rod, GRAVITY);
+            let turned = joint.turned(&still, &rod);
+            assert!(turned.w.abs() > 0.02_f64.cos(), "it turned to {turned}");
+        }
+        assert!(rod.spin.length() < 0.05, "it spins at {}", rod.spin);
+    }
+
+    #[test]
+    fn a_small_cone_holds_and_gives_no_energy() {
+        for swing in [0.0, 0.001, 0.05] {
+            let mut still = Body::unmoved(DVec3::ZERO, DQuat::IDENTITY);
+            let mut rod = Body::capsule(2.0, 0.4, 0.1);
+            rod.pos = DVec3::Y * -0.5;
+            rod.spin = DVec3::new(2.0, 5.0, 1.0);
+            rod.vel = rod.spin.cross(rod.pos);
+            let joint = Joint::ball_within(DVec3::ZERO, DVec3::Y * 0.5, DVec3::NEG_Y, swing, 3.0);
+            let start = rod.energy();
+            for _ in 0..10 * SECOND {
+                step(&joint, &mut still, &mut rod, 0.0);
+                assert!(rod.energy() < start * 1.001, "{swing}: {}", rod.energy());
+                let leans = joint.swing(&still, &rod);
+                assert!(leans < swing + 0.02, "{swing}: it leans by {leans}");
+            }
+        }
+    }
+
+    /// A door 0.8 m wide on a hinge along y.
+    fn door(angle: f64) -> [Body; 2] {
+        let mut door = Body::block(20.0, DVec3::new(0.4, 1.0, 0.02));
+        door.turn = turn_by(DVec3::Y * angle);
+        door.pos = door.turn * (DVec3::X * 0.4);
+        [Body::unmoved(DVec3::ZERO, DQuat::IDENTITY), door]
+    }
+
+    #[test]
+    fn a_door_that_opens_nearly_all_the_way_round_stops_there() {
+        let pi = std::f64::consts::PI;
+        for (least, most) in [(0.0, pi), (0.0, 3.1), (-pi, 0.0), (-3.0, 3.0)] {
+            for spin in [8.0, -8.0] {
+                let joint =
+                    Joint::hinge_within(DVec3::ZERO, DVec3::X * -0.4, DVec3::Y, least, most);
+                let middle = 0.5 * (least + most);
+                let [mut still, mut door] = door(middle);
+                door.spin = DVec3::Y * spin;
+                door.vel = door.spin.cross(door.pos);
+                for _ in 0..5 * SECOND {
+                    step(&joint, &mut still, &mut door, 0.0);
+                    let past = wrap(joint.angle(&still, &door) - middle).abs() - (most - middle);
+                    assert!(past < 0.02, "{least} to {most}: {past} past");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_joint_set_down_past_a_limit_comes_back_and_stays() {
+        let joint = Joint::hinge_within(DVec3::ZERO, DVec3::X * -0.4, DVec3::Y, 0.0, 1.0);
+        let [mut still, mut door] = door(1.8);
+        let mut least = f64::INFINITY;
+        for _ in 0..5 * SECOND {
+            step(&joint, &mut still, &mut door, 0.0);
+            assert!(door.spin.length() < MENDS + 1e-9);
+            least = least.min(joint.angle(&still, &door));
+        }
+        let end = joint.angle(&still, &door);
+        assert!(end < 1.0 + FORCED, "still at {end}");
+        // It is let go at the limit's own slowest pace, and not at the one it came back at.
+        assert!(door.spin.length() < 0.3, "it flies on at {}", door.spin.y);
+        assert!(least > -0.02);
+    }
+
+    #[test]
+    fn a_joint_tells_what_it_bears() {
+        let mut still = Body::unmoved(DVec3::ZERO, DQuat::IDENTITY);
+        let mut ball = Body::ball(3.0, 0.1);
+        ball.pos = DVec3::Y * -0.5;
+        let joint = Joint::ball(DVec3::ZERO, DVec3::Y * 0.5);
+        let mut pushed = DVec3::ZERO;
+        for _ in 0..SECOND {
+            pushed = step(&joint, &mut still, &mut ball, GRAVITY);
+        }
+        let bears = pushed / DT;
+        assert!((bears - DVec3::Y * 3.0 * GRAVITY).length() < 1e-6, "{bears}");
+    }
+
+    #[test]
+    fn what_is_unmoved_stays_so() {
+        let mut a = Body::unmoved(DVec3::ZERO, DQuat::IDENTITY);
+        let mut b = Body::unmoved(DVec3::X, DQuat::IDENTITY);
+        let before = [a, b];
+        Joint::hinge_within(DVec3::ZERO, DVec3::ZERO, DVec3::Y, -1.0, 1.0)
+            .hold(&a, &b, DT)
+            .solve(&mut a, &mut b);
+        assert_eq!([a, b], before);
+        let mut contact = Contact::new(DVec3::ZERO, DVec3::Y, 0.1, 0.5);
+        contact.solve(&mut a);
+        unsink(&mut a, &[contact]);
+        assert_eq!(a, before[0]);
+    }
+
+    #[test]
+    fn a_limb_dropped_on_a_floor_comes_to_rest_in_one_piece() {
+        let mut arm = Arm::new(true);
+        for body in &mut arm.bodies {
+            body.pos.y += 1.0;
+        }
+        let elbow = arm.joints[1];
+        let [_, upper, fore] = &mut arm.bodies;
+        let radii = [0.045, 0.04];
+        for _ in 0..5 * SECOND {
+            let mut contacts = [Vec::new(), Vec::new()];
+            for (i, body) in [&mut *upper, &mut *fore].into_iter().enumerate() {
+                body.vel.y -= GRAVITY * DT;
+                for end in [-0.1, 0.1] {
+                    let end = body.point(DVec3::Y * end);
+                    let depth = radii[i] - end.y;
+                    if depth > 0.0 {
+                        let at = DVec3::new(end.x, 0.0, end.z);
+                        contacts[i].push(Contact::new(at, DVec3::Y, depth, 0.8));
+                    }
+                }
+            }
+            let mut hold = elbow.hold(upper, fore, DT);
+            for _ in 0..8 {
+                hold.solve(upper, fore);
+                for contact in &mut contacts[0] {
+                    contact.solve(upper);
+                }
+                for contact in &mut contacts[1] {
+                    contact.solve(fore);
+                }
+            }
+            unsink(upper, &contacts[0]);
+            unsink(fore, &contacts[1]);
+            upper.advance(DT);
+            fore.advance(DT);
+            let [a, b] = elbow.places(upper, fore);
+            assert!((b - a).length() < 0.02, "{} m apart", (b - a).length());
+        }
+        for body in [upper, fore] {
+            assert!(body.vel.length() < 0.05, "it moves at {}", body.vel);
+            assert!(body.pos.y > 0.0 && body.pos.y < 0.3);
+        }
+    }
+
     /// As `a_run_is_the_same_on_every_machine` of the module, for joints.
     #[test]
     fn a_swing_is_the_same_on_every_machine() {
         let mut arm = Arm::new(true);
         let mut bits: u64 = 0;
         for _ in 0..10 * SECOND {
-            arm.step(GRAVITY);
+            arm.step(GRAVITY, 8);
             for body in &arm.bodies[1..] {
                 for x in [body.pos, body.vel, body.spin]
                     .iter()
@@ -604,6 +882,6 @@ mod tests {
                 }
             }
         }
-        assert_eq!(bits, 0x985b_a058_2d0f_e3b4, "{bits:#x}");
+        assert_eq!(bits, 0x75a6_eed2_6373_09b1, "{bits:#x}");
     }
 }

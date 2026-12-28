@@ -100,6 +100,9 @@ impl Contact {
     /// Stops the body going further in here. It only pushes, and a round may take back
     /// some of what an earlier one pushed.
     pub fn press(&mut self, body: &mut Body) {
+        if body.mass == f64::INFINITY {
+            return;
+        }
         let closing = self.normal.dot(body.vel_at(self.at)) + self.room;
         let push = (self.pressed - closing / body.give(self.normal, self.at)).max(0.0);
         body.push(self.normal * (push - self.pressed), self.at);
@@ -109,7 +112,7 @@ impl Contact {
     /// Holds the body back from sliding along the surface here, by no more than its grip on
     /// what presses them together, and then against the way it slides.
     pub fn rub(&mut self, body: &mut Body) {
-        if self.grip <= 0.0 {
+        if self.grip <= 0.0 || body.mass == f64::INFINITY {
             return;
         }
         let arm = self.at - body.pos;
@@ -213,6 +216,9 @@ pub fn friction(give: [[f64; 2]; 2], soft: f64, sliding: [f64; 2], most: f64) ->
 /// velocity: so sinking in gives it no speed. The contacts' depths are of where the body was when
 /// they were found, so this goes before [`Body::advance`], which moves it on from there.
 pub fn unsink(body: &mut Body, contacts: &[Contact]) {
+    if body.mass == f64::INFINITY {
+        return;
+    }
     let (mut moved, mut turned) = (DVec3::ZERO, DVec3::ZERO);
     for _ in 0..4 {
         for contact in contacts {

@@ -395,9 +395,13 @@ How they stay fast (#131, #136):
 ### Rigid bodies
 
 - A joint is solved for where the step ends, not where it starts, and nothing moves the bodies back
-  after. The bend of their paths is worked out from how they turn, so it is looked at again halfway
-  through the rounds (`Hold::look_ahead`): by the first look alone, an arm swinging at 240 steps a
-  second gained 2.6 J in a minute, and with a second one, 0.13.
+  after. How their paths bend follows from how they turn, which the rounds change, so `Hold` looks at
+  it again every 4 rounds: by one look before them, a chain of three links gained 0.9 of what it had
+  to swing by in 20 s, and one of six, 6 times as much.
+- A joint past its limit comes back at its own pace, held both ways: held back alone, it kept the
+  speed it came back at, and flew on.
+- `DMat3::inverse` rounds otherwise in glam 0.32 than in bevy's 0.33, so `dynamics` has its own, as
+  its runs are the same to the bit with both.
 
 ### The randomized suites and the build
 
