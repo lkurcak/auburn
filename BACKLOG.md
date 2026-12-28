@@ -6,14 +6,15 @@
 
 ### Rigid bodies (`auburn3d::dynamics`)
 
-- Contacts between two bodies that both move: a `Contact` is with what stands still. Ragdolls and
-  stacks need them.
-- Motors for joints, which turn to an angle by no more than a torque, and rub: for humanoids that hold
-  a pose.
+- Motors for joints, which turn to an angle by no more than a torque: for humanoids that hold a pose.
 - A limit to a ball joint that differs by the way it leans, as a hip's: `ball_within`'s is a cone.
-- For tarmac: a cylinder, for a wheel; where two shapes that overlap touch, all of it and not one
-  point; and queries free of the platform's math (`cos`, `powi`, `hypot`), for a run that is the same
-  on every machine. Its `BACKLOG.md` says what each is for there.
+- Where two shapes that overlap touch, all of it and not one point, for tarmac and for the humanoid,
+  whose ragdoll finds it for capsules and blocks itself: by the one point, limbs that lay on each other
+  never came to rest.
+- For tarmac: a cylinder, for a wheel; and queries free of the platform's math (`cos`, `powi`,
+  `hypot`), for a run that is the same on every machine. Its `BACKLOG.md` says what each is for there.
+- `Contact::press` and `rub` for a contact between two bodies, once a game has a friction of its own
+  there, as a car's on a trailer: `solve_between` does both at once.
 
 ### Base layer and upkeep
 
@@ -272,8 +273,10 @@
 
 ## Done
 
-- Released 0.7.55 on crates.io, which breaks nothing: joints between rigid bodies in
-  `auburn3d::dynamics` (#272, #274)
+- Released 0.7.55 on crates.io, which breaks nothing: joints between rigid bodies, and contacts between
+  two that both move, in `auburn3d::dynamics` (#272, #274, #275)
+- Contacts between two bodies that both move, contacts that ease a jointed body out, and joints with drag,
+  for the humanoid's ragdoll
 - A thin limb spun hard against its joint's limits stays in one piece, where the arm of a ragdoll could
   fly apart
 - Joints in `auburn3d::dynamics`, for humanoids: a ball joint and a hinge, with limits, the inertia of a
