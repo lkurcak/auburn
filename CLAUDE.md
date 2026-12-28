@@ -405,7 +405,12 @@ How they stay fast (#131, #136):
   speed it came back at, and flew on.
 - A contact with what stands still takes the same steps as before it could be with a body, by an
   `Option`, so that tarmac's runs stay the same to the bit.
-- A joint's drag is solved for the speed the step ends with, so no drag is too much.
+- A joint's drag and motor are solved for the speed the step ends with, so neither can be too stiff.
+- What bears a load starts from what the last step pushed (`Hold::start`, `Contact::start`), whole: by
+  0.8 to 0.95 of it, a figure's feet crept. Shorter steps with fewer rounds didn't help. Not what a
+  limit pushed: started from that, 1 fall of a ragdoll in 16 never came to rest. So a limb that leans on
+  a limit still creeps, by 0.7 mm/s for a figure's feet with its knees straight.
+- Each round goes from the ground up, contacts first: the other way, started so, a figure shook and fell.
 - `DMat3::inverse` rounds otherwise in glam 0.32 than in bevy's 0.33, so `dynamics` has its own, as
   its runs are the same to the bit with both.
 

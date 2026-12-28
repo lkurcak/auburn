@@ -95,6 +95,42 @@
 //! assert!((rod_at - hook_at).length() < 1e-3);
 //! ```
 //!
+//! # Motors
+//!
+//! A [`Motor`] turns a joint to where it is told, by no more torque than it has, as a muscle or a servo:
+//! [`Hold::towards`]. What it stands by, as a figure on its legs, starts each step from what the last one
+//! pushed, by [`Hold::start`] and [`Contact::start`], or it creeps.
+//!
+//! ```
+//! use auburn3d::dynamics::{Body, Joint, Kept, Motor, turn_by};
+//! use auburn3d::{DQuat, DVec3};
+//!
+//! // A forearm of 1.5 kg hangs by the elbow, and a muscle bends it to a right angle and holds it there.
+//! let mut upper = Body::unmoved(DVec3::ZERO, DQuat::IDENTITY);
+//! let mut fore = Body::capsule(1.5, 0.12, 0.04);
+//! fore.pos = DVec3::Y * -0.16;
+//! let elbow = Joint::hinge_within(DVec3::ZERO, DVec3::Y * 0.16, DVec3::X, 0.0, 2.6);
+//! let muscle = Motor { stiffness: 80.0, damping: 6.0, most: 60.0 };
+//! let bent = turn_by(DVec3::X * 1.57);
+//!
+//! let dt = 1.0 / 240.0;
+//! let mut kept = Kept::default();
+//! for _ in 0..480 {
+//!     fore.vel.y -= 9.81 * dt;
+//!     let mut hold = elbow.hold(&upper, &fore, dt).towards(bent, muscle);
+//!     hold.start(&kept, &mut upper, &mut fore);
+//!     for _ in 0..8 {
+//!         hold.solve(&mut upper, &mut fore);
+//!     }
+//!     kept = hold.kept();
+//!     fore.advance(dt);
+//! }
+//!
+//! // It holds the forearm's weight, and gives by that over its stiffness, as a spring does.
+//! let sags = 1.5 * 9.81 * 0.16 / 80.0;
+//! assert!((elbow.angle(&upper, &fore) - (1.57 - sags)).abs() < 1e-3);
+//! ```
+//!
 //! # The same on every machine
 //!
 //! A sine or a power from the platform's math library differs between machines, so nothing in this
@@ -108,7 +144,7 @@ mod joint;
 
 pub use body::Body;
 pub use contact::{Contact, friction, unsink};
-pub use joint::{Hold, Joint};
+pub use joint::{Hold, Joint, Kept, Motor};
 
 use crate::{DQuat, DVec3};
 
