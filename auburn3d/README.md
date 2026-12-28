@@ -129,7 +129,8 @@ assert!(on_floor);
 ## Features
 
 - `bevy`: bevy's math types in place of glam's, and bevy's `Transform` as a transformation: its
-  scale can stretch and mirror a shape.
+  scale can stretch and mirror a shape. auburn3d's own shapes and transformations are bevy
+  `Component`s.
 
 The default features take glam's vectors. A game on bevy turns them off, so as not to build
 glam for nothing. With neither, auburn3d has no vectors, and doesn't build.
