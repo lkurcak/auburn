@@ -265,6 +265,9 @@
 
 ## Done
 
+- Released 0.7.52 on crates.io, which breaks nothing: a `Poly3d`, or a game's own hull, that only touches
+  a point is no longer moved away, nor a 2D point through a `Poly2d` whose side it touches; a 2D `cast`
+  that starts overlapping takes up to 1.04 times as long (#266)
 - A `Poly3d` or a game's own hull that only touches a point stays by `move_and_slide`, which moved it up
   to 3.6 away, and the normal of a point's `cast` from there is right, where it was over 90° off. In 2D,
   a point on a `Poly2d`'s side went through it on 1 in 3,700, and a segment that touched a point or
@@ -290,7 +293,3 @@
   on from where a `cast` left it, no longer hits a wall that isn't there, and `move_and_slide` in 2D
   stays out of a block 1000 times the character's size; what it changed takes 0.94 to 1.02 times as
   long (#258)
-- A 2D ball or upright capsule that a `cast` left touching a flat floor hit a wall that isn't there as
-  it was cast on from there, on 1 in 18 of a ball's: a game that moves by its own casts stopped. By the
-  same normal, `move_and_slide` went into a block 1000 times the character's size, on up to 8% of runs
-  of ten moves
