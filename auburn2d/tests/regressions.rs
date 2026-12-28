@@ -1463,3 +1463,80 @@ fn ball_casts_at_any_speed() {
     assert_eq!(Point.at(&head_on).toi(&ball.at(&z), at_rest), None);
     assert_eq!(ball.at(&head_on).cast(&ball.at(&z), at_rest), None);
 }
+
+/// A polygon with only a support function, as a game's own is.
+struct Hull(Poly2d);
+
+impl Shape for Hull {
+    fn support(&self, dir: Vec2) -> Vec2 {
+        self.0.support(dir)
+    }
+}
+
+/// The way out of shapes that only touch went along a ray through their middles, where GJK and EPA
+/// found none, each the mean of its support points along x and y: on this triangle, all of them the two
+/// ends of the side that the point is on, so that the ray ran along it. A move by nothing went up to
+/// 2.8 out, and the normal of a cast was up to 90° off. Where the point is a rounding outside, it was
+/// that rounding's way.
+#[test]
+fn a_triangle_that_touches_a_point_stays_and_the_point_hits_its_side() {
+    // The first two corners are the furthest along both axes, and the side between them is on the
+    // line x + y = 0.
+    let ends = [Vec2::new(2.0, -2.0), Vec2::new(-2.0, 2.0)];
+    let triangle = Poly2d::new(vec![ends[0], Vec2::ONE, ends[1]]);
+    let (hull, origin) = (Hull(triangle.clone()), Vec2::ZERO);
+    let (vel, normal) = (Vec2::new(0.5, 1.0), -Vec2::ONE.normalize());
+    for i in 1..2000 {
+        let on = ends[0].lerp(ends[1], i as f32 / 2000.0);
+        let moves = [
+            triangle
+                .at(&origin)
+                .move_and_slide([Point.at(&on)], Vec2::ZERO, 0.0),
+            Point
+                .at(&on)
+                .move_and_slide([triangle.at(&origin)], Vec2::ZERO, 0.0),
+        ];
+        for slide in moves {
+            // Out by the skin: 1/256 of the triangle's half size, 2, and 1/16 of that more.
+            assert!(slide.moved.length() < 1.07 * 2.0 / 256.0, "{on}: {slide:?}");
+        }
+        let own = Point
+            .at(&on)
+            .cast(&hull.at(&origin), vel)
+            .expect("they touch");
+        assert!((own.normal - normal).length() < 1e-3, "{on}: {own:?}");
+        assert!((own.point - on).length() < 1e-4, "{on}: {own:?}");
+        let known = Point
+            .at(&on)
+            .cast(&triangle.at(&origin), vel)
+            .expect("they touch");
+        assert!((known.normal - normal).length() < 1e-3, "{on}: {known:?}");
+    }
+}
+
+/// A point that a cast left on this triangle's side went through it as it moved on, 0.48 deep, from 72
+/// of these 20,000 places.
+#[test]
+fn a_point_on_a_triangles_side_does_not_go_through_it() {
+    let ends = [
+        Vec2::new(-1.999_344, -2.244_402_6),
+        Vec2::new(0.932_995_56, 2.842_692_9),
+    ];
+    let triangle = Poly2d::new(vec![ends[0], ends[1], Vec2::new(-1.768_667_3, 2.276_913)]);
+    let at = Vec2::new(1.662_729_3, 0.953_513_6);
+    let out = Vec2::new(0.866_371_45, -0.499_4);
+    let vel = Vec2::new(-1.180_494_4, 2.757_976_3);
+    for i in 1..20_000 {
+        let from = at + ends[0].lerp(ends[1], i as f32 / 20_000.0) + 5.0 * out;
+        let on = from
+            - out
+                * Point
+                    .at(&from)
+                    .toi(&triangle.at(&at), -out)
+                    .expect("it hits");
+        let slide = Point.at(&on).move_and_slide([triangle.at(&at)], vel, 0.2);
+        // Along the side, whose end is further than it goes, or past it.
+        let deep = (at + ends[0] - on - slide.moved).dot(out);
+        assert!(deep < 1e-5, "{on}: {deep} deep, {slide:?}");
+    }
+}

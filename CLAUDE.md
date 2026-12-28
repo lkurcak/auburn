@@ -89,12 +89,15 @@ default branch, so it has to be true there.
   other's, so that both runs timed `main`. To time a move, replay its inputs: in a test that does
   more, LLVM inlined the rest into the move (#136).
 - A time moves with where the code lands, as unrelated code changes: one of a few nanoseconds by up
-  to one, the formula's too, and a longer loop's by up to 7% (#206, #207). So before reading a
+  to one, the formula's too, and a longer loop's by up to 28%, its code the same. So before reading a
   change that small, diff the loop's assembly with the baseline's: if a short loop's is the same, so
   is its time once every function is aligned, by `-C llvm-args=-align-all-functions=6` (#165). That
   doesn't settle a longer one: time a build beside it whose code for the loop is the same, and
   compare the functions in the binaries that were timed, by `objdump -d` from each symbol to the
   next, with the addresses left out.
+- How rustc splits the crate among codegen units changes a longer loop's code too, by up to 11% in 2D
+  for a change it never runs. With both sides built under `CARGO_PROFILE_BENCH_CODEGEN_UNITS=1`, what
+  is left is the change's own cost.
 - The pairs start within 3 of each other along each axis, so what a change costs pairs that are far
   apart, and miss, doesn't show: time those too, with the 3.0 in `pairs2d.rs` and `pairs3d.rs` at 12
   and 40 in a scratch copy, for `main` and the branch alike (#227), and again with `vel` aimed from
@@ -277,6 +280,9 @@ Ties, and where the facing features miss (#146, #148, #159, #161, #163, #165):
   is the distance times the shapes' size.
 - Where two cores touch but for a rounding, the way from one's nearest point to the other's is that
   rounding, and points anywhere: take the normal from the separating axis test, or a move goes in.
+  Without that test, it is EPA's from a start as thick as the set, by `epa::touching`: a line through
+  the shapes' middles can run along the face they touch at. Cores further apart than their radii don't
+  touch, whatever that way is.
 - The three sweeps, a polyhedron's, a box's and two segments', share their method, not their code,
   as what they could share is small (eleventh review).
 - Rounding can take an axis only nearly that of the touch, and the facing features then miss each

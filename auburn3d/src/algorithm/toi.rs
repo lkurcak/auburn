@@ -206,11 +206,11 @@ where
 }
 
 /// Where shape `a`, moving along the unit vector `dir`, stops overlapping shape `b`, which it
-/// overlaps now, in units of distance along `dir`: the exit alone, as the normal of shapes that
-/// only touch takes it. `None` only if the line misses the set, by rounding.
+/// overlaps now, in units of distance along `dir`: the exit alone, as each try of a way out in
+/// [`out_along`] takes it. `None` only if the line misses the set, by rounding.
 ///
 /// `support_a` and `support_b` are as for [`rounded_shape_cast`].
-pub(crate) fn exit_along<C, F1, F2>(
+fn exit_along<C, F1, F2>(
     support_a: F1,
     support_b: F2,
     radii: Radii,

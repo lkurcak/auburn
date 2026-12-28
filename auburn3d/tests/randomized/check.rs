@@ -1109,7 +1109,8 @@ pub fn moves(pair: &Pair<dyn Moves>, cfg: &Config, n: usize) -> Outcome {
 ///
 /// - `cast` has a hit if the path goes into `b`, and they touch as it says;
 /// - `cast` at rest has one if they overlap, by the same;
-/// - `move_and_slide` doesn't end inside.
+/// - `move_and_slide` doesn't end inside, and by no time, moves out no further than the skin and how deep
+///   they are.
 ///
 /// Where the path hardly goes in, or they hardly overlap, a miss is right too, and so is a hit that
 /// `vel` leaves.
@@ -1167,6 +1168,12 @@ pub fn touching(pair: &Pair<dyn Moves>, cfg: &Config, n: usize) -> Outcome {
                 let inside = truth.depth(wide(slide.moved));
                 let most = if size > 0.0 { 1e-7 * size } else { slack };
                 (inside > most).then(|| format!("in {time}, {slide:?} ends {inside:.3e} inside"))
+            })
+            .or_else(|| {
+                let out = s.move_and_slide(Vec3::ZERO, 0.0).moved;
+                let most = truth.depth(DVec3::ZERO).max(0.0) + 17.0 / 16.0 * size / 256.0 + slack;
+                let far = wide(out).length();
+                (far > most).then(|| format!("moves out by {far:.3e} of {most:.3e}, by {out}"))
             });
         if let Some(error) = error {
             let depth = truth.depth(DVec3::ZERO);

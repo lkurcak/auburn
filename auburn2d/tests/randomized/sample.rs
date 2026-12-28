@@ -516,6 +516,27 @@ impl Sample for Pill {
     }
 }
 
+/// A polygon of a game's own, by its support function alone, as [`Round`] is a ball: where it only
+/// touches a shape, no formula and no face of its own says the way out.
+#[derive(Debug)]
+pub struct Hull(Poly2d);
+
+impl Shape for Hull {
+    fn support(&self, dir: Vec2) -> Vec2 {
+        self.0.support(dir)
+    }
+}
+
+impl Sample for Hull {
+    const NAME: &'static str = "Hull";
+    fn sample(rng: &mut Rng, cfg: &Config) -> Self {
+        Self(Poly2d::sample(rng, cfg))
+    }
+    fn geometry(&self, place: &impl Place) -> Geometry {
+        self.0.geometry(place)
+    }
+}
+
 impl Sample for Shape2d {
     const NAME: &'static str = "Shape2d";
     fn sample(rng: &mut Rng, cfg: &Config) -> Self {

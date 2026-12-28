@@ -29,7 +29,9 @@
 //! [`beside_edges_hit`].
 
 use super::capsules::{self, RoundedPair};
-use super::cast::{Form, Found, Touch, cores_hit, radii, touch, touch_by_faces, way_out};
+use super::cast::{
+    Form, Found, Touch, cores_hit, radii, reach_past, touch, touch_by_faces, way_out,
+};
 use super::generic::{length_and_direction, penetration};
 use super::polyhedra::{self, can_be_polyhedron};
 use super::rounded_segments::{self, Segments};
@@ -880,11 +882,18 @@ where
     let core_a = move |dir| core(dir) + shift;
     let core_b = y.core(b, Vec3::ZERO);
     let radii = grown_radii(a, x, b, &y, skin);
-    // Cores apart overlap within their roundings, straight away from their nearest points.
-    if let Some((near, _)) = nearest_to_origin(core_a, core_b) {
-        let (distance, normal) = length_and_direction(-near)?;
+    // Cores apart overlap within their roundings, straight away from their nearest points, unless
+    // they are only a rounding apart.
+    if let Some((near, _)) = nearest_to_origin(core_a, core_b)
+        && let Some((distance, normal)) = length_and_direction(-near)
+    {
         let depth = radii.a + radii.b - distance;
-        return (depth >= 0.0).then_some((normal, depth));
+        if depth < 0.0 {
+            return None;
+        }
+        if reach_past(core_a, core_b, normal) <= 0.0 {
+            return Some((normal, depth));
+        }
     }
     let normal = way_out::<(S1, S2, T1, T2), _, _>(core_a, core_b, radii)?;
     Some((normal, exit_distance_along(core_a, core_b, radii, normal)?))

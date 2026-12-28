@@ -535,6 +535,27 @@ impl Sample for Pill {
     }
 }
 
+/// A polyhedron of a game's own, by its support function alone, as [`Round`] is a ball: where it only
+/// touches a shape, no formula and no face of its own says the way out.
+#[derive(Debug)]
+pub struct Hull(Poly3d);
+
+impl Shape for Hull {
+    fn support(&self, dir: Vec3) -> Vec3 {
+        self.0.support(dir)
+    }
+}
+
+impl Sample for Hull {
+    const NAME: &'static str = "Hull";
+    fn sample(rng: &mut Rng, cfg: &Config) -> Self {
+        Self(Poly3d::sample(rng, cfg))
+    }
+    fn geometry(&self, place: &impl Place) -> Geometry {
+        self.0.geometry(place)
+    }
+}
+
 /// How many polyhedra each kind of scene draws from, times `AUBURN_RANDOMIZED_SCALE`.
 const POLYHEDRA: usize = 256;
 
