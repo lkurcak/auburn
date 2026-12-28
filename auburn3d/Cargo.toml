@@ -21,6 +21,8 @@ bevy = ["dep:bevy"]
 [dependencies]
 glam = { workspace = true, optional = true }
 bevy = { workspace = true, optional = true }
+# The rigid bodies' sines, the same on every machine.
+libm = "0.2"
 
 [dev-dependencies]
 # The tests' ground truth takes its f64 vectors from here, with bevy's vectors too: `bevy_math`

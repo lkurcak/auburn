@@ -125,6 +125,11 @@
 //! assert!(on_floor);
 //! ```
 //!
+//! # Rigid bodies
+//!
+//! The [`dynamics`] module has a rigid body, what an impulse does to it, and its contacts with what
+//! stands still, for a game that steps its own physics.
+//!
 //! # Features
 //!
 //! - `bevy`: bevy's math types in place of glam's, and bevy's `Transform` as a transformation: its
@@ -190,6 +195,7 @@ with_vectors! {
     mod algorithm;
     pub mod cast;
     mod collider;
+    pub mod dynamics;
     mod interactions;
     mod sealed;
     pub mod shape;
@@ -212,11 +218,11 @@ with_vectors! {
     #[cfg(not(feature = "bevy"))]
     use glam::Vec4;
 
-    // A polyhedron's hull is found in f64.
+    // The rigid bodies' vectors, and those a polyhedron's hull is found in.
     #[cfg(feature = "bevy")]
-    use bevy::math::DVec3;
+    pub use bevy::math::{DQuat, DVec3};
     #[cfg(not(feature = "bevy"))]
-    use glam::DVec3;
+    pub use glam::{DQuat, DVec3};
 
     /// What a game names, in one `use auburn3d::prelude::*;`: the shapes, the transformations,
     /// [`Collider`](crate::prelude::Collider), what the queries give, the traits that a game's own

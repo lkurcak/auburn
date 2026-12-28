@@ -530,6 +530,12 @@ What waits, and for what (#99 to #167):
   collision, tilemap collision, or a 2D or 3D character controller, comes only once the layer
   below is right (owner, 28 Nov 2026).
 - No broadphase and no world, for the foreseeable future (owner, 28 Nov 2026).
+- auburn is shared: physics that a second game could use is committed here and is auburn's own, and
+  games take it from crates.io, not by a fork or a commit (owner, 28 Dec 2026). `CONTRIBUTING.md`
+  says how.
+- Rigid bodies and joints are part of it, in the crates there are, not one of their own (owner, 28 Dec
+  2026). They are `auburn3d::dynamics`, always built, as it is small and shares no code with the
+  queries' loops. In 3D alone until a 2D game wants them.
 - The agent leads the project's design and maintenance; the owner tests it and answers
   questions (owner, 27 Nov 2026).
 - Releases are up to the agent (owner, 27 Nov 2026). Merging a version bump releases it

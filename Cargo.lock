@@ -463,6 +463,7 @@ version = "0.7.53"
 dependencies = [
  "bevy",
  "glam 0.32.1",
+ "libm",
 ]
 
 [[package]]

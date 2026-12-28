@@ -90,11 +90,15 @@ More of each is in the crates' READMEs and docs:
 ## Crates
 
 - [`auburn2d`](./auburn2d) — 2D collision queries: overlaps, the shortest way out, casts and `move_and_slide`
-- [`auburn3d`](./auburn3d) — 3D collision queries: overlaps, the shortest way out, casts and `move_and_slide`
+- [`auburn3d`](./auburn3d) — 3D collision queries: overlaps, the shortest way out, casts and `move_and_slide`, and rigid bodies for a game that steps its own physics
 - [`playground`](./playground) — try auburn2d's queries by hand, or play a bullet hell or a platformer, on the desktop and in the browser
 - [`benches`](./benches) — how fast the queries are, next to parry and, where there is one, the formula a game writes by hand, and how fast `move_and_slide` is
 
 The previous `auburn` crate has been deprecated and split into `auburn2d` and `auburn3d`. Use those crates directly.
+
+## Contributing
+
+What a second game could use belongs here: [CONTRIBUTING.md](CONTRIBUTING.md) says what, and how.
 
 ## License
 
