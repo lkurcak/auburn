@@ -273,6 +273,8 @@
 
 ## Done
 
+- Released 0.7.55 on crates.io, which breaks nothing: joints between rigid bodies, and contacts between
+  two that both move, in `auburn3d::dynamics` (#272, #274, #275)
 - Contacts between two bodies that both move, contacts that ease a jointed body out, and joints with drag,
   for the humanoid's ragdoll
 - A thin limb spun hard against its joint's limits stays in one piece, where the arm of a ragdoll could
@@ -300,6 +302,3 @@
   touches a segment into it; what it changed takes 0.96 to 1.02 times as long (#262)
 - A 3D box that touches a segment but for a rounding, as its own `cast` leaves it, stays out of it:
   it was moved in by up to the skin, on 1 of 190, and on 5 of a million went through
-- The randomized suites check `cast`, `cast` at rest and `move_and_slide` from where a `cast` had the
-  shapes touch, by the exact truth: against 0.7.49 they find the 2D `cast` with a wall's normal on a
-  flat floor, on up to 1 in 5 of a ball's against a box, and in 3D the box that moved into a segment
