@@ -403,6 +403,9 @@ How they stay fast (#131, #136):
   falls of a ragdoll.
 - A joint past its limit comes back at its own pace, held both ways: held back alone, it kept the
   speed it came back at, and flew on.
+- A contact with what stands still takes the same steps as before it could be with a body, by an
+  `Option`, so that tarmac's runs stay the same to the bit.
+- A joint's drag is solved for the speed the step ends with, so no drag is too much.
 - `DMat3::inverse` rounds otherwise in glam 0.32 than in bevy's 0.33, so `dynamics` has its own, as
   its runs are the same to the bit with both.
 

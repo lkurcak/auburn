@@ -1,6 +1,6 @@
 //! Rigid bodies for a game that steps its own physics: a [`Body`], what an impulse does to it and
-//! how it moves through a step, its [`Contact`]s with what stands still, and the [`Joint`]s that hold
-//! it to others.
+//! how it moves through a step, its [`Contact`]s with what stands still and with other bodies, and the
+//! [`Joint`]s that hold it to others.
 //!
 //! As the rest of auburn, it has no world and runs no simulation. A game holds its bodies, finds
 //! where they touch by the [queries](crate#the-queries), and calls these from its own step:
@@ -9,6 +9,11 @@
 //! 2. make a [`Contact`] of each place where it touches, and a [`Hold`] of each joint, and
 //!    [`solve`](Contact::solve) them all, a few rounds, as each changes what the others have to do;
 //! 3. move it out of what it sank into, by [`unsink`], and [`advance`](Body::advance) it.
+//!
+//! Where bodies touch each other, their contact is [solved between](Contact::solve_between) them. A body
+//! held by joints, or on another body, comes out of what it sank into by its contacts, made
+//! [`easing_out`](Contact::easing_out), and not by [`unsink`]. One contact lets a limb that lies along
+//! another roll about it, and jumps from end to end as they turn: make one of each place that bears.
 //!
 //! Lengths are in meters, masses in kilograms and times in seconds, in `f64`.
 //!

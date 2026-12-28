@@ -128,7 +128,8 @@
 //! # Rigid bodies
 //!
 //! The [`dynamics`] module has a rigid body, what an impulse does to it, its contacts with what
-//! stands still, and joints between bodies, for a game that steps its own physics.
+//! stands still and with other bodies, and joints between bodies, for a game that steps its own
+//! physics.
 //!
 //! # Features
 //!
