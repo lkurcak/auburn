@@ -6,7 +6,10 @@
 
 ### Rigid bodies (`auburn3d::dynamics`)
 
-- Motors for joints, which turn to an angle by no more than a torque: for humanoids that hold a pose.
+- A limit that bears a load, started from the last step's as the rest of a joint is, with no fall that
+  never comes to rest: a figure that stands with its knees straight creeps by 0.7 mm/s.
+- A speed for a motor to reach, beside its angle: one told a moving angle lags it by its damping over
+  its stiffness. As a field of `Motor`, it breaks the API.
 - A limit to a ball joint that differs by the way it leans, as a hip's: `ball_within`'s is a cone.
 - Where two shapes that overlap touch, all of it and not one point, for tarmac and for the humanoid,
   whose ragdoll finds it for capsules and blocks itself: by the one point, limbs that lay on each other
@@ -273,6 +276,8 @@
 
 ## Done
 
+- Motors for joints, which turn to an angle by no more than a torque, and joints and contacts that start
+  from what the last step pushed, for a humanoid that stands
 - Released 0.7.55 on crates.io, which breaks nothing: joints between rigid bodies, and contacts between
   two that both move, in `auburn3d::dynamics` (#272, #274, #275)
 - Contacts between two bodies that both move, contacts that ease a jointed body out, and joints with drag,
@@ -300,5 +305,3 @@
   move: against 0.7.45, 6 items a crate were listed for that alone
 - Released 0.7.51 on crates.io, which breaks nothing: in 3D, `move_and_slide` no longer moves a box that
   touches a segment into it; what it changed takes 0.96 to 1.02 times as long (#262)
-- A 3D box that touches a segment but for a rounding, as its own `cast` leaves it, stays out of it:
-  it was moved in by up to the skin, on 1 of 190, and on 5 of a million went through

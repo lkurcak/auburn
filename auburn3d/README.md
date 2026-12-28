@@ -130,9 +130,9 @@ assert!(on_floor);
 
 The [`dynamics`](https://docs.rs/auburn3d/latest/auburn3d/dynamics) module has a rigid body, what
 an impulse does to it, how it moves through a step, its contacts, with friction, with what stands
-still and with other bodies, and joints between bodies: a ball joint and a hinge, with limits and
-drag, as a ragdoll's. It has no world either: a game holds its bodies and calls these from its own
-step.
+still and with other bodies, and joints between bodies: a ball joint and a hinge, with limits,
+drag and motors, as a ragdoll's or a figure's that stands. It has no world either: a game holds its
+bodies and calls these from its own step.
 
 ## Features
 

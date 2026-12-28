@@ -117,6 +117,48 @@ impl Contact {
         }
     }
 
+    /// The impulse that has pushed the body so far in this step, in N s: out, and against its sliding.
+    pub fn pushed(&self) -> DVec3 {
+        self.normal * self.pressed
+            + self.tangents[0] * self.rubbed[0]
+            + self.tangents[1] * self.rubbed[1]
+    }
+
+    /// Pushes at once by what the same contact [pushed](Self::pushed) in the step before, for the rounds
+    /// to correct: before the first of them, and after every contact and joint of the step is made. By
+    /// it, what stands still under a load needs few rounds, as [`Hold::start`](super::Hold::start) says.
+    ///
+    /// Which contact is the same one is the game's to say, as by which corner of which body it is. One
+    /// that is new isn't started.
+    pub fn start(&mut self, pushed: DVec3, body: &mut Body) {
+        let pushed = self.starts(pushed);
+        body.push(pushed, self.at);
+    }
+
+    /// The same, for a contact with another body, as [`solve_between`](Self::solve_between).
+    pub fn start_between(&mut self, pushed: DVec3, body: &mut Body, other: &mut Body) {
+        let pushed = self.starts(pushed);
+        body.push(pushed, self.at);
+        other.push(-pushed, self.at);
+    }
+
+    /// As much of a push as this contact can give.
+    fn starts(&mut self, pushed: DVec3) -> DVec3 {
+        debug_assert!(
+            self.pressed == 0.0,
+            "a contact is started once, before its first round"
+        );
+        self.pressed = self.normal.dot(pushed).max(0.0);
+        let rubbed = self.tangents.map(|tangent| tangent.dot(pushed));
+        let (all, most) = (
+            (rubbed[0] * rubbed[0] + rubbed[1] * rubbed[1]).sqrt(),
+            self.grip * self.pressed,
+        );
+        let share = if all > most { most / all } else { 1.0 };
+        self.rubbed = rubbed.map(|rub| rub * share);
+        self.pushed()
+    }
+
     /// One round of both: [`press`](Self::press), then [`rub`](Self::rub).
     pub fn solve(&mut self, body: &mut Body) {
         self.press(body);
