@@ -90,6 +90,33 @@ impl Contact {
         self.pressed
     }
 
+    /// The same, for a place the body hasn't reached yet: it may close in at up to this speed,
+    /// which is the room it has left over the length of a step. So it is stopped as it gets
+    /// there, rather than a step later and from inside.
+    pub fn with_room(self, speed: f64) -> Self {
+        debug_assert!(speed >= 0.0, "the room a contact leaves is 0 or more: {speed}");
+        Self {
+            room: speed,
+            ..self
+        }
+    }
+
+    /// The same, which also brings the body back out of what it has sunk into, over some steps of `dt`
+    /// seconds. It is for a body held by joints, or on another body, in place of [`unsink`]: that moves
+    /// one body alone, and so pulls its joints apart, where this pushes, which they pass on.
+    ///
+    /// The two part here at no more than 0.5 m/s, and slower the less it has sunk. The body keeps that
+    /// speed, a little energy that it didn't have, and through a pile of bodies sunk into each other it
+    /// adds up. So it is for the small sinking of a step, not for bodies set down deep in each other.
+    pub fn easing_out(self, dt: f64) -> Self {
+        debug_assert!(dt > 0.0, "a step takes more than no time: {dt}");
+        let sunk = (self.depth - SLOP).max(0.0);
+        Self {
+            rises: (EASES * sunk / dt).min(RISES),
+            ..self
+        }
+    }
+
     /// The impulse that has pushed the body so far in this step, in N s: out, and against its sliding.
     pub fn pushed(&self) -> DVec3 {
         self.normal * self.pressed
@@ -117,6 +144,10 @@ impl Contact {
 
     /// As much of a push as this contact can give.
     fn starts(&mut self, pushed: DVec3) -> DVec3 {
+        debug_assert!(
+            self.pressed == 0.0,
+            "a contact is started once, before its first round"
+        );
         self.pressed = self.normal.dot(pushed).max(0.0);
         let rubbed = self.tangents.map(|tangent| tangent.dot(pushed));
         let (all, most) = (
@@ -126,33 +157,6 @@ impl Contact {
         let share = if all > most { most / all } else { 1.0 };
         self.rubbed = rubbed.map(|rub| rub * share);
         self.pushed()
-    }
-
-    /// The same, for a place the body hasn't reached yet: it may close in at up to this speed,
-    /// which is the room it has left over the length of a step. So it is stopped as it gets
-    /// there, rather than a step later and from inside.
-    pub fn with_room(self, speed: f64) -> Self {
-        debug_assert!(speed >= 0.0, "the room a contact leaves is 0 or more: {speed}");
-        Self {
-            room: speed,
-            ..self
-        }
-    }
-
-    /// The same, which also brings the body back out of what it has sunk into, over some steps of `dt`
-    /// seconds. It is for a body held by joints, or on another body, in place of [`unsink`]: that moves
-    /// one body alone, and so pulls its joints apart, where this pushes, which they pass on.
-    ///
-    /// The two part here at no more than 0.5 m/s, and slower the less it has sunk. The body keeps that
-    /// speed, a little energy that it didn't have, and through a pile of bodies sunk into each other it
-    /// adds up. So it is for the small sinking of a step, not for bodies set down deep in each other.
-    pub fn easing_out(self, dt: f64) -> Self {
-        debug_assert!(dt > 0.0, "a step takes more than no time: {dt}");
-        let sunk = (self.depth - SLOP).max(0.0);
-        Self {
-            rises: (EASES * sunk / dt).min(RISES),
-            ..self
-        }
     }
 
     /// One round of both: [`press`](Self::press), then [`rub`](Self::rub).

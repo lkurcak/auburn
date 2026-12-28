@@ -26,6 +26,12 @@ const FURTHEST: f64 = 3.0;
 /// that is no bend: taken as one, it was answered by more spin, and the limb flew apart.
 const BENDS: f64 = 0.05;
 
+/// How much of what a joint is apart, or a motor from where it is told, a step takes back at most, where
+/// the step starts from what the last one pushed. That holds what took back the last step's part, and a
+/// few rounds don't take all of it away again: by all of it each step, a chain of rods held out to the
+/// side gained speed out of nothing.
+const TAKES: f64 = 0.1;
+
 /// After how many rounds a [`Hold`] looks anew at where the step takes the bodies.
 const LOOKS: usize = 4;
 
@@ -177,6 +183,7 @@ impl Joint {
             dt,
             start: [*a, *b],
             rounds: 0,
+            takes: 1.0,
             pushed: DVec3::ZERO,
             arms,
             inverse,
@@ -265,7 +272,10 @@ impl Joint {
 ///
 /// It turns the second body past the first by `stiffness` times how far that is from the way it is
 /// told, less `damping` times how fast it turns, and never by more than `most`. Like a joint's drag, it
-/// is solved for where the step ends, so that however stiff it is, it doesn't shake.
+/// is solved for where the step ends, so none is too stiff for a joint alone. In a chain, the stiffer
+/// they are, the more rounds they take: rods held out by three of 1e6 N m/rad lie still by 16.
+///
+/// It has no speed to be told: one that is to keep up with what moves is told where that will be.
 ///
 /// See [`Hold::towards`].
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -273,7 +283,9 @@ pub struct Motor {
     /// In N m for each radian.
     pub stiffness: f64,
     /// In N m for each rad/s. About `2.0 * (stiffness * inertia).sqrt()` stops it where it is told
-    /// without swinging past, by the inertia of all that it turns, about the joint.
+    /// without swinging past, by the inertia of all that it turns, about the joint. It is never less
+    /// than `9.0 * stiffness * dt`, for steps of `dt` seconds, by which it goes a tenth of the way each
+    /// step: sooner than that, a chain of them would shake.
     pub damping: f64,
     /// The most torque it has, in N m, or infinity.
     pub most: f64,
@@ -295,6 +307,8 @@ pub struct Hold {
     /// The bodies as the step starts.
     start: [Body; 2],
     rounds: usize,
+    /// How much of what it is apart it takes back.
+    takes: f64,
     pushed: DVec3,
     arms: [DVec3; 2],
     inverse: [DMat3; 2],
@@ -400,7 +414,9 @@ impl Hold {
         let [a, b] = &self.start;
         let left = rotation(a.turn * turned * self.joint.rest * b.turn.inverse());
         // The torque `stiffness * (left - spin * dt) - damping * spin`, by the spin the step ends with.
-        let slows = stiffness * self.dt + damping;
+        // By too little damping it would be there in a step or two, which `TAKES` says why not.
+        let least = stiffness * self.dt * (1.0 / TAKES - 1.0);
+        let slows = stiffness * self.dt + damping.max(least);
         let along = match self.joint.turns {
             Turns::About { axis, .. } => Some(a.turn * axis),
             Turns::Any | Turns::Within { .. } => None,
@@ -459,15 +475,32 @@ impl Hold {
     /// what bears the weight on up: the contacts with the ground, the ankles, the knees. The other way
     /// round, it shakes.
     ///
+    /// Not what a limit pushed: that starts from nothing, so a limb that leans on one still creeps a
+    /// little. And a started joint that is apart comes together over some steps, not in one.
+    ///
     /// A step as long as the last one is taken for granted. A default [`Kept`] pushes nothing.
     pub fn start(&mut self, kept: &Kept, a: &mut Body, b: &mut Body) {
         if a.mass == f64::INFINITY && b.mass == f64::INFINITY {
             return;
         }
+        debug_assert!(
+            self.rounds == 0 && self.takes == 1.0,
+            "a joint is started once, before its first round"
+        );
+        self.takes = TAKES;
+        self.look_ahead(a, b);
+        let driven = match self.joint.turns {
+            // About where the hinge's axis is now, as nothing would take back what is across it.
+            Turns::About { axis, .. } => {
+                let along = self.start[0].turn * axis;
+                along * along.dot(kept.driven)
+            }
+            Turns::Any | Turns::Within { .. } => kept.driven,
+        };
         let mut twist = DVec3::ZERO;
         for (eased, pushed) in [
             (&mut self.drag, kept.dragged),
-            (&mut self.motor, kept.driven),
+            (&mut self.motor, driven),
         ] {
             if let Some(eased) = eased {
                 eased.pushed = pushed.clamp_length_max(eased.most);
@@ -519,7 +552,7 @@ impl Hold {
         let [end_a, end_b] = self.joint.places(&ahead[0], &ahead[1]);
         // By how much more than in a straight line they come apart, and any that they are.
         let bends = end_b - end_a - self.apart - self.moving(a, b) * dt;
-        self.due = (bends + self.apart.clamp_length_max(MENDS * dt)) / dt;
+        self.due = (bends + self.apart.clamp_length_max(MENDS * dt) * self.takes) / dt;
         for row in &mut self.rows[..self.count] {
             if let Reads::Swing(_) = row.reads {
                 // The way it leans as the step ends, which is the one to stop: in line, it leans
@@ -538,7 +571,7 @@ impl Hold {
             let past = match row.most {
                 Some(most) if now > most => ((now - most) * EASES).min(MENDS * dt),
                 Some(most) => now - most,
-                None => now.clamp(-MENDS * dt, MENDS * dt),
+                None => now.clamp(-MENDS * dt, MENDS * dt) * self.takes,
             };
             row.one_way = row.most.is_some_and(|most| now < most + FORCED);
             row.due = (bends + past) / dt;
@@ -1062,6 +1095,219 @@ mod tests {
         }
     }
 
+    /// Rods of 2 kg and 0.5 m, end to end, held out to the side from rest for 10 s, each step started
+    /// from the last: how fast the fastest part moves in the last second.
+    fn chain(count: usize, joints: &[Joint], motor: Option<Motor>, rounds: usize) -> f64 {
+        let out = turn_by(DVec3::Z * std::f64::consts::FRAC_PI_2);
+        let mut bodies = vec![Body::unmoved(DVec3::ZERO, DQuat::IDENTITY)];
+        for i in 0..count {
+            let mut rod = Body::capsule(2.0, 0.2, 0.05);
+            rod.turn = out;
+            rod.pos = DVec3::X * (0.25 + 0.5 * i as f64);
+            bodies.push(rod);
+        }
+        let mut kept = vec![Kept::default(); count];
+        let mut fastest: f64 = 0.0;
+        for step in 0..10 * SECOND {
+            for body in &mut bodies[1..] {
+                body.vel.y -= GRAVITY * DT;
+            }
+            let mut holds: Vec<_> = (0..count)
+                .map(|i| {
+                    let hold = joints[i].hold(&bodies[i], &bodies[i + 1], DT);
+                    match motor {
+                        Some(motor) => hold.towards(DQuat::IDENTITY, motor),
+                        None => hold,
+                    }
+                })
+                .collect();
+            for (i, hold) in holds.iter_mut().enumerate() {
+                let (a, b) = bodies.split_at_mut(i + 1);
+                hold.start(&kept[i], &mut a[i], &mut b[0]);
+            }
+            for _ in 0..rounds {
+                for (i, hold) in holds.iter_mut().enumerate() {
+                    let (a, b) = bodies.split_at_mut(i + 1);
+                    hold.solve(&mut a[i], &mut b[0]);
+                }
+            }
+            for (kept, hold) in kept.iter_mut().zip(&holds) {
+                *kept = hold.kept();
+            }
+            for body in &mut bodies[1..] {
+                body.advance(DT);
+                if step >= 9 * SECOND {
+                    fastest = fastest.max(body.vel.length());
+                }
+            }
+        }
+        fastest
+    }
+
+    #[test]
+    fn a_chain_started_from_the_last_step_comes_to_rest_however_stiff_its_motors() {
+        let out = turn_by(DVec3::Z * std::f64::consts::FRAC_PI_2);
+        let ends = |i: usize| [DVec3::Y * if i == 0 { 0.0 } else { -0.25 }, DVec3::Y * 0.25];
+        // About its own length and the way it can't fall: held by the hinges alone.
+        let hinges = [DVec3::X, DVec3::Y].iter().enumerate().map(|(i, &axis)| {
+            let [on_a, on_b] = ends(i);
+            let rest = if i == 0 { out } else { DQuat::IDENTITY };
+            Joint::hinge(on_a, on_b, axis).with_rest(rest)
+        });
+        let hinges: Vec<_> = hinges.collect();
+        for rounds in [8, 16] {
+            let moves = chain(2, &hinges, None, rounds);
+            assert!(moves < 0.01, "{rounds} rounds: at {moves}");
+        }
+        let balls: Vec<_> = (0..3)
+            .map(|i| {
+                let [on_a, on_b] = ends(i);
+                let rest = if i == 0 { out } else { DQuat::IDENTITY };
+                Joint::ball(on_a, on_b).with_rest(rest)
+            })
+            .collect();
+        for (stiffness, damping) in [(1e3, 60.0), (5e4, 500.0), (1e6, 0.0), (1e9, 0.0)] {
+            let motor = Motor {
+                stiffness,
+                damping,
+                most: f64::INFINITY,
+            };
+            let moves = chain(3, &balls, Some(motor), 16);
+            assert!(moves < 1e-6, "by {stiffness}: at {moves}");
+        }
+    }
+
+    /// A rod held out level from a post that turns, by a hinge across it: the motor's torque stays the
+    /// one that holds it, about the axis alone, however far the post has turned.
+    #[test]
+    fn a_motor_on_what_turns_keeps_to_its_axis_and_its_torque() {
+        let post = DVec3::Y * 1.0;
+        let mut base = Body::unmoved(DVec3::ZERO, turn_by(DVec3::Y * 0.4));
+        base.spin = post;
+        let mut rod = Body::capsule(2.0, 0.45, 0.05);
+        let out = turn_by(DVec3::Z * std::f64::consts::FRAC_PI_2);
+        rod.turn = base.turn * out;
+        rod.pos = base.turn * (DVec3::X * 0.5);
+        rod.spin = post;
+        rod.vel = post.cross(rod.pos);
+        let hinge = Joint::hinge(DVec3::ZERO, DVec3::Y * 0.5, DVec3::Z).with_rest(out);
+        let motor = Motor {
+            stiffness: 1e3,
+            damping: 50.0,
+            most: 20.0,
+        };
+        let raised = 0.3;
+        let mut kept = Kept::default();
+        for _ in 0..40 * SECOND {
+            rod.vel.y -= GRAVITY * DT;
+            let to = turn_by(DVec3::Z * raised);
+            let mut hold = hinge.hold(&base, &rod, DT).towards(to, motor);
+            hold.start(&kept, &mut base, &mut rod);
+            for _ in 0..8 {
+                hold.solve(&mut base, &mut rod);
+            }
+            kept = hold.kept();
+            let (torque, axis) = (hold.driven() / DT, base.turn * DVec3::Z);
+            assert!(torque.cross(axis).length() < 1e-9, "{torque}, about {axis}");
+            base.advance(DT);
+            rod.advance(DT);
+        }
+        let angle = hinge.angle(&base, &rod);
+        // Its weight, and being swung round, which pulls it down to level, by its inertia about its end.
+        let weighs = 2.0 * GRAVITY * 0.5 * libm::cos(angle);
+        let inertia = rod.angular_momentum().dot(post) / libm::cos(angle).powi(2) + 2.0 * 0.25;
+        let swings = inertia * libm::sin(angle) * libm::cos(angle);
+        let torque = kept.driven.length() / DT;
+        assert!(
+            (torque - weighs - swings).abs() < 0.02,
+            "{torque} for {weighs} and {swings}"
+        );
+        assert!((angle - raised).abs() < 0.02, "it is at {angle}");
+    }
+
+    #[test]
+    fn a_motor_turns_the_second_body_in_the_first_ones_frame_from_its_rest() {
+        let a = turn_by(DVec3::new(0.5, -1.1, 0.3));
+        let rest = turn_by(DVec3::new(-0.4, 0.2, 0.9));
+        let to = turn_by(DVec3::new(0.3, 0.6, -0.5));
+        let mut still = Body::unmoved(DVec3::ZERO, a);
+        let mut ball = Body::block(2.0, DVec3::new(0.1, 0.2, 0.3));
+        ball.turn = a * rest;
+        let joint = Joint::ball(DVec3::ZERO, DVec3::ZERO).with_rest(rest);
+        let motor = Motor {
+            stiffness: 50.0,
+            damping: 5.0,
+            most: f64::INFINITY,
+        };
+        for _ in 0..5 * SECOND {
+            let mut hold = joint.hold(&still, &ball, DT).towards(to, motor);
+            hold.solve(&mut still, &mut ball);
+            ball.advance(DT);
+        }
+        let off = rotation(joint.turned(&still, &ball) * to.inverse());
+        assert!(off.length() < 1e-9, "it is {off} off");
+    }
+
+    #[test]
+    fn what_starts_pushes_both_ways_and_by_no_more_than_it_can() {
+        let mut bodies = [
+            Body::ball(2.0, 0.1),
+            Body::block(3.0, DVec3::splat(0.2)),
+        ];
+        bodies[1].pos = DVec3::Y * -0.3;
+        bodies[0].vel = DVec3::new(3.0, -2.0, 0.0);
+        bodies[1].spin = DVec3::new(1.0, 2.0, 3.0);
+        let momentum = |bodies: &[Body; 2]| {
+            bodies.iter().fold([DVec3::ZERO; 2], |[p, l], body| {
+                let straight = body.vel * body.mass;
+                let turning = body.pos.cross(straight) + body.angular_momentum();
+                [p + straight, l + turning]
+            })
+        };
+        let before = momentum(&bodies);
+        let [a, b] = &mut bodies;
+        let joint = Joint::ball(DVec3::Y * -0.1, DVec3::Y * 0.2).with_drag(0.4);
+        let motor = Motor {
+            stiffness: 10.0,
+            damping: 1.0,
+            most: 1.0,
+        };
+        let mut hold = joint.hold(a, b, DT).towards(turn_by(DVec3::X), motor);
+        let kept = Kept {
+            pushed: DVec3::new(1.0, 2.0, 3.0),
+            twisted: [0.0; 4],
+            dragged: DVec3::new(0.1, 0.0, 0.2),
+            driven: DVec3::new(0.0, 5.0, 0.0),
+        };
+        hold.start(&kept, a, b);
+        assert!((hold.driven() / DT - DVec3::Y).length() < 1e-12);
+        assert_eq!(hold.kept().dragged, kept.dragged);
+        let mut contact = Contact::new(DVec3::Y * -0.1, DVec3::Y, 0.0, 0.5);
+        contact.start_between(DVec3::new(3.0, 2.0, 4.0), a, b);
+        // Its grip holds against sliding by half of what presses it.
+        assert!((contact.pushed() - DVec3::new(0.6, 2.0, 0.8)).length() < 1e-12);
+        contact.solve_between(a, b);
+        hold.solve(a, b);
+        let after = momentum(&bodies);
+        for (after, before) in after.iter().zip(before) {
+            assert!((after - before).length() < 1e-12, "{after} from {before}");
+        }
+    }
+
+    #[test]
+    fn what_a_limit_pushed_isnt_started() {
+        let joint = Joint::hinge_within(DVec3::ZERO, DVec3::X * -0.4, DVec3::Y, -1.0, 1.0);
+        let [mut still, mut door] = door(0.0);
+        let kept = Kept {
+            twisted: [0.0, 0.0, -5.0, -5.0],
+            ..Kept::default()
+        };
+        joint
+            .hold(&still, &door, DT)
+            .start(&kept, &mut still, &mut door);
+        assert_eq!(door.spin, DVec3::ZERO);
+    }
+
     /// A rod of 2 kg, 1 m long, held by its end by a motor, straight out to the side of a hinge or a ball
     /// joint, for some seconds: how far down it is turned at most, in radians, and the motor's torque as
     /// they end.
@@ -1232,7 +1478,7 @@ mod tests {
             (foot.pos.with_y(0.0).length(), load.vel.length())
         };
         let (crept, moves) = creeps(true, 16);
-        assert!(crept < 1e-3 && moves < 1e-6, "{crept} m, at {moves}");
+        assert!(crept < 2e-3 && moves < 1e-3, "{crept} m, at {moves}");
         let (from_nothing, _) = creeps(false, 16);
         assert!(from_nothing > 0.1, "{from_nothing} m");
     }

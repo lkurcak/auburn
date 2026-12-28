@@ -8,6 +8,8 @@
 
 - A limit that bears a load, started from the last step's as the rest of a joint is, with no fall that
   never comes to rest: a figure that stands with its knees straight creeps by 0.7 mm/s.
+- A speed for a motor to reach, beside its angle: one told a moving angle lags it by its damping over
+  its stiffness. As a field of `Motor`, it breaks the API.
 - A limit to a ball joint that differs by the way it leans, as a hip's: `ball_within`'s is a cone.
 - Where two shapes that overlap touch, all of it and not one point, for tarmac and for the humanoid,
   whose ragdoll finds it for capsules and blocks itself: by the one point, limbs that lay on each other

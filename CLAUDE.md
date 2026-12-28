@@ -410,6 +410,9 @@ How they stay fast (#131, #136):
   0.8 to 0.95 of it, a figure's feet crept. Shorter steps with fewer rounds didn't help. Not what a
   limit pushed: started from that, 1 fall of a ragdoll in 16 never came to rest. So a limb that leans on
   a limit still creeps, by 0.7 mm/s for a figure's feet with its knees straight.
+- A step that starts so takes back a tenth at most of what a joint is apart or a motor is off (`TAKES`):
+  by all of it, a chain of rods held out to the side gained speed out of nothing. A motor of 1e6 N m/rad
+  in such a chain still needs 16 rounds: by 8, its rods flew.
 - Each round goes from the ground up, contacts first: the other way, started so, a figure shook and fell.
 - `DMat3::inverse` rounds otherwise in glam 0.32 than in bevy's 0.33, so `dynamics` has its own, as
   its runs are the same to the bit with both.
