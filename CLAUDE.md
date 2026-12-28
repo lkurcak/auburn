@@ -398,6 +398,9 @@ How they stay fast (#131, #136):
   after. How their paths bend follows from how they turn, which the rounds change, so `Hold` looks at
   it again every 4 rounds: by one look before them, a chain of three links gained 0.9 of what it had
   to swing by in 20 s, and one of six, 6 times as much.
+- What `Hold` sees ahead between rounds is by speeds the bodies won't end up with, a thin limb's most,
+  so a joint's turning is taken to bend by no more than `BENDS`: without it, limbs flew apart, 6 of 400
+  falls of a ragdoll.
 - A joint past its limit comes back at its own pace, held both ways: held back alone, it kept the
   speed it came back at, and flew on.
 - `DMat3::inverse` rounds otherwise in glam 0.32 than in bevy's 0.33, so `dynamics` has its own, as

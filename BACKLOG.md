@@ -273,7 +273,9 @@
 ## Done
 
 - Released 0.7.55 on crates.io, which breaks nothing: joints between rigid bodies in
-  `auburn3d::dynamics` (#272)
+  `auburn3d::dynamics` (#272, #274)
+- A thin limb spun hard against its joint's limits stays in one piece, where the arm of a ragdoll could
+  fly apart
 - Joints in `auburn3d::dynamics`, for humanoids: a ball joint and a hinge, with limits, the inertia of a
   ball and a capsule, and `Body::unmoved` for what stands still
 - Released 0.7.54 on crates.io, which breaks nothing: `auburn3d::dynamics`, rigid bodies (#270)
