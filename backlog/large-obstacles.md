@@ -30,6 +30,11 @@ What the last two rows have is 1e-4 of the obstacle's size, and a wider slack wo
 Against obstacles 10 times larger, which pass at 20 times the cases, 10 of 1.5 million scenes have
 a normal that cuts in at 200 times.
 
+At 1000 times (28 Dec 2026), 18 scenes are wrong, of 100,000 for each pair: 15 against obstacles 10
+times larger, and 3 against ones as large as what moves. A `Box3d` against a `Capsule` has 12 of them,
+2 against one as large, and a `Ball` against a `Poly3d` 4. Of the 13 printed, 12 have a normal whose
+plane cuts in, by up to 9 skins, or leaves out up to 0.3.
+
 2D passes all three sizes at 20 times the cases, and at 500 times, 9 of 11.4 million scenes have a
 hit that isn't where it says, 7 of them against 100 times, and none ends inside.
 
