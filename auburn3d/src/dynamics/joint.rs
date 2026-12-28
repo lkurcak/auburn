@@ -21,6 +21,11 @@ const FORCED: f64 = 0.01;
 /// where one way round is the other.
 const FURTHEST: f64 = 3.0;
 
+/// The most that a step is taken to bend how a joint turns, in radians, beside turning it straight on.
+/// Between rounds a thin limb can be told to spin far faster than it will, and what is seen ahead by
+/// that is no bend: taken as one, it was answered by more spin, and the limb flew apart.
+const BENDS: f64 = 0.05;
+
 /// After how many rounds a [`Hold`] looks anew at where the step takes the bodies.
 const LOOKS: usize = 4;
 
@@ -351,6 +356,7 @@ impl Hold {
             let now = self.joint.reads(row.reads, &self.start[0], &self.start[1]);
             let end = self.joint.reads(row.reads, &ahead[0], &ahead[1]);
             let bends = wrap(end - now) - row.along.dot(b.spin - a.spin) * dt;
+            let bends = bends.clamp(-BENDS, BENDS);
             let past = match row.most {
                 Some(most) if now > most => ((now - most) * EASES).min(MENDS * dt),
                 Some(most) => now - most,
@@ -589,6 +595,36 @@ mod tests {
         // It did run into them.
         assert_eq!(reached, [true; 2]);
         assert!(before < start - 1.0);
+    }
+
+    #[test]
+    fn a_thin_limb_spun_hard_against_its_limits_stays_in_one_piece() {
+        // Without `BENDS`, some of these throws flew apart.
+        let mut bits: u64 = 88_172_645_463_325_252;
+        let mut spread = || {
+            bits ^= bits << 13;
+            bits ^= bits >> 7;
+            bits ^= bits << 17;
+            (bits >> 11) as f64 / (1_u64 << 52) as f64 - 1.0
+        };
+        for throw in 0..100 {
+            let mut arm = Arm::new(true);
+            for body in &mut arm.bodies[1..] {
+                let along = body.turn * DVec3::Y;
+                body.spin += along * (400.0 * spread());
+                body.spin += DVec3::new(spread(), spread(), spread()) * 8.0;
+            }
+            let mut before = f64::INFINITY;
+            for step in 0..2 * SECOND {
+                let energy = arm.step(GRAVITY, 8);
+                // The first steps take the spins that the joints can't have.
+                if step > 2 {
+                    assert!(energy < before + 0.1, "throw {throw}: {before} J, {energy}");
+                    assert!(arm.gap() < 5e-3, "throw {throw}: {} m apart", arm.gap());
+                }
+                before = energy;
+            }
+        }
     }
 
     #[test]
