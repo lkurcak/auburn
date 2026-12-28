@@ -246,9 +246,11 @@ impl Joint {
 ///
 /// [`solve`](Self::solve) gives the bodies the speeds by which they are together where the step
 /// ends, and not only where it starts, as they turn on the way. So nothing has to move them back
-/// together after, and what swings keeps its energy, nearly: an arm of two parts to 3% over a minute,
-/// at 240 steps a second. A long chain of thin links that whips round, by a third of a radian a step,
-/// can still gain more, by shorter steps less, and by few rounds it loses some.
+/// together after, and what swings gains next to no energy. How much it loses is by the rounds and
+/// by how wildly it swings: in a minute at 240 steps a second, thrown arms of two parts lost up to
+/// 28% of what they had to swing by at 8 rounds, 6% at 16 and nothing at 24, and gained 2% at most.
+/// A long chain of thin links that whips round, by a third of a radian a step, can still gain more,
+/// by shorter steps less.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hold {
     joint: Joint,
@@ -361,7 +363,7 @@ impl Hold {
 
     /// One round: holds the bodies together, and to the ways they may turn. As each joint and
     /// [`Contact`](super::Contact) of a body changes what the others have to do, a game solves
-    /// them all, a few rounds: 8 do for a limb, and a long chain takes more.
+    /// them all, a few rounds: 8 hold a limb together, and more keep more of its swing.
     pub fn solve(&mut self, a: &mut Body, b: &mut Body) {
         if a.mass == f64::INFINITY && b.mass == f64::INFINITY {
             return;
