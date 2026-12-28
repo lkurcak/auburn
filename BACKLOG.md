@@ -4,6 +4,15 @@
 
 ## Later
 
+### Rigid bodies (`auburn3d::dynamics`)
+
+- Contacts between two bodies that both move: a `Contact` is with what stands still. Ragdolls and
+  stacks need them.
+- Joints: a ball joint, a hinge, and limits to how far each turns, for ragdolls and humanoids.
+- For tarmac: a cylinder, for a wheel; where two shapes that overlap touch, all of it and not one
+  point; and queries free of the platform's math (`cos`, `powi`, `hypot`), for a run that is the same
+  on every machine. Its `BACKLOG.md` says what each is for there.
+
 ### Base layer and upkeep
 
 - The randomized suites' `moves` have one obstacle, so what 3D's move does at a crease or in a corner is
@@ -261,6 +270,7 @@
 
 ## Done
 
+- Rigid bodies, `auburn3d::dynamics`, from tarmac: a body, contacts with friction, and `unsink`
 - Released 0.7.53 on crates.io, which breaks nothing: with `bevy`, `ScaleTranslate2d` and
   `ScaleTranslate3d` are `Component`s too, and each crate's docs and README say under Features that its
   shapes and transformations are (#268)

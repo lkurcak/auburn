@@ -126,6 +126,12 @@ assert!(pos.y > 0.9 && pos.y < 0.91);
 assert!(on_floor);
 ```
 
+## Rigid bodies
+
+The [`dynamics`](https://docs.rs/auburn3d/latest/auburn3d/dynamics) module has a rigid body, what
+an impulse does to it, how it moves through a step, and its contacts, with friction, with what
+stands still. It has no world either: a game holds its bodies and calls these from its own step.
+
 ## Features
 
 - `bevy`: bevy's math types in place of glam's, and bevy's `Transform` as a transformation: its
