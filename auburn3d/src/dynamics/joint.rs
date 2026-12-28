@@ -44,6 +44,8 @@ pub struct Joint {
     /// How the second body is turned at rest, in the first one's frame.
     rest: DQuat,
     turns: Turns,
+    /// How hard it is to turn, in N m for each rad/s.
+    drag: f64,
 }
 
 /// The ways a joint lets its bodies turn. The axes are of unit length, in the first body's frame.
@@ -64,6 +66,7 @@ impl Joint {
             on: [on_a, on_b],
             rest: DQuat::IDENTITY,
             turns: Turns::Any,
+            drag: 0.0,
         }
     }
 
@@ -117,6 +120,13 @@ impl Joint {
     pub fn with_rest(self, rest: DQuat) -> Self {
         debug_assert!(rest.is_normalized(), "a turn is of unit length: {rest}");
         Self { rest, ..self }
+    }
+
+    /// The same, which resists turning by `drag` N m for each rad/s that the one body turns past the
+    /// other, as flesh or oil does. It can't overshoot, however much it is.
+    pub fn with_drag(self, drag: f64) -> Self {
+        debug_assert!(drag >= 0.0 && drag.is_finite(), "a joint's drag is 0 or more: {drag}");
+        Self { drag, ..self }
     }
 
     /// Where it is in the world, by each of the bodies: one place, but for what the
@@ -175,7 +185,17 @@ impl Joint {
             give: inverted(give_at(a, b, arms, inverse)),
             rows: [Row::default(); 4],
             count: 0,
+            soft: 0.0,
+            eases: DMat3::ZERO,
+            dragged: DVec3::ZERO,
         };
+        let soft = 1.0 / (self.drag * dt);
+        // Softer than this, it holds nothing back, and its square is more than an `f64` can be.
+        if soft < 1e90 && (a.mass.is_finite() || b.mass.is_finite()) {
+            hold.soft = soft;
+            hold.eases =
+                inverted(inverse[0] + inverse[1] + DMat3::from_diagonal(DVec3::splat(hold.soft)));
+        }
         match self.turns {
             Turns::Any => {}
             Turns::Within { axis, swing, twist } => {
@@ -274,6 +294,10 @@ pub struct Hold {
     give: DMat3,
     rows: [Row; 4],
     count: usize,
+    /// How fast it turns for each unit of what the drag has pushed, and what pushes it so.
+    soft: f64,
+    eases: DMat3,
+    dragged: DVec3,
 }
 
 /// One way to turn that is held, or that has a limit.
@@ -378,6 +402,12 @@ impl Hold {
             self.look_ahead(a, b);
         }
         self.rounds += 1;
+        if self.soft > 0.0 {
+            let more = self.eases * -(b.spin - a.spin + self.dragged * self.soft);
+            self.dragged += more;
+            a.spin -= self.inverse[0] * more;
+            b.spin += self.inverse[1] * more;
+        }
         for row in &mut self.rows[..self.count] {
             let turning = row.along.dot(b.spin - a.spin) + row.due;
             let mut twisted = row.twisted - turning / row.give;
@@ -828,6 +858,29 @@ mod tests {
         // It is let go at the limit's own slowest pace, and not at the one it came back at.
         assert!(door.spin.length() < 0.3, "it flies on at {}", door.spin.y);
         assert!(least > -0.02);
+    }
+
+    #[test]
+    fn drag_slows_a_joint_by_as_much_as_it_says_and_never_turns_it_back() {
+        for drag in [0.0, 1e-200, 0.5, 1e6] {
+            let joint = Joint::hinge(DVec3::ZERO, DVec3::X * -0.4, DVec3::Y).with_drag(drag);
+            let [mut still, mut door] = door(0.0);
+            door.spin = DVec3::Y * 2.0;
+            door.vel = door.spin.cross(door.pos);
+            for _ in 0..SECOND {
+                let before = door.spin.y;
+                step(&joint, &mut still, &mut door, 0.0);
+                assert!(door.spin.y < before + 1e-6 && door.spin.y > -1e-9);
+            }
+            // About the hinge: a third of the mass times the width squared, and a trace of its depth.
+            let inertia = 20.0 * (0.64 + 0.0004) / 3.0;
+            let left = 2.0 * libm::exp(-drag / inertia);
+            assert!(
+                (door.spin.y - left).abs() < 0.01,
+                "{} for {left}",
+                door.spin.y
+            );
+        }
     }
 
     #[test]

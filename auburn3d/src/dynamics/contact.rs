@@ -1,4 +1,5 @@
-//! Where a body touches what stands still, and the impulses that keep it out and hold it back.
+//! Where a body touches what stands still, or another body, and the impulses that keep it out and
+//! hold it back.
 
 use super::{Body, turn_by};
 use crate::DVec3;
@@ -10,12 +11,18 @@ const SLOP: f64 = 0.002;
 /// How much of what is left of a sinking each pass of [`unsink`] takes out.
 const SHARE: f64 = 0.5;
 
-/// A place where a body touches what stands still. It is of one step: the next makes its own.
+/// How much of what is left of a sinking [`Contact::easing_out`] takes back each step, and how fast at
+/// most, in m/s.
+const EASES: f64 = 0.1;
+const RISES: f64 = 0.5;
+
+/// A place where a body touches what stands still, or [another body](Self::solve_between). It is of one
+/// step: the next makes its own.
 ///
 /// [`solve`](Self::solve) stops the body going further in there, and rubs against its sliding, by
 /// impulses that only ever take energy away: what sank in is moved back out by [`unsink`], which
 /// moves the body and leaves its velocity alone. So a contact can't throw a body, however deep it
-/// finds it.
+/// finds it. One made [`easing_out`](Self::easing_out) pushes it out instead, slowly.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Contact {
     at: DVec3,
@@ -24,6 +31,8 @@ pub struct Contact {
     grip: f64,
     /// How fast the body may still close in here: see [`with_room`](Self::with_room).
     room: f64,
+    /// How fast it is pushed out: see [`easing_out`](Self::easing_out).
+    rises: f64,
     pressed: f64,
     tangents: [DVec3; 2],
     rubbed: [f64; 2],
@@ -54,6 +63,7 @@ impl Contact {
             depth,
             grip,
             room: 0.0,
+            rises: 0.0,
             pressed: 0.0,
             tangents: [first, normal.cross(first)],
             rubbed: [0.0; 2],
@@ -91,39 +101,85 @@ impl Contact {
         }
     }
 
+    /// The same, which also brings the body back out of what it has sunk into, over some steps of `dt`
+    /// seconds. It is for a body held by joints, or on another body, in place of [`unsink`]: that moves
+    /// one body alone, and so pulls its joints apart, where this pushes, which they pass on.
+    ///
+    /// The two part here at no more than 0.5 m/s, and slower the less it has sunk. The body keeps that
+    /// speed, a little energy that it didn't have, and through a pile of bodies sunk into each other it
+    /// adds up. So it is for the small sinking of a step, not for bodies set down deep in each other.
+    pub fn easing_out(self, dt: f64) -> Self {
+        debug_assert!(dt > 0.0, "a step takes more than no time: {dt}");
+        let sunk = (self.depth - SLOP).max(0.0);
+        Self {
+            rises: (EASES * sunk / dt).min(RISES),
+            ..self
+        }
+    }
+
     /// One round of both: [`press`](Self::press), then [`rub`](Self::rub).
     pub fn solve(&mut self, body: &mut Body) {
         self.press(body);
         self.rub(body);
     }
 
+    /// The same, for a body that touches another one, which moves too: what pushes the one pushes
+    /// the other back. The contact is as the first one's: its place is on the other body, and its
+    /// normal out of that.
+    pub fn solve_between(&mut self, body: &mut Body, other: &mut Body) {
+        self.press_on(body, Some(other));
+        self.rub_on(body, Some(other));
+    }
+
     /// Stops the body going further in here. It only pushes, and a round may take back
     /// some of what an earlier one pushed.
     pub fn press(&mut self, body: &mut Body) {
-        if body.mass == f64::INFINITY {
-            return;
-        }
-        let closing = self.normal.dot(body.vel_at(self.at)) + self.room;
-        let push = (self.pressed - closing / body.give(self.normal, self.at)).max(0.0);
-        body.push(self.normal * (push - self.pressed), self.at);
-        self.pressed = push;
+        self.press_on(body, None);
     }
 
     /// Holds the body back from sliding along the surface here, by no more than its grip on
     /// what presses them together, and then against the way it slides.
     pub fn rub(&mut self, body: &mut Body) {
-        if self.grip <= 0.0 || body.mass == f64::INFINITY {
+        self.rub_on(body, None);
+    }
+
+    fn press_on(&mut self, body: &mut Body, other: Option<&mut Body>) {
+        let mut closing = body.vel_at(self.at);
+        let mut give = give(body, self.normal, self.at);
+        if let Some(other) = &other {
+            closing -= other.vel_at(self.at);
+            give += self::give(other, self.normal, self.at);
+        }
+        if give <= 0.0 {
             return;
         }
-        let arm = self.at - body.pos;
-        let levers = self.tangents.map(|tangent| arm.cross(tangent));
-        let turned = levers.map(|lever| body.spin_of(lever));
-        let mass = 1.0 / body.mass;
-        let give = [
-            [mass + levers[0].dot(turned[0]), levers[0].dot(turned[1])],
-            [levers[0].dot(turned[1]), mass + levers[1].dot(turned[1])],
-        ];
-        let sliding = body.vel_at(self.at);
+        let closing = self.normal.dot(closing) + (self.room - self.rises);
+        let push = (self.pressed - closing / give).max(0.0);
+        let more = self.normal * (push - self.pressed);
+        body.push(more, self.at);
+        if let Some(other) = other {
+            other.push(-more, self.at);
+        }
+        self.pressed = push;
+    }
+
+    fn rub_on(&mut self, body: &mut Body, other: Option<&mut Body>) {
+        if self.grip <= 0.0 {
+            return;
+        }
+        let mut sliding = body.vel_at(self.at);
+        let mut give = self.gives(body);
+        if let Some(other) = &other {
+            sliding -= other.vel_at(self.at);
+            let more = self.gives(other);
+            for (row, more) in give.iter_mut().zip(more) {
+                row[0] += more[0];
+                row[1] += more[1];
+            }
+        }
+        if give[0][0] <= 0.0 {
+            return;
+        }
         let sliding = self.tangents.map(|tangent| tangent.dot(sliding));
         // How fast it would slide had this contact not rubbed yet.
         let unheld = [
@@ -134,7 +190,34 @@ impl Contact {
         let more = self.tangents[0] * (rub[0] - self.rubbed[0])
             + self.tangents[1] * (rub[1] - self.rubbed[1]);
         body.push(more, self.at);
+        if let Some(other) = other {
+            other.push(-more, self.at);
+        }
         self.rubbed = rub;
+    }
+
+    /// How much a push of 1 along each of the tangents speeds the body's place here up along each.
+    fn gives(&self, body: &Body) -> [[f64; 2]; 2] {
+        if body.mass == f64::INFINITY {
+            return [[0.0; 2]; 2];
+        }
+        let arm = self.at - body.pos;
+        let levers = self.tangents.map(|tangent| arm.cross(tangent));
+        let turned = levers.map(|lever| body.spin_of(lever));
+        let mass = 1.0 / body.mass;
+        [
+            [mass + levers[0].dot(turned[0]), levers[0].dot(turned[1])],
+            [levers[0].dot(turned[1]), mass + levers[1].dot(turned[1])],
+        ]
+    }
+}
+
+/// [`Body::give`], which is 0 for one that nothing pushes.
+fn give(body: &Body, along: DVec3, at: DVec3) -> f64 {
+    if body.mass == f64::INFINITY {
+        0.0
+    } else {
+        body.give(along, at)
     }
 }
 
@@ -241,6 +324,7 @@ pub fn unsink(body: &mut Body, contacts: &[Contact]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::DQuat;
 
     #[test]
     fn a_contact_stops_what_comes_at_it_and_no_more() {
@@ -342,6 +426,97 @@ mod tests {
         let rubbed = (first * first + second * second).sqrt();
         assert!((rubbed - 15.0).abs() < 1e-9, "{rubbed}");
         assert!((body.vel.x - 2.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn what_pushes_one_body_pushes_the_other_back() {
+        // A block slides over another and presses into it, off its middle, with friction.
+        let mut upper = Body::block(4.0, DVec3::splat(0.5));
+        upper.pos = DVec3::new(0.3, 1.0, 0.1);
+        upper.vel = DVec3::new(3.0, -2.0, 0.5);
+        let mut lower = Body::block(10.0, DVec3::splat(0.5));
+        let at = DVec3::new(0.2, 0.5, -0.1);
+        let momentum = |upper: &Body, lower: &Body| {
+            [upper, lower]
+                .into_iter()
+                .fold([DVec3::ZERO; 2], |[p, l], body| {
+                    let straight = body.vel * body.mass;
+                    let turning = body.pos.cross(straight) + body.angular_momentum();
+                    [p + straight, l + turning]
+                })
+        };
+        let start = momentum(&upper, &lower);
+        let energy = upper.energy() + lower.energy();
+        let mut contact = Contact::new(at, DVec3::Y, 0.0, 0.5);
+        for _ in 0..20 {
+            contact.solve_between(&mut upper, &mut lower);
+        }
+        let end = momentum(&upper, &lower);
+        assert!((end[0] - start[0]).length() < 1e-12);
+        assert!((end[1] - start[1]).length() < 1e-12);
+        assert!(upper.energy() + lower.energy() < energy);
+        // They no longer close in, and the lower one is dragged along.
+        let closing = upper.vel_at(at) - lower.vel_at(at);
+        assert!(closing.y.abs() < 1e-9, "{closing}");
+        assert!(lower.vel.x > 0.1);
+    }
+
+    #[test]
+    fn against_an_unmoved_body_it_is_as_against_the_ground() {
+        let mut body = Body::block(4.0, DVec3::splat(0.5));
+        body.vel = DVec3::new(3.0, -2.0, 0.5);
+        let mut same = body;
+        let mut ground = Body::unmoved(DVec3::NEG_Y, DQuat::IDENTITY);
+        let at = DVec3::new(0.2, -0.5, -0.1);
+        let mut contact = Contact::new(at, DVec3::Y, 0.0, 0.5);
+        let mut other = contact;
+        for _ in 0..4 {
+            contact.solve(&mut body);
+            other.solve_between(&mut same, &mut ground);
+        }
+        assert_eq!(body, same);
+        assert_eq!(ground, Body::unmoved(DVec3::NEG_Y, DQuat::IDENTITY));
+    }
+
+    #[test]
+    fn easing_out_brings_it_out_slowly_and_doesnt_throw_it() {
+        // Half a meter deep.
+        let dt = 1.0 / 240.0;
+        let mut body = Body::ball(1.0, 0.5);
+        for _ in 0..2400 {
+            let depth = 0.5 - body.pos.y;
+            if depth > 0.0 {
+                Contact::new(DVec3::ZERO, DVec3::Y, depth, 0.0)
+                    .easing_out(dt)
+                    .solve(&mut body);
+            }
+            assert!(body.vel.y <= RISES + 1e-12);
+            body.vel.y -= 9.81 * dt;
+            body.advance(dt);
+        }
+        // It lies on the ground, no deeper than a body at rest may be and a step's fall.
+        assert!((body.pos.y - 0.5).abs() < 0.01, "at {}", body.pos.y);
+        assert!(body.vel.y.abs() < 0.05);
+    }
+
+    #[test]
+    fn easing_out_and_room_are_the_same_in_either_order() {
+        let contact = Contact::new(DVec3::ZERO, DVec3::Y, 0.3, 0.0);
+        let dt = 1.0 / 240.0;
+        let one = contact.with_room(0.2).easing_out(dt);
+        assert_eq!(one, contact.easing_out(dt).with_room(0.2));
+        assert_eq!(one, one.easing_out(dt));
+        // Between two alike, each takes half of it, and an unmoved one takes none, on either side.
+        let ball = Body::ball(1.0, 0.5);
+        let still = Body::unmoved(DVec3::ZERO, DQuat::IDENTITY);
+        for (mut a, mut b, up, down) in [
+            (ball, ball, 0.25, -0.25),
+            (ball, still, 0.5, 0.0),
+            (still, ball, 0.0, -0.5),
+        ] {
+            contact.easing_out(dt).solve_between(&mut a, &mut b);
+            assert!((a.vel.y - up).abs() < 1e-12 && (b.vel.y - down).abs() < 1e-12);
+        }
     }
 
     #[test]
