@@ -8,8 +8,9 @@
 
 - Contacts between two bodies that both move: a `Contact` is with what stands still. Ragdolls and
   stacks need them.
-- Joints: a ball joint, a hinge, and limits to how far each turns, for ragdolls and humanoids.
-- The inertia of a ball and a capsule, beside `Body::block`: limbs are capsules.
+- Motors for joints, which turn to an angle by no more than a torque, and rub: for humanoids that hold
+  a pose.
+- A limit to a ball joint that differs by the way it leans, as a hip's: `ball_within`'s is a cone.
 - For tarmac: a cylinder, for a wheel; where two shapes that overlap touch, all of it and not one
   point; and queries free of the platform's math (`cos`, `powi`, `hypot`), for a run that is the same
   on every machine. Its `BACKLOG.md` says what each is for there.
@@ -271,6 +272,8 @@
 
 ## Done
 
+- Joints in `auburn3d::dynamics`, for humanoids: a ball joint and a hinge, with limits, the inertia of a
+  ball and a capsule, and `Body::unmoved` for what stands still
 - Released 0.7.54 on crates.io, which breaks nothing: `auburn3d::dynamics`, rigid bodies (#270)
 - Rigid bodies, `auburn3d::dynamics`, from tarmac: a body, contacts with friction, and the way out of what it sank into
 - Released 0.7.53 on crates.io, which breaks nothing: with `bevy`, `ScaleTranslate2d` and

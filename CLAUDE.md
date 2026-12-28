@@ -392,6 +392,17 @@ How they stay fast (#131, #136):
   after the rest, only where it comes sooner: a cast looks ahead as far as it takes, so a path down
   onto a floor comes beside the edges of the tiles ahead.
 
+### Rigid bodies
+
+- A joint is solved for where the step ends, not where it starts, and nothing moves the bodies back
+  after. How their paths bend follows from how they turn, which the rounds change, so `Hold` looks at
+  it again every 4 rounds: by one look before them, a chain of three links gained 0.9 of what it had
+  to swing by in 20 s, and one of six, 6 times as much.
+- A joint past its limit comes back at its own pace, held both ways: held back alone, it kept the
+  speed it came back at, and flew on.
+- `DMat3::inverse` rounds otherwise in glam 0.32 than in bevy's 0.33, so `dynamics` has its own, as
+  its runs are the same to the bit with both.
+
 ### The randomized suites and the build
 
 The suites' truth (#117, #126, #183):
