@@ -392,6 +392,13 @@ How they stay fast (#131, #136):
   after the rest, only where it comes sooner: a cast looks ahead as far as it takes, so a path down
   onto a floor comes beside the edges of the tiles ahead.
 
+### Rigid bodies
+
+- A joint is solved for where the step ends, not where it starts, and nothing moves the bodies back
+  after. The bend of their paths is worked out from how they turn, so it is looked at again halfway
+  through the rounds (`Hold::look_ahead`): by the first look alone, an arm swinging at 240 steps a
+  second gained 2.6 J in a minute, and with a second one, 0.13.
+
 ### The randomized suites and the build
 
 The suites' truth (#117, #126, #183):

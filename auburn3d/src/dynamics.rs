@@ -1,12 +1,13 @@
 //! Rigid bodies for a game that steps its own physics: a [`Body`], what an impulse does to it and
-//! how it moves through a step, and its [`Contact`]s with what stands still.
+//! how it moves through a step, its [`Contact`]s with what stands still, and the [`Joint`]s that hold
+//! it to others.
 //!
 //! As the rest of auburn, it has no world and runs no simulation. A game holds its bodies, finds
 //! where they touch by the [queries](crate#the-queries), and calls these from its own step:
 //!
 //! 1. push the body, by its weight and whatever else acts on it;
-//! 2. make a [`Contact`] of each place where it touches, and [`solve`](Contact::solve) them all, a
-//!    few rounds, as each changes what the others have to do;
+//! 2. make a [`Contact`] of each place where it touches, and a [`Hold`] of each joint, and
+//!    [`solve`](Contact::solve) them all, a few rounds, as each changes what the others have to do;
 //! 3. move it out of what it sank into, by [`unsink`], and [`advance`](Body::advance) it.
 //!
 //! Lengths are in meters, masses in kilograms and times in seconds, in `f64`.
@@ -53,6 +54,42 @@
 //! assert!(body.vel.length() < 0.1);
 //! ```
 //!
+//! # Joints
+//!
+//! A [`Joint`] is a ball joint or a hinge, with or without limits to how far it turns. What stands
+//! still, as a door's frame, is a [`Body::unmoved`].
+//!
+//! ```
+//! use auburn3d::dynamics::{Body, Joint};
+//! use auburn3d::{DQuat, DVec3};
+//!
+//! // A rod 1 m long hangs by its upper end from a hinge along z, which lets it turn by up to 1 rad
+//! // either way, and is thrown to the side.
+//! let mut hook = Body::unmoved(DVec3::new(0.0, 2.0, 0.0), DQuat::IDENTITY);
+//! let mut rod = Body::capsule(1.0, 0.48, 0.02);
+//! rod.pos = DVec3::new(0.0, 1.5, 0.0);
+//! rod.spin = DVec3::Z * 9.0;
+//! rod.vel = DVec3::X * 4.5;
+//! let hinge = Joint::hinge_within(DVec3::ZERO, DVec3::Y * 0.5, DVec3::Z, -1.0, 1.0);
+//!
+//! let dt = 1.0 / 240.0;
+//! let mut furthest: f64 = 0.0;
+//! for _ in 0..480 {
+//!     rod.vel.y -= 9.81 * dt;
+//!     let mut hold = hinge.hold(&hook, &rod, dt);
+//!     for _ in 0..8 {
+//!         hold.solve(&mut hook, &mut rod);
+//!     }
+//!     rod.advance(dt);
+//!     furthest = furthest.max(hinge.angle(&hook, &rod));
+//! }
+//!
+//! // It swung as far as the hinge lets it, and still hangs from the hook.
+//! assert!((furthest - 1.0).abs() < 0.01);
+//! let [hook_at, rod_at] = hinge.places(&hook, &rod);
+//! assert!((rod_at - hook_at).length() < 1e-3);
+//! ```
+//!
 //! # The same on every machine
 //!
 //! A sine or a power from the platform's math library differs between machines, so nothing in this
@@ -62,9 +99,11 @@
 
 mod body;
 mod contact;
+mod joint;
 
 pub use body::Body;
 pub use contact::{Contact, friction, unsink};
+pub use joint::{Hold, Joint};
 
 use crate::{DQuat, DVec3};
 

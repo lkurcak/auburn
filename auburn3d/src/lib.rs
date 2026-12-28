@@ -127,8 +127,8 @@
 //!
 //! # Rigid bodies
 //!
-//! The [`dynamics`] module has a rigid body, what an impulse does to it, and its contacts with what
-//! stands still, for a game that steps its own physics.
+//! The [`dynamics`] module has a rigid body, what an impulse does to it, its contacts with what
+//! stands still, and joints between bodies, for a game that steps its own physics.
 //!
 //! # Features
 //!
@@ -211,6 +211,12 @@ with_vectors! {
     use bevy::prelude::{Mat3, Vec2, Vec3Swizzles};
     #[cfg(not(feature = "bevy"))]
     use glam::{Mat3, Vec2, Vec3Swizzles};
+
+    // A joint's impulses, along every direction at once.
+    #[cfg(feature = "bevy")]
+    use bevy::math::DMat3;
+    #[cfg(not(feature = "bevy"))]
+    use glam::DMat3;
 
     // A capsule's sweep against a turned box takes the box's edges and corners four at a time.
     #[cfg(feature = "bevy")]
