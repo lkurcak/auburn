@@ -5,10 +5,12 @@ use crate::{DQuat, DVec3};
 
 /// A rigid body, by its center of mass.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Body {
     /// In kilograms.
     pub mass: f64,
-    /// Its moments of inertia about its center of mass, along its own axes, in kg m².
+    /// Its moments of inertia about its center of mass, along its own axes, in kg m². Those are its
+    /// principal axes, about which it spins without wobbling: a block's are along its edges.
     pub inertia: DVec3,
     /// Its center of mass, in the world.
     pub pos: DVec3,
@@ -21,12 +23,16 @@ pub struct Body {
 }
 
 impl Body {
-    /// A body of a mass and its moments of inertia along its own axes, at rest at the origin.
+    /// A body of a mass and its moments of inertia along its own axes, at rest at the origin,
+    /// all more than 0 and finite.
     pub fn new(mass: f64, inertia: DVec3) -> Self {
-        debug_assert!(mass > 0.0, "a body's mass is more than 0: {mass}");
         debug_assert!(
-            inertia.min_element() > 0.0,
-            "a body's moments of inertia are more than 0: {inertia}"
+            mass > 0.0 && mass.is_finite(),
+            "a body's mass is more than 0 and finite: {mass}"
+        );
+        debug_assert!(
+            inertia.min_element() > 0.0 && inertia.is_finite(),
+            "a body's moments of inertia are more than 0 and finite: {inertia}"
         );
         Self {
             mass,
@@ -88,13 +94,17 @@ impl Body {
         0.5 * self.mass * self.vel.length_squared() + 0.5 * self.spin.dot(self.angular_momentum())
     }
 
-    /// Moves it on through a step, with nothing acting on it.
+    /// Moves it on through a step, with nothing acting on it. Its angular momentum is kept, so a
+    /// body that tumbles neither gains any nor loses it.
+    pub fn advance(&mut self, dt: f64) {
+        self.advance_carrying(dt, |_| DVec3::ZERO);
+    }
+
+    /// The same, for a body that carries what spins on it, as a flywheel or a car's wheels.
     ///
-    /// `carried` is the angular momentum of what spins on the body, as a car's wheels, for a
-    /// way the body may be turned: the body's own and that keep their sum, so a spinning wheel
-    /// resists being turned, as a gyroscope does, and a body that tumbles neither gains spin nor
-    /// loses it. A body that carries nothing passes `|_| DVec3::ZERO`.
-    pub fn advance(&mut self, dt: f64, carried: impl Fn(DQuat) -> DVec3) {
+    /// `carried` is the angular momentum of that, for a way the body may be turned. The body's own
+    /// and that keep their sum, so a spinning wheel resists being turned, as a gyroscope does.
+    pub fn advance_carrying(&mut self, dt: f64, carried: impl Fn(DQuat) -> DVec3) {
         let kept = self.angular_momentum() + carried(self.turn);
         // The spin halfway through the step turns it the whole way: the midpoint rule, which
         // holds a tumbling body's energy far better than its spin at the start would.
@@ -127,7 +137,7 @@ mod tests {
         let mut body = tumbling();
         let (momentum, energy) = (body.angular_momentum(), body.energy());
         for _ in 0..240 * 20 {
-            body.advance(1.0 / 240.0, |_| DVec3::ZERO);
+            body.advance(1.0 / 240.0);
         }
         let drift = (body.angular_momentum() - momentum).length() / momentum.length();
         // Kept but for the rounding of 4800 steps.
@@ -140,7 +150,7 @@ mod tests {
     fn it_moves_straight_at_its_velocity() {
         let mut body = tumbling();
         for _ in 0..240 {
-            body.advance(1.0 / 240.0, |_| DVec3::ZERO);
+            body.advance(1.0 / 240.0);
         }
         assert!((body.pos - DVec3::new(1.0, 2.0, 3.0)).length() < 1e-12);
     }

@@ -1,44 +1,47 @@
-//! Where a body touches the ground, and the impulses that keep it out and hold it back.
+//! Where a body touches what stands still, and the impulses that keep it out and hold it back.
 
 use super::{Body, turn_by};
 use crate::DVec3;
 
-/// How deep a body may stay in the ground: [`unsink`] leaves that much, so that a body at rest
+/// How deep a body may stay in what it touches: [`unsink`] leaves that much, so that a body at rest
 /// keeps touching, rather than touch one step and not the next.
 const SLOP: f64 = 0.002;
 
 /// How much of what is left of a sinking each pass of [`unsink`] takes out.
 const SHARE: f64 = 0.5;
 
-/// A place where a body touches the ground, which doesn't move.
+/// A place where a body touches what stands still. It is of one step: the next makes its own.
 ///
-/// [`solve`](Self::solve) stops the body going further in there, and rubs against its sliding,
-/// by impulses that only ever take speed away: what sank in is moved back out by [`unsink`],
-/// which moves the body and leaves its velocity alone. So a contact can't throw a body, however
-/// deep it finds it.
+/// [`solve`](Self::solve) stops the body going further in there, and rubs against its sliding, by
+/// impulses that only ever take energy away: what sank in is moved back out by [`unsink`], which
+/// moves the body and leaves its velocity alone. So a contact can't throw a body, however deep it
+/// finds it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Contact {
-    /// Where on the ground's surface.
-    pub at: DVec3,
-    /// Out of the ground, of unit length.
-    pub normal: DVec3,
-    /// How far in the body is, in meters.
-    pub depth: f64,
-    /// How much of the push between them friction can be: the coefficient of friction.
-    pub grip: f64,
-    /// How fast the body may still close in here, in m/s: 0 where it touches. See
-    /// [`with_room`](Self::with_room).
-    pub room: f64,
-    /// The impulse that has kept the body out so far in this step, in N s.
-    pub pressed: f64,
+    at: DVec3,
+    normal: DVec3,
+    depth: f64,
+    grip: f64,
+    /// How fast the body may still close in here: see [`with_room`](Self::with_room).
+    room: f64,
+    pressed: f64,
     tangents: [DVec3; 2],
     rubbed: [f64; 2],
 }
 
 impl Contact {
     /// A contact that has pushed nothing yet.
+    ///
+    /// - `at`: where, on the surface of what the body touches.
+    /// - `normal`: out of that, of unit length.
+    /// - `depth`: how far in the body is, in meters.
+    /// - `grip`: the coefficient of friction, how much of the push between them friction can be.
     pub fn new(at: DVec3, normal: DVec3, depth: f64, grip: f64) -> Self {
-        // Two directions along the ground, from the axis the normal is furthest from.
+        debug_assert!(
+            (normal.length_squared() - 1.0).abs() < 1e-4,
+            "a contact's normal is of unit length: {normal}"
+        );
+        // Two directions along the surface, from an axis well away from the normal.
         let across = if normal.x.abs() < 0.57 {
             DVec3::X
         } else {
@@ -57,10 +60,31 @@ impl Contact {
         }
     }
 
+    /// Where it is, on the surface of what the body touches.
+    pub fn at(&self) -> DVec3 {
+        self.at
+    }
+
+    /// Out of what the body touches, of unit length.
+    pub fn normal(&self) -> DVec3 {
+        self.normal
+    }
+
+    /// How far in the body is, in meters.
+    pub fn depth(&self) -> f64 {
+        self.depth
+    }
+
+    /// The impulse that has kept the body out so far in this step, in N s.
+    pub fn pressed(&self) -> f64 {
+        self.pressed
+    }
+
     /// The same, for a place the body hasn't reached yet: it may close in at up to this speed,
     /// which is the room it has left over the length of a step. So it is stopped as it gets
     /// there, rather than a step later and from inside.
     pub fn with_room(self, speed: f64) -> Self {
+        debug_assert!(speed >= 0.0, "the room a contact leaves is 0 or more: {speed}");
         Self {
             room: speed,
             ..self
@@ -73,7 +97,7 @@ impl Contact {
         self.rub(body);
     }
 
-    /// Stops the body going into the ground here. It only pushes, and a round may take back
+    /// Stops the body going further in here. It only pushes, and a round may take back
     /// some of what an earlier one pushed.
     pub fn press(&mut self, body: &mut Body) {
         let closing = self.normal.dot(body.vel_at(self.at)) + self.room;
@@ -82,7 +106,7 @@ impl Contact {
         self.pressed = push;
     }
 
-    /// Holds the body back from sliding along the ground here, by no more than its grip on
+    /// Holds the body back from sliding along the surface here, by no more than its grip on
     /// what presses them together, and then against the way it slides.
     pub fn rub(&mut self, body: &mut Body) {
         if self.grip <= 0.0 {
@@ -103,7 +127,7 @@ impl Contact {
             sliding[0] - give[0][0] * self.rubbed[0] - give[0][1] * self.rubbed[1],
             sliding[1] - give[1][0] * self.rubbed[0] - give[1][1] * self.rubbed[1],
         ];
-        let rub = hold(give, 0.0, unheld, self.grip * self.pressed);
+        let rub = friction(give, 0.0, unheld, self.grip * self.pressed);
         let more = self.tangents[0] * (rub[0] - self.rubbed[0])
             + self.tangents[1] * (rub[1] - self.rubbed[1]);
         body.push(more, self.at);
@@ -113,8 +137,9 @@ impl Contact {
 
 /// The push that friction holds a place by, along two directions on a surface.
 ///
-/// - `give`: how much a push of 1 along each direction speeds the place up along each.
-/// - `soft`: how much what holds it gives, as a tire's rubber: it slides this fast for each
+/// - `give`: how much a push of 1 along each direction speeds the place up along each. It is
+///   symmetric, and a push speeds the place up along itself, whichever way.
+/// - `soft`: how much what holds it gives, as rubber does: it slides this fast for each
 ///   unit of push, and not at all at 0.
 /// - `sliding`: how fast the place would slide along each with no push.
 /// - `most`: the most it can push by, whichever way: its grip on what presses it down.
@@ -122,7 +147,12 @@ impl Contact {
 /// If the grip allows, the push stops the sliding, but for what the softness lets through.
 /// Otherwise the place slides, and the push is all that the grip allows, against the way it
 /// ends up sliding: Coulomb's law, by which friction takes as much speed as it can.
-pub fn hold(give: [[f64; 2]; 2], soft: f64, sliding: [f64; 2], most: f64) -> [f64; 2] {
+pub fn friction(give: [[f64; 2]; 2], soft: f64, sliding: [f64; 2], most: f64) -> [f64; 2] {
+    debug_assert!(
+        (give[0][1] - give[1][0]).abs() <= 1e-9 * (give[0][0] + give[1][1])
+            && give[0][0] * give[1][1] > give[0][1] * give[1][0],
+        "what a push gives is symmetric, and more than 0 along itself: {give:?}"
+    );
     if most <= 0.0 {
         return [0.0; 2];
     }
@@ -148,7 +178,7 @@ pub fn hold(give: [[f64; 2]; 2], soft: f64, sliding: [f64; 2], most: f64) -> [f6
         axis[0] * sliding[1] - axis[1] * sliding[0],
     ];
     // The push that leaves the place sliding against it, `softer` as fast for each unit of
-    // push: with the hold's own softness, what stops it.
+    // push: with the softness of what holds it, what stops it.
     let push = |softer: f64| {
         [
             -slides[0] / (gives[0] + softer),
@@ -179,8 +209,9 @@ pub fn hold(give: [[f64; 2]; 2], soft: f64, sliding: [f64; 2], most: f64) -> [f6
     ]
 }
 
-/// Moves a body out of the ground it has sunk into at its contacts, most of the way, without
-/// changing its velocity: so sinking in gives it no speed.
+/// Moves a body out of what it has sunk into at its contacts, most of the way, without changing its
+/// velocity: so sinking in gives it no speed. The contacts' depths are of where the body was when
+/// they were found, so this goes before [`Body::advance`], which moves it on from there.
 pub fn unsink(body: &mut Body, contacts: &[Contact]) {
     let (mut moved, mut turned) = (DVec3::ZERO, DVec3::ZERO);
     for _ in 0..4 {
@@ -232,28 +263,28 @@ mod tests {
             ]
         };
         // With grip to spare, it is stopped.
-        let push = hold(give, 0.0, sliding, 1e6);
+        let push = friction(give, 0.0, sliding, 1e6);
         assert!(
             after(push).iter().all(|slides| slides.abs() < 1e-9),
             "{:?}",
             after(push)
         );
         // Softly, it slides on by the softness times the push.
-        let push = hold(give, 0.01, sliding, 1e6);
+        let push = friction(give, 0.01, sliding, 1e6);
         let slides = after(push);
         assert!((slides[0] + 0.01 * push[0]).abs() < 1e-9);
         assert!((slides[1] + 0.01 * push[1]).abs() < 1e-9);
         // With too little grip, the push is all of it, and against the way it slides on.
         for soft in [0.0, 0.01] {
-            let push = hold(give, soft, sliding, 50.0);
+            let push = friction(give, soft, sliding, 50.0);
             let slides = after(push);
             let size = |v: [f64; 2]| (v[0] * v[0] + v[1] * v[1]).sqrt();
             assert!((size(push) - 50.0).abs() < 1e-9);
             let against = -(push[0] * slides[0] + push[1] * slides[1]) / (50.0 * size(slides));
             assert!(against > 1.0 - 1e-9, "{against}");
         }
-        assert_eq!(hold(give, 0.0, sliding, 0.0), [0.0; 2]);
-        assert_eq!(hold(give, 0.0, [0.0; 2], 5.0), [0.0; 2]);
+        assert_eq!(friction(give, 0.0, sliding, 0.0), [0.0; 2]);
+        assert_eq!(friction(give, 0.0, [0.0; 2], 5.0), [0.0; 2]);
     }
 
     #[test]

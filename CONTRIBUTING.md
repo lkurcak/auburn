@@ -33,7 +33,7 @@ Something that is still finding its shape can grow in the game first. Say so in 
    it: does a second game get by with it as it is, is there one way to do the thing, and does it hold
    to `CLAUDE.md`?
 5. Release it, by a version bump in a pull request of its own.
-6. In the game, `cargo update -p auburn3d`, take the patch out and run the game's tests.
+6. In the game, take the patch out, `cargo update -p auburn3d`, and run the game's tests.
 
 ## How a game depends on auburn
 

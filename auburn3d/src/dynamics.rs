@@ -7,7 +7,7 @@
 //! 1. push the body, by its weight and whatever else acts on it;
 //! 2. make a [`Contact`] of each place where it touches, and [`solve`](Contact::solve) them all, a
 //!    few rounds, as each changes what the others have to do;
-//! 3. [`advance`](Body::advance) it, and move it out of what it sank into, by [`unsink`].
+//! 3. move it out of what it sank into, by [`unsink`], and [`advance`](Body::advance) it.
 //!
 //! Lengths are in meters, masses in kilograms and times in seconds, in `f64`.
 //!
@@ -44,8 +44,8 @@
 //!             contact.solve(&mut body);
 //!         }
 //!     }
-//!     body.advance(dt, |_| DVec3::ZERO);
 //!     unsink(&mut body, &contacts);
+//!     body.advance(dt);
 //! }
 //!
 //! // Two seconds later, it lies on the floor.
@@ -64,7 +64,7 @@ mod body;
 mod contact;
 
 pub use body::Body;
-pub use contact::{Contact, hold, unsink};
+pub use contact::{Contact, friction, unsink};
 
 use crate::{DQuat, DVec3};
 
@@ -90,6 +90,48 @@ mod tests {
     fn a_quarter_turn_about_y_takes_ahead_to_the_left() {
         let turned = turn_by(DVec3::Y * std::f64::consts::FRAC_PI_2) * DVec3::NEG_Z;
         assert!((turned - DVec3::NEG_X).length() < 1e-12);
+    }
+
+    /// A block thrown onto a floor tumbles, slides and comes to rest, to the same bits everywhere:
+    /// the module's promise. A change to the physics changes the number, on purpose. Another
+    /// machine or feature giving another, with no change, is a bug.
+    #[test]
+    fn a_run_is_the_same_on_every_machine() {
+        let half = DVec3::new(0.3, 0.2, 0.5);
+        let mut body = Body::block(12.0, half);
+        body.pos.y = 1.5;
+        body.vel = DVec3::new(3.0, 0.0, -1.0);
+        body.spin = DVec3::new(2.0, 5.0, -3.0);
+        let dt = 1.0 / 240.0;
+        let mut bits: u64 = 0;
+        for _ in 0..960 {
+            body.vel.y -= 9.81 * dt;
+            let mut contacts = Vec::new();
+            for corner in 0..8 {
+                let side = |bit: i32| if corner & bit == 0 { -1.0 } else { 1.0 };
+                let corner = body.point(half * DVec3::new(side(1), side(2), side(4)));
+                if corner.y < 0.0 {
+                    let at = DVec3::new(corner.x, 0.0, corner.z);
+                    contacts.push(Contact::new(at, DVec3::Y, -corner.y, 0.4));
+                }
+            }
+            for _ in 0..8 {
+                for contact in &mut contacts {
+                    contact.solve(&mut body);
+                }
+            }
+            unsink(&mut body, &contacts);
+            body.advance(dt);
+            for of in [body.pos, body.vel, body.spin] {
+                for x in of.to_array() {
+                    bits = (bits ^ x.to_bits()).wrapping_mul(0x0100_0000_01b3);
+                }
+            }
+        }
+        // It lies on a side of its own.
+        assert!(body.pos.y > 0.19 && body.pos.y < 0.51, "{}", body.pos.y);
+        assert!(body.vel.length() < 0.1, "{}", body.vel);
+        assert_eq!(bits, 0xb700_8c45_4a57_974e, "{bits:#x}");
     }
 
     #[test]
