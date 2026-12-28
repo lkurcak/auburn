@@ -130,7 +130,8 @@
 //! # Features
 //!
 //! - `bevy`: bevy's math types in place of glam's, and bevy's `Transform` as a transformation,
-//!   as a 2D camera shows it: its scale can stretch and mirror a shape.
+//!   as a 2D camera shows it: its scale can stretch and mirror a shape. auburn2d's own shapes and
+//!   transformations are bevy `Component`s.
 //!
 //! The default features take glam's vectors. A game on bevy turns them off, so as not to build
 //! glam for nothing. With neither, auburn2d has no vectors, and doesn't build.

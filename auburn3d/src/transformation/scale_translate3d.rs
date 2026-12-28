@@ -5,6 +5,7 @@ use std::ops::Mul;
 use super::Transformation3d;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "bevy", derive(bevy::prelude::Component))]
 /// Places a shape by a scale, then a move: `apply(p)` is `scale * p + translation`. It never
 /// turns a shape, as a [`Transform3d`](crate::prelude::Transform3d) can.
 pub struct ScaleTranslate3d {

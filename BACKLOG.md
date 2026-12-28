@@ -11,10 +11,6 @@
   reviews wrote several obstacles in a scratch copy of 3D's, the last with every kind and a game's own
   shapes, by the exact truth, and 5.3 million moves among 2 to 6 of them ended in none and went through
   none: keep such a test in both suites, by one enum of the shapes, as a check for each pair is large.
-- Light: with `bevy`, every shape, `Transform2d` and `Transform3d` are `Component`s, and `ScaleTranslate2d`
-  and `ScaleTranslate3d` aren't. The docs and the READMEs don't say so under Features, only the
-  `bevy-integration` example and `Shape2d`'s docs do, of shapes alone: say it there, and derive it for
-  the two.
 - [A 3D box or `Poly3d` that moves up to an obstacle 30 times its size or more](backlog/large-obstacles.md)
   goes into it with no hit near an edge, or has a normal that cuts into it, where its `cast` is right:
   with the skin for a radius, GJK stalls. The randomized suites' `moves` tests found it, and hold
@@ -265,6 +261,8 @@
 
 ## Done
 
+- With `bevy`, `ScaleTranslate2d` and `ScaleTranslate3d` are `Component`s too, and each crate's docs and
+  README say under Features that its shapes and transformations are
 - Released 0.7.52 on crates.io, which breaks nothing: a `Poly3d`, or a game's own hull, that only touches
   a point is no longer moved away, nor a 2D point through a `Poly2d` whose side it touches; a 2D `cast`
   that starts overlapping takes up to 1.04 times as long (#266)
@@ -289,7 +287,3 @@
   `Poly3d`. In 2D they pass, and in 3D up to 10 times larger
 - 3D's randomized suite checks `collides` and `penetrates` under a mirrored bevy `Transform`, as
   2D's does and both crates' casts did: they pass, at 20 times the cases too
-- Released 0.7.50 on crates.io, which breaks nothing: a 2D ball or upright capsule on a flat floor, cast
-  on from where a `cast` left it, no longer hits a wall that isn't there, and `move_and_slide` in 2D
-  stays out of a block 1000 times the character's size; what it changed takes 0.94 to 1.02 times as
-  long (#258)
