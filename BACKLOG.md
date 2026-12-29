@@ -2,6 +2,9 @@
 
 ## Now
 
+1. Deep: [A review of rigid bodies and `each_touch`](backlog/rigid-bodies-review.md): their public API, which
+   no review has read whole, and what the pull requests since #265 chose, against what came of it.
+
 ## Later
 
 ### Rigid bodies (`auburn3d::dynamics`)
