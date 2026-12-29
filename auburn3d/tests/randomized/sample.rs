@@ -6,6 +6,7 @@
 use crate::check::cases;
 use crate::truth::{Ellipsoid, Geometry, Polyhedron};
 use auburn3d::prelude::*;
+use auburn3d::shape::Primitive;
 use glam::{DQuat, DVec3};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -267,6 +268,10 @@ pub trait Place: Transformation3d + Clone + Debug + 'static {
     fn world(&self, p: Vec3) -> DVec3;
     /// The same, but that it puts the local origin at `translation`.
     fn translated_to(&self, translation: Vec3) -> Self;
+    /// The same, turned by `by` after, if it can turn a shape.
+    fn turned(&self, _by: Quat) -> Self {
+        self.clone()
+    }
 }
 
 impl Place for Vec3 {
@@ -347,6 +352,9 @@ impl Place for Transform3d {
     fn translated_to(&self, translation: Vec3) -> Self {
         self.with_translation(translation)
     }
+    fn turned(&self, by: Quat) -> Self {
+        self.with_rotation((by * self.rotation).normalize())
+    }
 }
 
 #[cfg(feature = "bevy")]
@@ -378,6 +386,9 @@ impl Place for bevy::prelude::Transform {
     }
     fn translated_to(&self, translation: Vec3) -> Self {
         self.with_translation(translation)
+    }
+    fn turned(&self, by: Quat) -> Self {
+        self.with_rotation((by * self.rotation).normalize())
     }
 }
 
@@ -550,6 +561,47 @@ impl Sample for Hull {
     const NAME: &'static str = "Hull";
     fn sample(rng: &mut Rng, cfg: &Config) -> Self {
         Self(Poly3d::sample(rng, cfg))
+    }
+    fn geometry(&self, place: &impl Place) -> Geometry {
+        self.0.geometry(place)
+    }
+}
+
+/// A polyhedron with more edges than the separating axis test takes against another, or a box: the hull
+/// of 24 points on an ellipsoid, one of 64 made for each kind of scene. In a type of its own, as a
+/// game's enum holds one, which hands it out by `primitive`.
+#[derive(Debug)]
+pub struct Rock(Poly3d);
+
+impl Shape for Rock {
+    fn support(&self, dir: Vec3) -> Vec3 {
+        self.0.support(dir)
+    }
+    fn primitive(&self) -> Primitive<'_> {
+        self.0.primitive()
+    }
+}
+
+thread_local! {
+    static ROCKS_OF: RefCell<HashMap<&'static str, Vec<Poly3d>>> = RefCell::default();
+}
+
+impl Sample for Rock {
+    const NAME: &'static str = "Rock";
+    fn sample(rng: &mut Rng, cfg: &Config) -> Self {
+        let i = rng.below(64);
+        ROCKS_OF.with_borrow_mut(|of| {
+            let rocks = of.entry(cfg.name).or_insert_with(|| {
+                let mut rng = Rng::from_label(&format!("rocks ({})", cfg.name));
+                let mut rock = |_| {
+                    let axes = 2.0 * rng.vec3(cfg.min_size, cfg.max_size);
+                    let points: Vec<Vec3> = (0..24).map(|_| rng.direction() * axes).collect();
+                    Poly3d::new(points)
+                };
+                (0..64).map(&mut rock).collect()
+            });
+            Self(rocks[i].clone())
+        })
     }
     fn geometry(&self, place: &impl Place) -> Geometry {
         self.0.geometry(place)

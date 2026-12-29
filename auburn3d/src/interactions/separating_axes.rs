@@ -156,6 +156,45 @@ pub(super) fn way_out<P: Axes>(a: &P::A, b: &P::B) -> Option<(Vec3, f32)> {
     Some(best)
 }
 
+/// [`way_out`], for shapes that are no more than `near` apart along any axis: the way out of `b`
+/// along the axis on which they overlap the least, or are the furthest apart, by less than 0 then.
+/// `None` if they are further apart along one.
+///
+/// An axis has to have them overlap by `tolerance` less than those before it, so that where a face
+/// lies on another but for a rounding, the normal is a face's, and stays the same one as they rock,
+/// not the cross product of two of their edges.
+pub(super) fn parting<P: Axes>(
+    a: &P::A,
+    b: &P::B,
+    near: f32,
+    tolerance: f32,
+) -> Option<(Vec3, f32)> {
+    let mut best = (Vec3::X, f32::INFINITY);
+    P::new(a, b).each_axis(Vec3::ZERO, |axis, lo, hi, _| {
+        // An axis too short to have a direction is that of two parallel edges.
+        let Some((length, axis)) = length_and_direction(axis) else {
+            return Some(());
+        };
+        for way in [(axis, hi / length), (-axis, -lo / length)] {
+            if way.1 < best.1 - tolerance {
+                best = way;
+            }
+        }
+        (best.1 >= -near).then_some(())
+    })?;
+    Some((b.in_world(best.0), best.1))
+}
+
+/// [`parting`] for boxes `a` and `b`, however they are turned.
+pub(super) fn boxes_parting(
+    a: &Cuboid,
+    b: &Cuboid,
+    near: f32,
+    tolerance: f32,
+) -> Option<(Vec3, f32)> {
+    parting::<Pair>(a, b, near, tolerance)
+}
+
 /// [`Collider::cast`](crate::collider::Collider::cast) for `a`, moving at `vel`, against box
 /// `b`: when they first touch from now on, as [`slabs`] has it, the normal of the slab that `a`
 /// enters last, and where they touch, by `contact_point`, from how far `a` has moved and the

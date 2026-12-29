@@ -416,6 +416,32 @@ How they stay fast (#131, #136):
 - Each round goes from the ground up, contacts first: the other way, started so, a figure shook and fell.
 - `DMat3::inverse` rounds otherwise in glam 0.32 than in bevy's 0.33, so `dynamics` has its own, as
   its runs are the same to the bit with both.
+- What holds a body up is a contact at each place of `each_touch`: by the deepest alone, every pile in
+  `tests/resting.rs` falls.
+
+### Where two shapes touch
+
+`each_touch`, 3D's alone, as `dynamics` is:
+
+- The places are the corners of what the two have in common, seen along the way out, whichever faces
+  those are on, not one face clipped to another, as engines do: so none is lost at a fold. All of
+  them, with no cut to four: a game drops what it doesn't need.
+- They go to a closure, as they are as many as the shapes have corners, and most games make each one a
+  contact at once: a `Vec` would cost each pair an allocation.
+- They have no order or name to know one by from step to step: a game starts a contact from the
+  nearest place of the last step's. `Touch` is `#[non_exhaustive]`, so that a name can come.
+- Each ball of a capsule has its own way out, but the whole capsule's where its center is in the other
+  shape, or its own is over 60° off that: otherwise an end that came out below a thin plate was pushed
+  on down.
+- Boxes and polyhedra are turned into the frame seen along the way out first, where a place's height
+  and where it is across are its coordinates: a crossing of two edges is then one branch.
+- The built-in shapes go through functions that aren't generic, so that no pair has a copy, and what
+  only a game's own or stretched shape takes is behind `can_be_other`.
+- A way out through a side that is joined to a neighbor's, as from a level tile or a road's slab, is the
+  game's to leave out, and the body's corners over it the game's to add back where it leans: auburn sees
+  two shapes, not the road.
+- `Contact::from_touch` takes the origin of the query's shapes, as bodies are placed by `f64`s and
+  shapes by `f32`s, a millimeter off 10 km out.
 
 ### The randomized suites and the build
 
@@ -444,6 +470,8 @@ What the suites don't hold (fifteenth review):
   where the reach is nearly level a rounding turns any one of them further. A step that turns normals
   a little less can pass: for such a change, print each `Report`'s count before and after, at 200
   times the cases of the `cast::own` tests.
+- `each_touch` at 200 times the cases is wrong on 7 of 8 million, each on a sliver, by up to 1e-3 of its
+  size: a place that rounding puts on the other side of an edge.
 - Before a step goes or stays on what the suites answer, count the cases that take it, and ask
   which check would show what it does.
 - A move's first hit is held by the plane of its normal, which can cut half a skin into the two, and
@@ -479,9 +507,9 @@ What it is (#57, #68, #78, #79):
 - An answer whose parts need names is a struct, as `CastHit` and `Slide`. `toi_and_exit` gives a
   tuple, whose order its name gives. `penetrates` keeps its name, the field's.
 - Each public type has one path: a shape and `Primitive` in `shape`, a transformation in
-  `transformation`, `CastHit` in `cast`, `Slide` in `slide`, and `Rotation2d` at the root, as
-  `Quat` is in 3D. A module of one type, or of trait impls alone, is private. The prelude has what
-  a game names.
+  `transformation`, `CastHit` in `cast`, `Slide` in `slide`, `Touch` in `touch`, and `Rotation2d` at
+  the root, as `Quat` is in 3D. A module of one type, or of trait impls alone, is private. The
+  prelude has what a game names.
 - `Collider::new` stays beside a shape's `at`: it is a `const fn`, for a collider in a `static`.
 - 2D's rotation is `Rotation2d`: not `Complex`, as it is always of unit length, nor bevy's `Rot2`,
   which auburn2d can't take as it takes bevy's `Vec2`.

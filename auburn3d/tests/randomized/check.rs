@@ -27,7 +27,7 @@ pub fn cases(base: usize) -> usize {
 pub struct Outcome {
     label: String,
     wanted: usize,
-    cases: usize,
+    pub cases: usize,
     skipped: usize,
     failures: usize,
     examples: Vec<String>,
@@ -54,7 +54,7 @@ const MOST_TURNED: f64 = 1.5e-4;
 const FEW_TURNED: f64 = 2.0;
 
 impl Outcome {
-    fn new(label: String, wanted: usize) -> Self {
+    pub fn new(label: String, wanted: usize) -> Self {
         Self {
             label,
             wanted,
@@ -68,7 +68,7 @@ impl Outcome {
         }
     }
 
-    fn fail(&mut self, example: String) {
+    pub fn fail(&mut self, example: String) {
         self.failures += 1;
         if self.examples.len() < 3 {
             self.examples.push(example);
@@ -155,8 +155,24 @@ pub struct Pair<S: ?Sized> {
 }
 
 impl<S: ?Sized> Pair<S> {
+    pub fn new(names: [&'static str; 4], draw: fn(&mut Rng, &Config) -> Box<S>) -> Self {
+        Self { names, draw }
+    }
+
+    /// Draws a scene.
+    pub fn draw(&self, rng: &mut Rng, cfg: &Config) -> Box<S> {
+        (self.draw)(rng, cfg)
+    }
+
+    /// Whether either is a game's own shape.
+    pub fn is_own(&self) -> bool {
+        self.names[..2]
+            .iter()
+            .any(|name| ["Round", "Pill", "Hull"].contains(name))
+    }
+
     /// The check's name, which also seeds its cases.
-    fn label(&self, check: &str, cfg: &Config) -> String {
+    pub fn label(&self, check: &str, cfg: &Config) -> String {
         let [a, b, ta, tb] = self.names;
         let place = if ta == tb {
             ta.to_string()
@@ -183,15 +199,15 @@ pub fn casts<A: Sample, B: Sample, TA: Place, TB: Place>() -> Pair<dyn Casts> {
     }
 }
 
-struct Scene<A, B, TA, TB> {
-    a: A,
-    b: B,
-    ta: TA,
-    tb: TB,
+pub struct Scene<A, B, TA, TB> {
+    pub a: A,
+    pub b: B,
+    pub ta: TA,
+    pub tb: TB,
 }
 
 impl<A: Sample, B: Sample, TA: Place, TB: Place> Scene<A, B, TA, TB> {
-    fn sample(rng: &mut Rng, cfg: &Config) -> Self {
+    pub fn sample(rng: &mut Rng, cfg: &Config) -> Self {
         Self {
             a: A::sample(rng, cfg),
             b: B::sample(rng, cfg),

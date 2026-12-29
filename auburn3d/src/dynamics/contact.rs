@@ -3,6 +3,7 @@
 
 use super::{Body, turn_by};
 use crate::DVec3;
+use crate::touch::Touch;
 
 /// How deep a body may stay in what it touches: [`unsink`] leaves that much, so that a body at rest
 /// keeps touching, rather than touch one step and not the next.
@@ -43,7 +44,8 @@ impl Contact {
     ///
     /// - `at`: where, on the surface of what the body touches.
     /// - `normal`: out of that, of unit length.
-    /// - `depth`: how far in the body is, in meters.
+    /// - `depth`: how far in the body is, in meters. For one that is still apart, 0, and
+    ///   [`with_room`](Self::with_room), as [`from_touch`](Self::from_touch) has it.
     /// - `grip`: the coefficient of friction, how much of the push between them friction can be.
     pub fn new(at: DVec3, normal: DVec3, depth: f64, grip: f64) -> Self {
         debug_assert!(
@@ -68,6 +70,44 @@ impl Contact {
             tangents: [first, normal.cross(first)],
             rubbed: [0.0; 2],
         }
+    }
+
+    /// The contact at a [`Touch`] of the body's shape with what it touches, for a step of `dt` seconds.
+    /// One that is still apart there may [close in](Self::with_room) by as much as that within the step.
+    ///
+    /// `origin` is where in the world the query's shapes were placed from: 0, for a game that places
+    /// them in the world. One whose world is large places them from near the body, as an `f32` is good
+    /// to half a millimeter 5 km out.
+    ///
+    /// ```
+    /// use auburn3d::dynamics::{Body, Contact};
+    /// use auburn3d::prelude::*;
+    /// use auburn3d::DVec3;
+    ///
+    /// // A ball falls at 3 m/s, and is 1 cm above a floor whose top is at y = 0.
+    /// let mut body = Body::ball(1.0, 0.5);
+    /// body.pos.y = 0.51;
+    /// body.vel.y = -3.0;
+    /// let floor = Box3d::new(Vec3::new(5.0, 1.0, 5.0));
+    /// let floor_at = Vec3::new(0.0, -1.0, 0.0);
+    ///
+    /// let dt = 1.0 / 100.0;
+    /// Ball::new(0.5).at(&body.pos.as_vec3()).each_touch(&floor.at(&floor_at), 0.05, |touch| {
+    ///     Contact::from_touch(touch, DVec3::ZERO, 0.8, dt).solve(&mut body);
+    /// });
+    /// body.advance(dt);
+    ///
+    /// // It is stopped as it gets there.
+    /// assert!((body.pos.y - 0.5).abs() < 1e-6);
+    /// ```
+    pub fn from_touch(touch: Touch, origin: DVec3, grip: f64, dt: f64) -> Self {
+        debug_assert!(dt > 0.0, "a step takes more than no time: {dt}");
+        let depth = f64::from(touch.depth);
+        // Of unit length as `f64`s have it too.
+        let normal = touch.normal.as_dvec3().normalize();
+        let at = origin + touch.point.as_dvec3();
+        Self::new(at, normal, depth.max(0.0), grip)
+            .with_room((-depth).max(0.0) / dt)
     }
 
     /// Where it is, on the surface of what the body touches.

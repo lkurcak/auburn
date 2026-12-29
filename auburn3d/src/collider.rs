@@ -1,6 +1,7 @@
 use crate::Vec3;
 
 use crate::cast::CastHit;
+use crate::touch::Touch;
 use crate::{shape::Shape, transformation::Transformation3d};
 
 #[derive(Debug)]
@@ -178,6 +179,44 @@ impl<'a, S: Shape, T: Transformation3d> Collider<'a, S, T> {
         T2: Transformation3d,
     {
         crate::interactions::generic::penetrates(self, other)
+    }
+
+    /// Every place where this collider touches `other`, or is no more than `near` from it, to `each`:
+    /// the corners of a box that stands on a floor, both ends of a capsule that lies on it, the
+    /// point below a ball. For what holds a body up, where one point would let it tip. See
+    /// [the `touch` module](crate::touch) for which places those are.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use auburn3d::prelude::*;
+    ///
+    /// // A capsule 2 long lies along x on a floor whose top is at y = 0, a hair above it.
+    /// let log = Capsule::new(Vec3::new(-0.7, 0.0, 0.0), Vec3::new(0.7, 0.0, 0.0), 0.3);
+    /// let floor = Box3d::new(Vec3::new(5.0, 1.0, 5.0));
+    /// let (log_at, floor_at) = (Vec3::new(0.0, 0.301, 0.0), Vec3::new(0.0, -1.0, 0.0));
+    ///
+    /// // It is 0.001 from the floor at both ends, and touches it nowhere.
+    /// let mut ends = Vec::new();
+    /// log.at(&log_at).each_touch(&floor.at(&floor_at), 0.01, |touch| {
+    ///     assert_eq!(touch.normal, Vec3::Y);
+    ///     assert!((touch.depth + 0.001).abs() < 1e-6);
+    ///     ends.push(touch.point.x);
+    /// });
+    /// assert_eq!(ends, [-0.7, 0.7]);
+    /// log.at(&log_at).each_touch(&floor.at(&floor_at), 0.0, |_| unreachable!());
+    /// ```
+    #[doc(alias("manifold", "contacts", "contact_points"))]
+    pub fn each_touch<S2, T2>(
+        &self,
+        other: &Collider<'_, S2, T2>,
+        near: f32,
+        mut each: impl FnMut(Touch),
+    ) where
+        S2: Shape,
+        T2: Transformation3d,
+    {
+        crate::interactions::touches::each_touch(self, other, near, &mut each);
     }
 
     /// The first time from now (`t >= 0`) at which this collider, moving at `vel`, touches

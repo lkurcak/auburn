@@ -6,14 +6,13 @@
 //! where they touch by the [queries](crate#the-queries), and calls these from its own step:
 //!
 //! 1. push the body, by its weight and whatever else acts on it;
-//! 2. make a [`Contact`] of each place where it touches, and a [`Hold`] of each joint, and
-//!    [`solve`](Contact::solve) them all, a few rounds, as each changes what the others have to do;
+//! 2. make a [`Contact`] of [each place where it touches](crate::touch), and a [`Hold`] of each joint,
+//!    and [`solve`](Contact::solve) them all, a few rounds, as each changes what the others have to do;
 //! 3. move it out of what it sank into, by [`unsink`], and [`advance`](Body::advance) it.
 //!
 //! Where bodies touch each other, their contact is [solved between](Contact::solve_between) them. A body
 //! held by joints, or on another body, comes out of what it sank into by its contacts, made
-//! [`easing_out`](Contact::easing_out), and not by [`unsink`]. One contact lets a limb that lies along
-//! another roll about it, and jumps from end to end as they turn: make one of each place that bears.
+//! [`easing_out`](Contact::easing_out), and not by [`unsink`].
 //!
 //! Lengths are in meters, masses in kilograms and times in seconds, in `f64`.
 //!
@@ -23,28 +22,23 @@
 //! use auburn3d::prelude::*;
 //!
 //! // A crate, half a meter each way from its middle, dropped onto a floor whose top is at y = 0.
-//! let half = 0.5;
-//! let mut body = Body::block(10.0, DVec3::splat(half));
+//! let crate_box = Box3d::cube(0.5);
+//! let mut body = Body::block(10.0, DVec3::splat(0.5));
 //! body.pos.y = 2.0;
 //! let floor = Box3d::new(Vec3::new(10.0, 1.0, 10.0));
 //! let floor_at = Vec3::new(0.0, -1.0, 0.0);
 //!
 //! let dt = 1.0 / 240.0;
+//! // How far it goes in a step, as it lands.
+//! let near = 0.03;
 //! for _ in 0..480 {
 //!     body.vel.y -= 9.81 * dt;
 //!
-//!     // Each corner that is in the floor touches it, where the shortest way out of it leads.
 //!     let mut contacts = Vec::new();
-//!     for corner in 0..8 {
-//!         let side = |bit: i32| if corner & bit == 0 { -half } else { half };
-//!         let corner = body.point(DVec3::new(side(1), side(2), side(4)));
-//!         if let Some(out) = Point.at(&corner.as_vec3()).penetrates(&floor.at(&floor_at)) {
-//!             let (out, depth) = (out.as_dvec3(), f64::from(out.length()));
-//!             if depth > 0.0 {
-//!                 contacts.push(Contact::new(corner + out, out / depth, depth, 0.8));
-//!             }
-//!         }
-//!     }
+//!     let at = Transform3d::from_translation(body.pos.as_vec3()).with_rotation(body.turn.as_quat());
+//!     crate_box.at(&at).each_touch(&floor.at(&floor_at), near, |touch| {
+//!         contacts.push(Contact::from_touch(touch, DVec3::ZERO, 0.8, dt));
+//!     });
 //!     for _ in 0..8 {
 //!         for contact in &mut contacts {
 //!             contact.solve(&mut body);
@@ -55,7 +49,7 @@
 //! }
 //!
 //! // Two seconds later, it lies on the floor.
-//! assert!((body.pos.y - half).abs() < 0.01);
+//! assert!((body.pos.y - 0.5).abs() < 0.01);
 //! assert!(body.vel.length() < 0.1);
 //! ```
 //!

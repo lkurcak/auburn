@@ -41,7 +41,8 @@ pub trait Transformation3d {
     ///
     /// Casts use it to tell when a ball stays a ball, and have exact formulas for some of
     /// those. The default, `None`, is always right: casts then go through the shapes' support
-    /// functions.
+    /// functions, and [`each_touch`](crate::prelude::Collider::each_touch) gives one place, as it knows
+    /// no faces.
     ///
     /// Give it wherever the linear part is one: the queries then measure a shape from its own
     /// origin, as precisely far from the world's as near it. With `None`, they round each point

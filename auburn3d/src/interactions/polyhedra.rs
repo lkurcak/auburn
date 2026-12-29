@@ -231,16 +231,16 @@ where
 /// how much it scales it, the same along every axis.
 #[derive(Clone, Copy)]
 pub(super) struct Polyhedron<'a> {
-    origin: Vec3,
-    rot: Quat,
-    scale: f32,
-    features: &'a Features,
+    pub(super) origin: Vec3,
+    pub(super) rot: Quat,
+    pub(super) scale: f32,
+    pub(super) features: &'a Features,
 }
 
 impl<'a> Polyhedron<'a> {
     /// The polyhedron `shape` where `transformation` puts it, if it has volume and is scaled the
     /// same along every axis.
-    fn of<T: Transformation3d>(shape: &'a Poly3d, transformation: &T) -> Option<Self> {
+    pub(super) fn of<T: Transformation3d>(shape: &'a Poly3d, transformation: &T) -> Option<Self> {
         let features = shape.features()?;
         let (rot, scale) = transformation.rotation_and_scale()?;
         // Compared as bits, as a ball's scale is in `Form::of`.
@@ -291,7 +291,7 @@ impl<'a> Polyhedron<'a> {
 
     /// Its vertex that reaches the furthest along `dir`, in its frame: its support function, for
     /// GJK.
-    fn support(&self, dir: Vec3) -> Vec3 {
+    pub(super) fn support(&self, dir: Vec3) -> Vec3 {
         let f = self.features;
         // Mirrored, the vertex that reaches the furthest the other way.
         let dir = self.scale * dir;
@@ -548,6 +548,29 @@ fn pays(pair: &Pair<'_>) -> bool {
             a.features.xs.len() <= MAX_VERTICES && edges(a) * edges(b) <= MAX_EDGE_PAIRS
         }
     }
+}
+
+/// [`separating_axes::parting`] for box `a` and polyhedron `b`, if the test [`pays`]: `None` outside
+/// if it doesn't.
+pub(super) fn box_parting(
+    a: &Cuboid,
+    b: &Polyhedron<'_>,
+    near: f32,
+    tolerance: f32,
+) -> Option<Option<(Vec3, f32)>> {
+    pays(&Pair::Box(*a, *b))
+        .then(|| separating_axes::parting::<InPoly<BoxIn>>(a, b, near, tolerance))
+}
+
+/// [`box_parting`] for polyhedra `a` and `b`.
+pub(super) fn polyhedra_parting(
+    a: &Polyhedron<'_>,
+    b: &Polyhedron<'_>,
+    near: f32,
+    tolerance: f32,
+) -> Option<Option<(Vec3, f32)>> {
+    pays(&Pair::Polyhedra(*a, *b))
+        .then(|| separating_axes::parting::<InPoly<PolyIn>>(a, b, near, tolerance))
 }
 
 /// Two shapes, `a` and polyhedron `b`, in `b`'s frame, with the axes that could separate them.

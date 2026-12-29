@@ -47,6 +47,7 @@ Each query is a method of a collider, and takes another:
 
 - `collides`: whether they overlap. Touching counts.
 - `penetrates`: the shortest move that parts them.
+- `each_touch`: every place where they touch, or nearly, for what one bears of the other.
 - `toi`, the time of impact: when one, moving at a velocity, first touches the other.
 - `cast`: when, and how: the contact's normal, and a point.
 - `toi_and_exit`: when it first touches, and when it comes out the other side, as a bullet
