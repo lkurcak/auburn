@@ -82,19 +82,40 @@ The suite draws both shapes of like size, and holds a place to 4e-5 of both size
 quarter of that, none of 786,000 scenes at 20 times the cases is wrong, and to a tenth, 89: between
 shapes of like size, a place is good to 1e-5 of their size.
 
-With `b` drawn 10 and 100 times larger, as `moves` draws its obstacles, and a place held to 4e-5 of the
-smaller's size and some roundings of the furthest that either reaches from the origin:
+The suite draws one of the two 10 and 100 times the other's size too, either one, since 29 Dec 2026, and
+holds a place to 8e-5 of the smaller's size and 128 roundings of how far the two reach from each other,
+which is their middles apart and how far each reaches from its own. `touches.rs` takes 16 roundings of no
+less than that for its tolerance, up to three times it for a polyhedron, and has places within twice its
+tolerance as one. Wrong scenes of 462,000 at 20 times the cases, by how many roundings a place is held
+to:
 
-| `b` | 4 roundings | 16 | 64 |
-| --- | --- | --- | --- |
-| of like size | 2 of 342,000 | none | |
-| 10 times larger | 234 | 28 | |
-| 100 times larger | 1882 | 351 | 30 |
+| 16 | 64 | 128 | 256 | 1024 |
+| --- | --- | --- | --- | --- |
+| 718 | 16 | 7 | 2 | none |
 
-Of the 18 of those 30 that the tests print, 15 are of a shape drawn deep inside the other, as no body
-rests. So on a floor 100 times its size a body's places are good to 16 roundings of the floor's reach and
-place for 999 scenes of 1000, and to 64 for the rest, which is 1 and 4 mm 500 m out: `touches.rs` takes
-16 roundings of both shapes' reach for its tolerance, and counts places within twice that as one.
+At 128, 58 of 4.62 million are wrong at 200 times the cases, each with a `Poly3d`, and those at 20 times
+are the five pairs of the tests that are ignored for this file:
+
+| pair, at `Transform3d` but where it says | 20 times | 200 times |
+| --- | --- | --- |
+| `Segment`-`Poly3d`, 100 times | 1 | 17, and 1 at `Vec3` |
+| `Segment`-`Poly3d`, 10 times | 3 | 2 |
+| `Capsule`-`Poly3d`, 100 times | 1 | 19 |
+| `Capsule`-`Poly3d`, 10 times | | 3 |
+| `Poly3d`-`Poly3d`, 100 times | | 2 at `Vec3` |
+| `Poly3d`-`Poly3d`, 10 times | 1 | 1, and 1 at `Vec3` |
+| `Poly3d`-`Rock`, 100 times | 1 | 3 |
+| `Rock`-`Capsule`, 100 times | | 9 |
+
+Two things were wrong beside the roundings, and are no more:
+
+- A corner on a body's outline, over a side of it that is nearly upright, was left out where the body was
+  deeper in a large floor than that corner is high: for a wedge 3 across with a side 0.012 rad from
+  upright, in a floor of 512 or more. 215 more of the 4.62 million were wrong for it, 161 of them with a
+  rock.
+- The check took a place on a capsule's segment as past the touches by a margin of the smaller one's
+  size. On a capsule 100 times a box's size the segment is that far from the box, and a way out turned by
+  1e-3 rad moves the place by 0.3 of the box: the margin is by the radius over that size now.
 
 ## At 1000 times the cases
 

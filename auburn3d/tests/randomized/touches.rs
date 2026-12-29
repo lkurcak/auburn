@@ -41,10 +41,24 @@ impl<A: Sample, B: Sample, T: Place> Touches for Scene<A, B, T, T> {
     }
 }
 
-/// An `A` and a `B`, both placed by a `T`, for [`touches`].
+/// An `A` and a `B`, both placed by a `T`, for [`touches`]. Where the check's config is of larger
+/// shapes, one of the two is of [`Config::BASE`], either, as a body is on a floor.
 pub fn rests<A: Sample, B: Sample, T: Place>() -> Pair<dyn Touches> {
     Pair::new([A::NAME, B::NAME, T::NAME, T::NAME], |rng, cfg| {
-        Box::new(Scene::<A, B, T, T>::sample(rng, cfg))
+        if !cfg.is_larger() {
+            return Box::new(Scene::<A, B, T, T>::sample(rng, cfg));
+        }
+        let [of_a, of_b] = if rng.chance(0.5) {
+            [&Config::BASE, cfg]
+        } else {
+            [cfg, &Config::BASE]
+        };
+        Box::new(Scene::<A, B, T, T> {
+            a: A::sample(rng, of_a),
+            b: B::sample(rng, of_b),
+            ta: T::sample(rng, of_a),
+            tb: T::sample(rng, of_b),
+        })
     })
 }
 
@@ -159,7 +173,17 @@ pub fn touches(pair: &Pair<dyn Touches>, cfg: &Config, n: usize) -> Outcome {
         out.cases += 1;
         let [on_b, on_a] = s.touches(near);
         let far = f64::from(cfg.offset.length() + 3.0 * cfg.spread);
-        let slack = 4e-5 * (a.reach() + b.reach()) + 16.0 * f64::from(f32::EPSILON) * far;
+        let rounding = f64::from(f32::EPSILON);
+        let slack = if cfg.is_larger() {
+            // On a shape many times larger, a place is good to as much of the smaller's size, and to 128
+            // roundings of how far the two reach from each other: the library's tolerance is 16 of no
+            // less than that, up to three times it for a polyhedron, and it has two places within twice
+            // its tolerance as one.
+            let reach = (a.center() - b.center()).length() + a.reach() + b.reach();
+            8e-5 * size + 128.0 * rounding * reach
+        } else {
+            4e-5 * (a.reach() + b.reach()) + 16.0 * rounding * far
+        };
         let scene = Laid {
             near: f64::from(near),
             size,
@@ -403,7 +427,9 @@ impl Laid {
         hull.extend(others.map(|&(s, depth, _)| corner(s, depth)));
         let below = 4.0 * (a.reach() + b.reach());
         hull.extend(hull.clone().into_iter().map(|p| p - DVec3::Y * below));
-        let margin = SAME * self.size + 10.0 * self.slack;
+        // A place on the segment is as far from `b` as the radius, so it is seen from as far along as the
+        // way out is turned by a place that is off: by the radius over the smaller one's size.
+        let margin = SAME * self.size + (a.radius() / self.size).max(10.0) * self.slack;
         // Each ball has a way out of its own, so a place is seen from as far along as that is turned from
         // the whole's: by any angle where it is apart, and further along an edge that it nearly follows.
         let turned = (balls.iter())

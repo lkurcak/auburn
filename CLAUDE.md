@@ -416,9 +416,10 @@ What the suites don't hold (fifteenth review):
   times the cases of the `cast::own` tests.
 - `each_touch` at 1000 times the cases is wrong on 44 of 40.7 million scenes, all with a `Poly3d` and
   most on a sliver, by up to 1e-3 of its size: a place that rounding puts on the other side of an edge.
-  Its two shapes are of like size, and held to 4e-5 of both. A place given is held to the surface of
-  both, not to the sides that face each other, and a way out by how deep it is, not by a face's normal:
-  turned off, the steps for those change no count (seventeenth review).
+  Shapes of like size are held to 4e-5 of both, and one 10 or 100 times the other to 8e-5 of the smaller
+  and 128 roundings of how far they reach: at 16, 0.16% are wrong. A place given is held to the surface
+  of both, not to the sides that face each other, and a way out by how deep it is, not by a face's
+  normal: turned off, the steps for those change no count (seventeenth review).
 - Before a step goes or stays on what the suites answer, count the cases that take it, and ask
   which check would show what it does.
 - A move's first hit is held by the plane of its normal, which can cut half a skin into the two, and
