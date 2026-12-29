@@ -68,10 +68,11 @@
   own shape or a transformation that stretches. The rocks' five pairs, of a type of their own, are
   151,000 of it. By `dyn` support functions, as `beside` takes them, `one` would be one copy, if a cast
   at rest can be had so (seventeenth review).
-- [A 3D box or `Poly3d` that moves up to an obstacle 30 times its size or more](backlog/large-obstacles.md)
-  goes into it with no hit near an edge, or has a normal that cuts into it, where its `cast` is right:
-  with the skin for a radius, GJK stalls. The randomized suites' `moves` tests found it, and hold
-  against obstacles up to 10 times larger, and up to 100 in 2D.
+- A `Box3d` that moves up to a `Capsule` can hit it by a normal whose plane cuts into the two, by up to
+  52 skins: 16 of 600,000 such scenes of 3D's `moves` tests at 1000 times the cases, 2 against a capsule
+  as large, 10 against one 10 times larger and 4 against 100. Not traced. In 2D, 3 of 22.8 million
+  scenes are wrong there, and none ends inside: a `Poly2d` against a `Ball` and a `Round` against one by
+  a normal that leaves out up to 2.6 skins, and a `Capsule` against a `Box2d` by its point.
 - From where a `cast` had two shapes touch but for a rounding, the next `cast` of a ball or a capsule
   against a `Poly3d` can have a normal whose plane cuts into them, by 0.026 and 0.008: 2 of the
   randomized suites' 20.6 million `touching` scenes in 3D at 1000 times the cases. 2D has none.
@@ -98,7 +99,9 @@
 - [A ball's or a capsule's `cast` against a polyhedron's edge](backlog/poly-capsule-normal.md) has
   its normal up to 1.2e-3 rad off, up to 2.3 times the slack: 8 of 3D's casts at 1000 times
   the cases since the suites draw walls of nearly parallel faces, one in each of 8 pairs of 300,000,
-  and 1 of 59,934 at 200 times before. The time and the point are right.
+  and 1 of 59,934 at 200 times before. The time and the point are right. The longer the edge, the more
+  it is: a ball that moves up to a `Poly3d` 100 times its size hits it by a normal whose plane cuts in
+  by up to 1055 skins, in 4 of 100,000 scenes, so that pair's `moves` test there is ignored.
 - [Performance](backlog/performance.md): GJK, EPA and the casts that have no formula.
 - A game's debug build builds auburn with debug assertions, so without its forced inlining, which
   goes by them (`CLAUDE.md`, Tests): with the game's crate at opt-level 1 and its dependencies at
@@ -319,6 +322,9 @@
 
 ## Done
 
+- A 3D box or `Poly3d` that moves up to an obstacle 30 times its size or more no longer has a hit whose
+  normal cuts into it, nor does a capsule at a large `Poly3d`'s sharp edge end inside: GJK finds its
+  nearest point in `f64`, in 2D too. The `moves` tests hold against obstacles 100 times larger
 - Released 0.7.58 on crates.io, which breaks nothing: `each_touch` has every corner of a body that is deep
   in a floor many times its size (#283)
 - `each_touch` on a floor many times a body's size: a corner on the body's outline, over a nearly upright
@@ -339,5 +345,3 @@
   two that both move, in `auburn3d::dynamics` (#272, #274, #275)
 - Contacts between two bodies that both move, contacts that ease a jointed body out, and joints with drag,
   for the humanoid's ragdoll
-- A thin limb spun hard against its joint's limits stays in one piece, where the arm of a ragdoll could
-  fly apart

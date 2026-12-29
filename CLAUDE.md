@@ -203,6 +203,11 @@ Casts from far away (#162, #168, #174, #227):
   1.7 times as long to miss, and a game with no broad phase casts against many such. No benchmark's
   pair takes 2D's `hit_from_far`, yet how it is called moved the casts by up to 1.2 times.
 
+GJK finds the point of its simplex nearest to the ray's, and whether a new one is nearer, in `f64`, in
+both crates, and gives it as `f32`s, for a few percent of the time at most: a move's skin, 1/256 of the
+mover's size, is a few roundings of a set 150 times larger, and a box's hit there had a plane that cut 178
+skins into the two.
+
 Contacts at a curve through the support functions (#185 to #222), whose steps, and the case each is
 there for, are in the docs of `toi.rs`, 3D's in full:
 
@@ -303,6 +308,7 @@ Its queries (#121, #123, #134, #159, #168):
   shapes' size, and only on the side that faces the way that face does. By the tolerance, 1e-5 of
   it, a sliver's slab let it past the sliver's edge, and by nothing, a wall whose side is two faces
   in one plane but for a rounding, as one rounded far from its middle, let a walker through.
+  Now, where only the tolerance has the core touch, GJK's distance says whether it does.
 
 ### Bounding boxes and moves
 

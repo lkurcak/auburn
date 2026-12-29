@@ -28,8 +28,8 @@
 //! Its tolerances are relative to the shapes, so it works the same for tiny and huge ones.
 
 use super::gjk::{GJK_MAX_ITERATIONS, gjk};
-use crate::Vec2;
 use crate::cast::{direction_and_speed, is_at_rest, unit};
+use crate::{DVec2, Vec2};
 
 const RAY_CAST_MAX_ITERATIONS: usize = 64;
 /// A ray cast hits once it is no further from the entry than this fraction of the set's size,
@@ -1239,7 +1239,8 @@ impl Simplex {
             let p = support(-near);
             let known = self.points[..self.len].contains(&p.at);
             // No point of the set is nearer than its support point along `near` lets it be.
-            if known || (p.at - x).dot(near) >= near.length_squared() {
+            let far = (p.at.as_dvec2() - x.as_dvec2()).dot(near.as_dvec2());
+            if known || far >= near.as_dvec2().length_squared() {
                 break;
             }
             self.push(p);
@@ -1279,9 +1280,12 @@ impl Simplex {
     ///
     /// With `new`, the last point pushed is nearer than the simplex was, and the edge across
     /// from it, which the simplex was, isn't taken: only the edges that have it as a corner.
+    ///
+    /// It is found in `f64`, as in 3D: against a set 100 times larger, a move's skin is a few
+    /// roundings of the set's points by `f32`.
     fn nearest(&mut self, x: Vec2, new: bool) -> Vec2 {
-        let q = self.points.map(|p| p - x);
-        match self.len {
+        let q = self.points.map(|p| p.as_dvec2() - x.as_dvec2());
+        let near = match self.len {
             1 => q[0],
             2 => self.nearest_on_edge(q, 0, 1),
             _ => {
@@ -1310,12 +1314,13 @@ impl Simplex {
                 *self = edge;
                 near
             }
-        }
+        };
+        near.as_vec2()
     }
 
     /// The point nearest to the origin on the edge from `q[i]` to `q[j]`, the simplex's points
     /// seen from `x`. Keeps only that edge's points, or the one vertex if the point is there.
-    fn nearest_on_edge(&mut self, q: [Vec2; 3], i: usize, j: usize) -> Vec2 {
+    fn nearest_on_edge(&mut self, q: [DVec2; 3], i: usize, j: usize) -> DVec2 {
         let (a, b) = (q[i], q[j]);
         let edge = b - a;
         let (pa, pb) = (self.points[i], self.points[j]);

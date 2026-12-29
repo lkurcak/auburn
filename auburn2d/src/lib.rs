@@ -205,6 +205,12 @@ with_vectors! {
     pub use glam::Vec2;
     pub use rotation2d::Rotation2d;
 
+    // The point of GJK's simplex nearest to the ray's is found in these.
+    #[cfg(feature = "bevy")]
+    use bevy::math::DVec2;
+    #[cfg(not(feature = "bevy"))]
+    use glam::DVec2;
+
     /// What a game names, in one `use auburn2d::prelude::*;`: the shapes, the transformations,
     /// [`Collider`](crate::prelude::Collider), what the queries give, the traits that a game's own
     /// shapes and transformations implement, and `Vec2` and [`Rotation2d`].
