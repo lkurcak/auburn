@@ -2,9 +2,6 @@
 
 ## Now
 
-1. Deep: [A review of rigid bodies and `each_touch`](backlog/rigid-bodies-review.md): their public API, which
-   no review has read whole, and what the pull requests since #265 chose, against what came of it.
-
 ## Later
 
 ### Rigid bodies (`auburn3d::dynamics`)
@@ -19,10 +16,47 @@
 - `each_touch` on a `Poly3d` as fast as parry's manifold: a lying capsule on a ramp takes 2.2 times as long,
   a box on a rock of 24 points 2.8 and two such rocks 4.1, about half of each for the way out and the rest
   for edges, most of them far from the touch. A box on a box takes 1.1 times, and a box on a ramp 0.75.
+- `Lines::through`'s second try, at the whole tolerance, is what has most of `each_touch`'s wrong scenes
+  with a `Poly3d` wrong, and what keeps a segment on a box's side right: without it, at 1000 times the
+  cases, 12 of them are wrong where 44 are, and 25 of 300,000 of a `Box3d` and a `Segment` at
+  `Vec3` where none is. A try by what the line goes along could have both. And four steps change nothing
+  that the suite counts, as it has no check of what they are for: `by_a_face`, `places`' two tests of
+  which side a corner is on, and `line_on`'s limit by the whole's depth. Its `b`'s corners move one scene
+  either way. A check for each, or without them, and timed
+  ([What the suite shows of `each_touch`'s steps](backlog/each-touch-steps.md)).
+- `each_touch` on a floor many times a body's size, which the suite doesn't draw: it has both shapes of
+  like size, where a place is good to 1e-5 of it. On a `b` 100 times larger, a place is good to 16
+  roundings of `b`'s reach and place for 999 scenes of 1000 and to 64 for the rest, 1 and 4 mm 500 m
+  out. Draw `b` by `TIMES_10` and `TIMES_100`, as `moves` does, held by the smaller's size and those
+  roundings ([What the suite shows of `each_touch`'s steps](backlog/each-touch-steps.md)).
+- `each_touch` against a `Poly3d` is wrong on 44 of the suite's 40.7 million scenes at 1000 times the
+  cases, most on one thinner than a tenth of its length, by up to 2.7e-3. Not on a sliver: a point 7e-6
+  from a prism that has a seventh point within 6e-7 of a face is said to be 3.3e-4 from it
+  ([What the suite shows of `each_touch`'s steps](backlog/each-touch-steps.md)).
 - For tarmac: a cylinder, for a wheel; and queries free of the platform's math (`cos`, `powi`,
   `hypot`), for a run that is the same on every machine. Its `BACKLOG.md` says what each is for there.
-- `Contact::press` and `rub` for a contact between two bodies, once a game has a friction of its own
-  there, as a car's on a trailer: `solve_between` does both at once.
+- With the next release that breaks the API, in `dynamics`: `Contact::press` and `rub` are private, as
+  neither game calls one, and a game with a friction of its own takes `solve` with no grip, as tarmac's
+  wheels do. `Motor` is `#[non_exhaustive]` with a `const fn new`, unless it has its speed by then.
+  `Contact::at` is `point`, as `Touch`'s, and `Body::block` is `box3d`, as `Shape3d`'s (seventeenth review).
+- A turn as a vector, `turn_by`'s inverse, which the humanoid keeps a copy of (`person.rs`), and a body's
+  place as a `Transform3d` about an origin, which tarmac writes out twice, as `tests/resting.rs` and the
+  docs do (seventeenth review).
+- A chain that whips: where a link turns by more than 0.1 rad in a step it gains energy, and past 0.2
+  without end, twelve links at 60 steps a second 17 times what they had to swing by at 8 rounds and 3816
+  at 16. More rounds gain more, `LOOKS` isn't the way, and `Hold`'s docs say a third of a radian
+  ([Rigid bodies at other sizes](backlog/dynamics-sizes.md)).
+- Six rods or more held out by motors of 1e6 N m/rad, started from the last step's, fly at any rounds up
+  to 64, and twelve go to `NaN`, where six that aren't started lie still by 16. `TAKES` at 0.02 holds six
+  by 32: a chain's length could set it
+  ([Rigid bodies at other sizes](backlog/dynamics-sizes.md)).
+- `dynamics`' docs say what step a size takes, 240 a second over the square root of the size next to a
+  figure's: at 240, the leg of a figure a tenth the size gives way. And `SLOP`, `RISES` and `MENDS` by the
+  body's size, or the game's to set: crates that aren't started rest 2 mm deep at each contact at any
+  size, so six of 5 cm sink by a quarter of one ([Rigid bodies at other sizes](backlog/dynamics-sizes.md)).
+- Once tarmac and the humanoid take `each_touch`, which is out since 0.7.57, where they have 0.7.54 and
+  0.7.56: whether each dropped its own, and what it wrote around it, for the review after
+  (seventeenth review).
 
 ### Base layer and upkeep
 
@@ -31,6 +65,12 @@
   reviews wrote several obstacles in a scratch copy of 3D's, the last with every kind and a game's own
   shapes, by the exact truth, and 5.3 million moves among 2 to 6 of them ended in none and went through
   none: keep such a test in both suites, by one enum of the shapes, as a check for each pair is large.
+- 3D's suite took 382,000 more lines of LLVM IR with `each_touch` (#278), 5.38 to 5.76 million, and
+  0.3 GB more to build, 2.6: 181,000 are 16 more copies of the casts through the support functions, as
+  `one` asks `cast` at rest, and is compiled each way round for every pair with a polyhedron, a game's
+  own shape or a transformation that stretches. The rocks' five pairs, of a type of their own, are
+  151,000 of it. By `dyn` support functions, as `beside` takes them, `one` would be one copy, if a cast
+  at rest can be had so (seventeenth review).
 - [A 3D box or `Poly3d` that moves up to an obstacle 30 times its size or more](backlog/large-obstacles.md)
   goes into it with no hit near an edge, or has a normal that cuts into it, where its `cast` is right:
   with the skin for a radius, GJK stalls. The randomized suites' `moves` tests found it, and hold
@@ -260,16 +300,17 @@
 - Projectiles: a range they don't overshoot, and continuous collision for fast ones, at no
   cost in speed.
 - Tilemap collision.
-- A heightfield, for a game's land. The city's Highlands walks on a `Poly3d` prism under each
+- A heightfield, for a game's land. The city's Highlands walked on a `Poly3d` prism under each
   triangle of its heights, 3 m deep, so that nothing catches on the edge between two from below,
-  and makes each by its hull in 7.9 µs, 512 for a chunk of 32 m in 4 ms, off the main thread. A
+  and made each by its hull in 7.9 µs, 512 for a chunk of 32 m in 4 ms, off the main thread. A
   heightfield would take the heights as they are, and look at only the cells under a move. A
-  `Poly3d` of three points is a triangle already (eighth review).
+  `Poly3d` of three points is a triangle already (eighth review). The city dropped the Highlands on
+  28 Dec 2026, and walks on boxes alone now (seventeenth review).
 - A character controller, in 2D or 3D. The city's walker (`crates/walker/src/body.rs` in its
   repo) is one, on `move_and_slide`, where it grows first: it moves down onto the ground and
   up a step by `move_and_collide` (#100), which took out all it reckoned of the skin, and stands at
   the edge of a ledge. It rides movers and is pushed by them, by a `move_and_slide` in each one's
-  frame. It pins 0.7.42 (sixteenth review). Rising from a jump
+  frame. It takes 0.7.53 from crates.io (seventeenth review). Rising from a jump
   into a slope it could stand on, it ran up the hillside in the air, as `Slide::vel` turns the
   speed into the slope up it, so it keeps the lesser of its own `vel.y` and `Slide::vel`'s while
   it rises: a controller of auburn's would need the same (eighth review). The playground's
@@ -281,6 +322,9 @@
 
 ## Done
 
+- The seventeenth review, of rigid bodies and `each_touch`, left ten items under Later: a chain that whips
+  gains energy, six rods held out by stiff motors fly when started from the last step's, the constants
+  are a figure's at 240 steps a second, and the suite shows nothing of four of `each_touch`'s steps
 - Released 0.7.57 on crates.io, which breaks nothing: `each_touch`, every place where two shapes touch, in
   3D, and `Contact::from_touch` (#278)
 - Where two shapes touch, all of it and not one point, by `each_touch` in 3D, and `Contact::from_touch`,
@@ -299,6 +343,3 @@
   ball and a capsule, and `Body::unmoved` for what stands still
 - Released 0.7.54 on crates.io, which breaks nothing: `auburn3d::dynamics`, rigid bodies (#270)
 - Rigid bodies, `auburn3d::dynamics`, from tarmac: a body, contacts with friction, and the way out of what it sank into
-- Released 0.7.53 on crates.io, which breaks nothing: with `bevy`, `ScaleTranslate2d` and
-  `ScaleTranslate3d` are `Component`s too, and each crate's docs and README say under Features that its
-  shapes and transformations are (#268)

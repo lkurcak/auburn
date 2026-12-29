@@ -187,6 +187,61 @@ floor's top, and runs on along it for the whole step, at its speed.
 
 Times depend on the machine and on what else runs on it, so there are none here: run them.
 
+## Reading a time
+
+What each change that timed something left the next, with the pull request that found it.
+
+- Run them on a quiet machine, `cat /proc/loadavg` first: another busy process inflates every time.
+  Compare times taken on one machine, ratios to the formula too, as both move from one machine to
+  another (eleventh review). The server is a Zen 2, `llvm-mca -mcpu=znver2`.
+- Where the machine won't go quiet, take turns: for each pair, `main`'s binary and the branch's
+  one after the other, two or three rounds at `--warm-up-time 0.5 --measurement-time 2`, and
+  compare each one's best, by its ratio to the formula in the same run. At loads of 2 to 83 that
+  gave what a quiet run did, to about 1 ns (#141). The load average lags a burst, so time again
+  anything that moved by more than 5%.
+- A query that the loop calls hands its answer back through memory, and a load wider than the
+  callee's stores, as `black_box` makes for an `Option`, stalls for about 5 ns.
+- To time `main` beside a branch, give a worktree of `main` a target dir of its own: cargo hashes a
+  workspace's crates by their path within it, and took the build of one checkout as fresh for the
+  other's, so that both runs timed `main`. To time a move, replay its inputs: in a test that does
+  more, LLVM inlined the rest into the move (#136).
+- A time moves with where the code lands, as unrelated code changes: one of a few nanoseconds by up
+  to one, the formula's too, and a longer loop's by up to 28%, its code the same. So before reading a
+  change that small, diff the loop's assembly with the baseline's: if a short loop's is the same, so
+  is its time once every function is aligned, by `-C llvm-args=-align-all-functions=6` (#165). That
+  doesn't settle a longer one: time a build beside it whose code for the loop is the same, and
+  compare the functions in the binaries that were timed, by `objdump -d` from each symbol to the
+  next, with the addresses left out.
+- How rustc splits the crate among codegen units changes a longer loop's code too, by up to 11% in 2D
+  for a change it never runs. With both sides built under `CARGO_PROFILE_BENCH_CODEGEN_UNITS=1`, what
+  is left is the change's own cost.
+- The pairs start within 3 of each other along each axis, so what a change costs pairs that are far
+  apart, and miss, doesn't show: time those too, with the 3.0 in `pairs2d.rs` and `pairs3d.rs` at 12
+  and 40 in a scratch copy, for `main` and the branch alike (#227), and again with `vel` aimed from
+  `a` to `b`, for the hits from there. To learn whether any pair takes a rare path, put an
+  `eprintln!` in it for a moment and run the benchmark with `--test`, whose check against parry goes
+  over all 1024 (#146).
+- The pairs come in an order that never comes round, so that a branch on them costs what it would in
+  a game (`Order` in `benches/common.rs`). So a query slower than the formula branches where the
+  formula doesn't: count the conditional jumps in their loops. Times taken before #70, as in some of
+  the code's comments, had the pairs in turn, which the branch predictor learned.
+- The benchmarks' closures, wrappers and formulas are `#[inline(always)]`, and a formula goes in as
+  `formula!(f)`, so that only auburn and parry decide what of theirs is inlined: keep new ones so.
+  Within a formula, a helper takes no closure or `fn`, which LLVM called out of line, but a loop of
+  its own for each (#138). `rg 'callq.*formula'` in the loops' assembly finds any that are called.
+- After a change to the basic pairs' code, `python3 benches/diff-loops.py` lists the benchmark loops
+  it moved, against `main` or another commit, and how: put what it says in the pull request, and time
+  the loops it moved before keeping code to hold them where they were. #177 kept a wrapper for that,
+  without which two of them took 0.39 times as long (#181). The other pairs' code never reaches those
+  loops, but what the benchmarks share does, `common.rs`, `pairs2d.rs` and `pairs3d.rs` (#85), and so
+  does the crates' version, in every symbol's hash: diff a change against its parent, not across a
+  release's bump.
+- To see why a query is slower than the formula, read the loop that times it, which the script writes
+  to `target/loops/head/<id>.s` with the functions it calls: `llvm-mca` on its body estimates its
+  cycles, and a call left in it hides which pair it is, so every other pair's code stays. The
+  script's build can differ from the benchmark's (#123): where a loop times otherwise than its diff
+  says, read `objdump -d` of the binary that `cargo bench --no-run` names.
+
 ## Support points
 
 Before a game's own shapes' times, `own2d` and `own3d` print how many support points each query
