@@ -319,6 +319,8 @@
 
 ## Done
 
+- Released 0.7.58 on crates.io, which breaks nothing: `each_touch` has every corner of a body that is deep
+  in a floor many times its size (#283)
 - `each_touch` on a floor many times a body's size: a corner on the body's outline, over a nearly upright
   side of it, is no longer left out deep in a large floor, and the randomized suite draws one shape 10
   and 100 times the other's size
@@ -339,5 +341,3 @@
   for the humanoid's ragdoll
 - A thin limb spun hard against its joint's limits stays in one piece, where the arm of a ragdoll could
   fly apart
-- Joints in `auburn3d::dynamics`, for humanoids: a ball joint and a hinge, with limits, the inertia of a
-  ball and a capsule, and `Body::unmoved` for what stands still
