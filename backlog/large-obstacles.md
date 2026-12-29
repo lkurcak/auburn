@@ -36,7 +36,10 @@ times larger, and 3 against ones as large as what moves. A `Box3d` against a `Ca
 plane cuts in, by up to 9 skins, or leaves out up to 0.3.
 
 2D passes all three sizes at 20 times the cases, and at 500 times, 9 of 11.4 million scenes have a
-hit that isn't where it says, 7 of them against 100 times, and none ends inside.
+hit that isn't where it says, 7 of them against 100 times, and none ends inside. At 1000 times (29 Dec
+2026), 19 of 22.8 million do, 17 against 100 times and 2 against 10, and none ends inside: 13 have a
+normal whose plane cuts in, by up to 1400 skins, 2 one that leaves out up to 2.6, and 4 a point up to
+2.5 times the slack off.
 
 The worst, which the tests found as they were written, is a turned box that comes up to an edge of a
 larger one, and goes in with no hit:

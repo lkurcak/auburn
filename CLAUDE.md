@@ -56,7 +56,7 @@ default branch, so it has to be true there.
 - auburn forces inlining by `#[cfg_attr(not(debug_assertions), inline(always))]`, never
   `#[inline(always)]` alone: forced in the suites' unoptimized build too, 2D's took 27 GB to
   compile, more than CI's runners have (#76). Built as CI builds them, 2D's takes 3.1 GB now, and
-  3D's 2.1, 1.0 and 0.7 of them for the moves' checks (#261).
+  3D's 2.6, 1.0 and 0.7 of them for the moves' checks (#261) and 0.3 for `each_touch`'s (#278).
 - In that build, each copy of a generic function is compiled whole, one for each pair under each
   transformation, whether the pair runs it or not, and one for each closure it is handed, as each
   closure is a type of its own. So what few pairs run goes behind a constant of the pair's types, as
@@ -81,56 +81,11 @@ default branch, so it has to be true there.
   1.1 to 1.7 times parry's time to 11 to 27 (#185 to #194). Diff the support points they print
   with `main`'s first, by scene and the same at any load
   ([`benches/README.md`](benches/README.md#support-points)), and then time the scenes that moved.
-- Run them on a quiet machine, `cat /proc/loadavg` first: another busy process inflates every time.
-  Compare times taken on one machine, ratios to the formula too, as both move from one machine to
-  another (eleventh review). The server is a Zen 2, `llvm-mca -mcpu=znver2`.
-- Where the machine won't go quiet, take turns: for each pair, `main`'s binary and the branch's
-  one after the other, two or three rounds at `--warm-up-time 0.5 --measurement-time 2`, and
-  compare each one's best, by its ratio to the formula in the same run. At loads of 2 to 83 that
-  gave what a quiet run did, to about 1 ns (#141). The load average lags a burst, so time again
-  anything that moved by more than 5%.
-- To time `main` beside a branch, give a worktree of `main` a target dir of its own: cargo hashes a
-  workspace's crates by their path within it, and took the build of one checkout as fresh for the
-  other's, so that both runs timed `main`. To time a move, replay its inputs: in a test that does
-  more, LLVM inlined the rest into the move (#136).
-- A time moves with where the code lands, as unrelated code changes: one of a few nanoseconds by up
-  to one, the formula's too, and a longer loop's by up to 28%, its code the same. So before reading a
-  change that small, diff the loop's assembly with the baseline's: if a short loop's is the same, so
-  is its time once every function is aligned, by `-C llvm-args=-align-all-functions=6` (#165). That
-  doesn't settle a longer one: time a build beside it whose code for the loop is the same, and
-  compare the functions in the binaries that were timed, by `objdump -d` from each symbol to the
-  next, with the addresses left out.
-- How rustc splits the crate among codegen units changes a longer loop's code too, by up to 11% in 2D
-  for a change it never runs. With both sides built under `CARGO_PROFILE_BENCH_CODEGEN_UNITS=1`, what
-  is left is the change's own cost.
-- The pairs start within 3 of each other along each axis, so what a change costs pairs that are far
-  apart, and miss, doesn't show: time those too, with the 3.0 in `pairs2d.rs` and `pairs3d.rs` at 12
-  and 40 in a scratch copy, for `main` and the branch alike (#227), and again with `vel` aimed from
-  `a` to `b`, for the hits from there. To learn whether any pair takes a rare path, put an
-  `eprintln!` in it for a moment and run the benchmark with `--test`, whose check against parry goes
-  over all 1024 (#146).
-- The pairs come in an order that never comes round, so that a branch on them costs what it would in
-  a game (`Order` in `benches/common.rs`). So a query slower than the formula branches where the
-  formula doesn't: count the conditional jumps in their loops. Times taken before #70, as in some of
-  the code's comments, had the pairs in turn, which the branch predictor learned.
-- The benchmarks' closures, wrappers and formulas are `#[inline(always)]`, and a formula goes in as
-  `formula!(f)`, so that only auburn and parry decide what of theirs is inlined: keep new ones so.
-  Within a formula, a helper takes no closure or `fn`, which LLVM called out of line, but a loop of
-  its own for each (#138). `rg 'callq.*formula'` in the loops' assembly finds any that are called.
-- After a change to the basic pairs' code, `python3 benches/diff-loops.py` lists the benchmark loops
-  it moved, against `main` or another commit, and how: put what it says in the pull request, and time
-  the loops it moved before keeping code to hold them where they were. #177 kept a wrapper for that,
-  without which two of them took 0.39 times as long (#181). The other pairs' code never reaches those
-  loops, but what the benchmarks share does, `common.rs`, `pairs2d.rs` and `pairs3d.rs` (#85), and so
-  does the crates' version, in every symbol's hash: diff a change against its parent, not across a
-  release's bump.
-- To see why a query is slower than the formula, read the loop that times it, which the script writes
-  to `target/loops/head/<id>.s` with the functions it calls: `llvm-mca` on its body estimates its
-  cycles, and a call left in it hides which pair it is, so every other pair's code stays. The
-  script's build can differ from the benchmark's (#123): where a loop times otherwise than its diff
-  says, read `objdump -d` of the binary that `cargo bench --no-run` names.
-- A query that the loop calls hands its answer back through memory, and a load wider than the
-  callee's stores, as `black_box` makes for an `Option`, stalls for about 5 ns.
+- Before timing, and before keeping code for a time, read
+  [Reading a time](benches/README.md#reading-a-time): a quiet machine, `cat /proc/loadavg` first, or
+  turns with `main`'s binary where it won't go quiet, a target dir of its own for `main`, what moves a
+  time though the code is the same, pairs far apart, counting a loop's jumps, and `python3
+  benches/diff-loops.py` after a change to the basic pairs' code, whose list goes in the pull request.
 - A rare path kept as a call, `#[cold]` or not, slows the loop though it is never taken (#71), and
   so does one that takes what it needs by value (fourth review). A path that needs the forms in
   memory, as the polygons' test takes them by reference, is the exception: inlined, LLVM builds and
@@ -207,17 +162,13 @@ The pairs by their types (#82, #83, #84, #206):
 - `Shape` isn't dyn compatible, as no trait with a constant is: a game with shapes of several kinds
   makes an enum of them.
 
-The pairs held in an enum (#94, #115, #200, #204), as each crate's `by_type.rs` says:
+The pairs held in an enum (#94, #115, #200, #204), whose way each crate's `by_type.rs` says:
 
-- Each query hands two points, balls or boxes that an enum hands out by `primitive` to itself first,
-  as colliders of their own types, and the other pairs of those shapes to a copy out of line, as
-  `toi_others`, so that the basic pairs' loops don't hold every pair's code: `collides_others`
-  inlined moved ten of them. Only 2D's casts take an upright box and segment inline before that.
-- That copy hands each built-in shape to its own types' path, as by their forms, a segment's pairs
-  held in `Shape2d`s took up to 10 times as long. 3D's calls a function of each pair's own, with the
-  colliders by value: with the pairs inlined into the copy, as 2D's are, their forms went through
-  memory, and a box's `penetrates` against a segment took 2.4 times as long. In 2D, such calls gained
-  a capsule's casts against a segment alone (sixteenth review).
+- The pairs other than two points, balls or boxes go to a copy out of line, as `toi_others`, so that
+  the basic pairs' loops don't hold every pair's code: `collides_others` inlined moved ten of them.
+  Only 2D's casts take an upright box and segment inline before that.
+- 3D's copy calls a function of each pair's own, and 2D's has the pairs inlined: in 2D, such calls
+  gained a capsule's casts against a segment alone (sixteenth review).
 - Each built-in shape's type gives up one of `BOX` and `SEGMENT`, and a new one has to: one that kept
   both could be any shape by `by_type::can_be_any`, and `by_own_type!` would hand it to itself for
   ever. So a new hidden constant needn't join that test (fourteenth review).
@@ -246,9 +197,6 @@ Casts from far away (#162, #168, #174, #227):
   `touch_from_nearby`, but the formula of a ball against a box, where asking would be a branch on the
   hot path: at a corner, its normal is off by a rounding of the path over the radius, which the `far`
   tests allow it by `by_formula`, and no other pair.
-- A second look takes as long as the first cast, so ask for it by the rounding it takes back:
-  `FAR_ROUNDED` is 64 times the shapes' size, where the `far` tests find nothing wrong up to 256. At
-  2 and 4 times, a hit from 40 away took up to 1.9 times as long, for the same contact.
 - Go on from nearby by moving `a` in the world, before any frame takes it: moved in a polyhedron's, a
   capsule's ends had each been rounded far away, which turned its segment.
 - Ask whether shapes are far apart only once they touch: asked first, two turned boxes 40 apart took
@@ -321,10 +269,10 @@ Ties, and where the facing features miss (#146, #148, #159, #161, #163, #165):
 - Where two segments nearly cross, the way out is the part of the short vector between them square
   on to both, or to the one whose inside the nearest point is in: otherwise `a.penetrates(b)` and
   `b.penetrates(a)` disagreed (#77).
-- Where two segments lie nearly along each other, that part and where they are nearest both come from
-  the part of one across the other, by 3D's `part_across`, and never from their cross product, a
-  rounding there, by which `collides` had capsules 1.5 apart touching. `f64` does as well, where the
-  sweep needs the cross product itself.
+- Two segments nearly along each other, or a capsule's side and a polyhedron's edge, take the way
+  between them and where they are nearest from the part of one across the other, by 3D's `part_across`,
+  whose docs say why, and never from their cross product. `f64` does as well, where a sweep needs the
+  cross product itself. Edges within 8 roundings of parallel are the ends' and the corners'.
 - Against a box, a segment or a capsule turned another way, a 3D capsule's casts sweep its segment,
   each touch worked out only where it holds, so that the first is when they touch, by a select, with
   no tolerance (#161, #165).
@@ -355,10 +303,6 @@ Its queries (#121, #123, #134, #159, #168):
   shapes' size, and only on the side that faces the way that face does. By the tolerance, 1e-5 of
   it, a sliver's slab let it past the sliver's edge, and by nothing, a wall whose side is two faces
   in one plane but for a rounding, as one rounded far from its middle, let a walker through.
-- A side against an edge nearly along it: `m`, their cross product, and where they are nearest both
-  come from the one's part across the other, taken once, so that its rounding is a move of an end by
-  as much. Taken each from the vectors themselves, they were roundings in two directions, over the
-  angle and its square. Edges within 8 roundings of parallel are the ends' and the corners'.
 
 ### Bounding boxes and moves
 
@@ -393,34 +337,34 @@ How they stay fast (#131, #136):
   moving shape's form first, so that LLVM knows the pair. Only the casts through support functions,
   a polyhedron's and the sweeps are out of line. The grown pair is built from the forms as they are,
   with the skin on its radius: growing the forms copied each tile's box through memory.
-- A hit finds its point only once it is the move's first, and a hit beside a box's edge is looked for
-  after the rest, only where it comes sooner: a cast looks ahead as far as it takes, so a path down
-  onto a floor comes beside the edges of the tiles ahead.
 
 ### Rigid bodies
 
 - A joint is solved for where the step ends, not where it starts, and nothing moves the bodies back
   after. How their paths bend follows from how they turn, which the rounds change, so `Hold` looks at
-  it again every 4 rounds: by one look before them, a chain of three links gained 0.9 of what it had
-  to swing by in 20 s, and one of six, 6 times as much.
+  it again every 4 rounds (`LOOKS`): by one look before them, a chain of three links gained 0.9 of what
+  it had to swing by in 20 s, and one of six, 6 times as much. At 1, 2 and 8, some chain gains more.
 - What `Hold` sees ahead between rounds is by speeds the bodies won't end up with, a thin limb's most,
   so a joint's turning is taken to bend by no more than `BENDS`: without it, limbs flew apart, 6 of 400
-  falls of a ragdoll.
-- A joint past its limit comes back at its own pace, held both ways: held back alone, it kept the
-  speed it came back at, and flew on.
+  falls of a ragdoll, and at every size. It does as well at a quarter of its 0.05 and at four times.
 - A contact with what stands still takes the same steps as before it could be with a body, by an
   `Option`, so that tarmac's runs stay the same to the bit.
-- A joint's drag and motor are solved for the speed the step ends with, so neither can be too stiff.
 - What bears a load starts from what the last step pushed (`Hold::start`, `Contact::start`), whole: by
   0.8 to 0.95 of it, a figure's feet crept. Shorter steps with fewer rounds didn't help. Not what a
   limit pushed: started from that, 1 fall of a ragdoll in 16 never came to rest. So a limb that leans on
   a limit still creeps, by 0.7 mm/s for a figure's feet with its knees straight.
 - A step that starts so takes back a tenth at most of what a joint is apart or a motor is off (`TAKES`):
   by all of it, a chain of rods held out to the side gained speed out of nothing. A motor of 1e6 N m/rad
-  in such a chain still needs 16 rounds: by 8, its rods flew.
+  in such a chain still needs 16 rounds: by 8, its rods flew. Less of it holds a longer chain and slows
+  a motor, and a leg that bears a body creeps as much at 0.02 as at 0.5.
+- The constants were set by a figure of 1.7 m at 240 steps a second. `BENDS`, `TAKES` and `LOOKS` are no
+  lengths: a leg, a chain and a stack do the same from a hundredth to a hundred times the size, at steps
+  longer by its square root. So try a change at two sizes so, and at 60 steps a second too, where what a
+  link turns by in a step shows. `SLOP`, `RISES` and `MENDS` are meters (seventeenth review).
+- `solve` and `start` are `solve_between` and `start_between` with nothing to push back, for a ground
+  that is no `Body`. `unsink` moves a body that nothing holds, and `easing_out` pushes one that joints
+  do: neither pair is two ways to do one thing.
 - Each round goes from the ground up, contacts first: the other way, started so, a figure shook and fell.
-- `DMat3::inverse` rounds otherwise in glam 0.32 than in bevy's 0.33, so `dynamics` has its own, as
-  its runs are the same to the bit with both.
 - What holds a body up is a contact at each place of `each_touch`: by the deepest alone, every pile in
   `tests/resting.rs` falls.
 
@@ -435,11 +379,6 @@ How they stay fast (#131, #136):
   contact at once: a `Vec` would cost each pair an allocation.
 - They have no order or name to know one by from step to step: a game starts a contact from the
   nearest place of the last step's. `Touch` is `#[non_exhaustive]`, so that a name can come.
-- Each ball of a capsule has its own way out, but the whole capsule's where its center is in the other
-  shape, or its own is over 60° off that: otherwise an end that came out below a thin plate was pushed
-  on down.
-- Boxes and polyhedra are turned into the frame seen along the way out first, where a place's height
-  and where it is across are its coordinates: a crossing of two edges is then one branch.
 - The built-in shapes go through functions that aren't generic, so that no pair has a copy, and what
   only a game's own or stretched shape takes is behind `can_be_other`.
 - A way out through a side that is joined to a neighbor's, as from a level tile or a road's slab, is the
@@ -475,8 +414,11 @@ What the suites don't hold (fifteenth review):
   where the reach is nearly level a rounding turns any one of them further. A step that turns normals
   a little less can pass: for such a change, print each `Report`'s count before and after, at 200
   times the cases of the `cast::own` tests.
-- `each_touch` at 200 times the cases is wrong on 7 of 8 million, each on a sliver, by up to 1e-3 of its
-  size: a place that rounding puts on the other side of an edge.
+- `each_touch` at 1000 times the cases is wrong on 44 of 40.7 million scenes, all with a `Poly3d` and
+  most on a sliver, by up to 1e-3 of its size: a place that rounding puts on the other side of an edge.
+  Its two shapes are of like size, and held to 4e-5 of both. A place given is held to the surface of
+  both, not to the sides that face each other, and a way out by how deep it is, not by a face's normal:
+  turned off, the steps for those change no count (seventeenth review).
 - Before a step goes or stays on what the suites answer, count the cases that take it, and ask
   which check would show what it does.
 - A move's first hit is held by the plane of its normal, which can cut half a skin into the two, and
@@ -516,6 +458,8 @@ What it is (#57, #68, #78, #79):
   the root, as `Quat` is in 3D. A module of one type, or of trait impls alone, is private. The
   prelude has what a game names.
 - `Collider::new` stays beside a shape's `at`: it is a `const fn`, for a collider in a `static`.
+- A struct is `#[non_exhaustive]` only where a part waits to come, as `Touch`'s name, and `Motor`'s
+  speed from 0.8.0: `CastHit` and `SlideHit` have none, and stay for a game to make (seventeenth review).
 - 2D's rotation is `Rotation2d`: not `Complex`, as it is always of unit length, nor bevy's `Rot2`,
   which auburn2d can't take as it takes bevy's `Vec2`.
 - `Shape2d` and `Shape3d` are `Copy` and exhaustive, with `const fn` constructors that take what
@@ -544,8 +488,6 @@ What waits, and for what (#99 to #167):
   first change a game needs that breaks the API, not before.
 - The hull's faces, which `Poly3d` finds and doesn't keep, come with the first game or playground
   that draws a polyhedron made from points: one made from a mesh draws the mesh.
-- A heightfield waits under Later beside tilemaps: a `Poly3d` of three points is a triangle, and a
-  prism's depth keeps a walker from catching on the edge between two from below.
 - auburn has no switch of its own for its forced inlining apart from debug assertions, which cost
   the city's walker 0.18 µs a step at most in its debug build (#127).
 
@@ -569,12 +511,12 @@ What waits, and for what (#99 to #167):
   can't reach: `AUBURN_RANDOMIZED_SCALE=1000 cargo test --profile randomized --all-features -p
   auburn3d --test randomized -- --test-threads=22`, and `-p auburn2d` beside it. They take 5.3 and
   4.4 hours of CPU, 16 minutes on the 48 CPUs that the runner's container has by
-  `/sys/fs/cgroup/cpu.max`, and 23 beside other sessions (sixteenth review). The tenth's found 12
-  wrong casts of 3 million there that 100 times had missed.
+  `/sys/fs/cgroup/cpu.max`, and 25 side by side, beside other sessions (seventeenth review). The
+  tenth's found 12 wrong casts of 3 million there that 100 times had missed.
 - To try a constant's values, a scratch build reads it from the environment, one build for every
   value. A switch for each step, and a count of the casts that take it, printed as the process ends,
   say which steps still run and what each is for (fifteenth review).
-- `python3 tools/api-diff.py v0.7.45`, with the last review's release, says which public items
+- `python3 tools/api-diff.py v0.7.57`, with the last review's release, says which public items
   came, went or changed since, their docs too, by rustdoc's JSON with every feature and the
   hidden items.
 
