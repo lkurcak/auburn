@@ -278,6 +278,8 @@
 
 ## Done
 
+- Released 0.7.57 on crates.io, which breaks nothing: `each_touch`, every place where two shapes touch, in
+  3D, and `Contact::from_touch` (#278)
 - Where two shapes touch, all of it and not one point, by `each_touch` in 3D, and `Contact::from_touch`,
   a contact at each place: for tarmac's block and the humanoid's ragdoll
 - Released 0.7.56 on crates.io, which breaks nothing: motors for joints, and joints and contacts that start
@@ -297,6 +299,3 @@
 - Released 0.7.53 on crates.io, which breaks nothing: with `bevy`, `ScaleTranslate2d` and
   `ScaleTranslate3d` are `Component`s too, and each crate's docs and README say under Features that its
   shapes and transformations are (#268)
-- Released 0.7.52 on crates.io, which breaks nothing: a `Poly3d`, or a game's own hull, that only touches
-  a point is no longer moved away, nor a 2D point through a `Poly2d` whose side it touches; a 2D `cast`
-  that starts overlapping takes up to 1.04 times as long (#266)
