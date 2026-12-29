@@ -414,16 +414,21 @@ mod moves {
     use super::*;
     moving_pairs!(moves_test!(vec3: moves @ Vec3, Config::BASE,));
     moving_pairs!(moves_test!(vec3_10_times: moves @ Vec3, Config::TIMES_10,));
-    moving_pairs!(moves_test!(
-        #[ignore = "backlog/large-obstacles.md"]
-        vec3_100_times: moves @ Vec3, Config::TIMES_100,
-    ));
+    moves_test!(vec3_100_times: moves @ Vec3, Config::TIMES_100, [
+        Ball-Ball, Ball-Box3d, Ball-Segment, Ball-Capsule, Ball-Round, Ball-Pill, Box3d-Ball,
+        Box3d-Box3d, Box3d-Segment, Box3d-Capsule, Box3d-Poly3d, Box3d-Round, Capsule-Ball,
+        Capsule-Box3d, Capsule-Segment, Capsule-Capsule, Capsule-Poly3d, Capsule-Round,
+        Poly3d-Ball, Poly3d-Box3d, Poly3d-Segment, Poly3d-Capsule, Poly3d-Poly3d, Poly3d-Round,
+        Round-Ball, Round-Box3d, Round-Segment, Round-Capsule, Round-Poly3d, Round-Round,
+        Pill-Ball, Pill-Box3d, Pill-Segment, Pill-Capsule, Pill-Poly3d, Pill-Round
+    ]);
+    moves_test!(
+        #[ignore = "backlog/poly-capsule-normal.md"]
+        vec3_100_times_of_a_ball_at_a_poly3d: moves @ Vec3, Config::TIMES_100, [Ball-Poly3d]
+    );
     moving_pairs!(moves_test!(transform3d: moves @ Transform3d, Config::BASE,));
     moving_pairs!(moves_test!(transform3d_10_times: moves @ Transform3d, Config::TIMES_10,));
-    moving_pairs!(moves_test!(
-        #[ignore = "backlog/large-obstacles.md"]
-        transform3d_100_times: moves @ Transform3d, Config::TIMES_100,
-    ));
+    moving_pairs!(moves_test!(transform3d_100_times: moves @ Transform3d, Config::TIMES_100,));
 }
 
 /// `hull_pairs!(test!(args,))` is `test!(args, [A-B, ...])` with a game's own polyhedron, [`Hull`], against

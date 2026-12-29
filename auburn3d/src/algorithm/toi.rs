@@ -29,8 +29,8 @@
 //! Its tolerances are relative to the shapes, so it works the same for tiny and huge ones.
 
 use super::gjk::{GJK_MAX_ITERATIONS, gjk};
-use crate::Vec3;
 use crate::cast::{direction_and_speed, is_at_rest, unit};
+use crate::{DVec3, Vec3};
 
 const RAY_CAST_MAX_ITERATIONS: usize = 64;
 /// A ray cast hits once it is no further from the entry than this fraction of the set's size,
@@ -1476,7 +1476,7 @@ impl Simplex {
     /// The point nearest to `x` on the edge between the simplex's points `i` and `j`: the
     /// square of how far it is from `x`, and the point of `b` it comes from.
     fn on_edge(&self, x: Vec3, i: usize, j: usize) -> (f32, Vec3) {
-        let (p, q) = (self.points[i], self.points[j]);
+        let [p, q, x] = [self.points[i], self.points[j], x].map(|p| p.as_dvec3());
         let (edge, length_squared) = (q - p, (q - p).length_squared());
         let s = if length_squared > 0.0 {
             ((x - p).dot(edge) / length_squared).clamp(0.0, 1.0)
@@ -1484,16 +1484,16 @@ impl Simplex {
             0.0
         };
         let gap = (p + edge * s - x).length_squared();
-        (gap, self.on_b[i] + (self.on_b[j] - self.on_b[i]) * s)
+        (gap as f32, self.on_b[i] + (self.on_b[j] - self.on_b[i]) * s as f32)
     }
 
     /// [`on_edge`](Self::on_edge) for the triangle of the simplex's points at `corners`.
     fn on_triangle(&self, x: Vec3, corners: [usize; 3]) -> (f32, Vec3) {
         let [i, j, k] = corners;
-        let [a, b, c] = corners.map(|i| self.points[i]);
+        let [a, b, c] = corners.map(|i| self.points[i].as_dvec3());
         let normal = face_normal(a, b, c);
         let normal_squared = normal.length_squared();
-        let (ab, ac, ax) = (b - a, c - a, x - a);
+        let (ab, ac, ax) = (b - a, c - a, x.as_dvec3() - a);
         // Seen along the normal, the weights of `b` and `c` are the areas of the triangles that
         // `x` makes with the other corners, over the whole, and `a`'s what is left, so that they
         // sum to 1. Each corner's area seen from `x` was a difference of products of how far the
@@ -1514,7 +1514,8 @@ impl Simplex {
             .expect("a triangle has edges");
         if normal_squared > 0.0 && u >= 0.0 && v >= 0.0 && w >= 0.0 {
             let [v, w] = [v, w].map(|m| m / normal_squared);
-            let gap = (ab * v + ac * w - ax).length_squared();
+            let gap = (ab * v + ac * w - ax).length_squared() as f32;
+            let [v, w] = [v, w].map(|m| m as f32);
             let on_b = self.on_b[i];
             let on_b = on_b + (self.on_b[j] - on_b) * v + (self.on_b[k] - on_b) * w;
             if gap <= edges.0 {
@@ -1530,6 +1531,8 @@ impl Simplex {
     /// has. It looks at every face of the simplex after each new point, where the ray cast leaves
     /// out the one across from it: where rounding has that face the nearer, it stops there, with
     /// the better answer (`backlog/performance.md`).
+    ///
+    /// Whether it is nearer is asked in `f64`, as the point is found ([`nearest`](Self::nearest)).
     fn settle(&mut self, support: impl Fn(Vec3) -> Point, x: Vec3) -> Vec3 {
         let mut near = self.nearest(x, false);
         for _ in 0..GJK_MAX_ITERATIONS {
@@ -1539,7 +1542,8 @@ impl Simplex {
             let p = support(-near);
             let known = self.points[..self.len].contains(&p.at);
             // No point of the set is nearer than its support point along `near` lets it be.
-            if known || (p.at - x).dot(near) >= near.length_squared() {
+            let far = (p.at.as_dvec3() - x.as_dvec3()).dot(near.as_dvec3());
+            if known || far >= near.as_dvec3().length_squared() {
                 break;
             }
             self.push(p);
@@ -1580,15 +1584,19 @@ impl Simplex {
     /// With `new`, the last point pushed is nearer than the simplex was, and the face across
     /// from it, which the simplex was, isn't taken: only the parts of the faces that have it as a
     /// corner, and the inside of a triangle.
+    ///
+    /// It is found in `f64`, which takes as long, within a few percent: by `f32`, against a large set,
+    /// it is off by more than a small radius. A move's box, grown by the skin, 1/256 of its size, hit
+    /// one 150 times larger by a normal whose plane cut 178 skins into the two.
     fn nearest(&mut self, x: Vec3, new: bool) -> Vec3 {
-        let q = self.points.map(|p| p - x);
+        let q = self.points.map(|p| p.as_dvec3() - x.as_dvec3());
         let (near, part) = match self.len {
-            1 => return q[0],
+            1 => return q[0].as_vec3(),
             2 => self.nearest_on_edge(q, 0, 1),
             3 => self.nearest_on_triangle(q, [0, 1, 2], new),
             _ => {
                 let tolerance = RELATIVE_TOLERANCE * self.size(x);
-                if contains_origin(q, tolerance.max(self.rounding(x, 0.0))) {
+                if contains_origin(q, f64::from(tolerance.max(self.rounding(x, 0.0)))) {
                     return Vec3::ZERO;
                 }
                 // The first face is the one across from the last corner.
@@ -1600,7 +1608,7 @@ impl Simplex {
             }
         };
         *self = part;
-        near
+        near.as_vec3()
     }
 
     /// The point nearest to the origin on the triangle of `q`'s points at `corners`, the
@@ -1608,18 +1616,19 @@ impl Simplex {
     /// `skip_first`, it leaves out the edge between the first two corners.
     fn nearest_on_triangle(
         &self,
-        q: [Vec3; 4],
+        q: [DVec3; 4],
         corners: [usize; 3],
         skip_first: bool,
-    ) -> (Vec3, Self) {
+    ) -> (DVec3, Self) {
         let [i, j, k] = corners;
         let normal = face_normal(q[i], q[j], q[k]);
         let normal_squared = normal.length_squared();
-        // Seen along the normal, the origin is inside if it is on the inner side of every edge.
-        let inside = normal_squared > 0.0
-            && [(i, j), (j, k), (k, i)]
-                .iter()
-                .all(|&(a, b)| (q[b] - q[a]).cross(-q[a]).dot(normal) >= 0.0);
+        // Seen along the normal, the origin is inside if its weights of the second corner and of the
+        // third, and what they leave of the whole for the first, are none less than 0.
+        let (ab, ac) = (q[j] - q[i], q[k] - q[i]);
+        let v = ac.cross(q[i]).dot(normal);
+        let w = q[i].cross(ab).dot(normal);
+        let inside = normal_squared > 0.0 && v >= 0.0 && w >= 0.0 && v + w <= normal_squared;
         if inside {
             // Across the face, which keeps it accurate when the face is large.
             let near = normal * (normal.dot(q[i]) / normal_squared);
@@ -1634,7 +1643,7 @@ impl Simplex {
 
     /// The point nearest to the origin on the edge from `q[i]` to `q[j]`, the simplex's points
     /// seen from `x`, and that edge's points, or the one corner if the point is there.
-    fn nearest_on_edge(&self, q: [Vec3; 4], i: usize, j: usize) -> (Vec3, Self) {
+    fn nearest_on_edge(&self, q: [DVec3; 4], i: usize, j: usize) -> (DVec3, Self) {
         let (a, b) = (q[i], q[j]);
         let edge = b - a;
         if edge.dot(-a) <= 0.0 {
@@ -1655,7 +1664,7 @@ impl Simplex {
 /// Each corner has to stand more than `tolerance` off the face opposite it. A flatter
 /// tetrahedron is one that rounding can turn inside out, and a point inside it is within
 /// `tolerance` of a face anyway, so its faces decide.
-fn contains_origin(q: [Vec3; 4], tolerance: f32) -> bool {
+fn contains_origin(q: [DVec3; 4], tolerance: f64) -> bool {
     FACES.iter().all(|&[i, j, k, l]| {
         let normal = face_normal(q[i], q[j], q[k]);
         let corner = normal.dot(q[l] - q[i]);
@@ -1665,22 +1674,12 @@ fn contains_origin(q: [Vec3; 4], tolerance: f32) -> bool {
     })
 }
 
-/// The normal of the triangle `a`, `b`, `c`, `(b - a) × (c - a)`, taken at the corner across
-/// from its longest edge, so that it crosses the two shorter: of a sliver, the short edge and a
-/// long one, and good to a rounding of the triangle's size. GJK's support points pile up near
-/// the touch, and on a capsule's side come from both of its ends, so the simplex has slivers, of
-/// two points 0.02 apart and one 2 away: taken at the far corner, across its two long edges,
-/// nearly parallel, `f32` put the ray's point 1.5e-4 inside a face that it was 2.3e-4 outside of.
-fn face_normal(a: Vec3, b: Vec3, c: Vec3) -> Vec3 {
-    let (ab, bc, ca) = (b - a, c - b, a - c);
-    let [across_c, across_a, across_b] = [ab, bc, ca].map(Vec3::length_squared);
-    if across_a >= across_b && across_a >= across_c {
-        ca.cross(ab)
-    } else if across_b >= across_c {
-        ab.cross(bc)
-    } else {
-        bc.cross(ca)
-    }
+/// The normal of the triangle `a`, `b`, `c`, in `f64`, as GJK's support points pile up near the
+/// touch, and on a capsule's side come from both of its ends, so the simplex has slivers, of two
+/// points 0.02 apart and one 2 away: by `f32`, across its two long edges, nearly parallel, it put
+/// the ray's point 1.5e-4 inside a face that it was 2.3e-4 outside of.
+fn face_normal(a: DVec3, b: DVec3, c: DVec3) -> DVec3 {
+    (b - a).cross(c - a)
 }
 
 #[cfg(test)]
@@ -2013,11 +2012,11 @@ mod tests {
 
     #[test]
     fn tetrahedron_holds_its_inside() {
-        let q = [Vec3::X, Vec3::Y, Vec3::Z, Vec3::ZERO].map(|p| p - Vec3::splat(0.1));
+        let q = [DVec3::X, DVec3::Y, DVec3::Z, DVec3::ZERO].map(|p| p - DVec3::splat(0.1));
         assert!(contains_origin(q, 0.0));
         let mirrored = [q[1], q[0], q[2], q[3]];
         assert!(contains_origin(mirrored, 0.0));
-        let outside = q.map(|p| p - Vec3::splat(0.5));
+        let outside = q.map(|p| p - DVec3::splat(0.5));
         assert!(!contains_origin(outside, 0.0));
     }
 }

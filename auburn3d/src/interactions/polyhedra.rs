@@ -1616,9 +1616,9 @@ fn rounded_slabs<'a, A: CoreIn<'a>>(
 /// widened slab, but for a path along the slab's side, a graze, which rounding decides anyway. So
 /// it is exact but for those, as the randomized suite checks. Overlapping now, it takes
 /// `collides`' test of whether they do, but for a core outside the polyhedron, where the face that
-/// has them furthest apart, and then the edges and corners, say so without GJK, and `cast` takes
-/// the way out by [`rounded_way_out`], with GJK's distance, as the core may be nearest the edge
-/// of the face it is furthest from.
+/// has them furthest apart, and then the edges and corners, say so without GJK, but where only the
+/// tolerance has them touch, and `cast` takes the way out by [`rounded_way_out`], with GJK's
+/// distance, as the core may be nearest the edge of the face it is furthest from.
 ///
 /// A core that starts more than twice the shapes' size from where it enters the slabs goes on to
 /// that size from there first, and the slabs are worked out again from where it is then, so that
@@ -1841,21 +1841,19 @@ impl<'a, A: CoreIn<'a>> RoundedCast<'a, A> {
         // In the slabs now: in the polyhedron, or within the radius of it across the face that has
         // them the furthest apart, or of an edge or a corner. It reaches it otherwise only at an
         // edge or a corner.
-        let tolerance = self.tolerance();
-        let (normal, apart, face) = self.slabs.apart;
-        if let Some(point) = self.core.meets(&self.b, tolerance, None) {
+        if let Some((normal, point)) = self.meets_now(0.0) {
             return Some(RoundedTouch::Now(normal, point));
         }
-        // Where it is nearest the polyhedron across a face, no other face has them as far apart
-        // as that one does: a point on it, that far along its normal, is within that of any other
-        // face's plane. That decides whether they overlap, but isn't the way out for a segment: if
-        // it is nearly square on to the face, and overhangs it, the way out turns towards the
-        // edge it overhangs.
-        if apart > 0.0
-            && let Some(point) =
-                (self.core.moved(-normal * apart)).meets(&self.b, tolerance, Some((normal, face)))
-        {
-            return Some(RoundedTouch::Now(normal, point));
+        // By the tolerance alone, which reaches past a sharp edge by itself over the edge's angle,
+        // whether it is, and which way, goes by their distance. Taken for touching, a capsule with
+        // the skin of a move hit a tetrahedron 1500 across, 0.41 off its edge, by a normal of the
+        // face beside it, and slid along that into the edge.
+        if let Some((normal, point)) = self.meets_now(self.tolerance()) {
+            let nearest = self.nearest_now();
+            let (distance, normal, point) = nearest.unwrap_or((0.0, normal, point));
+            if distance <= self.radius + self.tolerance() {
+                return Some(RoundedTouch::Now(normal, point));
+            }
         }
         let (along, normal, point) = self.core.edges_touch(self.dir, self.radius, &self.b)?;
         Some(if along > 0.0 {
@@ -1863,6 +1861,40 @@ impl<'a, A: CoreIn<'a>> RoundedCast<'a, A> {
         } else {
             RoundedTouch::Now(normal, point)
         })
+    }
+
+    /// Whether the core is in the polyhedron now, or within the radius of it across the face that
+    /// has them the furthest apart, each within `tolerance`: that face's normal, and where.
+    ///
+    /// Where it is nearest the polyhedron across a face, no other face has them as far apart
+    /// as that one does: a point on it, that far along its normal, is within that of any other
+    /// face's plane. That decides whether they overlap, but isn't the way out for a segment: if
+    /// it is nearly square on to the face, and overhangs it, the way out turns towards the
+    /// edge it overhangs.
+    fn meets_now(&self, tolerance: f32) -> Option<(Vec3, Vec3)> {
+        let (normal, apart, face) = self.slabs.apart;
+        if let Some(point) = self.core.meets(&self.b, tolerance, None) {
+            return Some((normal, point));
+        }
+        if apart <= 0.0 {
+            return None;
+        }
+        // Moved onto the face, it is off the face's plane by a rounding.
+        let tolerance = tolerance.max(rounding(&self.core, &self.b));
+        let onto = self.core.moved(-normal * apart);
+        let point = onto.meets(&self.b, tolerance, Some((normal, face)))?;
+        Some((normal, point))
+    }
+
+    /// How far the core is from the polyhedron now, the unit normal out of the polyhedron there,
+    /// and its nearest point, by GJK: `None` if they touch.
+    #[cold]
+    #[inline(never)]
+    fn nearest_now(&self) -> Option<(f32, Vec3, Vec3)> {
+        let (near, on_b) =
+            nearest_to_origin(|dir| self.core.support(dir), |dir| self.b.support(dir))?;
+        let (distance, normal) = length_and_direction(-near)?;
+        Some((distance, normal, on_b))
     }
 
     /// When the core last touches the polyhedron, if it first touches it at `entry`: where it

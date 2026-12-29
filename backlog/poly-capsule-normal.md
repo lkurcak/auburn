@@ -44,11 +44,40 @@ a = Capsule { a: Vec3(0.3254801, -0.075908944, 0.57011545), b: Vec3(0.11286117, 
 That is about the square root of a rounding, by which `SegmentIn::edges_touch` says an end's or a
 corner's touch turns the normal where rounding puts it before the sides': it then takes whichever
 has the shapes the further apart, but only against the sides', and `PointIn`'s, a ball's, not at
-all. That is where to look first; it isn't traced.
+all. That is where to look first.
+
+## A ball's, traced
+
+Against a polyhedron 100 times its size, the same is worse, as the edge is longer. A move's ball, 1 of
+2000 at 20 times the cases, for which `moves::vec3_100_times_of_a_ball_at_a_poly3d` is ignored
+(29 Dec 2026):
+
+```rust
+let a = Ball::new(1.6588705);
+let ta = Vec3::new(3.8825018, 2.3049672, 1.7536209);
+let b = Poly3d::new([
+    Vec3::new(4.8802795, -229.62257, 314.38132),
+    Vec3::new(-48.581333, -147.17764, -216.70125),
+    Vec3::new(-22.688305, -128.81087, -267.14023),
+    Vec3::new(147.15208, -357.17764, -83.69147),
+]);
+let tb = Vec3::new(-144.69188, 358.6782, 85.76784);
+let vel = Vec3::new(1.4303559, -2.405465, 7.0273623);
+// Its normal is (0.85421735, 0.48275754, -0.1930233), the way to the ball from the corner.
+a.at(&ta).move_and_slide([b.at(&tb)], vel, 0.20634936);
+```
+
+It comes up to the edge between the last two corners, 339 long, 4.0e-3 from the last. By `f64`, its
+center is 1.6655832 from the edge and 1.6655880 from the corner, so it touches the two within a rounding
+of the same moment, and `point_edges_touch` has the corner first. The way from there is 1.8e-3 rad from
+the edge's, whose length has the plane across it cut 0.57 into the polyhedron, 88 skins. The capsule's
+way would do for it: of a side and a corner within a rounding of each other, the one whose normal has
+the shapes the further apart.
 
 ## What to do
 
-1. Find which feature of the polyhedron the capsule or the ball touches in these, and what the cast
-   takes for the normal: a regression test of one of each, in `tests/regressions.rs`.
+1. Take a ball's normal so, and a capsule's end's, and time a ball's casts against a ramp, whose
+   edges and corners are found with no branch: a regression test of one of each, in
+   `tests/regressions.rs`, and `moves`' ignored test put back into `vec3_100_times`.
 2. Run that test's pairs at 200 times the cases again, and the whole of both suites at a scale
    between a pull request's 20 and a review's 1000, to see what else those two miss.

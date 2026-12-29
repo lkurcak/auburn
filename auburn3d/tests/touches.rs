@@ -432,8 +432,13 @@ fn however_large_near_is_it_is_as_far_as_it_is() {
             &touches(&crate_box.at(&over(3.5)), &slab.at(&FLOOR_AT), near),
             &below,
         );
-        let below = [(Vec3::ZERO, Vec3::Y, -0.125)];
-        assert_are(&touches(&Round(0.5).at(&over(0.625)), &floor, near), &below);
+        // A game's own ball, which is its support function alone, has GJK's place, which is up to
+        // 2.1e-3 to the side, over 20,000 heights nudged by a tenth.
+        let got = touches(&Round(0.5).at(&over(0.625)), &floor, near);
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].point.length() < 5e-3, "{got:?}");
+        assert!((got[0].normal - Vec3::Y).length() < 1e-4, "{got:?}");
+        assert!((got[0].depth + 0.125).abs() < 1e-5, "{got:?}");
     }
 }
 

@@ -58,6 +58,9 @@ fn ray_cast_parts_turned_boxes_where_they_do() {
 /// The same stall, found among 20 million pairs of a box turned by a quarter turn, as above,
 /// and one turned any way, moving along an axis: 16.777, where they part at 15.942, 0.092
 /// further along the path.
+///
+/// Its path leaves nearly along a face, so it is good to the tolerance over the angle between them:
+/// nudged by 1e-4 and 0.01, the exit is up to 2.9e-3 off along the path, 0.026 in time.
 #[test]
 fn ray_cast_parts_a_box_turned_by_a_quarter_turn_where_they_do() {
     let a = Crate(Vec3::new(1.594_218, 1.498_185_4, 0.549_445_8));
@@ -74,7 +77,8 @@ fn ray_cast_parts_a_box_turned_by_a_quarter_turn_where_they_do() {
     };
     let vel = Vec3::new(0.0, -0.109_715_46, 0.0);
     let r = a.at(&ta).toi_and_exit(&b.at(&tb), vel);
-    assert!(near_span(r, (0.0, 15.942_11)), "{r:?}");
+    let near = |(entry, exit): (f32, f32)| entry == 0.0 && (exit - 15.942_11).abs() < 0.05;
+    assert!(r.is_some_and(near), "{r:?}");
 }
 
 /// The boxes of [`ray_cast_parts_turned_boxes_where_they_do`], and how the first moves.
@@ -1215,6 +1219,95 @@ fn furthest_from_nearby(
         }
     }
     (turned, off)
+}
+
+/// A box grown by the skin of a move has no formula, so its moves go through GJK, with the skin for
+/// a radius: against a box 150 times its reach, that is a few roundings of the points GJK finds, by
+/// `f32`, and it stalled with a normal whose plane cut up to 0.45 into the two on 38% of 4000 starts
+/// nudged by 1e-3, 20% by 0.01 and 4% by 0.1. By `f64`, the two are 2.7e-3 apart along it at least,
+/// half the skin, as the docs promise.
+#[test]
+fn a_box_hits_a_far_larger_box_by_a_normal_that_parts_them() {
+    let a = Box3d::new(Vec3::new(1.137_832_4, 0.653_207_36, 1.393_895_1));
+    let b = Box3d::new(Vec3::new(34.804_142, 168.474_08, 81.560_91));
+    let tb = at(
+        [198.603_59, 106.732_21, -30.252_24],
+        [-0.685_838_5, 0.475_765_47, 0.479_524_17, -0.270_793_8],
+        1.939_385_7,
+    );
+    let turn = [0.476_810_84, -0.265_637_7, -0.704_077_8, -0.454_271_35];
+    let start = Vec3::new(2.089_502_6, -1.127_002_7, 0.002_489_825_7);
+    let vel = Vec3::new(-2.532_769_4, 3.099_695_4, 3.507_891);
+    let of_b = placed(&corners(b.half_size), &tb);
+    let mut draw = drawn();
+    let mut hits = 0;
+    for nudge in [0.001, 0.01, 0.1] {
+        for _ in 0..500 {
+            let start = start + Vec3::new(draw(), draw(), draw()) * nudge;
+            let mut ta = at(start.into(), turn, 0.998_524_96);
+            let slide = a.at(&ta).move_and_collide([b.at(&tb)], vel, 0.080_875_315);
+            let Some(hit) = slide.hits().first() else {
+                continue;
+            };
+            hits += 1;
+            ta.translation += slide.moved;
+            let along = |p: DVec3| p.dot(wide(hit.normal));
+            let of_a = placed(&corners(a.half_size), &ta);
+            let of_a = of_a.into_iter().map(along).fold(f64::INFINITY, f64::min);
+            let of_b = (of_b.iter().copied().map(along)).fold(f64::NEG_INFINITY, f64::max);
+            let apart = of_a - of_b;
+            assert!(apart > 1e-3, "{apart} apart from {start}: {slide:?}");
+        }
+    }
+    assert!(hits > 1000, "{hits} hits");
+}
+
+/// A capsule's sweep took it for touching a polyhedron where it is by its tolerance, 1e-5 of the
+/// polyhedron's size, which reaches past a sharp edge by itself over the edge's angle, and slid it
+/// along the normal of a face that it wasn't over, into the edge: 0.038 at most, over 2000 starts
+/// each nudged by 1e-3, 0.01 and 0.1. None ends in it now.
+#[test]
+fn a_capsule_stops_at_the_sharp_edge_of_a_far_larger_polyhedron() {
+    let x = -0.398_393_15;
+    let z = -0.057_538_15;
+    let a = Capsule::new(
+        Vec3::new(x, 1.375_863_1, z),
+        Vec3::new(x, -1.327_217_3, z),
+        0.261_908_1,
+    );
+    let b = Poly3d::new([
+        Vec3::new(110.386_12, 189.655_75, -210.970_23),
+        Vec3::new(-117.317_184, 12.392_178, -98.127_335),
+        Vec3::new(303.290_3, 127.520_92, -0.606_048_6),
+        Vec3::new(-3.732_639_3, 152.310_91, -205.341_77),
+        Vec3::new(-155.017_9, -111.864_88, 132.768_04),
+    ]);
+    let tb = at(
+        [-163.257_66, 701.660_34, 264.766_9],
+        [-0.366_359, -0.028_326_763, -0.727_465_9, 0.579_458_36],
+        2.687_119_7,
+    );
+    let turn = [0.702_987_85, 0.214_822_68, -0.136_316_85, -0.664_136_3];
+    let place = |p: Vec3| at(p.into(), turn, 0.423_389_73);
+    let start = Vec3::new(0.193_649_41, 2.397_011_8, -1.269_563_3);
+    let vel = Vec3::new(-0.026_837_692, 4.063_043_6, -0.067_233_5);
+    let mut draw = drawn();
+    let (mut hits, mut deepest) = (0, 0.0_f32);
+    for nudge in [0.001, 0.01, 0.1] {
+        for _ in 0..2000 {
+            let mut ta = place(start + Vec3::new(draw(), draw(), draw()) * nudge);
+            if a.at(&ta).collides(&b.at(&tb)) {
+                continue;
+            }
+            let slide = a.at(&ta).move_and_slide([b.at(&tb)], vel, 0.008_844_692);
+            hits += u32::from(!slide.hits().is_empty());
+            ta.translation += slide.moved;
+            let out = a.at(&ta).penetrates(&b.at(&tb));
+            deepest = deepest.max(out.map_or(0.0, Vec3::length));
+        }
+    }
+    assert!(hits > 100, "{hits} moves met it");
+    assert!(deepest < 1e-3, "{deepest} in");
 }
 
 /// The sweep of a capsule's segment across a box turned another way starts where the path enters
