@@ -322,6 +322,8 @@
 
 ## Done
 
+- Released 0.7.59 on crates.io, which breaks nothing: a move up to an obstacle 100 times larger hits it by
+  the right normal, in 2D and 3D (#285)
 - A 3D box or `Poly3d` that moves up to an obstacle 30 times its size or more no longer has a hit whose
   normal cuts into it, nor does a capsule at a large `Poly3d`'s sharp edge end inside: GJK finds its
   nearest point in `f64`, in 2D too. The `moves` tests hold against obstacles 100 times larger
@@ -343,5 +345,3 @@
   from what the last step pushed, for a humanoid that stands
 - Released 0.7.55 on crates.io, which breaks nothing: joints between rigid bodies, and contacts between
   two that both move, in `auburn3d::dynamics` (#272, #274, #275)
-- Contacts between two bodies that both move, contacts that ease a jointed body out, and joints with drag,
-  for the humanoid's ragdoll
