@@ -207,24 +207,35 @@ impl<'a> Faceted<'a> {
         }
     }
 
-    /// Each of its corners.
-    fn each_vertex(&self, mut each: impl FnMut(Vec3)) {
+    /// Each of its corners, and where it is in the shape's own frame, before a polyhedron's scale:
+    /// exactly, where the first is rounded by how far the shape is from the origin.
+    fn each_vertex(&self, mut each: impl FnMut(Vec3, Vec3)) {
         match &self.form {
             Facets::Box(cuboid) => {
                 let (x, y, z) = self.sides(cuboid);
-                for x in [-x, x] {
-                    for y in [-y, y] {
-                        for z in [-z, z] {
-                            each(cuboid.center + x + y + z);
+                let half = cuboid.half;
+                for (x, own_x) in [(-x, -half.x), (x, half.x)] {
+                    for (y, own_y) in [(-y, -half.y), (y, half.y)] {
+                        for (z, own_z) in [(-z, -half.z), (z, half.z)] {
+                            each(cuboid.center + x + y + z, Vec3::new(own_x, own_y, own_z));
                         }
                     }
                 }
             }
             Facets::Poly(poly) => {
                 for i in 0..poly.features.count {
-                    each(poly.origin + self.axes.mul_vec3(poly.scale * poly.features.vertex(i)));
+                    let own = poly.features.vertex(i);
+                    each(poly.origin + self.axes.mul_vec3(poly.scale * own), own);
                 }
             }
+        }
+    }
+
+    /// A rounding of its own size, in its own frame, before a polyhedron's scale.
+    fn own_rounding(&self) -> f32 {
+        match &self.form {
+            Facets::Box(cuboid) => f32::EPSILON * cuboid.half.max_element(),
+            Facets::Poly(poly) => f32::EPSILON * poly.size() / poly.scale.abs(),
         }
     }
 
@@ -326,16 +337,32 @@ impl Lines<'_> {
     fn ends(&self, p: Vec3, tolerance: f32) -> (f32, f32) {
         match &self.of.form {
             Facets::Box(cuboid) => {
-                let p = self.back.mul_vec3(p - cuboid.center);
-                let half = cuboid.half + tolerance * (Vec3::ONE - self.n.abs()).max(Vec3::ZERO);
-                let (s, t) = ((-half - p) * self.inverse, (half - p) * self.inverse);
-                (s.min(t).max_element(), s.max(t).min_element())
+                let own = self.back.mul_vec3(p - cuboid.center);
+                self.ends_from(own, tolerance)
             }
             Facets::Poly(poly) => {
                 let inverse = self.inverse.x;
-                let p = self.back.mul_vec3(p - poly.origin) * inverse;
-                through_faces(poly, p, self.n, tolerance * inverse.abs())
+                let own = self.back.mul_vec3(p - poly.origin) * inverse;
+                self.ends_from(own, tolerance * inverse.abs())
             }
+        }
+    }
+
+    /// [`Self::ends`] for a place in the shape's own frame, before a polyhedron's scale, as is
+    /// `tolerance`: so a corner of its own is where the shape has it, with no rounding of how far the
+    /// shape is from the origin.
+    ///
+    /// Forced inline: as a call from [`Self::ends`], which every line through a shape goes by, a box on
+    /// a box took 1.06 times as long, and a capsule on one 1.035.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn ends_from(&self, own: Vec3, tolerance: f32) -> (f32, f32) {
+        match &self.of.form {
+            Facets::Box(cuboid) => {
+                let half = cuboid.half + tolerance * (Vec3::ONE - self.n.abs()).max(Vec3::ZERO);
+                let (s, t) = ((-half - own) * self.inverse, (half - own) * self.inverse);
+                (s.min(t).max_element(), s.max(t).min_element())
+            }
+            Facets::Poly(poly) => through_faces(poly, own, self.n, tolerance),
         }
     }
 }
@@ -541,15 +568,23 @@ fn places(
     let seen = out.transpose();
     let (a, b) = (&a.turned(seen), &b.turned(seen));
     let (through_a, through_b) = (a.lines(Vec3::Z), b.lines(Vec3::Z));
+    let (rounding_a, rounding_b) = (a.own_rounding(), b.own_rounding());
 
-    // A place both cover, at `p`, which is on `a`'s underside, or on `b`'s top, `above` it.
-    let mut place = |p: Vec3, on_a: bool, above: Option<f32>| {
+    // A place both cover, at `p`, which is on `a`'s underside, or on `b`'s top, `above` it: a corner of
+    // one of them comes with where it is in that one's own frame, `own`.
+    let mut place = |p: Vec3, on_a: bool, above: Option<f32>, own: Option<Vec3>| {
         // What it is on is as high as it there: on the side that faces the other, or it is over a place
         // of its own, as a corner on the far side of a thin plate. An edge along the way out is on both,
-        // by a rounding, and its deeper end is the one that stays.
-        let own = |of: &Lines<'_>| of.ends(p, tolerance / 16.0);
+        // by a rounding, and its deeper end is the one that stays. For a corner, that is a rounding of
+        // the shape's own size, in its own frame: by one of how far both reach, a line through a corner
+        // on the outline of a body went into a steep side of it further down than counts as the same
+        // place, on a floor 100 times the body's size, and the corner was left out.
+        let ends = |of: &Lines<'_>, rounding: f32| match own {
+            Some(own) => of.ends_from(own, rounding),
+            None => of.ends(p, tolerance / 16.0),
+        };
         let top = match above {
-            Some(above) if own(&through_b).1 > above + places.same => return,
+            Some(above) if ends(&through_b, rounding_b).1 > above + places.same => return,
             Some(above) => above,
             None => match through_b.through(p, tolerance) {
                 Some((_, top)) => top,
@@ -557,7 +592,7 @@ fn places(
             },
         };
         let underside = match on_a {
-            true if own(&through_a).0 < -places.same => return,
+            true if ends(&through_a, rounding_a).0 < -places.same => return,
             true => 0.0,
             false => match through_a.through(p, tolerance) {
                 Some((underside, _)) => underside,
@@ -574,14 +609,14 @@ fn places(
     // far from the other.
     let low = b.support(Vec3::Z).z + near + tolerance;
     let high = a.support(Vec3::NEG_Z).z - near - tolerance;
-    a.each_vertex(|p| {
+    a.each_vertex(|p, own| {
         if p.z <= low {
-            place(p, true, None);
+            place(p, true, None, Some(own));
         }
     });
-    b.each_vertex(|p| {
+    b.each_vertex(|p, own| {
         if p.z >= high {
-            place(p, false, Some(0.0));
+            place(p, false, Some(0.0), Some(own));
         }
     });
 
@@ -623,7 +658,7 @@ fn places(
                 let beside = (p - f.from).truncate().dot(f_way) / f_way.length_squared();
                 let above = f.from.z + f.along.z * beside.clamp(0.0, 1.0) - p.z;
                 if above >= -near - tolerance {
-                    place(p, true, Some(above));
+                    place(p, true, Some(above), None);
                 }
             }
         }
@@ -852,7 +887,7 @@ fn line_on(
     // A corner of `b` counts only where it is about the nearest, and so the furthest along the way out:
     // past an edge that goes nearly along the segment, the balls are as deep up to its end.
     let top = highest - 4.0 * same;
-    b.each_vertex(|v| {
+    b.each_vertex(|v, _| {
         let s = (v - from).dot(e) / squared;
         if v.dot(normal) >= top && s > 0.0 && s < 1.0 {
             places.push(s);

@@ -179,6 +179,31 @@ fn a_box_through_a_thin_plate_touches_its_near_side() {
 }
 
 #[test]
+fn a_wedge_deep_in_a_floor_of_any_size_touches_at_each_corner_on_its_outline() {
+    // Its top corner is just past its base's edge, seen from above, over a side 0.012 rad from upright.
+    // On a floor of 512 or more, that corner was left out: a line down through it, good to a rounding
+    // of the floor's size, went into that side further down than counts as the same place.
+    let base = [(-1.0, 0.0), (1.0, 0.0), (0.0, 2.0)].map(|(x, z)| Vec3::new(x, -3.0, z));
+    let top = Vec3::new(0.0, -0.5, -0.03);
+    let wedge = Poly3d::new(vec![base[0], base[1], base[2], top]);
+    let at = |p: Vec3| Vec3::new(p.x, 0.0, p.z);
+    let want = [
+        (at(base[0]), Vec3::Y, 3.0),
+        (at(base[1]), Vec3::Y, 3.0),
+        (at(base[2]), Vec3::Y, 3.0),
+        (at(top), Vec3::Y, 0.5),
+    ];
+    for half in [8.0, 64.0, 512.0, 4096.0] {
+        let floor = Box3d::cube(half);
+        let floor_at = Vec3::new(0.0, -half, 0.0);
+        assert_are(
+            &touches(&wedge.at(&Vec3::ZERO), &floor.at(&floor_at), 0.0),
+            &want,
+        );
+    }
+}
+
+#[test]
 fn a_box_balanced_on_an_edge_touches_along_it() {
     let crate_box = Box3d::cube(0.5);
     let at = Transform3d::from_translation(Vec3::new(0.0, 0.5 * SQRT_2 - 0.01, 0.0))

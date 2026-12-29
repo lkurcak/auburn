@@ -169,9 +169,16 @@ impl Config {
         ..Self::BASE
     };
 
-    /// What a move goes up to, as a level's walls and floor are: 10 times the base's size, and 100.
+    /// What a move goes up to, or a body lies on, as a level's walls and floor are: 10 times the base's
+    /// size, and 100.
     pub const TIMES_10: Self = Self::BASE.scaled("10 times", 10.0);
     pub const TIMES_100: Self = Self::BASE.scaled("100 times", 100.0);
+
+    /// Whether it is [`Self::TIMES_10`] or [`Self::TIMES_100`], whose shapes one of [`Self::BASE`] moves
+    /// up to or lies on.
+    pub fn is_larger(&self) -> bool {
+        [Self::TIMES_10.name, Self::TIMES_100.name].contains(&self.name)
+    }
 
     const fn scaled(self, name: &'static str, k: f32) -> Self {
         Self {

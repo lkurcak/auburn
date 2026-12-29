@@ -486,6 +486,29 @@ mod each_touch {
     penetrates_pairs!(touches_test!(transform3d_tiny @ Transform3d, Config::TINY,));
     penetrates_pairs!(touches_test!(transform3d_huge @ Transform3d, Config::HUGE,));
     penetrates_pairs!(touches_test!(transform3d_far @ Transform3d, Config::FAR,));
+    // One of the two 10 and 100 times the other's size, as a body is on a floor.
+    penetrates_pairs!(touches_test!(vec3_10_times @ Vec3, Config::TIMES_10,));
+    penetrates_pairs!(touches_test!(vec3_100_times @ Vec3, Config::TIMES_100,));
+    touches_test!(transform3d_10_times @ Transform3d, Config::TIMES_10, [
+        Point-Ball, Point-Box3d, Point-Capsule, Point-Poly3d, Ball-Ball, Ball-Box3d, Ball-Segment,
+        Ball-Capsule, Ball-Poly3d, Box3d-Box3d, Box3d-Segment, Box3d-Capsule, Box3d-Poly3d,
+        Segment-Capsule, Capsule-Capsule, Capsule-Poly3d,
+    ]);
+    touches_test!(
+        #[ignore = "backlog/each-touch-steps.md"]
+        transform3d_10_times_off_a_poly3d @ Transform3d, Config::TIMES_10,
+        [Segment-Poly3d, Poly3d-Poly3d]
+    );
+    touches_test!(transform3d_100_times @ Transform3d, Config::TIMES_100, [
+        Point-Ball, Point-Box3d, Point-Capsule, Point-Poly3d, Ball-Ball, Ball-Box3d, Ball-Segment,
+        Ball-Capsule, Ball-Poly3d, Box3d-Box3d, Box3d-Segment, Box3d-Capsule, Box3d-Poly3d,
+        Segment-Capsule, Capsule-Capsule, Poly3d-Poly3d,
+    ]);
+    touches_test!(
+        #[ignore = "backlog/each-touch-steps.md"]
+        transform3d_100_times_off_a_poly3d @ Transform3d, Config::TIMES_100,
+        [Segment-Poly3d, Capsule-Poly3d]
+    );
     penetrates_pairs!(touches_test!(
         #[cfg(feature = "bevy")]
         bevy_transform_uneven @ bevy::prelude::Transform, Config::UNEVEN,
@@ -496,6 +519,13 @@ mod each_touch {
         Rock-Rock, Rock-Box3d, Poly3d-Rock, Ball-Rock, Rock-Capsule,
     ]);
     touches_test!(rocks_transform3d_far @ Transform3d, Config::FAR, [Rock-Rock, Rock-Box3d]);
+    touches_test!(rocks_transform3d_100_times @ Transform3d, Config::TIMES_100, [
+        Rock-Rock, Rock-Box3d, Ball-Rock, Rock-Capsule,
+    ]);
+    touches_test!(
+        #[ignore = "backlog/each-touch-steps.md"]
+        rocks_transform3d_100_times_off_a_poly3d @ Transform3d, Config::TIMES_100, [Poly3d-Rock]
+    );
 }
 
 /// `bounding_box_test!(name @ T, config)` checks the bounding box of every shape the checks

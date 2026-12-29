@@ -24,14 +24,11 @@
   which side a corner is on, and `line_on`'s limit by the whole's depth. Its `b`'s corners move one scene
   either way. A check for each, or without them, and timed
   ([What the suite shows of `each_touch`'s steps](backlog/each-touch-steps.md)).
-- `each_touch` on a floor many times a body's size, which the suite doesn't draw: it has both shapes of
-  like size, where a place is good to 1e-5 of it. On a `b` 100 times larger, a place is good to 16
-  roundings of `b`'s reach and place for 999 scenes of 1000 and to 64 for the rest, 1 and 4 mm 500 m
-  out. Draw `b` by `TIMES_10` and `TIMES_100`, as `moves` does, held by the smaller's size and those
-  roundings ([What the suite shows of `each_touch`'s steps](backlog/each-touch-steps.md)).
 - `each_touch` against a `Poly3d` is wrong on 44 of the suite's 40.7 million scenes at 1000 times the
   cases, most on one thinner than a tenth of its length, by up to 2.7e-3. Not on a sliver: a point 7e-6
-  from a prism that has a seventh point within 6e-7 of a face is said to be 3.3e-4 from it
+  from a prism that has a seventh point within 6e-7 of a face is said to be 3.3e-4 from it. And against
+  one 10 or 100 times larger or smaller, a place is off by more than 128 roundings of how far the two
+  reach on 58 of 4.62 million scenes at 200 times, in five pairs' tests, which are ignored
   ([What the suite shows of `each_touch`'s steps](backlog/each-touch-steps.md)).
 - For tarmac: a cylinder, for a wheel; and queries free of the platform's math (`cos`, `powi`,
   `hypot`), for a run that is the same on every machine. Its `BACKLOG.md` says what each is for there.
@@ -322,6 +319,9 @@
 
 ## Done
 
+- `each_touch` on a floor many times a body's size: a corner on the body's outline, over a nearly upright
+  side of it, is no longer left out deep in a large floor, and the randomized suite draws one shape 10
+  and 100 times the other's size
 - The seventeenth review, of rigid bodies and `each_touch`, left ten items under Later: a chain that whips
   gains energy, six rods held out by stiff motors fly when started from the last step's, the constants
   are a figure's at 240 steps a second, and the suite shows nothing of four of `each_touch`'s steps
@@ -341,5 +341,3 @@
   fly apart
 - Joints in `auburn3d::dynamics`, for humanoids: a ball joint and a hinge, with limits, the inertia of a
   ball and a capsule, and `Body::unmoved` for what stands still
-- Released 0.7.54 on crates.io, which breaks nothing: `auburn3d::dynamics`, rigid bodies (#270)
-- Rigid bodies, `auburn3d::dynamics`, from tarmac: a body, contacts with friction, and the way out of what it sank into
