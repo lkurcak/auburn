@@ -156,6 +156,8 @@ pub(crate) struct Segments {
     pub(crate) along: [Box<[f32]>; 3],
     /// One over the square of each one's length.
     pub(crate) inverse_length_squared: Box<[f32]>,
+    /// How many edges it has, before the padding.
+    pub(crate) count: usize,
 }
 
 impl Segments {
@@ -170,6 +172,7 @@ impl Segments {
             from: [0, 1, 2].map(|k| lanes(&|[p, _]| p[k])),
             along: [0, 1, 2].map(|k| lanes(&|[p, q]| (q - p)[k])),
             inverse_length_squared: lanes(&|[p, q]| 1.0 / (q - p).length_squared()),
+            count: ends.len(),
         }
     }
 

@@ -70,5 +70,10 @@ name = "slide3d"
 path = "slide3d.rs"
 harness = false
 
+[[bench]]
+name = "touches3d"
+path = "touches3d.rs"
+harness = false
+
 [lints]
 workspace = true

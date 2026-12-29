@@ -773,6 +773,93 @@ impl Geometry {
         }
     }
 
+    /// The corners of its core: a ball's center, a capsule's ends, or its own.
+    pub fn corners(&self) -> Vec<DVec3> {
+        match self {
+            Geometry::Sphere { center, .. } => vec![*center],
+            Geometry::Box { center, axes, half } => box_corners(*center, axes, half),
+            Geometry::Capsule { a, b, .. } | Geometry::Stretched { a, b, .. } => vec![*a, *b],
+            Geometry::Polyhedron(poly) => poly.points.clone(),
+        }
+    }
+
+    /// The edges of its core, by their ends.
+    pub fn edges(&self) -> Vec<(DVec3, DVec3)> {
+        let ends = |pairs: &[(usize, usize)]| {
+            let corners = self.corners();
+            pairs
+                .iter()
+                .map(|&(i, j)| (corners[i], corners[j]))
+                .collect()
+        };
+        match self {
+            Geometry::Sphere { .. } => Vec::new(),
+            // Two corners that differ by one bit are an edge apart: see `box_corners`.
+            Geometry::Box { .. } => ends(
+                &(0..8)
+                    .flat_map(|i: usize| [1, 2, 4].map(|bit| (i, i | bit)))
+                    .filter(|(i, j)| i != j)
+                    .collect::<Vec<_>>(),
+            ),
+            Geometry::Capsule { .. } | Geometry::Stretched { .. } => ends(&[(0, 1)]),
+            Geometry::Polyhedron(poly) => {
+                ends(&poly.edges.iter().map(|edge| edge.ends).collect::<Vec<_>>())
+            }
+        }
+    }
+
+    /// The normals of its faces, out of it: none for a rounded shape.
+    pub fn normals(&self) -> Vec<DVec3> {
+        match self {
+            Geometry::Box { axes, .. } => axes.iter().flat_map(|&n| [n, -n]).collect(),
+            Geometry::Polyhedron(poly) => poly.planes.iter().map(|&(n, _)| n).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Where the line through `p` along the unit vector `n` goes into a box or a polyhedron and where it
+    /// comes out, from `p`, or `None` if it misses it by more than `slack`. A plane that the line goes
+    /// along is as much as `slack` further out.
+    pub fn through(&self, p: DVec3, n: DVec3, slack: f64) -> Option<(f64, f64)> {
+        let planes: Vec<(DVec3, f64)> = match self {
+            Geometry::Box { center, axes, half } => (0..3)
+                .flat_map(|i| {
+                    let at = axes[i].dot(*center);
+                    [(axes[i], at + half[i]), (-axes[i], half[i] - at)]
+                })
+                .collect(),
+            Geometry::Polyhedron(poly) => poly.planes.clone(),
+            _ => unreachable!("a rounded shape has no faces"),
+        };
+        let (mut entry, mut exit) = (f64::NEG_INFINITY, f64::INFINITY);
+        for (normal, d) in planes {
+            let along = normal.dot(n);
+            let room = d - normal.dot(p) + slack * (1.0 - along.abs());
+            if along > 1e-12 {
+                exit = exit.min(room / along);
+            } else if along < -1e-12 {
+                entry = entry.max(room / along);
+            } else if room < 0.0 {
+                return None;
+            }
+        }
+        (entry <= exit).then_some((entry, exit))
+    }
+
+    /// How far apart the cores of two shapes that don't overlap are: from a corner of one to the other,
+    /// or from an edge of one to one of the other.
+    pub fn core_distance(&self, other: &Self) -> f64 {
+        let to = |of: &Self, from: &Self| {
+            (from.corners().into_iter())
+                .map(|p| (p - of.nearest_on_core(p)).length())
+                .fold(f64::INFINITY, f64::min)
+        };
+        let (edges, others) = (self.edges(), other.edges());
+        (edges.iter())
+            .flat_map(|&e| others.iter().map(move |&f| segment_distance(e, f)))
+            .fold(to(self, other).min(to(other, self)), f64::min)
+    }
+
     /// The same shape, translated by `offset`.
     pub fn shifted(&self, offset: DVec3) -> Self {
         let mut shape = self.clone();
@@ -796,7 +883,7 @@ impl Geometry {
 
     /// The point of its core nearest to `x`: a sphere's center, or a box's or a capsule's
     /// segment's nearest point. A stretched shape is all core.
-    fn nearest_on_core(&self, x: DVec3) -> DVec3 {
+    pub fn nearest_on_core(&self, x: DVec3) -> DVec3 {
         match self {
             Geometry::Sphere { center, .. } => *center,
             Geometry::Box { center, axes, half } => {

@@ -1,8 +1,8 @@
 # auburn benchmarks
 
 How fast auburn's queries are, next to [parry](https://parry.rs) and the formula a game would
-write by hand: `collides`, `penetrates`, `toi`, `cast` and `toi_and_exit`, at `Vec2`/`Vec3`
-positions and turned by a `Transform2d`/`Transform3d`.
+write by hand: `collides`, `penetrates`, `toi`, `cast`, `toi_and_exit` and 3D's `each_touch`, at
+`Vec2`/`Vec3` positions and turned by a `Transform2d`/`Transform3d`.
 
 - `queries2d` and `queries3d` time the basic pairs, points, balls and boxes against each other.
   These pairs are auburn's hot path, and they should be as fast as the formula.
@@ -37,6 +37,11 @@ positions and turned by a `Transform2d`/`Transform3d`.
   `own_box`, and the built-in box `box`. They time each scene apart, a miss, a hit from outside
   and an overlap, as each takes steps of its own, and count the support points that each query
   takes ([below](#support-points)).
+- `touches3d` times `each_touch` for pairs at rest, one laid on the other to within 0.005 of touching
+  and hanging over its edge by up to its half size, as a game's bodies are on every step: a box, a ball
+  and a lying capsule on a box, two crossed capsules, a box and a capsule on a ramp, a box on a rock
+  and two rocks. parry's is a contact manifold made anew, not kept from step to step. Before the times,
+  it prints how many places each finds, and on how many pairs the two differ by how deep.
 - `slide2d` and `slide3d` time `move_and_slide`, as a game moves its player on every step: a
   box, a ball or an upright capsule running on a floor of 1, 4 or 16 tiles, under gravity, and in
   3D a ball and an upright capsule running on a slope of 2, 8 or 32 prisms, as a game's land of

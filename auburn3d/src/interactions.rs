@@ -8,4 +8,5 @@ mod rounded_segments;
 mod segments;
 mod separating_axes;
 pub(crate) mod slide;
+pub(crate) mod touches;
 mod turned_capsules;

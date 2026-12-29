@@ -11,9 +11,11 @@
 - A speed for a motor to reach, beside its angle: one told a moving angle lags it by its damping over
   its stiffness. As a field of `Motor`, it breaks the API.
 - A limit to a ball joint that differs by the way it leans, as a hip's: `ball_within`'s is a cone.
-- Where two shapes that overlap touch, all of it and not one point, for tarmac and for the humanoid,
-  whose ragdoll finds it for capsules and blocks itself: by the one point, limbs that lay on each other
-  never came to rest.
+- More than one place of `each_touch` for a `Poly3d` that is flat or stretched unevenly, and for a
+  game's own shape, once a game lays one on another: they get one, as auburn knows no faces of theirs.
+- `each_touch` on a `Poly3d` as fast as parry's manifold: a lying capsule on a ramp takes 2.2 times as long,
+  a box on a rock of 24 points 2.8 and two such rocks 4.1, about half of each for the way out and the rest
+  for edges, most of them far from the touch. A box on a box takes 1.1 times, and a box on a ramp 0.75.
 - For tarmac: a cylinder, for a wheel; and queries free of the platform's math (`cos`, `powi`,
   `hypot`), for a run that is the same on every machine. Its `BACKLOG.md` says what each is for there.
 - `Contact::press` and `rub` for a contact between two bodies, once a game has a friction of its own
@@ -276,6 +278,8 @@
 
 ## Done
 
+- Where two shapes touch, all of it and not one point, by `each_touch` in 3D, and `Contact::from_touch`,
+  a contact at each place: for tarmac's block and the humanoid's ragdoll
 - Released 0.7.56 on crates.io, which breaks nothing: motors for joints, and joints and contacts that start
   a step from what the last one pushed, in `auburn3d::dynamics` (#276)
 - Motors for joints, which turn to an angle by no more than a torque, and joints and contacts that start
@@ -296,7 +300,3 @@
 - Released 0.7.52 on crates.io, which breaks nothing: a `Poly3d`, or a game's own hull, that only touches
   a point is no longer moved away, nor a 2D point through a `Poly2d` whose side it touches; a 2D `cast`
   that starts overlapping takes up to 1.04 times as long (#266)
-- A `Poly3d` or a game's own hull that only touches a point stays by `move_and_slide`, which moved it up
-  to 3.6 away, and the normal of a point's `cast` from there is right, where it was over 90° off. In 2D,
-  a point on a `Poly2d`'s side went through it on 1 in 3,700, and a segment that touched a point or
-  another was moved too far on up to 1 in 35

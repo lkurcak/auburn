@@ -42,6 +42,8 @@
 //!
 //! - [`collides`](prelude::Collider::collides): whether they overlap. Touching counts.
 //! - [`penetrates`](prelude::Collider::penetrates): the shortest move that parts them.
+//! - [`each_touch`](prelude::Collider::each_touch): every place where they touch, or nearly, for
+//!   what one bears of the other.
 //! - [`toi`](prelude::Collider::toi), the time of impact: when one, moving at a velocity, first
 //!   touches the other.
 //! - [`cast`](prelude::Collider::cast): when, and how: the contact's normal, and a point.
@@ -201,6 +203,7 @@ with_vectors! {
     mod sealed;
     pub mod shape;
     pub mod slide;
+    pub mod touch;
     pub mod transformation;
 
     #[cfg(feature = "bevy")]
@@ -239,6 +242,7 @@ with_vectors! {
         pub use crate::collider::Collider;
         pub use crate::shape::{Ball, Box3d, Capsule, Point, Poly3d, Segment, Shape, Shape3d};
         pub use crate::slide::{Slide, SlideHit};
+        pub use crate::touch::Touch;
         pub use crate::transformation::{ScaleTranslate3d, Transform3d, Transformation3d};
         pub use crate::{Quat, Vec3};
     }

@@ -16,17 +16,19 @@
 
 mod check;
 mod sample;
+mod touches;
 mod truth;
 
 use auburn3d::prelude::*;
 use check::{Kind, Report, Slack};
-use sample::{Config, Hull, Pill, Round};
+use sample::{Config, Hull, Pill, Rock, Round};
 
 const STATIC_CASES: usize = 1000;
 const CAST_CASES: usize = 300;
 const FAR_CASES: usize = 100;
 const DEEP_CASES: usize = 100;
 const MOVE_CASES: usize = 100;
+const TOUCH_CASES: usize = 300;
 
 /// `static_test!(name: check @ T, config, [A-B, ...])` runs `check::check` on each pair,
 /// with both shapes placed by a `T`.
@@ -457,6 +459,43 @@ mod touching {
         #[cfg(feature = "bevy")]
         hull_bevy_transform_uneven: touching @ bevy::prelude::Transform, Config::UNEVEN,
     ));
+}
+
+/// `touches_test!(name @ T, config, [A-B, ...])` runs `touches::touches` on each pair, with both shapes
+/// placed by a `T`.
+macro_rules! touches_test {
+    ($(#[$attr:meta])* $name:ident @ $T:ty, $cfg:expr, [$($A:ident-$B:ident),* $(,)?]) => {
+        $(#[$attr])*
+        #[test]
+        fn $name() {
+            let mut report = Report::default();
+            $(
+                let pair = touches::rests::<$A, $B, $T>();
+                report.push(touches::touches(&pair, &$cfg, $cfg.cases(TOUCH_CASES)));
+            )*
+            report.finish();
+        }
+    };
+}
+
+mod each_touch {
+    use super::*;
+    penetrates_pairs!(touches_test!(vec3 @ Vec3, Config::BASE,));
+    penetrates_pairs!(touches_test!(transform3d @ Transform3d, Config::BASE,));
+    penetrates_pairs!(touches_test!(transform3d_mirrored @ Transform3d, Config::MIRRORED,));
+    penetrates_pairs!(touches_test!(transform3d_tiny @ Transform3d, Config::TINY,));
+    penetrates_pairs!(touches_test!(transform3d_huge @ Transform3d, Config::HUGE,));
+    penetrates_pairs!(touches_test!(transform3d_far @ Transform3d, Config::FAR,));
+    penetrates_pairs!(touches_test!(
+        #[cfg(feature = "bevy")]
+        bevy_transform_uneven @ bevy::prelude::Transform, Config::UNEVEN,
+    ));
+    own_pairs!(touches_test!(own_transform3d @ Transform3d, Config::BASE,));
+    // Which take EPA and GJK for the way out, and not the separating axis test.
+    touches_test!(rocks_transform3d @ Transform3d, Config::BASE, [
+        Rock-Rock, Rock-Box3d, Poly3d-Rock, Ball-Rock, Rock-Capsule,
+    ]);
+    touches_test!(rocks_transform3d_far @ Transform3d, Config::FAR, [Rock-Rock, Rock-Box3d]);
 }
 
 /// `bounding_box_test!(name @ T, config)` checks the bounding box of every shape the checks
