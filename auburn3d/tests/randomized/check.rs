@@ -1028,7 +1028,7 @@ impl Approach {
         let point = wide(hit.point);
         let on_a = a.shifted(at - n * gap.clamp(skin, skin + beyond));
         let off = -depth_of(point, &on_a).min(depth_of(point, b));
-        let most = 4.0 * slack + ahead + TILT * (a.radius() + b.radius());
+        let most = 4.0 * slack + ahead + TILT * (a.curve() + b.curve());
         (off > most).then(|| format!("the point is {off:.3e} off the two, of {most:.3e}"))
     }
 }

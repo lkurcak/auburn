@@ -731,6 +731,15 @@ impl Geometry {
         }
     }
 
+    /// The radius of what of it curves without being stretched: how far it is rounded, or a cylinder's
+    /// side.
+    pub fn curve(&self) -> f64 {
+        match self {
+            Geometry::Cylinder { radius, .. } => *radius,
+            _ => self.radius(),
+        }
+    }
+
     /// The largest radius that a stretched shape curves by, across its shortest axis along its longest:
     /// 0 if it isn't stretched.
     pub fn flattest(&self) -> f64 {
