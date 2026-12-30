@@ -154,16 +154,22 @@ impl Transformation3d for Stretched {
     }
 
     fn apply(&self, point: Vec3) -> Vec3 {
-        self.turn * (self.scale * point) + self.at
+        turned(self.turn, self.scale * point) + self.at
     }
 
     fn support_direction(&self, dir: Vec3) -> Vec3 {
-        self.scale * (self.turn.inverse() * dir)
+        self.scale * turned(self.turn.inverse(), dir)
     }
 
     fn rotation_and_scale(&self) -> Option<(Quat, Vec3)> {
         Some((self.turn, self.scale))
     }
+}
+
+/// `v` turned by `q`: since 0.33, which bevy takes, glam's `*` rounds less often on some processors.
+fn turned(q: Quat, v: Vec3) -> Vec3 {
+    let axis = q.xyz();
+    v * (q.w * q.w - axis.dot(axis)) + axis * (v.dot(axis) * 2.0) + axis.cross(v) * (q.w * 2.0)
 }
 
 /// A number for each query, of all its answers.
