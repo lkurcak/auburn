@@ -56,5 +56,6 @@ impl Shape for Box3d {
     const POLYHEDRON: Flag = Flag(false);
     const CAPSULE: Flag = Flag(false);
     const CURVED: Flag = Flag(false);
+    const CYLINDER: Flag = Flag(false);
     const OWN: Flag = Flag(false);
 }

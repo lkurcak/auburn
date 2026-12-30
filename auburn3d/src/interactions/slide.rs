@@ -33,6 +33,7 @@ use super::capsules::{self, RoundedPair};
 use super::cast::{
     Form, Found, Touch, cores_hit, radii, reach_past, touch, touch_by_faces, way_out,
 };
+use super::cylinders::{self, FacePair};
 use super::generic::{length_and_direction, penetration};
 use super::polyhedra::{self, can_be_polyhedron};
 use super::rounded_segments::{self, Segments};
@@ -890,6 +891,18 @@ where
     let core_a = move |dir| core(dir) + shift;
     let core_b = y.core(b, Vec3::ZERO);
     let radii = grown_radii(a, x, b, &y, skin);
+    let faces = if const { cylinders::can_be_pair::<S1, S2>() } {
+        FacePair::of(a, b, shift, radii.a + radii.b)
+    } else {
+        None
+    };
+    if faces.is_some_and(|pair| pair.is_apart()) {
+        return None;
+    }
+    let by_a_face = |(normal, depth): (Vec3, f32)| {
+        let out = faces.and_then(|pair| pair.out(depth));
+        out.map_or((normal, depth), |out| (out.normal, out.far))
+    };
     // Cores apart overlap within their roundings, straight away from their nearest points, unless
     // they are only a rounding apart.
     if let Some((near, _)) = nearest_to_origin(core_a, core_b)
@@ -900,11 +913,11 @@ where
             return None;
         }
         if reach_past(core_a, core_b, normal) <= 0.0 {
-            return Some((normal, depth));
+            return Some(by_a_face((normal, depth)));
         }
     }
     let normal = way_out::<(S1, S2, T1, T2), _, _>(core_a, core_b, radii)?;
-    Some((normal, exit_distance_along(core_a, core_b, radii, normal)?))
+    Some(by_a_face((normal, exit_distance_along(core_a, core_b, radii, normal)?)))
 }
 
 /// The radii that round the cores of `a` and `b`, at their forms `x` and `y`, in a cast through

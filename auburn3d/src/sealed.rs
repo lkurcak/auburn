@@ -1,5 +1,6 @@
 //! The type of the hidden constants that pick a query's path: [`Shape::BASIC`], [`Shape::BOX`],
-//! [`Shape::SEGMENT`], [`Shape::POLYHEDRON`], [`Shape::CAPSULE`], [`Shape::CURVED`] and
+//! [`Shape::SEGMENT`], [`Shape::POLYHEDRON`], [`Shape::CAPSULE`], [`Shape::CYLINDER`],
+//! [`Shape::CURVED`] and
 //! [`Shape::OWN`], and [`Transformation3d::TURNS`] and [`Transformation3d::STRETCHES`].
 //!
 //! [`Flag`] is public, as a public trait's constant has to be, but this module isn't, so a game
@@ -93,6 +94,7 @@
 //! [`Shape::SEGMENT`]: crate::shape::Shape::SEGMENT
 //! [`Shape::POLYHEDRON`]: crate::shape::Shape::POLYHEDRON
 //! [`Shape::CAPSULE`]: crate::shape::Shape::CAPSULE
+//! [`Shape::CYLINDER`]: crate::shape::Shape::CYLINDER
 //! [`Shape::CURVED`]: crate::shape::Shape::CURVED
 //! [`Shape::OWN`]: crate::shape::Shape::OWN
 //! [`Transformation3d::TURNS`]: crate::transformation::Transformation3d::TURNS

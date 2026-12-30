@@ -17,13 +17,19 @@ const ALONG: f32 = 4.0 * f32::EPSILON;
 /// ends are, so a wheel's axle can lie along any axis. They have to be apart, and debug builds panic
 /// where they aren't: a disk alone could face any way. So it has no `Default`, as the other shapes do.
 ///
-/// It has no formula of its own: every query takes it by its support function, as it does a shape
-/// of the game's own. A cast onto a box takes about 3 µs, where a [`Ball`](crate::prelude::Ball)'s
-/// or a capsule's takes a tenth of that or less. It hits up to about 1e-5 of the larger shape's size
-/// early, and not late: by 1 mm on a floor 200 m wide, and by 1 cm on one 2 km wide. Where it touches
-/// along a line or a flat side, a hit's point is any place there, and
-/// [`each_touch`](crate::collider::Collider::each_touch) gives one place alone, which doesn't hold up
-/// a barrel that is a body.
+/// On a flat face of a [`Box3d`](crate::prelude::Box3d), or of a [`Poly3d`](crate::prelude::Poly3d) that
+/// isn't flat itself, as a wheel on a road, it touches as exactly as a ball does, however large the face, by the face's own
+/// normal, and in the middle of what of its side or its end is on the face. Leaning by more than 1e-5
+/// rad, it touches at one place of a rim: a car whose load goes there is held up by the edge of a tread,
+/// so take the place below the wheel's hub for it.
+///
+/// Anywhere else, as over an edge or a corner, against any other shape, or stretched, a query takes it by
+/// its support function, as it does a shape of the game's own. A cast then takes up to 3 µs, where one onto
+/// a face takes as long as a capsule's, and hits up to about 2e-5 of the larger shape's size early: by 0.4
+/// mm on an edge 20 m long, and by 4 mm on one of 200 m, with its normal off by 0.01 rad and by 0.1.
+///
+/// [`each_touch`](crate::collider::Collider::each_touch) gives one place alone, which doesn't hold up a
+/// barrel that is a body.
 ///
 /// # Examples
 ///
@@ -40,10 +46,10 @@ const ALONG: f32 = 4.0 * f32::EPSILON;
 /// let curb = Box3d::new(Vec3::new(0.5, 0.05, 5.0));
 /// let curb_at = Vec3::new(0.65, 0.05, 0.0);
 ///
-/// // It stands on the road, by a place below its axle, and clears the curb.
+/// // It stands on the road, by the place below its axle, and clears the curb.
 /// let hit = wheel.at(&wheel_at).cast(&road.at(&road_at), down).unwrap();
-/// assert!((hit.time - 0.7).abs() < 1e-5 && hit.normal.distance(Vec3::Y) < 1e-5);
-/// assert!(hit.point.x.abs() <= 0.1 + 1e-5 && hit.point.z.abs() < 1e-3);
+/// assert!((hit.time - 0.7).abs() < 1e-6);
+/// assert_eq!((hit.normal, hit.point), (Vec3::Y, Vec3::ZERO));
 /// assert_eq!(wheel.at(&wheel_at).toi(&curb.at(&curb_at), down), None);
 ///
 /// // A ball as high as the wheel is as wide as it is high, and would stand on the curb.
@@ -109,5 +115,6 @@ impl Shape for Cylinder3d {
     const SEGMENT: Flag = Flag(false);
     const POLYHEDRON: Flag = Flag(false);
     const CAPSULE: Flag = Flag(false);
-    // `OWN` stays: every query takes it by its support function, curved, as a game's own shape.
+    // `OWN` stays: but on a flat face, every query takes it by its support function, curved, as a game's
+    // own shape.
 }
