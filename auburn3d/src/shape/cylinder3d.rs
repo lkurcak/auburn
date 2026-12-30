@@ -24,7 +24,8 @@ const ALONG: f32 = 4.0 * f32::EPSILON;
 /// so take the place below the wheel's hub for it.
 ///
 /// Anywhere else, as over an edge or a corner, against any other shape, or stretched, a query takes it by
-/// its support function, as it does a shape of the game's own. A cast then takes up to 3 µs, where one onto
+/// its support function, as it does a shape of the game's own, and so
+/// [`toi_and_exit`](crate::collider::Collider::toi_and_exit) finds when it leaves. A cast then takes up to 3 µs, where one onto
 /// a face takes as long as a capsule's, and hits up to about 2e-5 of the larger shape's size early: by 0.4
 /// mm on an edge 20 m long, and by 4 mm on one of 200 m, with its normal off by 0.01 rad and by 0.1.
 ///

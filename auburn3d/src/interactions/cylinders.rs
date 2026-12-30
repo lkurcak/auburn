@@ -7,14 +7,17 @@
 //! misses the hull, the shapes miss, and where it enters it, by the last face whose plane the cylinder
 //! comes to, is as early as they can touch. They do touch there if what the cylinder comes to the plane
 //! with is on the face: the lowest point of a rim, the line along its side, or a flat side. Beside the
-//! face, over an edge or a corner, the pair goes on through the shapes' support functions, as it does
-//! where they overlap now, but for the way out by a face, if none is shorter: see [`FacePair::out`].
+//! face, over an edge or a corner, the pair goes on through the shapes' support functions.
+//!
+//! Where they overlap now, the way out by the face that the cylinder is the least deep in is the shortest
+//! if what of it is the deepest there is as far in from every other face: a ball of that radius around it
+//! is in the shape then, and no shorter move takes it out. See [`FacePair::now`].
 //!
 //! It is out of line, as only a cylinder needs it, and each query takes it after an `if` on
 //! [`can_be_pair`], in the code that goes through the support functions.
 
 use crate::collider::Collider;
-use crate::cast::is_at_rest;
+use crate::cast::{CastHit, is_at_rest};
 use crate::interactions::bounding_box::is_even;
 use crate::interactions::polyhedra::Polyhedron;
 use crate::interactions::separating_axes::TOLERANCE;
@@ -161,17 +164,17 @@ pub(super) struct FacePair<'a> {
 pub(super) enum Faced {
     /// They never touch from now on.
     Never,
-    /// They first touch on a face, later than now.
-    On(FaceHit),
-    /// The faces don't say: they overlap now, or touch beside a face, if at all.
+    /// They first touch on a face, or overlap now, touching counts.
+    On(CastHit),
+    /// The faces don't say: they touch beside a face, if at all.
     Unsure,
 }
 
-/// Where they touch on a face: when, or how far out by it, the contact's unit normal out of `b`, and a
-/// point of `b`, in the world.
+/// The way out of a face: how far, the contact's unit normal out of `b`, and a point of `b` where they
+/// touch then, in the world.
 #[derive(Clone, Copy)]
-pub(super) struct FaceHit {
-    pub(super) far: f32,
+pub(super) struct WayOut {
+    pub(super) depth: f32,
     pub(super) normal: Vec3,
     pub(super) point: Vec3,
 }
@@ -242,15 +245,33 @@ impl<'a> FacePair<'a> {
         best
     }
 
-    /// Whether a face's plane parts them, so that they don't touch.
-    pub(super) fn is_apart(&self) -> bool {
-        self.least_deep().1 < 0.0
+    /// The shortest way out for `a`, if they overlap now, touching counts, and `Some(None)` if a face's
+    /// plane parts them. `None` where the faces don't say.
+    pub(super) fn now(&self) -> Option<Option<WayOut>> {
+        let (face, depth) = self.least_deep();
+        if depth < 0.0 {
+            return Some(None);
+        }
+        // What is the deepest in the face is as far in from every other.
+        let (_, lo, hi) = self.slabs.get(face.slab);
+        if 2.0 * depth > hi - lo {
+            return None;
+        }
+        let deepest = |p: Vec3| self.cylinder.middle + p - self.skin * face.normal;
+        self.part_on(face, deepest, depth)?;
+        let (normal, point) = self.on_face(face, depth * face.normal)?;
+        Some(Some(WayOut { depth, normal, point }))
     }
 
     /// How `a`, moving at `vel`, first touches `b` from now on, by the faces.
     pub(super) fn cast(&self, vel: Vec3) -> Faced {
+        let now = || match self.now() {
+            Some(None) => Faced::Never,
+            Some(Some(WayOut { normal, point, .. })) => Faced::On(CastHit { time: 0.0, normal, point }),
+            None => Faced::Unsure,
+        };
         if is_at_rest(vel) {
-            return if self.is_apart() { Faced::Never } else { Faced::Unsure };
+            return now();
         }
         // `b` moving at `-vel` is `a` moving at `vel`.
         let vel = turned(self.rot.conjugate(), if self.swapped { -vel } else { vel });
@@ -280,59 +301,29 @@ impl<'a> FacePair<'a> {
         if leave < enter {
             return Faced::Never;
         }
-        // Not now, and not so far ahead that no number says when.
-        let Some(face) = into.filter(|_| enter.is_finite()) else {
-            return Faced::Unsure;
+        let Some(face) = into else {
+            return now();
         };
+        // Not so far ahead that no number says when.
+        if !enter.is_finite() {
+            return Faced::Unsure;
+        }
         match self.on_face(face, enter * vel) {
-            Some((normal, point)) => Faced::On(FaceHit { far: enter, normal, point }),
+            Some((normal, point)) => Faced::On(CastHit { time: enter, normal, point }),
             None => Faced::Unsure,
         }
-    }
-
-    /// The way out by the face that the cylinder is the least deep in, if they overlap, it is no further
-    /// than `reach`, the shortest that is known, and they touch on the face once they are out.
-    pub(super) fn out(&self, reach: f32) -> Option<FaceHit> {
-        let (face, depth) = self.least_deep();
-        // The way out by the face is the shortest there is where `reach` is but a rounding less.
-        let size = self.cylinder.half.max(self.cylinder.radius);
-        if depth < 0.0 || depth > reach + 4.0 * f32::EPSILON * size {
-            return None;
-        }
-        let (normal, point) = self.on_face(face, depth * face.normal)?;
-        Some(FaceHit { far: depth, normal, point })
     }
 
     /// The contact's normal, out of `b`, and point, once the cylinder, moved by `shift` in the faces'
     /// frame, touches the plane of `face`: `None` if it doesn't touch it on the face.
     fn on_face(&self, face: Face, shift: Vec3) -> Option<(Vec3, Vec3)> {
-        let Cylinder { axis, half, radius, middle } = self.cylinder;
         // Straight onto the plane of the face, past the skin, and but for a rounding of how far the
         // cylinder came.
         let onto = |p: Vec3| {
-            let p = middle + shift + p;
+            let p = self.cylinder.middle + shift + p;
             p + face.normal * (face.at - face.normal.dot(p))
         };
-        let from_middle = match self.cylinder.furthest(-face.normal) {
-            Part::Point(p) => {
-                self.clip(face, onto(p), Vec3::ZERO, 0.0)?;
-                p
-            }
-            Part::Line(p) => p + axis * self.clip(face, onto(p), axis, half)?,
-            // The middle of a chord of the side across the middle of another, each as far as it is on
-            // the face: the side's own middle, if all of it is.
-            Part::Side(p) => {
-                let u = face.normal.any_orthonormal_vector();
-                let w = face.normal.cross(u);
-                let chord = |u: Vec3, w: Vec3| {
-                    let s = self.clip(face, onto(p), u, radius)?;
-                    let rest = (radius * radius - s * s).max(0.0).sqrt();
-                    let t = self.clip(face, onto(p + u * s), w, rest)?;
-                    Some(p + u * s + w * t)
-                };
-                chord(u, w).or_else(|| chord(w, u))?
-            }
-        };
+        let from_middle = self.part_on(face, onto, 0.0)?;
         let normal = turned(self.rot, face.normal);
         Some(if self.swapped {
             (-normal, self.at + (self.middle + turned(self.rot, from_middle)))
@@ -341,12 +332,41 @@ impl<'a> FacePair<'a> {
         })
     }
 
-    /// How far along the unit vector `along` from `p`, on the plane of `face`, the middle is of what is on
-    /// the face of the segment that reaches `far` from `p` both ways: `None` if none of it is.
-    fn clip(&self, face: Face, p: Vec3, along: Vec3, far: f32) -> Option<f32> {
+    /// The middle, from the cylinder's, of what of it is the furthest into `face` and in from every other
+    /// face by `inset` or more, once `place` puts it, as from the cylinder's middle, on the face or in the
+    /// shape: `None` if none of it is.
+    fn part_on(&self, face: Face, place: impl Fn(Vec3) -> Vec3, inset: f32) -> Option<Vec3> {
+        let Cylinder { axis, half, radius, .. } = self.cylinder;
+        let clip = |p: Vec3, along: Vec3, far: f32| self.clip(face, place(p), along, far, inset);
+        Some(match self.cylinder.furthest(-face.normal) {
+            Part::Point(p) => {
+                clip(p, Vec3::ZERO, 0.0)?;
+                p
+            }
+            Part::Line(p) => p + axis * clip(p, axis, half)?,
+            // The middle of a chord of the side across the middle of another, each as far as it is on
+            // the face: the side's own middle, if all of it is.
+            Part::Side(p) => {
+                let u = face.normal.any_orthonormal_vector();
+                let w = face.normal.cross(u);
+                let chord = |u: Vec3, w: Vec3| {
+                    let s = clip(p, u, radius)?;
+                    let rest = (radius * radius - s * s).max(0.0).sqrt();
+                    Some(p + u * s + w * clip(p + u * s, w, rest)?)
+                };
+                chord(u, w).or_else(|| chord(w, u))?
+            }
+        })
+    }
+
+    /// How far along the unit vector `along` from `p` the middle is of what is in from every face but
+    /// `face` by `inset` or more, of the segment that reaches `far` from `p` both ways: `None` if none of it
+    /// is.
+    fn clip(&self, face: Face, p: Vec3, along: Vec3, far: f32, inset: f32) -> Option<f32> {
         let (mut from, mut to) = (-far, far);
         for slab in (0..self.slabs.count()).filter(|&slab| slab != face.slab) {
             let (n, lo, hi) = self.slabs.get(slab);
+            let (lo, hi) = (lo + inset, hi - inset);
             let (d, slope) = (n.dot(p), n.dot(along));
             if slope == 0.0 {
                 if d < lo || d > hi {

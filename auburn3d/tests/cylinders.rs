@@ -218,24 +218,41 @@ fn a_barrel_beside_a_blocks_top_touches_the_block() {
     assert!(hit.point.x >= -1.0 - 1e-5, "{hit:?}");
 }
 
-/// Out of a face by the face's own normal and as deep as it is, not by EPA's, good to 1%.
+/// Out of a face by the face's own normal and as deep as it is, not by EPA's, good to 1%: out of a large
+/// floor and a tilted one too, for `penetrates`, a `cast` and a move, which goes a skin further.
 #[test]
 fn a_barrel_goes_out_of_a_floor_straight_up() {
-    let floor = Box3d::new(Vec3::new(300.0, 1.0, 300.0));
-    for k in 0..100 {
-        let way = 0.7 * k as f32;
-        let turn = Quat::from_rotation_y(way) * Quat::from_rotation_z(0.4 * way.sin());
-        let axis = turn * Vec3::Y;
-        let reach = axis.y.abs() + 0.5 * Vec3::Y.cross(axis).length();
-        let deep = 0.05 + 0.001 * k as f32;
-        let at =
-            Transform3d::from_translation(Vec3::new(way, reach - deep, -way)).with_rotation(turn);
-        let (barrel, floor) = (BARREL.at(&at), floor.at(&FLOOR.1));
-        let out = barrel.penetrates(&floor).unwrap();
-        assert!(out.distance(Vec3::Y * deep) < 1e-6, "{out}, not {deep}");
-        let hit = barrel.cast(&floor, Vec3::NEG_Y).unwrap();
-        assert_eq!((hit.time, hit.normal), (0.0, Vec3::Y));
-        assert!(hit.point.y.abs() < 1e-6, "{hit:?}");
+    for (half, tilt) in [(10.0, 0.0), (10.0, 0.3), (3000.0, 0.3), (20_000.0, 0.0)] {
+        let turn = Quat::from_rotation_x(tilt);
+        let up = turn * Vec3::Y;
+        let floor = Box3d::new(Vec3::new(half, 1.0, half));
+        let floor_at = Transform3d::from_translation(-up).with_rotation(turn);
+        let floor = floor.at(&floor_at);
+        for k in 0..100 {
+            let way = 0.7 * k as f32;
+            let leans = Quat::from_rotation_y(way) * Quat::from_rotation_z(0.4 * way.sin());
+            let axis = leans * Vec3::Y;
+            let reach = axis.dot(up).abs() + 0.5 * up.cross(axis).length();
+            let deep = 0.05 + 0.001 * k as f32;
+            let along = turn * Vec3::new(3.0 * way.sin(), 0.0, 3.0 * way.cos());
+            let at =
+                Transform3d::from_translation(along + up * (reach - deep)).with_rotation(leans);
+            let barrel = BARREL.at(&at);
+            let out = barrel.penetrates(&floor).unwrap();
+            assert!(
+                out.distance(up * deep) < 1e-6,
+                "{out}, not {deep} up, of {half} and {tilt}"
+            );
+            let hit = barrel.cast(&floor, -up).unwrap();
+            assert!(hit.time == 0.0 && hit.normal.distance(up) < 1e-6, "{hit:?}");
+            assert!(hit.point.dot(up).abs() < 1e-6, "{hit:?}");
+            let moved = barrel.move_and_slide([floor], Vec3::ZERO, 0.0).moved;
+            let skin = 0.5 / 256.0;
+            assert!(
+                moved.distance(up * (deep + skin)) < 0.1 * skin,
+                "{moved}, of {half}"
+            );
+        }
     }
 }
 

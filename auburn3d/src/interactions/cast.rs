@@ -53,7 +53,7 @@ use crate::algorithm::{epa, gjk};
 use crate::cast::{CastHit, against, direction_and_speed, from_span, is_at_rest, unit};
 use crate::collider::Collider;
 use crate::interactions::by_type::{self, by_own_types, by_types};
-use crate::interactions::cylinders::{self, FaceHit, FacePair, Faced};
+use crate::interactions::cylinders::{self, FacePair, Faced};
 use crate::interactions::generic::{
     in_rounded_aabb, length_and_direction, outside_aabb, penetration,
 };
@@ -583,8 +583,8 @@ where
         match pair.cast(vel) {
             Faced::Never => return None,
             Faced::On(hit) => {
-                let exit = span().map_or(hit.far, |(_, exit)| exit.max(hit.far));
-                return Some((hit.far, exit));
+                let exit = span().map_or(hit.time, |(_, exit)| exit.max(hit.time));
+                return Some((hit.time, exit));
             }
             Faced::Unsure => {}
         }
@@ -609,7 +609,7 @@ where
     {
         match pair.cast(vel) {
             Faced::Never => return None,
-            Faced::On(hit) => return Some(hit.far),
+            Faced::On(hit) => return Some(hit.time),
             Faced::Unsure => {}
         }
     }
@@ -937,17 +937,12 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
-    let faces = if const { cylinders::can_be_pair::<S1, S2>() } {
-        FacePair::of(a, b, shift, radii.a + radii.b)
-    } else {
-        None
-    };
-    if let Some(pair) = &faces {
+    if const { cylinders::can_be_pair::<S1, S2>() }
+        && let Some(pair) = FacePair::of(a, b, shift, radii.a + radii.b)
+    {
         match pair.cast(vel) {
             Faced::Never => return None,
-            Faced::On(FaceHit { far: time, normal, point }) => {
-                return Some(CastHit { time, normal, point });
-            }
+            Faced::On(hit) => return Some(hit),
             Faced::Unsure => {}
         }
     }
@@ -980,15 +975,6 @@ where
     }
     // They overlap now, touching counts: out by the shortest move.
     let normal = way_out::<(S1, S2, T1, T2), _, _>(core_a, core_b, radii).unwrap_or_else(|| against(vel));
-    if let Some(pair) = &faces
-        && let Some(out) = pair.out(reach_along(core_a, core_b, radii, normal))
-    {
-        return Some(CastHit {
-            time: 0.0,
-            normal: out.normal,
-            point: out.point,
-        });
-    }
     // Where `a`, moving out along `normal`, stops overlapping `b`, and the normal there.
     let (normal, point) = match out_along::<(S1, S2, T1, T2), _, _>(core_a, core_b, radii, normal) {
         Some(out) => (out.normal, out.point),
@@ -1061,15 +1047,6 @@ where
         (_, Some((normal, _))) => Some(-normal),
         (near, None) => near.map(|(normal, _)| normal),
     }
-}
-
-/// How far `a` has to move along `normal`, a unit vector out of `b`, to be out of it.
-pub(super) fn reach_along<F1, F2>(core_a: F1, core_b: F2, radii: Radii, normal: Vec3) -> f32
-where
-    F1: Fn(Vec3) -> Vec3,
-    F2: Fn(Vec3) -> Vec3,
-{
-    (core_b(normal) - core_a(-normal)).dot(normal) + radii.a + radii.b
 }
 
 /// How far cores that are apart reach past each other along `normal`, the way between their nearest

@@ -891,18 +891,11 @@ where
     let core_a = move |dir| core(dir) + shift;
     let core_b = y.core(b, Vec3::ZERO);
     let radii = grown_radii(a, x, b, &y, skin);
-    let faces = if const { cylinders::can_be_pair::<S1, S2>() } {
-        FacePair::of(a, b, shift, radii.a + radii.b)
-    } else {
-        None
-    };
-    if faces.is_some_and(|pair| pair.is_apart()) {
-        return None;
+    if const { cylinders::can_be_pair::<S1, S2>() }
+        && let Some(now) = FacePair::of(a, b, shift, radii.a + radii.b).and_then(|pair| pair.now())
+    {
+        return now.map(|out| (out.normal, out.depth));
     }
-    let by_a_face = |(normal, depth): (Vec3, f32)| {
-        let out = faces.and_then(|pair| pair.out(depth));
-        out.map_or((normal, depth), |out| (out.normal, out.far))
-    };
     // Cores apart overlap within their roundings, straight away from their nearest points, unless
     // they are only a rounding apart.
     if let Some((near, _)) = nearest_to_origin(core_a, core_b)
@@ -913,11 +906,11 @@ where
             return None;
         }
         if reach_past(core_a, core_b, normal) <= 0.0 {
-            return Some(by_a_face((normal, depth)));
+            return Some((normal, depth));
         }
     }
     let normal = way_out::<(S1, S2, T1, T2), _, _>(core_a, core_b, radii)?;
-    Some(by_a_face((normal, exit_distance_along(core_a, core_b, radii, normal)?)))
+    Some((normal, exit_distance_along(core_a, core_b, radii, normal)?))
 }
 
 /// The radii that round the cores of `a` and `b`, at their forms `x` and `y`, in a cast through

@@ -192,8 +192,10 @@ Ties, and where the facing features miss (#146, #148, #159, #161, #163, #165):
   first is on the face. Ask that on the face's plane, and not a skin above it, where sides that lean are
   elsewhere. Nothing there goes by the face's size, which the support functions' tolerance does. `toi`,
   `cast`, `toi_and_exit` and a move take it from the one place, so that their times agree to the bit.
-- The way out by a face is kept where EPA's is no shorter: a face's is one of the ways out, so the lesser
-  of the two is always right.
+- The way out by a face is the shortest where what of the cylinder is the deepest in it is as far in from
+  every other face: a ball of that depth around it is in the shape. So it needs no GJK, whose rounding on a
+  floor 40 km wide is more than a skin, and no EPA. Held against EPA's instead, it was lost to it by the
+  rounding of a large floor's support points, half the time on a tilted one 6 km wide.
 - A cylinder's support function takes what of a direction is across the axis twice: once leaves a
   rounding of it along the axis, which stretched to the radius put the rim off the flat side. A simplex of points of its side is nearly flat, and EPA, whose polytope breaks on it, starts
   again as thick as the set. Steps that swap one shape's own point in say nothing where that shape's core
