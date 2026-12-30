@@ -2,6 +2,9 @@
 
 ## Now
 
+1. Deep: [The eighteenth review: `Cylinder3d`, and what the pull requests since #282
+   chose](backlog/cylinder-review.md), with both randomized suites at 1000 times the cases.
+
 ## Later
 
 ### Rigid bodies (`auburn3d::dynamics`)
