@@ -19,7 +19,7 @@ Part of the [`auburn`](https://github.com/lkurcak/auburn) workspace, with
 
 A shape is in its own frame: a `Point` at its origin, a `Ball` by its radius and a `Box3d` by its
 half size, around it, a `Segment` by its two ends, a `Capsule` by the ends of its segment and its
-radius, a `Cylinder` by the middles of its flat sides and its radius, a convex `Poly3d` by the
+radius, a `Cylinder3d` by the middles of its flat sides and its radius, a convex `Poly3d` by the
 points it is the hull of, or a shape of the game's own, which implements `Shape`. `Shape3d` is any
 of the built-in ones but a cylinder and a polyhedron.
 

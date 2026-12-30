@@ -519,13 +519,13 @@ impl Sample for Capsule {
     }
 }
 
-impl Sample for Cylinder {
-    const NAME: &'static str = "Cylinder";
+impl Sample for Cylinder3d {
+    const NAME: &'static str = "Cylinder3d";
     /// From one end of a segment as [`Segment`] samples it to the other, along an axis a quarter of the
     /// time, as a wheel's axle is, of a radius from `min_size` to `max_size`.
     fn sample(rng: &mut Rng, cfg: &Config) -> Self {
         let Segment { a, b } = Segment::sample(rng, cfg);
-        Cylinder::new(a, b, rng.range(cfg.min_size, cfg.max_size))
+        Cylinder3d::new(a, b, rng.range(cfg.min_size, cfg.max_size))
     }
     fn geometry(&self, place: &impl Place) -> Geometry {
         let scales = place.length_scales();

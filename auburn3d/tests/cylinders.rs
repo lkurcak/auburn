@@ -17,10 +17,11 @@ fn out(got: Option<Vec3>, want: Vec3) {
 }
 
 /// A wheel 0.6 high and 0.2 wide, its axle along x.
-const WHEEL: Cylinder = Cylinder::new(Vec3::new(-0.1, 0.0, 0.0), Vec3::new(0.1, 0.0, 0.0), 0.3);
+const WHEEL: Cylinder3d = Cylinder3d::new(Vec3::new(-0.1, 0.0, 0.0), Vec3::new(0.1, 0.0, 0.0), 0.3);
 
 /// A barrel 2 high and 1 wide that stands along y.
-const BARREL: Cylinder = Cylinder::new(Vec3::new(0.0, -1.0, 0.0), Vec3::new(0.0, 1.0, 0.0), 0.5);
+const BARREL: Cylinder3d =
+    Cylinder3d::new(Vec3::new(0.0, -1.0, 0.0), Vec3::new(0.0, 1.0, 0.0), 0.5);
 
 /// A floor whose top is at y = 0, with its place.
 const FLOOR: (Box3d, Vec3) = (
@@ -226,7 +227,7 @@ fn a_cylinders_volume_is_its_flat_sides_area_times_its_length() {
 /// touches it beside its rim: 5e-3 rad round the side from there, though the normal was right.
 #[test]
 fn a_ball_beside_a_rim_touches_where_its_normal_says() {
-    let barrel = Cylinder::new(
+    let barrel = Cylinder3d::new(
         Vec3::new(0.52753234, 0.2669633, 1.3363557),
         Vec3::new(0.52753234, 0.2669633, -0.48253155),
         0.75327,
@@ -255,7 +256,7 @@ fn a_ball_beside_a_rim_touches_where_its_normal_says() {
 /// step broke, and the way out was along the barrel, half its length.
 #[test]
 fn a_point_that_touches_a_side_goes_straight_out() {
-    let barrel = Cylinder::new(
+    let barrel = Cylinder3d::new(
         Vec3::new(-1.0556333, -0.3210938, -1.0686523),
         Vec3::new(0.76633286, -0.0053164214, 0.8259678),
         0.41089678,

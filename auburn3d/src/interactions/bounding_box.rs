@@ -51,7 +51,7 @@ pub(crate) fn of<S: Shape, T: Transformation3d>(c: &Collider<'_, S, T>) -> (Vec3
         }
         // The box around its two flat sides' middles, widened by how far each side reaches. A disk
         // stretched unevenly is an ellipse, which its support function has.
-        Primitive::Cylinder(cylinder) if is_even(scale) => {
+        Primitive::Cylinder3d(cylinder) if is_even(scale) => {
             let (a, b) = (place(cylinder.a), place(cylinder.b));
             let (min, max) = between(a, b);
             let axis = turned(rot, cylinder.b - cylinder.a).normalize_or_zero();

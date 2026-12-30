@@ -18,8 +18,10 @@ const ALONG: f32 = 4.0 * f32::EPSILON;
 /// a disk could face any way.
 ///
 /// It has no formula of its own: every query takes it by its support function, as it does a shape
-/// of the game's own, and one takes some times as long as with a capsule. Where a ball or a capsule
-/// will do, it is faster.
+/// of the game's own. A cast onto a box takes about 3 µs, where a [`Ball`](crate::prelude::Ball)'s
+/// or a capsule's takes a tenth of that or less, and it is good to about 1e-5 of the larger shape's
+/// size: on a floor 2 km wide a wheel is right to a rounding, and on one 40 km wide it can touch some
+/// centimeters early. Where it touches along a line or a flat side, a hit's point is any place there.
 ///
 /// # Examples
 ///
@@ -28,7 +30,7 @@ const ALONG: f32 = 4.0 * f32::EPSILON;
 ///
 /// // A wheel 0.6 high and 0.2 wide, its axle along x, is let down its strut at 1 a second, from 1
 /// // above a road whose top is at y = 0. Beside it, from x = 0.15 on, is a curb 0.1 high.
-/// let wheel = Cylinder::new(Vec3::new(-0.1, 0.0, 0.0), Vec3::new(0.1, 0.0, 0.0), 0.3);
+/// let wheel = Cylinder3d::new(Vec3::new(-0.1, 0.0, 0.0), Vec3::new(0.1, 0.0, 0.0), 0.3);
 /// let wheel_at = Vec3::new(0.0, 1.0, 0.0);
 /// let down = Vec3::new(0.0, -1.0, 0.0);
 /// let road = Box3d::new(Vec3::new(5.0, 0.5, 5.0));
@@ -45,7 +47,7 @@ const ALONG: f32 = 4.0 * f32::EPSILON;
 /// // A ball as high as the wheel is as wide as it is high, and would stand on the curb.
 /// assert!(Ball::new(0.3).at(&wheel_at).toi(&curb.at(&curb_at), down).is_some());
 /// ```
-pub struct Cylinder {
+pub struct Cylinder3d {
     /// The middle of one of its flat sides, in the cylinder's frame.
     pub a: Vec3,
     /// The middle of the other, in the cylinder's frame.
@@ -54,7 +56,7 @@ pub struct Cylinder {
     pub radius: f32,
 }
 
-impl Cylinder {
+impl Cylinder3d {
     /// The cylinder of `radius` from the middle of one flat side, `a`, to the middle of the other,
     /// `b`.
     pub const fn new(a: Vec3, b: Vec3, radius: f32) -> Self {
@@ -76,7 +78,7 @@ impl Cylinder {
     }
 }
 
-impl Shape for Cylinder {
+impl Shape for Cylinder3d {
     /// On the rim of the side that `dir` goes towards, furthest across the axis, or that side's middle,
     /// where `dir` is along the axis within a few roundings: any point of the side will do then.
     fn support(&self, dir: Vec3) -> Vec3 {
@@ -98,7 +100,7 @@ impl Shape for Cylinder {
     }
 
     fn primitive(&self) -> super::Primitive<'_> {
-        super::Primitive::Cylinder(self)
+        super::Primitive::Cylinder3d(self)
     }
 
     const BOX: Flag = Flag(false);

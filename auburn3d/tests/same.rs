@@ -110,14 +110,14 @@ impl Rng {
     }
 
     /// A cylinder, now and then along y, as a barrel that stands.
-    fn cylinder(&mut self) -> Cylinder {
+    fn cylinder(&mut self) -> Cylinder3d {
         let half = self.vec3(1.0).abs() + 0.1;
         let end = if self.one_in(4) {
             Vec3::Y * half.y
         } else {
             self.vec3(1.0)
         };
-        Cylinder::new(-end, end, half.x)
+        Cylinder3d::new(-end, end, half.x)
     }
 
     /// A polyhedron: of 4 to 24 points, or a box with a corner a little off, so that it has faces nearly

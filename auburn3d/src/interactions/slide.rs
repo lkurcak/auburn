@@ -403,7 +403,7 @@ fn skin<S: Shape, T: Transformation3d>(a: &Collider<'_, S, T>, x: &Form) -> f32 
         Form::Other => match (a.shape.primitive(), a.transformation.rotation_and_scale()) {
             // Its radius or half its length, however it is turned: the box around a wheel that leans
             // is wider than the wheel.
-            (Primitive::Cylinder(cylinder), Some((_, scale))) if is_even(scale) => {
+            (Primitive::Cylinder3d(cylinder), Some((_, scale))) if is_even(scale) => {
                 cylinder.radius.min(0.5 * cylinder.a.distance(cylinder.b)) * scale.x.abs()
             }
             // The shortest half side of the box around it.

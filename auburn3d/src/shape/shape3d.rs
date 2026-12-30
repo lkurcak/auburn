@@ -10,9 +10,10 @@ use crate::shape::Primitive;
 /// by the formulas of the shapes they are.
 ///
 /// It is `Copy`, and its constructors are `const fn`, as the shapes' own are, so it has no
-/// [`Poly3d`], whose vertices are an `Arc`. It has no [`Cylinder`] yet. A game with polyhedra, or shapes of its own, and other
-/// shapes in one enum makes its own, which implements [`Shape`] and hands out each one's
-/// [`primitive`](Shape::primitive), as this one does: the second example below is one.
+/// [`Poly3d`], whose vertices are an `Arc`. It has no [`Cylinder3d`] yet. A game with either, or
+/// shapes of its own, and other shapes in one enum makes its own, which implements [`Shape`] and
+/// hands out each one's [`primitive`](Shape::primitive), as this one does: the second example below
+/// is one.
 ///
 /// # Examples
 ///

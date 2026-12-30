@@ -703,12 +703,12 @@ impl Slack {
 /// game's own, where one is rounded, and a capsule against a box, a segment or a capsule turned the same way,
 /// or a quarter turn from it.
 fn by_formula(shapes: [Primitive<'_>; 2], a: &Geometry, b: &Geometry) -> bool {
-    use Primitive::{Ball, Capsule, Cylinder, Other, Point, Poly3d};
+    use Primitive::{Ball, Capsule, Cylinder3d, Other, Point, Poly3d};
     if a.ellipsoid().is_some() || b.ellipsoid().is_some() {
         return false;
     }
     match shapes.into() {
-        (Poly3d(_) | Cylinder(_) | Other, _) | (_, Poly3d(_) | Cylinder(_) | Other) => false,
+        (Poly3d(_) | Cylinder3d(_) | Other, _) | (_, Poly3d(_) | Cylinder3d(_) | Other) => false,
         (Point | Ball(_), _) | (_, Point | Ball(_)) => a.radius() + b.radius() > 0.0,
         (Capsule(_), _) | (_, Capsule(_)) => {
             let axes = |g: &Geometry| match g {
@@ -900,7 +900,7 @@ fn size(shape: Primitive<'_>, geometry: &Geometry) -> f64 {
         (Primitive::Ball(_) | Primitive::Capsule(_), _) if geometry.ellipsoid().is_none() => {
             geometry.radius()
         }
-        (Primitive::Cylinder(_), Geometry::Cylinder { a, b, radius }) => {
+        (Primitive::Cylinder3d(_), Geometry::Cylinder { a, b, radius }) => {
             radius.min(0.5 * a.distance(*b))
         }
         (_, Geometry::Box { half, .. }) => half.iter().copied().fold(f64::INFINITY, f64::min),
