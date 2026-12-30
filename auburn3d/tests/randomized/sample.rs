@@ -509,6 +509,25 @@ impl Sample for Capsule {
     }
 }
 
+impl Sample for Cylinder {
+    const NAME: &'static str = "Cylinder";
+    /// From one end of a segment as [`Segment`] samples it to the other, along an axis a quarter of the
+    /// time, as a wheel's axle is, of a radius from `min_size` to `max_size`.
+    fn sample(rng: &mut Rng, cfg: &Config) -> Self {
+        let Segment { a, b } = Segment::sample(rng, cfg);
+        Cylinder::new(a, b, rng.range(cfg.min_size, cfg.max_size))
+    }
+    fn geometry(&self, place: &impl Place) -> Geometry {
+        let scales = place.length_scales();
+        assert_eq!(scales, DVec3::splat(scales.x), "a cylinder that is stretched has no truth");
+        Geometry::Cylinder {
+            a: place.world(self.a),
+            b: place.world(self.b),
+            radius: f64::from(self.radius) * scales.x,
+        }
+    }
+}
+
 /// A ball of a game's own, by its support function alone, as a game's curved shapes are: its
 /// pairs go through the support functions, with no radius of their own to round by, and the set of
 /// the moves that put it onto a segment or a point is a capsule's, curved, with no radius either.

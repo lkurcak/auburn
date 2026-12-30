@@ -25,17 +25,17 @@ pub fn cases(base: usize) -> usize {
 
 /// One check's result.
 pub struct Outcome {
-    label: String,
-    wanted: usize,
+    pub label: String,
+    pub wanted: usize,
     pub cases: usize,
-    skipped: usize,
-    failures: usize,
-    examples: Vec<String>,
+    pub skipped: usize,
+    pub failures: usize,
+    pub examples: Vec<String>,
     /// How many ways out `cast` gave, and how many of them were [`TURNED`] or more from the
     /// shortest near them, with the furthest of those.
-    ways_out: usize,
-    turned: usize,
-    furthest: Option<(f64, String)>,
+    pub ways_out: usize,
+    pub turned: usize,
+    pub furthest: Option<(f64, String)>,
 }
 
 /// How far, in radians, a way out can turn from the shortest near it before [`Report::finish`]
@@ -699,16 +699,16 @@ impl Slack {
 }
 
 /// Whether the library takes a pair, of geometries `a` and `b`, as a point against a rounded box,
-/// by one formula: a point or a ball against any shape but a polyhedron or one of the game's own,
-/// where one is rounded, and a capsule against a box, a segment or a capsule turned the same way,
+/// by one formula: a point or a ball against any shape but a polyhedron, a cylinder or one of the
+/// game's own, where one is rounded, and a capsule against a box, a segment or a capsule turned the same way,
 /// or a quarter turn from it.
 fn by_formula(shapes: [Primitive<'_>; 2], a: &Geometry, b: &Geometry) -> bool {
-    use Primitive::{Ball, Capsule, Other, Point, Poly3d};
+    use Primitive::{Ball, Capsule, Cylinder, Other, Point, Poly3d};
     if a.ellipsoid().is_some() || b.ellipsoid().is_some() {
         return false;
     }
     match shapes.into() {
-        (Poly3d(_) | Other, _) | (_, Poly3d(_) | Other) => false,
+        (Poly3d(_) | Cylinder(_) | Other, _) | (_, Poly3d(_) | Cylinder(_) | Other) => false,
         (Point | Ball(_), _) | (_, Point | Ball(_)) => a.radius() + b.radius() > 0.0,
         (Capsule(_), _) | (_, Capsule(_)) => {
             let axes = |g: &Geometry| match g {

@@ -8,6 +8,7 @@ use crate::{Vec3, prelude::Collider, transformation::Transformation3d};
 mod ball;
 mod box3d;
 mod capsule;
+mod cylinder;
 mod point;
 pub(crate) mod poly3d;
 mod segment;
@@ -16,6 +17,7 @@ mod shape3d;
 pub use ball::Ball;
 pub use box3d::Box3d;
 pub use capsule::Capsule;
+pub use cylinder::Cylinder;
 pub use point::Point;
 pub use poly3d::Poly3d;
 pub use segment::Segment;
@@ -168,6 +170,8 @@ pub enum Primitive<'a> {
     Segment(&'a Segment),
     /// A [`Capsule`].
     Capsule(&'a Capsule),
+    /// A [`Cylinder`], which has no formula: the queries take it by its support function.
+    Cylinder(&'a Cylinder),
     /// Any other shape.
     Other,
 }

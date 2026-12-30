@@ -274,7 +274,9 @@ with_vectors! {
     pub mod prelude {
         pub use crate::cast::CastHit;
         pub use crate::collider::Collider;
-        pub use crate::shape::{Ball, Box3d, Capsule, Point, Poly3d, Segment, Shape, Shape3d};
+        pub use crate::shape::{
+            Ball, Box3d, Capsule, Cylinder, Point, Poly3d, Segment, Shape, Shape3d,
+        };
         pub use crate::slide::{Slide, SlideHit};
         pub use crate::touch::Touch;
         pub use crate::transformation::{ScaleTranslate3d, Transform3d, Transformation3d};

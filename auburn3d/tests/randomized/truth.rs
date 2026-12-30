@@ -52,6 +52,12 @@ pub enum Geometry {
     },
     /// A convex polyhedron: see [`Polyhedron`].
     Polyhedron(Polyhedron),
+    /// The disks of `radius` about each point of the segment from `a` to `b`, square on to it.
+    Cylinder {
+        a: DVec3,
+        b: DVec3,
+        radius: f64,
+    },
 }
 
 /// An ellipsoid about the origin: the unit ball, stretched.
@@ -150,26 +156,7 @@ impl Ellipsoid {
             let x = p + e * s;
             (x - self.nearest(x)).dot(e)
         };
-        let (mut lo, mut hi) = (0.0, 1.0);
-        if grows(lo) >= 0.0 {
-            return lo;
-        }
-        if grows(hi) <= 0.0 {
-            return hi;
-        }
-        for _ in 0..45 {
-            let mid = 0.5 * (lo + hi);
-            let slope = grows(mid);
-            if slope == 0.0 {
-                return mid;
-            }
-            if slope < 0.0 {
-                lo = mid;
-            } else {
-                hi = mid;
-            }
-        }
-        0.5 * (lo + hi)
+        least_along(grows)
     }
 
     /// How far it is from the segment from `p` to `q`: 0 if they meet.
@@ -544,7 +531,7 @@ impl Hull {
                 faces: Vec::new(),
                 edges: (*b - *a).try_normalize().into_iter().collect(),
             }),
-            Geometry::Sphere { .. } => None,
+            Geometry::Sphere { .. } | Geometry::Cylinder { .. } => None,
         }
     }
 
@@ -604,6 +591,36 @@ pub struct Truth {
     axes: Vec<Axis>,
     /// What finds how deep they are if either is stretched.
     stretched: Option<Stretched>,
+    /// What finds how deep they are if either is a cylinder.
+    cylinders: Option<Cylinders>,
+}
+
+/// What [`Truth`] takes two shapes by where either is a cylinder.
+struct Cylinders {
+    ways: Ways,
+    /// Whether both are, so that a rim can touch a rim along any way.
+    both: bool,
+}
+
+/// The ways along which two shapes can be the least deep, but for those where both are round every
+/// way: across a face of either, or a circle square on to an edge.
+struct Ways {
+    /// The unit normals of the faces of the two shapes' cores, and the cross products of their edges.
+    normals: Vec<DVec3>,
+    /// The directions of the edges.
+    edges: Vec<DVec3>,
+}
+
+impl Ways {
+    fn new(faces: Vec<DVec3>, edges: [&[DVec3]; 2]) -> Self {
+        let [a, b] = edges;
+        let crosses = a.iter().flat_map(|u| b.iter().map(move |v| u.cross(*v)));
+        let crosses = crosses.filter(|c| c.length() > 1e-9).map(DVec3::normalize);
+        Self {
+            normals: faces.into_iter().chain(crosses).collect(),
+            edges: a.iter().chain(b).copied().collect(),
+        }
+    }
 }
 
 /// What [`Truth`] takes two shapes by where either is stretched.
@@ -617,10 +634,7 @@ struct Stretched {
     most: f64,
     /// The radius there of the one that is round.
     radius: f64,
-    /// The unit normals of the faces of the two shapes' cores, and the cross products of their edges.
-    normals: Vec<DVec3>,
-    /// The directions of the edges.
-    edges: Vec<DVec3>,
+    ways: Ways,
 }
 
 /// What happens when the first shape moves along a line, over all of time.
@@ -637,7 +651,9 @@ impl Geometry {
     pub fn center(&self) -> DVec3 {
         match self {
             Geometry::Sphere { center, .. } | Geometry::Box { center, .. } => *center,
-            Geometry::Capsule { a, b, .. } | Geometry::Stretched { a, b, .. } => 0.5 * (*a + *b),
+            Geometry::Capsule { a, b, .. }
+            | Geometry::Stretched { a, b, .. }
+            | Geometry::Cylinder { a, b, .. } => 0.5 * (*a + *b),
             Geometry::Polyhedron(poly) => {
                 poly.points.iter().sum::<DVec3>() / poly.points.len() as f64
             }
@@ -658,6 +674,11 @@ impl Geometry {
                 (a.min(*b) - reach, a.max(*b) + reach)
             }
             Geometry::Polyhedron(poly) => poly.bounds(),
+            Geometry::Cylinder { a, b, radius } => {
+                let axis = (*b - *a).normalize();
+                let reach = DVec3::from(DVec3::AXES.map(|way| radius * across(way, axis)));
+                (a.min(*b) - reach, a.max(*b) + reach)
+            }
         }
     }
 
@@ -668,6 +689,7 @@ impl Geometry {
             Geometry::Box { half, .. } => DVec3::from(*half).length(),
             Geometry::Capsule { a, b, radius } => 0.5 * (*b - *a).length() + radius,
             Geometry::Stretched { a, b, round } => 0.5 * (*b - *a).length() + round.most(),
+            Geometry::Cylinder { a, b, radius } => (0.5 * (*b - *a).length()).hypot(*radius),
             Geometry::Polyhedron(poly) => (poly.points.iter())
                 .map(|p| (*p - self.center()).length())
                 .fold(0.0, f64::max),
@@ -691,6 +713,10 @@ impl Geometry {
                     .map(|p| (*p - center).dot(n))
                     .fold(f64::NEG_INFINITY, f64::max)
             }
+            Geometry::Cylinder { a, b, radius } => {
+                let e = *b - *a;
+                0.5 * e.dot(n).abs() + radius * across(n, e.normalize())
+            }
         }
     }
 
@@ -698,7 +724,10 @@ impl Geometry {
     pub fn radius(&self) -> f64 {
         match self {
             Geometry::Sphere { radius, .. } | Geometry::Capsule { radius, .. } => *radius,
-            Geometry::Box { .. } | Geometry::Polyhedron(_) | Geometry::Stretched { .. } => 0.0,
+            Geometry::Box { .. }
+            | Geometry::Polyhedron(_)
+            | Geometry::Stretched { .. }
+            | Geometry::Cylinder { .. } => 0.0,
         }
     }
 
@@ -770,6 +799,7 @@ impl Geometry {
             Geometry::Polyhedron(poly) => {
                 Geometry::Polyhedron(poly.placed(poly.points.iter().map(|&p| to(p)).collect()))
             }
+            Geometry::Cylinder { .. } => unreachable!("no check stretches a cylinder's pair"),
         }
     }
 
@@ -778,7 +808,9 @@ impl Geometry {
         match self {
             Geometry::Sphere { center, .. } => vec![*center],
             Geometry::Box { center, axes, half } => box_corners(*center, axes, half),
-            Geometry::Capsule { a, b, .. } | Geometry::Stretched { a, b, .. } => vec![*a, *b],
+            Geometry::Capsule { a, b, .. }
+            | Geometry::Stretched { a, b, .. }
+            | Geometry::Cylinder { a, b, .. } => vec![*a, *b],
             Geometry::Polyhedron(poly) => poly.points.clone(),
         }
     }
@@ -801,7 +833,9 @@ impl Geometry {
                     .filter(|(i, j)| i != j)
                     .collect::<Vec<_>>(),
             ),
-            Geometry::Capsule { .. } | Geometry::Stretched { .. } => ends(&[(0, 1)]),
+            Geometry::Capsule { .. }
+            | Geometry::Stretched { .. }
+            | Geometry::Cylinder { .. } => ends(&[(0, 1)]),
             Geometry::Polyhedron(poly) => {
                 ends(&poly.edges.iter().map(|edge| edge.ends).collect::<Vec<_>>())
             }
@@ -813,6 +847,10 @@ impl Geometry {
         match self {
             Geometry::Box { axes, .. } => axes.iter().flat_map(|&n| [n, -n]).collect(),
             Geometry::Polyhedron(poly) => poly.planes.iter().map(|&(n, _)| n).collect(),
+            Geometry::Cylinder { a, b, .. } => {
+                let axis = (*b - *a).normalize();
+                vec![axis, -axis]
+            }
             _ => Vec::new(),
         }
     }
@@ -860,12 +898,41 @@ impl Geometry {
             .fold(to(self, other).min(to(other, self)), f64::min)
     }
 
+    /// The point of a cylinder furthest along `n`: any of them where there are several.
+    fn support(&self, n: DVec3) -> DVec3 {
+        let Geometry::Cylinder { a, b, radius } = self else {
+            unreachable!("a cylinder's, for how far a flat shape is from it");
+        };
+        let axis = (*b - *a).normalize();
+        let end = if n.dot(axis) > 0.0 { *b } else { *a };
+        // Along the axis but for a rounding, any point of the flat side is.
+        let out = n.reject_from_normalized(axis);
+        if out.length() <= 1e-12 {
+            return end;
+        }
+        end + out.normalize() * *radius
+    }
+
+    /// A box or a polyhedron, as a polyhedron.
+    fn as_polyhedron(&self) -> std::borrow::Cow<'_, Polyhedron> {
+        use std::borrow::Cow;
+        match self {
+            Geometry::Polyhedron(poly) => Cow::Borrowed(poly),
+            Geometry::Box { center, axes, half } => {
+                Cow::Owned(CUBE.with(|cube| cube.placed(box_corners(*center, axes, half))))
+            }
+            _ => unreachable!("a shape with no flat faces"),
+        }
+    }
+
     /// The same shape, translated by `offset`.
     pub fn shifted(&self, offset: DVec3) -> Self {
         let mut shape = self.clone();
         match &mut shape {
             Geometry::Sphere { center, .. } | Geometry::Box { center, .. } => *center += offset,
-            Geometry::Capsule { a, b, .. } | Geometry::Stretched { a, b, .. } => {
+            Geometry::Capsule { a, b, .. }
+            | Geometry::Stretched { a, b, .. }
+            | Geometry::Cylinder { a, b, .. } => {
                 *a += offset;
                 *b += offset;
             }
@@ -898,6 +965,7 @@ impl Geometry {
                 p + round.nearest(x - p)
             }
             Geometry::Polyhedron(poly) => poly.nearest(x),
+            Geometry::Cylinder { a, b, radius } => nearest_in_cylinder(x, *a, *b, *radius),
         }
     }
 
@@ -916,7 +984,41 @@ pub fn depth_of(p: DVec3, shape: &Geometry) -> f64 {
         Geometry::Capsule { a, b, radius } => radius - (p - nearest_on_segment(p, *a, *b)).length(),
         Geometry::Stretched { .. } => -(p - shape.nearest_on_core(p)).length(),
         Geometry::Polyhedron(poly) => poly.depth_of(p),
+        Geometry::Cylinder { a, b, radius } => {
+            let outside = (p - nearest_in_cylinder(p, *a, *b, *radius)).length();
+            if outside > 0.0 {
+                return -outside;
+            }
+            let axis = (*b - *a).normalize();
+            let from_side = radius - (p - *a).reject_from(axis).length();
+            from_side
+                .min((p - *a).dot(axis))
+                .min((*b - p).dot(axis))
+                .max(0.0)
+        }
     }
+}
+
+/// How much of the unit vector `n` is across the unit vector `axis`: the sine of their angle.
+fn across(n: DVec3, axis: DVec3) -> f64 {
+    n.reject_from_normalized(axis).length()
+}
+
+/// The point nearest to `x` of the cylinder of `radius` from the middle of one flat side, `a`, to that
+/// of the other, `b`: `x` itself if it is inside.
+fn nearest_in_cylinder(x: DVec3, a: DVec3, b: DVec3, radius: f64) -> DVec3 {
+    let e = b - a;
+    let length = e.length();
+    let axis = e / length;
+    let d = x - a;
+    let along = d.dot(axis);
+    let out = d - axis * along;
+    let far = out.length();
+    if (0.0..=length).contains(&along) && far <= radius {
+        return x;
+    }
+    let out = if far > radius { out * (radius / far) } else { out };
+    a + axis * along.clamp(0.0, length) + out
 }
 
 /// The point of the segment from `a` to `b` nearest to `p`.
@@ -1041,6 +1143,7 @@ impl Truth {
             b: b.clone(),
             axes,
             stretched: Stretched::new(a, b),
+            cylinders: Cylinders::new(a, b),
         }
     }
 
@@ -1062,6 +1165,7 @@ impl Truth {
                 })
                 .collect(),
             stretched: Stretched::new(&self.b, &self.a),
+            cylinders: Cylinders::new(&self.b, &self.a),
         }
     }
 
@@ -1071,10 +1175,16 @@ impl Truth {
         if let Some(stretched) = &self.stretched {
             let depth = self.framed_depth(offset, stretched);
             return if depth > 0.0 {
-                self.least_reach(offset, stretched)
+                self.least_reach(offset, &stretched.ways, true).0
             } else {
                 depth * stretched.least
             };
+        }
+        if let Some(cylinders) = &self.cylinders {
+            return self.cores_apart(offset, cylinders).map_or_else(
+                || self.least_reach(offset, &cylinders.ways, cylinders.both).0,
+                |(distance, _)| self.a.radius() + self.b.radius() - distance,
+            );
         }
         match (&self.a, &self.b) {
             (Sphere { center, radius }, Polyhedron(poly)) => {
@@ -1137,6 +1247,9 @@ impl Truth {
             (Geometry::Stretched { .. }, _) | (_, Geometry::Stretched { .. }) => {
                 unreachable!("two shapes, one stretched, by its frame")
             }
+            (Geometry::Cylinder { .. }, _) | (_, Geometry::Cylinder { .. }) => {
+                unreachable!("two shapes, one a cylinder, by how far apart they are")
+            }
         }
     }
 
@@ -1197,13 +1310,23 @@ impl Truth {
     /// the two cores' set, square on to an edge of it, or at a corner of it, where the reach is as
     /// smooth as an ellipsoid's: so it tries each normal, goes round the circle square on to each
     /// edge, and goes down from 26 ways.
-    fn least_reach(&self, offset: DVec3, stretched: &Stretched) -> f64 {
+    ///
+    /// The way is the second it gives. A corner is tried only with `corners`, as one can be only where
+    /// each shape is round there.
+    fn least_reach(&self, offset: DVec3, ways: &Ways, corners: bool) -> (f64, DVec3) {
         let reach = |n: DVec3| -self.gap(n, offset);
-        let normals = (stretched.normals.iter()).map(|&n| reach(n).min(reach(-n)));
-        let circles = stretched.edges.iter().map(|edge| {
+        let least = |(r, n): (f64, DVec3), (s, m): (f64, DVec3)| if s < r { (s, m) } else { (r, n) };
+        let normals = (ways.normals.iter()).flat_map(|&n| [n, -n]).map(|n| (reach(n), n));
+        let circles = ways.edges.iter().map(|edge| {
             let (u, w) = edge.any_orthonormal_pair();
-            least_on_circle(|cos, sin| reach(u * cos + w * sin))
+            let way = |cos, sin| u * cos + w * sin;
+            let (r, (cos, sin)) = least_on_circle(|cos, sin| reach(way(cos, sin)));
+            (r, way(cos, sin))
         });
+        let found = normals.chain(circles).fold((f64::INFINITY, DVec3::X), least);
+        if !corners {
+            return found;
+        }
         let mut ends = Vec::new();
         for i in (0..27).filter(|&i| i != 13) {
             let way = [i % 3, i / 3 % 3, i / 9].map(|k| f64::from(k) - 1.0);
@@ -1217,8 +1340,80 @@ impl Truth {
                 apart.push(n);
             }
         }
-        let corners = apart.into_iter().map(|n| down(&reach, n, 0.05, 1e-5).1);
-        (normals.chain(circles).chain(corners)).fold(f64::INFINITY, f64::min)
+        let corners = apart.into_iter().map(|n| {
+            let (n, r) = down(&reach, n, 0.05, 1e-5);
+            (r, n)
+        });
+        corners.fold(found, least)
+    }
+
+    /// How far apart the shapes' cores are once the first is translated by `offset`, and the unit vector
+    /// from the second's towards it: `None` if they overlap. The shapes are as deep as the radius that
+    /// rounds one is more than that.
+    ///
+    /// A cylinder's distance from a point is a formula, and convex, so its distance from a segment is
+    /// where that is least along it. From a flat shape, it is as far as from an edge of it, or as its
+    /// own point furthest towards a face, if that is over the face: where more than one is, as where its
+    /// side lies along the face, they are all over it, or go over an edge.
+    ///
+    /// Two cylinders are as far apart as the plane that keeps them the furthest apart does: the
+    /// [`least_reach`](Self::least_reach), below 0.
+    fn cores_apart(&self, offset: DVec3, cylinders: &Cylinders) -> Option<(f64, DVec3)> {
+        if cylinders.both {
+            let (reach, n) = self.least_reach(offset, &cylinders.ways, true);
+            return (reach < 0.0).then_some((-reach, n));
+        }
+        let (cylinder, other, sign) = match (&self.a, &self.b) {
+            (cylinder @ Geometry::Cylinder { .. }, other) => (cylinder, other, 1.0),
+            (other, cylinder) => (cylinder, other, -1.0),
+        };
+        // Where the other one is moved to, for the cylinder to stay where it is.
+        let by = -offset * sign;
+        let from = |p: DVec3| p - cylinder.nearest_on_core(p);
+        // From the nearest point of the cylinder to that of the other one.
+        let mut way = DVec3::INFINITY;
+        let mut take = |found: DVec3| {
+            if found.length() < way.length() {
+                way = found;
+            }
+        };
+        match other {
+            Geometry::Sphere { center, .. } => take(from(*center + by)),
+            _ => {
+                let nearest = |(p, q): (DVec3, DVec3)| {
+                    let (p, q) = (p + by, q + by);
+                    from(p + (q - p) * least_along(|s| from(p + (q - p) * s).dot(q - p)))
+                };
+                other.edges().into_iter().map(nearest).for_each(&mut take);
+            }
+        }
+        if let Geometry::Box { .. } | Geometry::Polyhedron(_) = other {
+            let poly = other.as_polyhedron();
+            if poly.beyond(cylinder.center() - by) <= 0.0 {
+                return None;
+            }
+            for (face, &(n, d)) in poly.faces.iter().zip(&poly.planes) {
+                let furthest = |n: DVec3| cylinder.support(n) - by;
+                let (low, high) = (furthest(-n), furthest(n));
+                let (below, above) = (n.dot(low) - d, n.dot(high) - d);
+                if above < 0.0 {
+                    continue;
+                }
+                // The nearest to the face's plane, or if that cuts the cylinder, any point of the cut:
+                // it is all in the face, or all out of it, or goes over an edge.
+                let p = if below > 0.0 {
+                    low
+                } else {
+                    low + (high - low) * (-below / (above - below))
+                };
+                let on_face = poly.nearest_on_face(p, face, (n, d));
+                if (p - n * below.max(0.0) - on_face).length() <= poly.eps {
+                    take(n * -below.max(0.0));
+                }
+            }
+        }
+        let distance = way.length();
+        (distance > 0.0).then(|| (distance, way.normalize() * -sign))
     }
 
     /// How deep a capsule of `radius` is in a box or a polyhedron, `flat`, once the first shape is
@@ -1295,6 +1490,9 @@ impl Truth {
     /// and bisections to within 1e-18, finer than an `f64` time, took 328, and most of 3D's suite's
     /// time (seventh review).
     pub fn sweep(&self, vel: DVec3) -> Sweep {
+        if let Some(cylinders) = &self.cylinders {
+            return self.cylinders_sweep(vel, cylinders);
+        }
         if let (
             Geometry::Capsule {
                 a: p,
@@ -1318,6 +1516,59 @@ impl Truth {
             };
         }
         self.sweep_by(|offset| self.depth(offset), vel)
+    }
+
+    /// [`sweep`](Self::sweep) where either shape is a cylinder, whose depth takes a search: from well
+    /// apart on either side, on by how long the shapes take to where a plane between them has them meet,
+    /// until they are 1e-12 of how far they reach apart. By no plane is that later than they do, and it is
+    /// Newton's method, on a convex distance. `max_depth` is how deep they are half-way through, no more
+    /// than they get.
+    fn cylinders_sweep(&self, vel: DVec3, cylinders: &Cylinders) -> Sweep {
+        let extent = (self.a.center() - self.b.center()).length() + self.a.reach() + self.b.reach();
+        let horizon = 4.0 * extent / vel.length();
+        let radius = self.a.radius() + self.b.radius();
+        let apart = |t: f64| {
+            let (distance, n) = self.cores_apart(vel * t, cylinders)?;
+            (distance > radius).then_some((distance - radius, n))
+        };
+        // When they meet, coming from `start` at `vel`, or where they stop coming nearer.
+        let meet = |start: f64, sign: f64| {
+            let mut t = start;
+            for _ in 0..200 {
+                let Some((distance, n)) = apart(t) else {
+                    break;
+                };
+                if distance <= 1e-12 * extent {
+                    break;
+                }
+                let closing = -sign * n.dot(vel);
+                if closing <= 0.0 {
+                    return Err(t);
+                }
+                t += sign * distance / closing;
+            }
+            Ok(t)
+        };
+        match (meet(-horizon, 1.0), meet(horizon, -1.0)) {
+            (Ok(entry), Ok(exit)) if entry <= exit => Sweep {
+                max_depth: self.depth(vel * (0.5 * (entry + exit))).max(0.0),
+                overlap: Some((entry, exit)),
+            },
+            _ => {
+                let (mut lo, mut hi) = (-horizon, horizon);
+                for _ in 0..45 {
+                    let mid = 0.5 * (lo + hi);
+                    match apart(mid) {
+                        Some((_, n)) if n.dot(vel) < 0.0 => lo = mid,
+                        _ => hi = mid,
+                    }
+                }
+                Sweep {
+                    max_depth: apart(lo).map_or(0.0, |(d, _)| -d),
+                    overlap: None,
+                }
+            }
+        }
     }
 
     /// [`sweep`](Self::sweep), by the depth once the first shape is translated by an offset.
@@ -1381,12 +1632,9 @@ impl Stretched {
             };
             (round, Box::new(Truth::new(&a, &b)))
         });
-        let hulls: Vec<Hull> = [a, b].into_iter().filter_map(Hull::of).collect();
-        let mut normals: Vec<DVec3> = hulls.iter().flat_map(|h| h.faces.clone()).collect();
-        if let [a, b] = hulls.as_slice() {
-            let crosses = (a.edges.iter()).flat_map(|u| b.edges.iter().map(move |v| u.cross(*v)));
-            normals.extend(crosses.filter(|c| c.length() > 1e-9).map(DVec3::normalize));
-        }
+        let [ha, hb] = [a, b].map(|shape| {
+            Hull::of(shape).map_or((Vec::new(), Vec::new()), |hull| (hull.faces, hull.edges))
+        });
         Some(Self {
             least: if frame.is_some() { round.least() } else { 1.0 },
             most: if frame.is_some() { round.most() } else { 1.0 },
@@ -1396,10 +1644,55 @@ impl Stretched {
                 a.radius() + b.radius()
             },
             frame,
-            normals,
-            edges: hulls.into_iter().flat_map(|h| h.edges).collect(),
+            ways: Ways::new([ha.0, hb.0].concat(), [&ha.1, &hb.1]),
         })
     }
+}
+
+impl Cylinders {
+    /// `None` if neither shape is a cylinder.
+    fn new(a: &Geometry, b: &Geometry) -> Option<Self> {
+        let is = |shape: &Geometry| matches!(shape, Geometry::Cylinder { .. });
+        if !is(a) && !is(b) {
+            return None;
+        }
+        // A cylinder's one face, either way round, is across its axis, and its side is straight along it.
+        let [ha, hb] = [a, b].map(|shape| match shape {
+            Geometry::Cylinder { a, b, .. } => {
+                let axis = (*b - *a).normalize();
+                (vec![axis], vec![axis])
+            }
+            _ => Hull::of(shape).map_or((Vec::new(), Vec::new()), |hull| (hull.faces, hull.edges)),
+        });
+        Some(Self {
+            ways: Ways::new([ha.0, hb.0].concat(), [&ha.1, &hb.1]),
+            both: is(a) && is(b),
+        })
+    }
+}
+
+/// Where along the way from 0 to 1 a convex function is least, by the sign of how it `grows`.
+fn least_along(grows: impl Fn(f64) -> f64) -> f64 {
+    let (mut lo, mut hi) = (0.0, 1.0);
+    if grows(lo) >= 0.0 {
+        return lo;
+    }
+    if grows(hi) <= 0.0 {
+        return hi;
+    }
+    for _ in 0..45 {
+        let mid = 0.5 * (lo + hi);
+        let slope = grows(mid);
+        if slope == 0.0 {
+            return mid;
+        }
+        if slope < 0.0 {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    0.5 * (lo + hi)
 }
 
 /// Goes down from the unit vector `n` to a way along which `reach` is least near it, by steps across
@@ -1428,7 +1721,7 @@ fn down(reach: &impl Fn(DVec3) -> f64, n: DVec3, first: f64, last: f64) -> (DVec
 
 /// The least of `reach` round a circle, by an angle's cosine and sine: near each of 48 angles that is
 /// less than those beside it, by a golden-section search.
-fn least_on_circle(reach: impl Fn(f64, f64) -> f64) -> f64 {
+fn least_on_circle(reach: impl Fn(f64, f64) -> f64) -> (f64, (f64, f64)) {
     const ANGLES: usize = 48;
     let step = std::f64::consts::TAU / ANGLES as f64;
     let at = |angle: f64| {
@@ -1437,7 +1730,7 @@ fn least_on_circle(reach: impl Fn(f64, f64) -> f64) -> f64 {
     };
     let around: [f64; ANGLES] = std::array::from_fn(|i| at(i as f64 * step));
     let ratio = 0.5 * (5f64.sqrt() - 1.0);
-    let mut least = f64::INFINITY;
+    let mut least = (f64::INFINITY, 0.0);
     for i in 0..ANGLES {
         let (before, after) = (around[(i + ANGLES - 1) % ANGLES], around[(i + 1) % ANGLES]);
         if around[i] > before || around[i] > after {
@@ -1452,9 +1745,14 @@ fn least_on_circle(reach: impl Fn(f64, f64) -> f64) -> f64 {
                 lo = p;
             }
         }
-        least = least.min(at(0.5 * (lo + hi)));
+        let angle = 0.5 * (lo + hi);
+        let r = at(angle);
+        if r < least.0 {
+            least = (r, angle);
+        }
     }
-    least
+    let (sin, cos) = least.1.sin_cos();
+    (least.0, (cos, sin))
 }
 
 /// [`Truth::sweep`] for two segments, whose Minkowski difference, the parallelogram through
@@ -1838,7 +2136,7 @@ mod tests {
                 .expect("one goes through the other");
             let stretched = truth.stretched.as_ref().unwrap();
             for t in [entry, exit] {
-                let deep = truth.least_reach(vel * t, stretched);
+                let (deep, _) = truth.least_reach(vel * t, &stretched.ways, true);
                 assert!(deep.abs() < 1e-7, "{deep:e} deep at {t}: {a:?} and {b:?}");
             }
             // A bound is on its side of how deep they are, in passing and just inside.
@@ -1859,6 +2157,91 @@ mod tests {
                     let outside = -depth_of(p, shape);
                     assert!(outside < 1e-7, "{p} is {outside:e} outside {shape:?}");
                 }
+            }
+        }
+    }
+
+    /// A cylinder about `center`, turned any way.
+    fn any_cylinder(center: DVec3, point: &mut impl FnMut() -> DVec3) -> Geometry {
+        let e = point();
+        Geometry::Cylinder {
+            a: center - e,
+            b: center + e,
+            radius: point().x.abs() + 0.1,
+        }
+    }
+
+    /// How far apart a cylinder and another shape are has its proof: the plane across the way between
+    /// them keeps them as far apart, and no two shapes are further apart than two points of them. Moving
+    /// one into the other, they are as deep as the shortest way out as they touch, not at all.
+    #[test]
+    fn a_cylinder_is_as_far_as_a_plane_keeps_it() {
+        let mut point = scattered(9, 1.0, DVec3::ZERO);
+        let (mut apart, mut through) = (0, 0);
+        for i in 0..700 {
+            let a = any_cylinder(DVec3::ZERO, &mut point);
+            let center = point() * 4.0;
+            let b = match i % 7 {
+                0 => any_cylinder(center, &mut point),
+                kind => any_shape(kind + 1, center, &mut point),
+            };
+            let (a, b) = if i % 14 < 7 { (a, b) } else { (b, a) };
+            let truth = Truth::new(&a, &b);
+            let cylinders = truth.cylinders.as_ref().unwrap();
+            if let Some((_, n)) = truth.cores_apart(DVec3::ZERO, cylinders) {
+                let (depth, gap) = (truth.depth(DVec3::ZERO), truth.gap(n, DVec3::ZERO));
+                assert!((gap + depth).abs() < 1e-7, "{depth}, not {gap}: {a:?} and {b:?}");
+                apart += 1;
+            }
+            let vel = b.center() - a.center();
+            let sweep = truth.sweep(vel);
+            let Some((entry, exit)) = sweep.overlap else {
+                panic!("one goes through the other: {a:?} and {b:?}");
+            };
+            for t in [entry, exit] {
+                let deep = truth.depth(vel * t);
+                assert!(deep.abs() < 1e-7, "{deep:e} deep at {t}: {a:?} and {b:?}");
+            }
+            // As deep half-way as by the search along the whole way, or less.
+            let deepest = truth.deepest_along(vel * entry, vel * (exit - entry));
+            let half_way = sweep.max_depth;
+            assert!((-1e-9..=deepest + 1e-7).contains(&half_way), "{half_way} of {deepest}: {a:?}, {b:?}");
+            through += usize::from(sweep.max_depth > 0.05);
+            // One point of both, where one of them is round.
+            if let Some(p) = contact(&a.shifted(vel * entry), &b) {
+                for shape in [&a.shifted(vel * entry), &b] {
+                    let outside = -depth_of(p, shape);
+                    assert!(outside < 1e-7, "{p} is {outside:e} outside {shape:?}");
+                }
+            }
+        }
+        assert!(apart > 200 && through > 200, "{apart} apart, {through} through");
+    }
+
+    /// Of many sides, a prism is nearly a cylinder, and its truth is by its faces and edges.
+    #[test]
+    fn a_cylinder_is_nearly_a_prism_of_many_sides() {
+        const SIDES: usize = 24;
+        // Its corners on the rim, and its sides off it by this much of the radius.
+        let short = 1.0 - (std::f64::consts::PI / SIDES as f64).cos();
+        let mut point = scattered(13, 1.0, DVec3::ZERO);
+        for i in 0..40 {
+            let (e, radius) = (point(), 0.6);
+            let (u, w) = e.normalize().any_orthonormal_pair();
+            let rim = (0..SIDES).flat_map(|k| {
+                let (sin, cos) = (k as f64 / SIDES as f64 * std::f64::consts::TAU).sin_cos();
+                let out = (u * cos + w * sin) * radius;
+                [out - e, out + e]
+            });
+            let prism = Geometry::Polyhedron(Polyhedron::new(rim.collect()));
+            let cylinder = Geometry::Cylinder { a: -e, b: e, radius };
+            let other = any_shape(2 + i % 6, point() * 1.5, &mut point);
+            let depth = |a: &Geometry| Truth::new(a, &other).depth(DVec3::ZERO);
+            let (round, flat) = (depth(&cylinder), depth(&prism));
+            // Two flat shapes apart are as far as their faces and edges say, or further.
+            if flat > 0.0 || other.radius() > 0.0 {
+                let less = round - flat;
+                assert!((-1e-9..=radius * short + 1e-9).contains(&less), "{round}, {flat}: {other:?}");
             }
         }
     }
