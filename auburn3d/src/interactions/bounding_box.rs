@@ -13,7 +13,7 @@
 
 use crate::prelude::Collider;
 use crate::shape::{Primitive, Shape};
-use crate::transformation::Transformation3d;
+use crate::transformation::{Transformation3d, turned};
 use crate::{Mat3, Quat, Vec3};
 
 /// The smallest box along the world's axes that holds `c`: its least corner, and its greatest.
@@ -61,7 +61,7 @@ pub(crate) fn of<S: Shape, T: Transformation3d>(c: &Collider<'_, S, T>) -> (Vec3
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn place<T: Transformation3d>(at: Vec3, rot: Quat, scale: Vec3, p: Vec3) -> Vec3 {
     if const { T::TURNS.0 } {
-        at + rot * (scale * p)
+        at + turned(rot, scale * p)
     } else {
         at + scale * p
     }

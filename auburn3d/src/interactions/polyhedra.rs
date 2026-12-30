@@ -33,7 +33,7 @@ use crate::interactions::generic::length_and_direction;
 use crate::interactions::separating_axes::{self, Axes, Facing, Frame, Placed, TOLERANCE};
 use crate::shape::poly3d::{self, Features, LANES};
 use crate::shape::{Poly3d, Primitive, Shape};
-use crate::transformation::{Transformation3d, product};
+use crate::transformation::{Transformation3d, product, turned};
 use crate::{Mat3, Quat, Vec2, Vec3};
 
 /// Whether shapes `S1` and `S2` can be a polyhedron's pair, by [`Shape::POLYHEDRON`]: whether
@@ -340,12 +340,12 @@ impl Frame for Polyhedron<'_> {
         if self.upright() {
             v
         } else {
-            self.rot.inverse() * v
+            turned(self.rot.inverse(), v)
         }
     }
 
     fn in_world(&self, v: Vec3) -> Vec3 {
-        if self.upright() { v } else { self.rot * v }
+        if self.upright() { v } else { turned(self.rot, v) }
     }
 }
 

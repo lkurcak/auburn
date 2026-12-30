@@ -3,7 +3,7 @@
 //! implements [`Transformation3d`].
 
 use crate::sealed::Flag;
-use crate::{Quat, Vec3, Vec4, Vec4Swizzles};
+use crate::{Quat, Vec3, Vec3A, Vec3Swizzles, Vec4, Vec4Swizzles};
 
 #[cfg(feature = "bevy")]
 mod bevy_transform;
@@ -24,6 +24,21 @@ pub(crate) fn product(a: Quat, b: Quat) -> Quat {
     let by_yz = y * b.zwxy() * Vec4::new(1.0, 1.0, -1.0, -1.0)
         + z * b.yxwz() * Vec4::new(-1.0, 1.0, 1.0, -1.0);
     Quat::from_vec4(by_wx + by_yz)
+}
+
+/// `v` turned by `q`, `q * v`, rounded the same way on every processor: since 0.33, which bevy takes,
+/// glam's `*` leaves out a rounding of its cross product on ARM, and on x86-64 built with FMA.
+///
+/// As glam's, in four lanes: by `Vec3`s, a segment's queries took up to 2.8 times as long.
+#[cfg_attr(not(debug_assertions), inline(always))]
+pub(crate) fn turned(q: Quat, v: Vec3) -> Vec3 {
+    let (q, v) = (Vec4::from(q), Vec3A::from(v));
+    let (axis, w) = (Vec3A::from_vec4(q), Vec3A::from_vec4(q.wwww()));
+    let cross = (axis.zxy() * v - v.zxy() * axis).zxy();
+    let turned = v * (w * w - axis.dot_into_vec(axis))
+        + axis * (v.dot_into_vec(axis) * 2.0)
+        + cross * (w * 2.0);
+    turned.into()
 }
 
 /// Places a shape in the world, as a [`Collider`](crate::prelude::Collider) does: a `Vec3`

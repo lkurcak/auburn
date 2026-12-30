@@ -328,7 +328,8 @@
   machine (#287)
 - auburn3d's queries answer the same to the bit on x86-64, ARM and the web, as `dynamics` did, for tarmac's
   replays: no sine, `powi` or `hypot` of the platform's, and no product of turns that glam sums in another
-  order on another processor. `tests/same.rs` holds each query to one number
+  order on another processor, nor of a turn and a vector, which bevy's glam rounds otherwise on ARM.
+  `tests/same.rs` holds each query to one number, on ARM too in CI
 - Released 0.7.59 on crates.io, which breaks nothing: a move up to an obstacle 100 times larger hits it by
   the right normal, in 2D and 3D (#285)
 - A 3D box or `Poly3d` that moves up to an obstacle 30 times its size or more no longer has a hit whose

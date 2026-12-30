@@ -49,11 +49,11 @@ impl Transformation3d for Transform3d {
     }
 
     fn apply(&self, point: Vec3) -> Vec3 {
-        self.rotation * (self.scale * point) + self.translation
+        turned(self.rotation, self.scale * point) + self.translation
     }
 
     fn support_direction(&self, dir: Vec3) -> Vec3 {
-        self.scale * (self.rotation.inverse() * dir)
+        self.scale * turned(self.rotation.inverse(), dir)
     }
 
     fn rotation_and_scale(&self) -> Option<(Quat, Vec3)> {
@@ -118,7 +118,7 @@ impl Transform3d {
     pub fn inverse(&self) -> Self {
         let rotation = self.rotation.inverse();
         Self {
-            translation: rotation * -self.translation / self.scale,
+            translation: turned(rotation, -self.translation) / self.scale,
             rotation,
             scale: 1.0 / self.scale,
         }
@@ -128,7 +128,7 @@ impl Transform3d {
     /// as `a * b` is.
     pub fn compose(&self, other: &Self) -> Self {
         Self {
-            translation: self.rotation * (self.scale * other.translation) + self.translation,
+            translation: turned(self.rotation, self.scale * other.translation) + self.translation,
             rotation: product(self.rotation, other.rotation),
             scale: self.scale * other.scale,
         }

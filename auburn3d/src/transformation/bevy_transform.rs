@@ -6,13 +6,14 @@ impl Transformation3d for Transform {
         self.translation
     }
 
+    /// As its `transform_point`, but rounded the same way on every processor.
     fn apply(&self, point: Vec3) -> Vec3 {
-        self.transform_point(point)
+        turned(self.rotation, self.scale * point) + self.translation
     }
 
     /// Uses the real per-axis scale, like [`apply`](Transformation3d::apply).
     fn support_direction(&self, dir: Vec3) -> Vec3 {
-        self.scale * (self.rotation.inverse() * dir)
+        self.scale * turned(self.rotation.inverse(), dir)
     }
 
     fn rotation_and_scale(&self) -> Option<(crate::Quat, Vec3)> {

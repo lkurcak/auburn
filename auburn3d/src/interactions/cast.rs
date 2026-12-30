@@ -58,7 +58,7 @@ use crate::interactions::generic::{
 use crate::interactions::polyhedra::{self, can_be_polyhedron};
 use crate::interactions::{capsules, segments, separating_axes};
 use crate::shape::{Primitive, Shape};
-use crate::transformation::Transformation3d;
+use crate::transformation::{Transformation3d, turned};
 use crate::{Quat, Vec3};
 use std::hint::select_unpredictable;
 
@@ -856,7 +856,7 @@ pub(super) fn own_support<'s, S: Shape, T: Transformation3d>(
     move |dir| match collider.transformation.rotation_and_scale() {
         Some((rotation, scale)) => {
             let p = scale * collider.shape.support(collider.transformation.support_direction(dir));
-            if const { T::TURNS.0 } { rotation * p } else { p }
+            if const { T::TURNS.0 } { turned(rotation, p) } else { p }
         }
         None => collider.support(dir) - collider.transformation.apply_to_origin(),
     }
@@ -1214,7 +1214,7 @@ impl Form {
                 let ends = if same_rotation(rot, Quat::IDENTITY) && scale == Vec3::ONE {
                     ends
                 } else {
-                    ends.map(|p| rot * (scale * p))
+                    ends.map(|p| turned(rot, scale * p))
                 };
                 Form::Segment(Segment { origin: at, ends })
             }
@@ -1227,7 +1227,7 @@ impl Form {
                 let (center, e) = if same_rotation(rot, Quat::IDENTITY) && scale == Vec3::ONE {
                     (at + middle, e)
                 } else {
-                    (at + rot * (scale * middle), scale * e)
+                    (at + turned(rot, scale * middle), scale * e)
                 };
                 let radius = capsule.radius * s.x;
                 // A capsule of one point is a ball, with the ball's formulas against every shape.
@@ -1325,7 +1325,7 @@ impl Form {
         // Along the box's edges, worked out once rather than on every call.
         let axes = match self {
             Form::Cuboid(cuboid) | Form::Rounded(cuboid, _) => {
-                [Vec3::X, Vec3::Y, Vec3::Z].map(|axis| cuboid.rot * axis)
+                [Vec3::X, Vec3::Y, Vec3::Z].map(|axis| turned(cuboid.rot, axis))
             }
             _ => [Vec3::ZERO; 3],
         };
@@ -1364,7 +1364,7 @@ impl Cuboid {
                 half: 0.5 * e.abs(),
             };
         }
-        let e = rot * e;
+        let e = turned(rot, e);
         let length = e.length();
         // Either way along the segment gives the same box, so the way with `d.x` at least 0, and
         // X turned onto it by `(X × d, 1 + X · d)`, normalized: twice the half turn's cosine, at
@@ -1430,14 +1430,14 @@ impl Cuboid {
         if self.upright() {
             p
         } else {
-            self.rot.inverse() * p
+            turned(self.rot.inverse(), p)
         }
     }
 
     /// A vector `v` in the box's frame, turned back into the world.
     #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn in_world(&self, v: Vec3) -> Vec3 {
-        if self.upright() { v } else { self.rot * v }
+        if self.upright() { v } else { turned(self.rot, v) }
     }
 
     /// A vector `v` in the world, turned into the box's frame.
@@ -1446,7 +1446,7 @@ impl Cuboid {
         if self.upright() {
             v
         } else {
-            self.rot.inverse() * v
+            turned(self.rot.inverse(), v)
         }
     }
 
@@ -1470,7 +1470,7 @@ impl Cuboid {
         // Turning a velocity at rest could make one of its components count as moving.
         let vel = if is_at_rest(vel) { Vec3::ZERO } else { vel };
         let inverse = self.rot.inverse();
-        (inverse * p, inverse * vel)
+        (turned(inverse, p), turned(inverse, vel))
     }
 }
 

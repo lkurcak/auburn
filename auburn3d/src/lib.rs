@@ -143,7 +143,9 @@
 //!   each machine's own. So is what glam makes of them, as `Quat::from_rotation_y`, unless its `libm`
 //!   feature is on. [`dynamics::turn_by`] is a turn about an axis.
 //! - It keeps its turns as `DQuat`s, and hands them to a query by `as_quat`: glam adds up the product
-//!   of two `Quat`s, and the length of one, in an order that not every processor shares.
+//!   of two `Quat`s, and the length of one, in an order that not every processor shares, and bevy's
+//!   version of glam rounds less often on some as it turns a `Vec3` by a `Quat`. A transformation of
+//!   the game's own can turn it by `Mat3::from_quat`.
 //! - It leaves glam's `fast-math` feature off, which rounds less often on some processors.
 //! - It keeps with a run which version of auburn3d it was made with: another can answer otherwise, by
 //!   a rounding.
@@ -253,12 +255,12 @@ with_vectors! {
     #[cfg(not(feature = "bevy"))]
     use glam::DMat3;
 
-    // A capsule's sweep against a turned box takes the box's edges and corners four at a time, and the
-    // product of two turns its four parts at once.
+    // A capsule's sweep against a turned box takes the box's edges and corners four at a time, and
+    // turns and their products are worked out four parts at once.
     #[cfg(feature = "bevy")]
-    use bevy::math::{Vec4, Vec4Swizzles};
+    use bevy::math::{Vec3A, Vec4, Vec4Swizzles};
     #[cfg(not(feature = "bevy"))]
-    use glam::{Vec4, Vec4Swizzles};
+    use glam::{Vec3A, Vec4, Vec4Swizzles};
 
     // The rigid bodies' vectors, and those a polyhedron's hull is found in.
     #[cfg(feature = "bevy")]
