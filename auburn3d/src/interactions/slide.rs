@@ -28,6 +28,7 @@
 //! box's edge or corner, is found only if nothing else is hit sooner, out of line: see
 //! [`beside_edges_hit`].
 
+use super::bounding_box::is_even;
 use super::capsules::{self, RoundedPair};
 use super::cast::{
     Form, Found, Touch, cores_hit, radii, reach_past, touch, touch_by_faces, way_out,
@@ -40,7 +41,7 @@ use crate::Vec3;
 use crate::algorithm::toi::{Radii, exit_distance_along, nearest_to_origin};
 use crate::cast::{is_at_rest, unit};
 use crate::collider::Collider;
-use crate::shape::Shape;
+use crate::shape::{Primitive, Shape};
 use crate::slide::{Slide, SlideHit};
 use crate::transformation::Transformation3d;
 
@@ -399,11 +400,18 @@ fn skin<S: Shape, T: Transformation3d>(a: &Collider<'_, S, T>, x: &Form) -> f32 
         Form::Cuboid(cuboid) => cuboid.half.min_element(),
         // How far it reaches across its segment.
         Form::Rounded(cuboid, radius) => cuboid.half.min_element() + radius,
-        // The shortest half side of the box around it.
-        Form::Other => {
-            let (min, max) = a.bounding_box();
-            0.5 * (max - min).min_element()
-        }
+        Form::Other => match (a.shape.primitive(), a.transformation.rotation_and_scale()) {
+            // Its radius or half its length, however it is turned: the box around a wheel that leans
+            // is wider than the wheel.
+            (Primitive::Cylinder(cylinder), Some((_, scale))) if is_even(scale) => {
+                cylinder.radius.min(0.5 * cylinder.a.distance(cylinder.b)) * scale.x.abs()
+            }
+            // The shortest half side of the box around it.
+            _ => {
+                let (min, max) = a.bounding_box();
+                0.5 * (max - min).min_element()
+            }
+        },
     };
     size * SKIN
 }

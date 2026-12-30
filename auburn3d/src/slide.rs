@@ -11,9 +11,10 @@
 //! # The skin
 //!
 //! It keeps a thin skin between `a` and the obstacles, 1/256 as thick as `a` is big: a ball's
-//! radius, a box's shortest half side, a capsule's radius, or for any other shape but a point and
-//! a segment, the shortest half side of the box around it. `a` slides as if it were that much
-//! bigger, with rounded edges and corners, so that:
+//! radius, a box's shortest half side, a capsule's radius, a cylinder's radius or half its length,
+//! whichever is less, or for any other shape but a point and a segment, the shortest half side of
+//! the box around it. `a` slides as if it were that much bigger, with rounded edges and corners,
+//! so that:
 //!
 //! - it runs over the seams between boxes laid side by side, as a floor or a wall of tiles is,
 //!   where rounding would otherwise catch it on the next box's edge;

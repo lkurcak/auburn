@@ -92,7 +92,7 @@ impl Rng {
         }
     }
 
-    /// One of the built-in shapes but a polyhedron. A segment and a capsule are upright now and then.
+    /// One of the built-in shapes but a cylinder and a polyhedron. A segment and a capsule are upright now and then.
     fn shape(&mut self) -> Shape3d {
         let half = self.vec3(1.0).abs() + 0.1;
         let end = if self.one_in(4) {
@@ -107,6 +107,17 @@ impl Rng {
             3 => Shape3d::segment(-end, end),
             _ => Shape3d::capsule(-end, end, half.x),
         }
+    }
+
+    /// A cylinder, now and then along y, as a barrel that stands.
+    fn cylinder(&mut self) -> Cylinder {
+        let half = self.vec3(1.0).abs() + 0.1;
+        let end = if self.one_in(4) {
+            Vec3::Y * half.y
+        } else {
+            self.vec3(1.0)
+        };
+        Cylinder::new(-end, end, half.x)
     }
 
     /// A polyhedron: of 4 to 24 points, or a box with a corner a little off, so that it has faces nearly
@@ -174,15 +185,15 @@ fn turned(q: Quat, v: Vec3) -> Vec3 {
 
 /// A number for each query, of all its answers.
 const WANT: [(&str, u64); 9] = [
-    ("bounding_box", 0x6f9b_f26e_7abd_cba2),
-    ("collides", 0xcd58_d0bb_582c_bcee),
-    ("penetrates", 0x96be_8400_2ee1_3692),
-    ("toi", 0xcb0c_17d2_9992_026d),
-    ("cast", 0xaba2_b536_7485_02a6),
-    ("toi_and_exit", 0x470d_03ee_1062_9ad6),
-    ("each_touch", 0x98af_361a_b055_0426),
-    ("move_and_slide", 0xba00_781b_c727_77a6),
-    ("move_and_collide", 0xd64a_dc41_44ff_1c1c),
+    ("bounding_box", 0x70ba_9207_7c7a_c17c),
+    ("collides", 0x7d6c_536e_a1dc_f78f),
+    ("penetrates", 0x3e0b_76d8_6c41_4378),
+    ("toi", 0xca3b_92ec_212a_db15),
+    ("cast", 0x4acb_fb49_1038_ee81),
+    ("toi_and_exit", 0x9810_d7a2_4c0e_f26e),
+    ("each_touch", 0xad80_bc09_a60f_628a),
+    ("move_and_slide", 0x8d17_82af_2bc1_d4c1),
+    ("move_and_collide", 0x2706_9db5_45ab_7604),
 ];
 
 /// Mixes each query's answers about two shapes into its number.
@@ -290,6 +301,20 @@ fn every_query_answers_the_same_on_every_machine() {
             "a game's own shape and a built-in one",
             many(1000, 5, |rng, mixes| {
                 let (a, b, [at_a, at_b]) = (Bun(rng.range(0.2, 1.0)), rng.shape(), places(rng));
+                answers(mixes, &a.at(&at_a), &b.at(&at_b), rng.vel());
+            }),
+        ),
+        (
+            "a cylinder and a built-in shape",
+            many(2000, 7, |rng, mixes| {
+                let (a, b, [at_a, at_b]) = (rng.cylinder(), rng.shape(), places(rng));
+                answers(mixes, &a.at(&at_a), &b.at(&at_b), rng.vel());
+            }),
+        ),
+        (
+            "two cylinders",
+            many(1000, 8, |rng, mixes| {
+                let (a, b, [at_a, at_b]) = (rng.cylinder(), rng.cylinder(), places(rng));
                 answers(mixes, &a.at(&at_a), &b.at(&at_b), rng.vel());
             }),
         ),

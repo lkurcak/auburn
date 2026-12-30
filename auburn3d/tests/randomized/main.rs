@@ -169,8 +169,21 @@ macro_rules! own_pairs {
     };
 }
 
+/// `cylinder_pairs!(test!(args,))` is `test!(args, [A-B, ...])` with a [`Cylinder`] against every shape
+/// the checks sample but a game's own, and what meets it as the other shape. It is curved, with no radius to
+/// round it by, as those of [`own_pairs`] are, and unlike them has rims and flat sides, which its pairs
+/// go through the support functions by too.
+macro_rules! cylinder_pairs {
+    ($test:ident!($($args:tt)*)) => {
+        $test!($($args)* [
+            Cylinder-Point, Cylinder-Ball, Cylinder-Box3d, Cylinder-Segment, Cylinder-Capsule,
+            Cylinder-Poly3d, Cylinder-Cylinder, Ball-Cylinder, Box3d-Cylinder, Capsule-Cylinder
+        ]);
+    };
+}
+
 /// `own_cast_tests!(Kind, pairs)` checks the cast `Kind` on the pairs that `pairs!` lists, of
-/// [`own_pairs`], under fewer transformations than [`cast_tests`]: the support functions' cast is
+/// [`own_pairs`] or [`cylinder_pairs`], under fewer transformations than [`cast_tests`]: the support functions' cast is
 /// the same for every pair, and the other pairs' tests take it under the rest.
 macro_rules! own_cast_tests {
     ($kind:ident, $pairs:ident $(, #[$attr:meta])*) => {
@@ -219,6 +232,9 @@ mod collides {
     own_pairs!(static_test!(own_vec3: collides @ Vec3, Config::BASE,));
     own_pairs!(static_test!(own_transform3d: collides @ Transform3d, Config::BASE,));
     own_pairs!(static_test!(own_transform3d_far: collides @ Transform3d, Config::FAR,));
+    cylinder_pairs!(static_test!(cylinder_vec3: collides @ Vec3, Config::BASE,));
+    cylinder_pairs!(static_test!(cylinder_transform3d: collides @ Transform3d, Config::BASE,));
+    cylinder_pairs!(static_test!(cylinder_transform3d_far: collides @ Transform3d, Config::FAR,));
     collides_pairs!(static_test!(vec3: collides @ Vec3, Config::BASE,));
     collides_pairs!(static_test!(scale_translate3d: collides @ ScaleTranslate3d, Config::BASE,));
     collides_pairs!(
@@ -248,6 +264,9 @@ mod penetrates {
     own_pairs!(static_test!(own_vec3: penetrates @ Vec3, Config::BASE,));
     own_pairs!(static_test!(own_transform3d: penetrates @ Transform3d, Config::BASE,));
     own_pairs!(static_test!(own_transform3d_far: penetrates @ Transform3d, Config::FAR,));
+    cylinder_pairs!(static_test!(cylinder_vec3: penetrates @ Vec3, Config::BASE,));
+    cylinder_pairs!(static_test!(cylinder_transform3d: penetrates @ Transform3d, Config::BASE,));
+    cylinder_pairs!(static_test!(cylinder_transform3d_far: penetrates @ Transform3d, Config::FAR,));
     penetrates_pairs!(static_test!(vec3: penetrates @ Vec3, Config::BASE,));
     penetrates_pairs!(
         static_test!(scale_translate3d: penetrates @ ScaleTranslate3d, Config::BASE,)
@@ -280,18 +299,30 @@ mod toi {
     use super::*;
     cast_tests!(Toi);
     own_cast_tests!(Toi, own_pairs);
+    mod cylinder {
+        use super::*;
+        own_cast_tests!(Toi, cylinder_pairs);
+    }
 }
 
 mod toi_and_exit {
     use super::*;
     cast_tests!(ToiAndExit);
     own_cast_tests!(ToiAndExit, own_pairs);
+    mod cylinder {
+        use super::*;
+        own_cast_tests!(ToiAndExit, cylinder_pairs);
+    }
 }
 
 mod cast {
     use super::*;
     cast_tests!(Cast);
     own_cast_tests!(Cast, own_pairs);
+    mod cylinder {
+        use super::*;
+        own_cast_tests!(Cast, cylinder_pairs);
+    }
 }
 
 /// `far_test!(name @ T, config, slack, [A-B, ...])` runs `check::far` on each pair, with both
@@ -336,6 +367,8 @@ mod far {
     far_pairs!(far_test!(transform3d @ Transform3d, Config::BASE, Slack::EXACT,));
     own_pairs!(far_test!(own_vec3 @ Vec3, Config::BASE, Slack::EXACT,));
     own_pairs!(far_test!(own_transform3d @ Transform3d, Config::BASE, Slack::EXACT,));
+    cylinder_pairs!(far_test!(cylinder_vec3 @ Vec3, Config::BASE, Slack::EXACT,));
+    cylinder_pairs!(far_test!(cylinder_transform3d @ Transform3d, Config::BASE, Slack::EXACT,));
     far_pairs!(far_test!(
         #[cfg(feature = "bevy")]
         bevy_transform_uneven @ bevy::prelude::Transform, Config::UNEVEN, Slack::EXACT,
@@ -366,6 +399,11 @@ mod deep {
     own_pairs!(deep_test!(own_transform3d_tiny @ Transform3d, Config::TINY,));
     own_pairs!(deep_test!(own_transform3d_huge @ Transform3d, Config::HUGE,));
     own_pairs!(deep_test!(own_transform3d_far @ Transform3d, Config::FAR,));
+    cylinder_pairs!(deep_test!(cylinder_vec3 @ Vec3, Config::BASE,));
+    cylinder_pairs!(deep_test!(cylinder_transform3d @ Transform3d, Config::BASE,));
+    cylinder_pairs!(deep_test!(cylinder_transform3d_tiny @ Transform3d, Config::TINY,));
+    cylinder_pairs!(deep_test!(cylinder_transform3d_huge @ Transform3d, Config::HUGE,));
+    cylinder_pairs!(deep_test!(cylinder_transform3d_far @ Transform3d, Config::FAR,));
     // A ball and a capsule are curved as a game's own shapes are where they are stretched.
     deep_test!(
         #[cfg(feature = "bevy")]
@@ -429,6 +467,16 @@ mod moves {
     moving_pairs!(moves_test!(transform3d: moves @ Transform3d, Config::BASE,));
     moving_pairs!(moves_test!(transform3d_10_times: moves @ Transform3d, Config::TIMES_10,));
     moving_pairs!(moves_test!(transform3d_100_times: moves @ Transform3d, Config::TIMES_100,));
+    cylinder_pairs!(moves_test!(cylinder_vec3: moves @ Vec3, Config::BASE,));
+    cylinder_pairs!(moves_test!(cylinder_vec3_10_times: moves @ Vec3, Config::TIMES_10,));
+    cylinder_pairs!(moves_test!(cylinder_vec3_100_times: moves @ Vec3, Config::TIMES_100,));
+    cylinder_pairs!(moves_test!(cylinder_transform3d: moves @ Transform3d, Config::BASE,));
+    cylinder_pairs!(
+        moves_test!(cylinder_transform3d_10_times: moves @ Transform3d, Config::TIMES_10,)
+    );
+    cylinder_pairs!(
+        moves_test!(cylinder_transform3d_100_times: moves @ Transform3d, Config::TIMES_100,)
+    );
 }
 
 /// `hull_pairs!(test!(args,))` is `test!(args, [A-B, ...])` with a game's own polyhedron, [`Hull`], against
@@ -451,6 +499,12 @@ mod touching {
     own_pairs!(moves_test!(own_vec3_10_times: touching @ Vec3, Config::TIMES_10,));
     own_pairs!(moves_test!(own_transform3d: touching @ Transform3d, Config::BASE,));
     own_pairs!(moves_test!(own_transform3d_10_times: touching @ Transform3d, Config::TIMES_10,));
+    cylinder_pairs!(moves_test!(cylinder_vec3: touching @ Vec3, Config::BASE,));
+    cylinder_pairs!(moves_test!(cylinder_vec3_10_times: touching @ Vec3, Config::TIMES_10,));
+    cylinder_pairs!(moves_test!(cylinder_transform3d: touching @ Transform3d, Config::BASE,));
+    cylinder_pairs!(
+        moves_test!(cylinder_transform3d_10_times: touching @ Transform3d, Config::TIMES_10,)
+    );
     hull_pairs!(moves_test!(hull_vec3: touching @ Vec3, Config::BASE,));
     hull_pairs!(moves_test!(hull_transform3d: touching @ Transform3d, Config::BASE,));
     hull_pairs!(moves_test!(hull_transform3d_10_times: touching @ Transform3d, Config::TIMES_10,));
@@ -547,6 +601,10 @@ macro_rules! bounding_box_test {
             report.push(check::bounding_box::<Box3d, $T>(&$cfg, n));
             report.push(check::bounding_box::<Segment, $T>(&$cfg, n));
             report.push(check::bounding_box::<Capsule, $T>(&$cfg, n));
+            // Stretched, it has no truth: `tests/cylinders.rs` has its box by hand.
+            if !matches!($cfg.scale, sample::Scale::Uneven) {
+                report.push(check::bounding_box::<Cylinder, $T>(&$cfg, n));
+            }
             report.push(check::bounding_box::<Poly3d, $T>(&$cfg, n));
             report.finish();
         }

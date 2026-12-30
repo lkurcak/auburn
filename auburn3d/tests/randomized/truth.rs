@@ -842,9 +842,9 @@ impl Geometry {
                     .filter(|(i, j)| i != j)
                     .collect::<Vec<_>>(),
             ),
-            Geometry::Capsule { .. }
-            | Geometry::Stretched { .. }
-            | Geometry::Cylinder { .. } => ends(&[(0, 1)]),
+            Geometry::Capsule { .. } | Geometry::Stretched { .. } | Geometry::Cylinder { .. } => {
+                ends(&[(0, 1)])
+            }
             Geometry::Polyhedron(poly) => {
                 ends(&poly.edges.iter().map(|edge| edge.ends).collect::<Vec<_>>())
             }
@@ -1026,7 +1026,11 @@ fn nearest_in_cylinder(x: DVec3, a: DVec3, b: DVec3, radius: f64) -> DVec3 {
     if (0.0..=length).contains(&along) && far <= radius {
         return x;
     }
-    let out = if far > radius { out * (radius / far) } else { out };
+    let out = if far > radius {
+        out * (radius / far)
+    } else {
+        out
+    };
     a + axis * along.clamp(0.0, length) + out
 }
 
@@ -1324,15 +1328,20 @@ impl Truth {
     /// each shape is round there.
     fn least_reach(&self, offset: DVec3, ways: &Ways, corners: bool) -> (f64, DVec3) {
         let reach = |n: DVec3| -self.gap(n, offset);
-        let least = |(r, n): (f64, DVec3), (s, m): (f64, DVec3)| if s < r { (s, m) } else { (r, n) };
-        let normals = (ways.normals.iter()).flat_map(|&n| [n, -n]).map(|n| (reach(n), n));
+        let least =
+            |(r, n): (f64, DVec3), (s, m): (f64, DVec3)| if s < r { (s, m) } else { (r, n) };
+        let normals = (ways.normals.iter())
+            .flat_map(|&n| [n, -n])
+            .map(|n| (reach(n), n));
         let circles = ways.edges.iter().map(|edge| {
             let (u, w) = edge.any_orthonormal_pair();
             let way = |cos, sin| u * cos + w * sin;
             let (r, (cos, sin)) = least_on_circle(|cos, sin| reach(way(cos, sin)));
             (r, way(cos, sin))
         });
-        let found = normals.chain(circles).fold((f64::INFINITY, DVec3::X), least);
+        let found = normals
+            .chain(circles)
+            .fold((f64::INFINITY, DVec3::X), least);
         if !corners {
             return found;
         }
@@ -2199,7 +2208,10 @@ mod tests {
             let cylinders = truth.cylinders.as_ref().unwrap();
             if let Some((_, n)) = truth.cores_apart(DVec3::ZERO, cylinders) {
                 let (depth, gap) = (truth.depth(DVec3::ZERO), truth.gap(n, DVec3::ZERO));
-                assert!((gap + depth).abs() < 1e-7, "{depth}, not {gap}: {a:?} and {b:?}");
+                assert!(
+                    (gap + depth).abs() < 1e-7,
+                    "{depth}, not {gap}: {a:?} and {b:?}"
+                );
                 apart += 1;
             }
             let vel = b.center() - a.center();
@@ -2214,7 +2226,10 @@ mod tests {
             // As deep half-way as by the search along the whole way, or less.
             let deepest = truth.deepest_along(vel * entry, vel * (exit - entry));
             let half_way = sweep.max_depth;
-            assert!((-1e-9..=deepest + 1e-7).contains(&half_way), "{half_way} of {deepest}: {a:?}, {b:?}");
+            assert!(
+                (-1e-9..=deepest + 1e-7).contains(&half_way),
+                "{half_way} of {deepest}: {a:?}, {b:?}"
+            );
             through += usize::from(sweep.max_depth > 0.05);
             // One point of both, where one of them is round.
             if let Some(p) = contact(&a.shifted(vel * entry), &b) {
@@ -2224,7 +2239,10 @@ mod tests {
                 }
             }
         }
-        assert!(apart > 200 && through > 200, "{apart} apart, {through} through");
+        assert!(
+            apart > 200 && through > 200,
+            "{apart} apart, {through} through"
+        );
     }
 
     /// Of many sides, a prism is nearly a cylinder, and its truth is by its faces and edges.
@@ -2243,14 +2261,21 @@ mod tests {
                 [out - e, out + e]
             });
             let prism = Geometry::Polyhedron(Polyhedron::new(rim.collect()));
-            let cylinder = Geometry::Cylinder { a: -e, b: e, radius };
+            let cylinder = Geometry::Cylinder {
+                a: -e,
+                b: e,
+                radius,
+            };
             let other = any_shape(2 + i % 6, point() * 1.5, &mut point);
             let depth = |a: &Geometry| Truth::new(a, &other).depth(DVec3::ZERO);
             let (round, flat) = (depth(&cylinder), depth(&prism));
             // Two flat shapes apart are as far as their faces and edges say, or further.
             if flat > 0.0 || other.radius() > 0.0 {
                 let less = round - flat;
-                assert!((-1e-9..=radius * short + 1e-9).contains(&less), "{round}, {flat}: {other:?}");
+                assert!(
+                    (-1e-9..=radius * short + 1e-9).contains(&less),
+                    "{round}, {flat}: {other:?}"
+                );
             }
         }
     }

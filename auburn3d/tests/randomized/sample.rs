@@ -519,7 +519,11 @@ impl Sample for Cylinder {
     }
     fn geometry(&self, place: &impl Place) -> Geometry {
         let scales = place.length_scales();
-        assert_eq!(scales, DVec3::splat(scales.x), "a cylinder that is stretched has no truth");
+        assert_eq!(
+            scales,
+            DVec3::splat(scales.x),
+            "a cylinder that is stretched has no truth"
+        );
         Geometry::Cylinder {
             a: place.world(self.a),
             b: place.world(self.b),

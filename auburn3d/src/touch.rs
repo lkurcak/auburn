@@ -51,9 +51,10 @@
 //!   ball's of those that a capsule is made of, with that ball's own way out: so a capsule over an
 //!   edge has one normal at its one end and another at the other. A ball whose center is in the other
 //!   shape, or whose own way out is more than 60° off the whole capsule's, takes the whole's.
-//! - A ball or a point touches at one place. So does a shape of the game's own, one that bevy's
-//!   `Transform` stretches unevenly, but for a box or a segment, a [`Poly3d`] that is flat, and any
-//!   shape under a transformation of the game's own that has no
+//! - A ball or a point touches at one place. So does a [`Cylinder`](crate::prelude::Cylinder), even
+//!   where it lies along its side or stands on its end, which one place doesn't hold up, a shape of
+//!   the game's own, one that bevy's `Transform` stretches unevenly, but for a box or a segment, a
+//!   [`Poly3d`] that is flat, and any shape under a transformation of the game's own that has no
 //!   [`rotation_and_scale`](crate::transformation::Transformation3d::rotation_and_scale): auburn knows
 //!   no faces of theirs.
 //!

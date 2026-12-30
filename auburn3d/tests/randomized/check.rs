@@ -25,17 +25,17 @@ pub fn cases(base: usize) -> usize {
 
 /// One check's result.
 pub struct Outcome {
-    pub label: String,
-    pub wanted: usize,
+    label: String,
+    wanted: usize,
     pub cases: usize,
-    pub skipped: usize,
-    pub failures: usize,
-    pub examples: Vec<String>,
+    skipped: usize,
+    failures: usize,
+    examples: Vec<String>,
     /// How many ways out `cast` gave, and how many of them were [`TURNED`] or more from the
     /// shortest near them, with the furthest of those.
-    pub ways_out: usize,
-    pub turned: usize,
-    pub furthest: Option<(f64, String)>,
+    ways_out: usize,
+    turned: usize,
+    furthest: Option<(f64, String)>,
 }
 
 /// How far, in radians, a way out can turn from the shortest near it before [`Report::finish`]
@@ -892,13 +892,16 @@ pub fn deep(pair: &Pair<dyn Casts>, cfg: &Config, n: usize) -> Outcome {
 }
 
 /// How large `shape` is, for the skin that a move keeps, by `move_and_slide`'s docs: a ball's or a
-/// capsule's radius, a box's shortest half side, 0 for a point or a segment, and for any other
-/// shape, the shortest half side of the box around it.
+/// capsule's radius, a box's shortest half side, a cylinder's radius or half its length, 0 for a
+/// point or a segment, and for any other shape, the shortest half side of the box around it.
 fn size(shape: Primitive<'_>, geometry: &Geometry) -> f64 {
     match (shape, geometry) {
         (Primitive::Point | Primitive::Segment(_), _) => 0.0,
         (Primitive::Ball(_) | Primitive::Capsule(_), _) if geometry.ellipsoid().is_none() => {
             geometry.radius()
+        }
+        (Primitive::Cylinder(_), Geometry::Cylinder { a, b, radius }) => {
+            radius.min(0.5 * a.distance(*b))
         }
         (_, Geometry::Box { half, .. }) => half.iter().copied().fold(f64::INFINITY, f64::min),
         _ => {
