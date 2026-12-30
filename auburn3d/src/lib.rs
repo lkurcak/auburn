@@ -133,6 +133,35 @@
 //! stands still and with other bodies, and joints between bodies, with motors, for a game that
 //! steps its own physics.
 //!
+//! # The same on every machine
+//!
+//! Asked the same, every query and all of [`dynamics`] answer the same to the bit, on x86-64, on ARM
+//! and on the web, whatever the system, in a debug build and in a release build. So a game can replay
+//! a run on another machine from what its player did, if it keeps to that too:
+//!
+//! - It takes its sines, powers and the like from the `libm` crate, as `f32::sin` and even `powi` are
+//!   each machine's own. So is what glam makes of them, as `Quat::from_rotation_y`, unless its `libm`
+//!   feature is on. [`dynamics::turn_by`] is a turn about an axis.
+//! - It keeps its turns as `DQuat`s, and hands them to a query by `as_quat`: glam adds up the product
+//!   of two `Quat`s, and the length of one, in an order that not every processor shares.
+//! - It leaves glam's `fast-math` feature off, which rounds less often on some processors.
+//! - It keeps with a run which version of auburn3d it was made with: another can answer otherwise, by
+//!   a rounding.
+//!
+//! ```
+//! use auburn3d::dynamics::turn_by;
+//! use auburn3d::{DVec3, prelude::*};
+//!
+//! // A ramp, tilted by 0.25 rad about z, the same turn everywhere.
+//! let turn = turn_by(DVec3::Z * 0.25);
+//! let ramp_at = Transform3d::from_rotation(turn.as_quat());
+//! let ramp = Box3d::new(Vec3::new(4.0, 0.5, 2.0));
+//! let ball_at = Vec3::new(1.0, 3.0, 0.0);
+//! let hit = Ball::new(0.5).at(&ball_at).cast(&ramp.at(&ramp_at), Vec3::NEG_Y).unwrap();
+//! // Not nearly: every bit of it.
+//! assert_eq!(hit.time, 1.712573);
+//! ```
+//!
 //! # Features
 //!
 //! - `bevy`: bevy's math types in place of glam's, and bevy's `Transform` as a transformation: its
@@ -173,6 +202,8 @@
 
 #![deny(clippy::mod_module_files)]
 #![warn(missing_docs)]
+// What answers differently from machine to machine: `clippy.toml` lists it.
+#![warn(clippy::disallowed_methods)]
 
 // The vectors are glam's or bevy's. glam is `dep:glam`, with no feature of its own, so the default
 // features, which alone take it, stand for it. With neither, this is the only error: the crate's
@@ -222,11 +253,12 @@ with_vectors! {
     #[cfg(not(feature = "bevy"))]
     use glam::DMat3;
 
-    // A capsule's sweep against a turned box takes the box's edges and corners four at a time.
+    // A capsule's sweep against a turned box takes the box's edges and corners four at a time, and the
+    // product of two turns its four parts at once.
     #[cfg(feature = "bevy")]
-    use bevy::math::Vec4;
+    use bevy::math::{Vec4, Vec4Swizzles};
     #[cfg(not(feature = "bevy"))]
-    use glam::Vec4;
+    use glam::{Vec4, Vec4Swizzles};
 
     // The rigid bodies' vectors, and those a polyhedron's hull is found in.
     #[cfg(feature = "bevy")]

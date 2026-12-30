@@ -244,6 +244,7 @@ impl Directions {
 /// face's, either way round, is in a cell next to the cell of its normal, or of its opposite.
 fn bends(faces: &mut [Face]) {
     let wide = |v: Vec3| DVec3::new(v.x.into(), v.y.into(), v.z.into());
+    let near = libm::cos(NEAR);
     // Pair by pair while they are few: every plane within `NEAR` is among them, as in the grid,
     // and any other is further than `NEAR`, so the bend is the same. A dot product costs less
     // than a cell's lookup, of which each face takes 54: by the grid alone, a hull of 100 points
@@ -254,7 +255,7 @@ fn bends(faces: &mut [Face]) {
                 let n = wide(faces[i].normal);
                 let most = (0..faces.len())
                     .filter(|&k| k != i)
-                    .fold(NEAR.cos(), |most, k| most.max(n.dot(wide(faces[k].normal)).abs()));
+                    .fold(near, |most, k| most.max(n.dot(wide(faces[k].normal)).abs()));
                 (1.0 - most).max(0.0) as f32
             })
             .collect();
@@ -280,7 +281,7 @@ fn bends(faces: &mut [Face]) {
     let bends: Vec<f32> = (faces.iter().enumerate())
         .map(|(i, face)| {
             let n = wide(face.normal);
-            let mut most = NEAR.cos();
+            let mut most = near;
             for c in [cell(n), cell(-n)] {
                 for c in around(c) {
                     for &k in grid.get(&c).into_iter().flatten() {

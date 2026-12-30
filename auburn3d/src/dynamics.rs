@@ -127,10 +127,8 @@
 //!
 //! # The same on every machine
 //!
-//! A sine or a power from the platform's math library differs between machines, so nothing in this
-//! module takes one: what it needs is from the `libm` crate, the same code everywhere. So a game
-//! that keeps to that too can replay a run elsewhere, to the bit. The queries don't promise it yet:
-//! some take the platform's.
+//! A step gives the same bodies everywhere, to the bit, as the queries give the same answers: see
+//! [the crate's docs](crate#the-same-on-every-machine), for what that asks of a game too.
 
 mod body;
 mod contact;
@@ -138,12 +136,13 @@ mod joint;
 
 pub use body::Body;
 pub use contact::{Contact, friction, unsink};
+pub(crate) use joint::between;
 pub use joint::{Hold, Joint, Kept, Motor};
 
 use crate::{DQuat, DVec3};
 
 /// The turn by a rotation vector: about its direction, by its length in radians. It is
-/// `DQuat::from_scaled_axis`, [the same on every machine](self#the-same-on-every-machine).
+/// `DQuat::from_scaled_axis`, [the same on every machine](crate#the-same-on-every-machine).
 pub fn turn_by(rotation: DVec3) -> DQuat {
     let angle = rotation.length();
     // Below this the sine is the angle, to the last bit.

@@ -823,7 +823,8 @@ impl Simplex {
         let fresh = self.fresh(&support, normal, TILT);
         // Distances, not their squares, which a radius makes the radius times them.
         let slack = self.rounding(x, 0.0) + TILT * size;
-        if fresh.gap_and_witness(x).0 <= (before.sqrt() + slack).powi(2) {
+        let limit = before.sqrt() + slack;
+        if fresh.gap_and_witness(x).0 <= limit * limit {
             *self = fresh;
         }
     }
@@ -836,7 +837,8 @@ impl Simplex {
         let across = normal.perp() * TILT;
         let mut face = Simplex::new(support(normal - across));
         face.push(support(normal + across));
-        let kept = face.gap_and_witness(x).0 <= (self.gap_and_witness(x).0.sqrt() + slack).powi(2);
+        let limit = self.gap_and_witness(x).0.sqrt() + slack;
+        let kept = face.gap_and_witness(x).0 <= limit * limit;
         if kept {
             *self = face;
         }
@@ -885,7 +887,8 @@ impl Simplex {
             (None, Some(gap_b)) => (gap_b, by_b),
             (None, None) => return false,
         };
-        let kept = gap <= (before.sqrt() + slack).powi(2);
+        let limit = before.sqrt() + slack;
+        let kept = gap <= limit * limit;
         if kept {
             *self = by;
         }

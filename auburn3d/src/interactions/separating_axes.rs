@@ -35,6 +35,7 @@ use crate::algorithm::toi::nearest_to_origin;
 use crate::cast::{CastHit, against, direction_and_speed, is_at_rest, unit};
 use crate::interactions::cast::{Cuboid, Segment};
 use crate::interactions::generic::length_and_direction;
+use crate::transformation::product;
 use crate::{Mat3, Vec2, Vec3, Vec3Swizzles};
 
 /// Whether box `a` overlaps box `b`, turned a different way (touching counts).
@@ -509,7 +510,7 @@ impl Axes for Pair {
 
     #[cfg_attr(not(debug_assertions), inline(always))]
     fn new(a: &Cuboid, b: &Cuboid) -> Self {
-        let turn = Mat3::from_quat(b.rot.inverse() * a.rot);
+        let turn = Mat3::from_quat(product(b.rot.inverse(), a.rot));
         Self {
             offset: b.local(a.center),
             axes: [turn.x_axis, turn.y_axis, turn.z_axis],
@@ -915,7 +916,7 @@ fn edges_meet(k: usize, at_b: Vec3, half: f32, from: Vec3, dir: Vec3, reach: f32
     // Square on to `b`'s edge, `a`'s runs as far as the sine of the angle between them.
     let (k1, k2) = ((k + 1) % 3, (k + 2) % 3);
     let sine_squared = dir[k1] * dir[k1] + dir[k2] * dir[k2];
-    if sine_squared <= (4.0 * f32::EPSILON).powi(2) {
+    if sine_squared <= 16.0 * f32::EPSILON * f32::EPSILON {
         return 0.5 * (lo + hi);
     }
     // Along `a`'s edge, to the point nearest to `b`'s, from what is square on to `b`'s alone.

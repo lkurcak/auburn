@@ -56,7 +56,7 @@ default branch, so it has to be true there.
 - auburn forces inlining by `#[cfg_attr(not(debug_assertions), inline(always))]`, never
   `#[inline(always)]` alone: forced in the suites' unoptimized build too, 2D's took 27 GB to
   compile, more than CI's runners have (#76). Built as CI builds them, 2D's takes 3.1 GB now, and
-  3D's 2.6, 1.0 and 0.7 of them for the moves' checks (#261) and 0.3 for `each_touch`'s (#278).
+  3D's 2.6.
 - In that build, each copy of a generic function is compiled whole, one for each pair under each
   transformation, whether the pair runs it or not, and one for each closure it is handed, as each
   closure is a type of its own. So what few pairs run goes behind a constant of the pair's types, as
@@ -172,6 +172,13 @@ The pairs held in an enum (#94, #115, #200, #204), whose way each crate's `by_ty
 - Each built-in shape's type gives up one of `BOX` and `SEGMENT`, and a new one has to: one that kept
   both could be any shape by `by_type::can_be_any`, and `by_own_type!` would hand it to itself for
   ever. So a new hidden constant needn't join that test (fourteenth review).
+
+### The same on every machine
+
+- auburn3d's answers are the same bits on every machine and in every build, for tarmac's replays.
+  `tests/same.rs` holds each query to a number, which a change to the answers changes, on purpose: say
+  so in its pull request. `clippy.toml` lists what differs between machines, but for glam's `*` of two
+  `Quat`s, which it can't see: take `transformation::product`. A `Quat` times a `Vec3` is the same.
 
 ### The casts
 
@@ -420,12 +427,10 @@ What the suites don't hold (fifteenth review):
   where the reach is nearly level a rounding turns any one of them further. A step that turns normals
   a little less can pass: for such a change, print each `Report`'s count before and after, at 200
   times the cases of the `cast::own` tests.
-- `each_touch` at 1000 times the cases is wrong on 44 of 40.7 million scenes, all with a `Poly3d` and
-  most on a sliver, by up to 1e-3 of its size: a place that rounding puts on the other side of an edge.
-  Shapes of like size are held to 4e-5 of both, and one 10 or 100 times the other to 8e-5 of the smaller
-  and 128 roundings of how far they reach: at 16, 0.16% are wrong. A place given is held to the surface
-  of both, not to the sides that face each other, and a way out by how deep it is, not by a face's
-  normal: turned off, the steps for those change no count (seventeenth review).
+- `each_touch` of shapes of like size is held to 4e-5 of both, and of one 10 or 100 times the other to
+  8e-5 of the smaller and 128 roundings of how far they reach: at 16, 0.16% are wrong. A place given is
+  held to the surface of both, not to the sides that face each other, and a way out by how deep it is,
+  not by a face's normal: turned off, the steps for those change no count (seventeenth review).
 - Before a step goes or stays on what the suites answer, count the cases that take it, and ask
   which check would show what it does.
 - A move's first hit is held by the plane of its normal, which can cut half a skin into the two, and
@@ -495,8 +500,6 @@ What waits, and for what (#99 to #167):
   first change a game needs that breaks the API, not before.
 - The hull's faces, which `Poly3d` finds and doesn't keep, come with the first game or playground
   that draws a polyhedron made from points: one made from a mesh draws the mesh.
-- auburn has no switch of its own for its forced inlining apart from debug assertions, which cost
-  the city's walker 0.18 µs a step at most in its debug build (#127).
 
 ## Reviews
 
@@ -509,17 +512,13 @@ What waits, and for what (#99 to #167):
   go into `BACKLOG.md`, and what it settles under Design, as rules, in a few lines: not the
   timings it checked, which its pull request keeps. Put the next one in when it is due.
 - It reads the city's log of what got in its way, `git -C ~/repos/city show origin/main:FRICTION.md`
-  once that is fetched, and doesn't wait to be handed it: a capsule that went through a `Poly3d`
-  since 0.7.13 was in it, with the code that shows it, and no suite drew such a hull (sixteenth
-  review).
+  once fetched, and doesn't wait to be handed it.
 - It cuts this file back under 40 KB, by what Design's opening says belongs here: every session reads
-  it whole, and it grew to 140 KB in 18 days (#179), and from 39 to 63 in the nine after.
+  it whole (#179).
 - It runs both randomized suites whole at 1000 times the cases, which a pull request's 20 times
   can't reach: `AUBURN_RANDOMIZED_SCALE=1000 cargo test --profile randomized --all-features -p
   auburn3d --test randomized -- --test-threads=22`, and `-p auburn2d` beside it. They take 5.3 and
-  4.4 hours of CPU, 16 minutes on the 48 CPUs that the runner's container has by
-  `/sys/fs/cgroup/cpu.max`, and 25 side by side, beside other sessions (seventeenth review). The
-  tenth's found 12 wrong casts of 3 million there that 100 times had missed.
+  4.4 hours of CPU: on the runner's 48 CPUs, 25 minutes side by side (seventeenth review).
 - To try a constant's values, a scratch build reads it from the environment, one build for every
   value. A switch for each step, and a count of the casts that take it, printed as the process ends,
   say which steps still run and what each is for (fifteenth review).

@@ -250,7 +250,7 @@ fn degenerate_clouds() {
                     // On a few circles of a cylinder.
                     1 => {
                         let a = (rng.unit() * 8.0).floor() * 0.785;
-                        Vec3::new(a.cos(), (rng.unit() * 3.0).floor(), a.sin())
+                        Vec3::new(libm::cosf(a), (rng.unit() * 3.0).floor(), libm::sinf(a))
                     }
                     // In a slab a millionth as thick as it is wide.
                     2 => rng.in_ball() * Vec3::new(1.0, 1.0, 1e-6),
@@ -424,7 +424,7 @@ fn bends_by_a_grid_are_those_pair_by_pair() {
         let n = wide(f.normal);
         let most = (faces.iter().enumerate())
             .filter(|&(k, _)| k != i)
-            .fold(super::NEAR.cos(), |most, (_, g)| most.max(n.dot(wide(g.normal)).abs()));
+            .fold(libm::cos(super::NEAR), |most, (_, g)| most.max(n.dot(wide(g.normal)).abs()));
         assert_eq!(f.bend, (1.0 - most).max(0.0) as f32, "{f:?}");
     }
 }

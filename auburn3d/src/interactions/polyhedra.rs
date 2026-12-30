@@ -33,7 +33,7 @@ use crate::interactions::generic::length_and_direction;
 use crate::interactions::separating_axes::{self, Axes, Facing, Frame, Placed, TOLERANCE};
 use crate::shape::poly3d::{self, Features, LANES};
 use crate::shape::{Poly3d, Primitive, Shape};
-use crate::transformation::Transformation3d;
+use crate::transformation::{Transformation3d, product};
 use crate::{Mat3, Quat, Vec2, Vec3};
 
 /// Whether shapes `S1` and `S2` can be a polyhedron's pair, by [`Shape::POLYHEDRON`]: whether
@@ -795,7 +795,7 @@ impl<'a> InFrame<'a> for BoxIn {
     fn new(c: &Cuboid, b: &Polyhedron<'a>) -> Self {
         Self {
             center: b.local(c.center),
-            axes: Mat3::from_quat(b.rot.inverse() * c.rot),
+            axes: Mat3::from_quat(product(b.rot.inverse(), c.rot)),
             half: c.half,
         }
     }
@@ -865,7 +865,7 @@ impl<'a> InFrame<'a> for PolyIn<'a> {
 
     fn new(a: &Polyhedron<'a>, b: &Polyhedron<'a>) -> Self {
         let f = a.features;
-        let turn = Mat3::from_quat(b.rot.inverse() * a.rot);
+        let turn = Mat3::from_quat(product(b.rot.inverse(), a.rot));
         let offset = b.local(a.origin);
         let mut at = Self {
             xs: [0.0; MAX_VERTICES],

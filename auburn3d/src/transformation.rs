@@ -3,7 +3,7 @@
 //! implements [`Transformation3d`].
 
 use crate::sealed::Flag;
-use crate::{Quat, Vec3};
+use crate::{Quat, Vec3, Vec4, Vec4Swizzles};
 
 #[cfg(feature = "bevy")]
 mod bevy_transform;
@@ -13,6 +13,18 @@ mod vec3;
 
 pub use scale_translate3d::ScaleTranslate3d;
 pub use transform3d::Transform3d;
+
+/// The turn by `b` and then by `a`, `a * b`, summed in the same order on every processor: glam's `*`
+/// has an order of its own where it takes no SIMD, as on the web. This is the one it has elsewhere.
+#[cfg_attr(not(debug_assertions), inline(always))]
+pub(crate) fn product(a: Quat, b: Quat) -> Quat {
+    let [x, y, z, w] = a.to_array().map(Vec4::splat);
+    let b = Vec4::from(b);
+    let by_wx = w * b + x * b.wzyx() * Vec4::new(1.0, -1.0, 1.0, -1.0);
+    let by_yz = y * b.zwxy() * Vec4::new(1.0, 1.0, -1.0, -1.0)
+        + z * b.yxwz() * Vec4::new(-1.0, 1.0, 1.0, -1.0);
+    Quat::from_vec4(by_wx + by_yz)
+}
 
 /// Places a shape in the world, as a [`Collider`](crate::prelude::Collider) does: a `Vec3`
 /// translates it, a [`ScaleTranslate3d`] scales it too, a [`Transform3d`] turns it as well,
