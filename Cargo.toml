@@ -15,6 +15,8 @@ bevy = { version = "0.20.0", default-features = false }
 
 [workspace.lints.clippy]
 mod_module_files = "warn"
+# Off where a crate doesn't turn it on, as auburn3d does by its `clippy.toml`.
+disallowed_methods = "allow"
 
 # The randomized suites' scaled runs (`CLAUDE.md`, Tests): optimized, as release is, but with
 # debug assertions on, which turns auburn's forced inlining off and checks its `debug_assert`s.

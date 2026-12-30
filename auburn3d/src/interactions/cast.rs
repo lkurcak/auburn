@@ -1369,10 +1369,12 @@ impl Cuboid {
         // Either way along the segment gives the same box, so the way with `d.x` at least 0, and
         // X turned onto it by `(X × d, 1 + X · d)`, normalized: twice the half turn's cosine, at
         // least 1, which keeps it accurate however small the turn. glam's `from_rotation_arc`
-        // takes a turn within 7e-4 rad of none as none.
+        // takes a turn within 7e-4 rad of none as none. Normalized as a `Vec3`, whose length is summed
+        // in the same order on every processor, where a `Quat`'s isn't.
         let d = e / length;
         let d = if d.x < 0.0 { -d } else { d };
-        let rot = Quat::from_xyzw(0.0, -d.z, d.y, 1.0 + d.x).normalize();
+        let turn = Vec3::new(-d.z, d.y, 1.0 + d.x).normalize();
+        let rot = Quat::from_xyzw(0.0, turn.x, turn.y, turn.z);
         Self {
             center,
             rot,

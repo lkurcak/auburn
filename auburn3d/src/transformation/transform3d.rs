@@ -129,7 +129,7 @@ impl Transform3d {
     pub fn compose(&self, other: &Self) -> Self {
         Self {
             translation: self.rotation * (self.scale * other.translation) + self.translation,
-            rotation: self.rotation * other.rotation,
+            rotation: product(self.rotation, other.rotation),
             scale: self.scale * other.scale,
         }
     }

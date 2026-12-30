@@ -30,8 +30,7 @@
   one 10 or 100 times larger or smaller, a place is off by more than 128 roundings of how far the two
   reach on 58 of 4.62 million scenes at 200 times, in five pairs' tests, which are ignored
   ([What the suite shows of `each_touch`'s steps](backlog/each-touch-steps.md)).
-- For tarmac: a cylinder, for a wheel; and queries free of the platform's math (`cos`, `powi`,
-  `hypot`), for a run that is the same on every machine. Its `BACKLOG.md` says what each is for there.
+- For tarmac: a cylinder, for a wheel. Its `BACKLOG.md` says what it is for there.
 - With the next release that breaks the API, in `dynamics`: `Contact::press` and `rub` are private, as
   neither game calls one, and a game with a friction of its own takes `solve` with no grip, as tarmac's
   wheels do. `Motor` is `#[non_exhaustive]` with a `const fn new`, unless it has its speed by then.
@@ -57,6 +56,9 @@
 
 ### Base layer and upkeep
 
+- auburn2d's answers the same on every machine, as auburn3d's are, once a 2D game replays its runs:
+  `Rotation2d`'s angles and `Poly2d::regular` take the platform's sines, and no test holds its queries to
+  one number, as 3D's `tests/same.rs` does.
 - The randomized suites' `moves` have one obstacle, so what 3D's move does at a crease or in a corner is
   checked by hand-worked tests, and by scenes of balls, boxes and capsules that ask `collides`. Two
   reviews wrote several obstacles in a scratch copy of 3D's, the last with every kind and a game's own
@@ -322,6 +324,9 @@
 
 ## Done
 
+- auburn3d's queries answer the same to the bit on x86-64, ARM and the web, as `dynamics` did, for tarmac's
+  replays: no sine, `powi` or `hypot` of the platform's, and no product of turns that glam sums in another
+  order on another processor. `tests/same.rs` holds each query to one number
 - Released 0.7.59 on crates.io, which breaks nothing: a move up to an obstacle 100 times larger hits it by
   the right normal, in 2D and 3D (#285)
 - A 3D box or `Poly3d` that moves up to an obstacle 30 times its size or more no longer has a hit whose
@@ -341,7 +346,3 @@
   a contact at each place: for tarmac's block and the humanoid's ragdoll
 - Released 0.7.56 on crates.io, which breaks nothing: motors for joints, and joints and contacts that start
   a step from what the last one pushed, in `auburn3d::dynamics` (#276)
-- Motors for joints, which turn to an angle by no more than a torque, and joints and contacts that start
-  from what the last step pushed, for a humanoid that stands
-- Released 0.7.55 on crates.io, which breaks nothing: joints between rigid bodies, and contacts between
-  two that both move, in `auburn3d::dynamics` (#272, #274, #275)

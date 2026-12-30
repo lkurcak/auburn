@@ -19,6 +19,7 @@
 //! In a release build, 10,000 points in a ball take about 2 ms, and 10,000 on a sphere, every one
 //! of them a vertex, 36 ms: a game builds its polyhedra as it loads them.
 
+use crate::dynamics::between;
 use crate::{DVec3, Vec3};
 use std::collections::{HashMap, HashSet};
 
@@ -55,7 +56,7 @@ pub(super) fn of(points: &[Vec3]) -> Hull {
         return flat(vec![0]);
     }
     let middle = 0.5 * (wide(min) + wide(max));
-    let scale = 2f64.powi(25 - (0.5 * extent.max_element()).log2().ceil() as i32);
+    let scale = libm::ldexp(1.0, 25 - libm::log2(0.5 * extent.max_element()).ceil() as i32);
     let q: Vec<[i64; 3]> = (points.iter())
         .map(|&p| ((wide(p) - middle) * scale).round().to_array().map(|c| c as i64))
         .collect();
@@ -257,7 +258,7 @@ impl Grid {
                     .expect("a triangle has three vertices");
                 let fan = fans.entry(v).or_default();
                 fan.folds += usize::from(self.orient([v, a, b], c) != 0);
-                fan.normal += (p[a] - p[v]).angle_between(p[b] - p[v]) * face.n;
+                fan.normal += between(p[a] - p[v], p[b] - p[v]) * face.n;
                 // Each neighbor is the next one counterclockwise of one face around it.
                 fan.neighbors.push(a);
             }
@@ -566,8 +567,9 @@ fn polygon(
     flat.sort_by(|s, t| s.0.total_cmp(&t.0).then(s.1.total_cmp(&t.1)));
     // Whether `b` turns left from `o` through `a`, by more than `eps` at `a`.
     let left = |o: (f64, f64, usize), a: (f64, f64, usize), b: (f64, f64, usize)| {
-        let turn = (a.0 - o.0) * (b.1 - o.1) - (a.1 - o.1) * (b.0 - o.0);
-        turn > eps * (b.0 - o.0).hypot(b.1 - o.1)
+        let (x, y) = (b.0 - o.0, b.1 - o.1);
+        let turn = (a.0 - o.0) * y - (a.1 - o.1) * x;
+        turn > eps * (x * x + y * y).sqrt()
     };
     let mut chain: Vec<(f64, f64, usize)> = Vec::with_capacity(flat.len() + 1);
     let backwards: Vec<(f64, f64, usize)> = flat.iter().rev().copied().collect();

@@ -135,6 +135,13 @@ still and with other bodies, and joints between bodies: a ball joint and a hinge
 drag and motors, as a ragdoll's or a figure's that stands. It has no world either: a game holds its
 bodies and calls these from its own step.
 
+## The same on every machine
+
+Asked the same, every query and all of `dynamics` answer the same to the bit, on x86-64, on ARM and on
+the web, whatever the system, in a debug build and in a release build. So a game can replay a run on
+another machine from what its player did, if it
+[keeps to that too](https://docs.rs/auburn3d/latest/auburn3d/#the-same-on-every-machine).
+
 ## Features
 
 - `bevy`: bevy's math types in place of glam's, and bevy's `Transform` as a transformation: its

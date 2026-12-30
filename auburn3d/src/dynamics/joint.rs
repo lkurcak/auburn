@@ -682,8 +682,8 @@ fn twist(turned: DQuat, axis: DVec3) -> f64 {
     wrap(2.0 * libm::atan2(along, turned.w))
 }
 
-/// The angle between two directions, exact near 0 too.
-fn between(a: DVec3, b: DVec3) -> f64 {
+/// The angle between two directions of any length, exact near 0 too.
+pub(crate) fn between(a: DVec3, b: DVec3) -> f64 {
     libm::atan2(a.cross(b).length(), a.dot(b))
 }
 
@@ -1002,7 +1002,7 @@ mod tests {
         for _ in 0..10 * SECOND {
             step(&joint, &mut still, &mut rod, GRAVITY);
             let turned = joint.turned(&still, &rod);
-            assert!(turned.w.abs() > 0.02_f64.cos(), "it turned to {turned}");
+            assert!(turned.w.abs() > libm::cos(0.02), "it turned to {turned}");
         }
         assert!(rod.spin.length() < 0.05, "it spins at {}", rod.spin);
     }
@@ -1214,9 +1214,10 @@ mod tests {
         }
         let angle = hinge.angle(&base, &rod);
         // Its weight, and being swung round, which pulls it down to level, by its inertia about its end.
-        let weighs = 2.0 * GRAVITY * 0.5 * libm::cos(angle);
-        let inertia = rod.angular_momentum().dot(post) / libm::cos(angle).powi(2) + 2.0 * 0.25;
-        let swings = inertia * libm::sin(angle) * libm::cos(angle);
+        let cos = libm::cos(angle);
+        let weighs = 2.0 * GRAVITY * 0.5 * cos;
+        let inertia = rod.angular_momentum().dot(post) / (cos * cos) + 2.0 * 0.25;
+        let swings = inertia * libm::sin(angle) * cos;
         let torque = kept.driven.length() / DT;
         assert!(
             (torque - weighs - swings).abs() < 0.02,
