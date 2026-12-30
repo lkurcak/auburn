@@ -150,7 +150,8 @@ pub struct CastHit {
     ///
     /// On a ball or a capsule stretched by bevy's `Transform`, it can be off along the surface by
     /// about 1e-4 of the radius of its flattest side: by 3e-3 on a ball of radius 1 scaled by 3
-    /// along one axis and by 0.3 along another.
+    /// along one axis and by 0.3 along another. So it can on a [`Cylinder3d`](crate::prelude::Cylinder3d),
+    /// by about 1e-4 of its radius and the other shape's.
     pub point: Vec3,
 }
 

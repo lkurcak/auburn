@@ -14,14 +14,16 @@ const ALONG: f32 = 4.0 * f32::EPSILON;
 /// [`Capsule`](crate::prelude::Capsule) is round.
 ///
 /// `a` and `b` are the middles of its two flat sides, where they are in its frame, as a capsule's
-/// ends are, so a wheel's axle can lie along any axis. They are apart: from where they are the same,
-/// a disk could face any way.
+/// ends are, so a wheel's axle can lie along any axis. They have to be apart, and debug builds panic
+/// where they aren't: a disk alone could face any way. So it has no `Default`, as the other shapes do.
 ///
 /// It has no formula of its own: every query takes it by its support function, as it does a shape
 /// of the game's own. A cast onto a box takes about 3 µs, where a [`Ball`](crate::prelude::Ball)'s
-/// or a capsule's takes a tenth of that or less, and it is good to about 1e-5 of the larger shape's
-/// size: on a floor 2 km wide a wheel is right to a rounding, and on one 40 km wide it can touch some
-/// centimeters early. Where it touches along a line or a flat side, a hit's point is any place there.
+/// or a capsule's takes a tenth of that or less. It hits up to about 1e-5 of the larger shape's size
+/// early, and not late: by 1 mm on a floor 200 m wide, and by 1 cm on one 2 km wide. Where it touches
+/// along a line or a flat side, a hit's point is any place there, and
+/// [`each_touch`](crate::collider::Collider::each_touch) gives one place alone, which doesn't hold up
+/// a barrel that is a body.
 ///
 /// # Examples
 ///

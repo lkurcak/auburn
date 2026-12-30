@@ -74,6 +74,27 @@ fn a_wheel_that_leans_stands_on_its_rim() {
     near(hit.point, Vec3::new(0.2 * FRAC_1_SQRT_2, 0.0, 0.0));
 }
 
+/// The support functions' cast stops up to 1e-5 of the floor's size short of it, and not past it.
+#[test]
+fn a_wheel_that_comes_down_at_a_slant_touches_a_little_early_and_never_late() {
+    for half in [10.0, 100.0, 1000.0] {
+        let floor = Box3d::new(Vec3::new(half, 1.0, half));
+        let (mut early, mut late) = (0.0f32, 0.0f32);
+        for k in 0..200 {
+            let way = 0.7 * k as f32;
+            let at = Vec3::new(5.0 * (3.1 * way).sin(), 1.0, 5.0 * (2.3 * way).cos());
+            let vel = Vec3::new(0.2 * way.cos(), -1.0, 0.2 * way.sin());
+            let hit = WHEEL.at(&at).cast(&floor.at(&FLOOR.1), vel).unwrap();
+            near(hit.normal, Vec3::Y);
+            (early, late) = (early.max(0.7 - hit.time), late.max(hit.time - 0.7));
+        }
+        assert!(
+            early < 2e-5 * half && late < 1e-6,
+            "{early} early, {late} late on {half}"
+        );
+    }
+}
+
 #[test]
 fn a_barrel_is_as_high_as_its_ends_and_as_wide_as_its_side() {
     let at = Vec3::ZERO;
