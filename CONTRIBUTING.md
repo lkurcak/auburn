@@ -10,7 +10,7 @@ a fork or a workaround in the game.
 - Not what only one game means by it: a car's tires, a road's slabs, a hero's dash. Those stay in the
   game, built on auburn. When only a part is general, that part comes here.
 - Not a world or a broad phase (`CLAUDE.md`, Decisions). For anything else that is larger than a
-  function or two, read there first what was decided, and under Design what was tried.
+  function or two, read there first what was decided, and in `DESIGN.md` what was tried.
 
 Something that is still finding its shape can grow in the game first. Say so in the game's
 `BACKLOG.md`, and bring it here once it's right, or once a second game wants it.
