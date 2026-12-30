@@ -5,7 +5,7 @@
 `BENDS`, `TAKES`, `LOOKS` and the rounds were set by the humanoid's figure alone, 1.7 m at 240 steps a
 second (#274, #276). The seventeenth review ran a leg under a load, chains that swing, chains held out by
 motors, thrown arms and stacks of crates at a hundredth to a hundred times that size, 24 to 2400 steps a
-second and 4 to 64 rounds, in a scratch test (29 Dec 2026). What holds is under Design in `CLAUDE.md`.
+second and 4 to 64 rounds, in a scratch test (29 Dec 2026). What holds is in `DESIGN.md`.
 What doesn't is here, for the items under Later that link to it.
 
 ## How a scene is made another size
