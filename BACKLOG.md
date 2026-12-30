@@ -2,8 +2,6 @@
 
 ## Now
 
-1. Light: Release 0.7.61, with `Cylinder3d`, for tarmac's wheels.
-
 ## Later
 
 ### Rigid bodies (`auburn3d::dynamics`)
@@ -333,6 +331,7 @@
 
 ## Done
 
+- Released 0.7.61 on crates.io, which breaks nothing: `Cylinder3d`, for tarmac's wheels (#291, #292)
 - A `Cylinder3d` on a flat face of a box or a polyhedron goes by the face: exact however large the face is,
   by its own normal, and touching in the middle, in 0.14 µs where it took 3. With tarmac's wheels swept as
   cylinders and held up below their hubs, 2 of its car's 93 tests fail, both of a run's bits, where 34 did
@@ -358,5 +357,3 @@
 - The seventeenth review, of rigid bodies and `each_touch`, left ten items under Later: a chain that whips
   gains energy, six rods held out by stiff motors fly when started from the last step's, the constants
   are a figure's at 240 steps a second, and the suite shows nothing of four of `each_touch`'s steps
-- Released 0.7.57 on crates.io, which breaks nothing: `each_touch`, every place where two shapes touch, in
-  3D, and `Contact::from_touch` (#278)
