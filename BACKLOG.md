@@ -325,7 +325,7 @@
 ## Done
 
 - Released 0.7.60 on crates.io, which breaks nothing: auburn3d's queries answer the same to the bit on every
-  machine (#287)
+  machine (#287, #289)
 - auburn3d's queries answer the same to the bit on x86-64, ARM and the web, as `dynamics` did, for tarmac's
   replays: no sine, `powi` or `hypot` of the platform's, and no product of turns that glam sums in another
   order on another processor, nor of a turn and a vector, which bevy's glam rounds otherwise on ARM.
