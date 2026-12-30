@@ -2,6 +2,7 @@ pub(crate) mod bounding_box;
 mod by_type;
 mod capsules;
 pub(crate) mod cast;
+mod cylinders;
 pub mod generic;
 mod polyhedra;
 mod rounded_segments;

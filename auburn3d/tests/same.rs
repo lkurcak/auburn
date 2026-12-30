@@ -185,15 +185,15 @@ fn turned(q: Quat, v: Vec3) -> Vec3 {
 
 /// A number for each query, of all its answers.
 const WANT: [(&str, u64); 9] = [
-    ("bounding_box", 0x70ba_9207_7c7a_c17c),
-    ("collides", 0x7d6c_536e_a1dc_f78f),
-    ("penetrates", 0x3e0b_76d8_6c41_4378),
-    ("toi", 0xca3b_92ec_212a_db15),
-    ("cast", 0x4acb_fb49_1038_ee81),
-    ("toi_and_exit", 0x9810_d7a2_4c0e_f26e),
-    ("each_touch", 0xad80_bc09_a60f_628a),
-    ("move_and_slide", 0x8d17_82af_2bc1_d4c1),
-    ("move_and_collide", 0x2706_9db5_45ab_7604),
+    ("bounding_box", 0x5a2c_52fa_510e_5b6a),
+    ("collides", 0x1fa0_50d0_ed4c_001a),
+    ("penetrates", 0x2aca_956d_ede6_e332),
+    ("toi", 0xb139_6020_81f8_7c13),
+    ("cast", 0xf092_53f3_c712_7921),
+    ("toi_and_exit", 0xfbf5_04f3_4967_c90d),
+    ("each_touch", 0x46f8_330f_171a_c1b1),
+    ("move_and_slide", 0x6439_5352_7cd0_e76a),
+    ("move_and_collide", 0x58b3_cd7b_4e1e_bb56),
 ];
 
 /// Mixes each query's answers about two shapes into its number.
@@ -308,6 +308,13 @@ fn every_query_answers_the_same_on_every_machine() {
             "a cylinder and a built-in shape",
             many(2000, 7, |rng, mixes| {
                 let (a, b, [at_a, at_b]) = (rng.cylinder(), rng.shape(), places(rng));
+                answers(mixes, &a.at(&at_a), &b.at(&at_b), rng.vel());
+            }),
+        ),
+        (
+            "a cylinder and a polyhedron",
+            many(1000, 9, |rng, mixes| {
+                let (a, b, [at_a, at_b]) = (rng.cylinder(), rng.polyhedron(), places(rng));
                 answers(mixes, &a.at(&at_a), &b.at(&at_b), rng.vel());
             }),
         ),

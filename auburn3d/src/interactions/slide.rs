@@ -33,6 +33,7 @@ use super::capsules::{self, RoundedPair};
 use super::cast::{
     Form, Found, Touch, cores_hit, radii, reach_past, touch, touch_by_faces, way_out,
 };
+use super::cylinders::{self, FacePair};
 use super::generic::{length_and_direction, penetration};
 use super::polyhedra::{self, can_be_polyhedron};
 use super::rounded_segments::{self, Segments};
@@ -890,6 +891,11 @@ where
     let core_a = move |dir| core(dir) + shift;
     let core_b = y.core(b, Vec3::ZERO);
     let radii = grown_radii(a, x, b, &y, skin);
+    if const { cylinders::can_be_pair::<S1, S2>() }
+        && let Some(now) = FacePair::of(a, b, shift, radii.a + radii.b).and_then(|pair| pair.now())
+    {
+        return now.map(|out| (out.normal, out.depth));
+    }
     // Cores apart overlap within their roundings, straight away from their nearest points, unless
     // they are only a rounding apart.
     if let Some((near, _)) = nearest_to_origin(core_a, core_b)

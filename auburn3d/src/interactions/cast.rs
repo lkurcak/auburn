@@ -8,7 +8,8 @@
 //! by [`upright_boxes`], and any other box and segment out of line, by [`are_box_and_segment`].
 //! A segment has formulas against a point, a box or another segment, out of line, in
 //! [`segments`], and a capsule, and a ball against a segment, have them against the shapes turned
-//! the same way, in [`capsules`]. Every other pair goes through [`rounded_shape_cast`], on the
+//! the same way, in [`capsules`]. A cylinder has one on a flat face of a box or a polyhedron, in
+//! [`cylinders`]. Every other pair goes through [`rounded_shape_cast`], on the
 //! support functions of the colliders' cores, a ball's its center and a capsule's its segment,
 //! rounded by its radius.
 //!
@@ -52,6 +53,7 @@ use crate::algorithm::{epa, gjk};
 use crate::cast::{CastHit, against, direction_and_speed, from_span, is_at_rest, unit};
 use crate::collider::Collider;
 use crate::interactions::by_type::{self, by_own_types, by_types};
+use crate::interactions::cylinders::{self, FacePair, Faced};
 use crate::interactions::generic::{
     in_rounded_aabb, length_and_direction, outside_aabb, penetration,
 };
@@ -574,7 +576,20 @@ where
     let (x, y) = (Form::of(a), Form::of(b));
     let place = x.origin(a) - y.origin(b);
     let (core_a, core_b) = (x.core(a, place), y.core(b, Vec3::ZERO));
-    rounded_shape_cast(core_a, core_b, radii(a, &x, b, &y), vel)
+    let span = || rounded_shape_cast(core_a, core_b, radii(a, &x, b, &y), vel);
+    if const { cylinders::can_be_pair::<S1, S2>() }
+        && let Some(pair) = FacePair::of(a, b, Vec3::ZERO, 0.0)
+    {
+        match pair.cast(vel) {
+            Faced::Never => return None,
+            Faced::On(hit) => {
+                let exit = span().map_or(hit.time, |(_, exit)| exit.max(hit.time));
+                return Some((hit.time, exit));
+            }
+            Faced::Unsure => {}
+        }
+    }
+    span()
 }
 
 /// [`basic_out_of_line_span`]'s entry, as [`out_of_line_toi`] has it.
@@ -589,6 +604,15 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
+    if const { cylinders::can_be_pair::<S1, S2>() }
+        && let Some(pair) = FacePair::of(a, b, Vec3::ZERO, 0.0)
+    {
+        match pair.cast(vel) {
+            Faced::Never => return None,
+            Faced::On(hit) => return Some(hit.time),
+            Faced::Unsure => {}
+        }
+    }
     let (x, y) = (Form::of(a), Form::of(b));
     let place = x.origin(a) - y.origin(b);
     let (core_a, core_b) = (x.core(a, place), y.core(b, Vec3::ZERO));
@@ -913,6 +937,15 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
+    if const { cylinders::can_be_pair::<S1, S2>() }
+        && let Some(pair) = FacePair::of(a, b, shift, radii.a + radii.b)
+    {
+        match pair.cast(vel) {
+            Faced::Never => return None,
+            Faced::On(hit) => return Some(hit),
+            Faced::Unsure => {}
+        }
+    }
     let origin = y.origin(b);
     let place = x.origin(a) - origin + shift;
     let (core_a, core_b) = (x.core(a, place), y.core(b, Vec3::ZERO));

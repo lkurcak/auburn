@@ -185,10 +185,19 @@ Ties, and where the facing features miss (#146, #148, #159, #161, #163, #165):
   between them and where they are nearest from the part of one across the other, by 3D's `part_across`,
   whose docs say why, and never from their cross product. `f64` does as well, where a sweep needs the
   cross product itself. Edges within 8 roundings of parallel are the ends' and the corners'.
-- A cylinder takes the support functions' path in every pair, as a game's own curved shape does, so its
-  hidden constants say it can be one. Its support function takes what of a direction is across the axis
-  twice: once leaves a rounding of it along the axis, which stretched to the radius put the rim off the
-  flat side. A simplex of points of its side is nearly flat, and EPA, whose polytope breaks on it, starts
+- A cylinder takes the support functions' path, as a game's own curved shape does, so its hidden constants
+  say it can be one, but against a box or a polyhedron it asks the faces first, by `cylinders`' `FacePair`.
+  How far it reaches along a face's normal is a formula, so the faces' planes moved out by that say when
+  the two miss, and the last that the path enters is where they touch, if what of the cylinder comes to it
+  first is on the face. Ask that on the face's plane, and not a skin above it, where sides that lean are
+  elsewhere. Nothing there goes by the face's size, which the support functions' tolerance does. `toi`,
+  `cast`, `toi_and_exit` and a move take it from the one place, so that their times agree to the bit.
+- The way out by a face is the shortest where what of the cylinder is the deepest in it is as far in from
+  every other face: a ball of that depth around it is in the shape. So it needs no GJK, whose rounding on a
+  floor 40 km wide is more than a skin, and no EPA. Held against EPA's instead, it was lost to it by the
+  rounding of a large floor's support points, half the time on a tilted one 6 km wide.
+- A cylinder's support function takes what of a direction is across the axis twice: once leaves a
+  rounding of it along the axis, which stretched to the radius put the rim off the flat side. A simplex of points of its side is nearly flat, and EPA, whose polytope breaks on it, starts
   again as thick as the set. Steps that swap one shape's own point in say nothing where that shape's core
   is one point, as a ball's: hold the simplex to the contact before keeping it.
 - Against a box, a segment or a capsule turned another way, a 3D capsule's casts sweep its segment,

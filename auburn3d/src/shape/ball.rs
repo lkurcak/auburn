@@ -47,5 +47,6 @@ impl Shape for Ball {
     const SEGMENT: Flag = Flag(false);
     const POLYHEDRON: Flag = Flag(false);
     const CAPSULE: Flag = Flag(false);
+    const CYLINDER: Flag = Flag(false);
     const OWN: Flag = Flag(false);
 }

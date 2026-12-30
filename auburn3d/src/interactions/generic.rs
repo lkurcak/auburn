@@ -52,6 +52,7 @@ use crate::interactions::cast::{
     Cuboid, Form, are_box_and_segment, can_be_box_and_segment, can_be_turned_boxes,
     own_support, support_from, turned_boxes, upright_boxes,
 };
+use crate::interactions::cylinders::{self, FacePair};
 use crate::interactions::polyhedra::{self, can_be_polyhedron};
 use crate::interactions::{capsules, segments, separating_axes};
 use crate::shape::Shape;
@@ -190,6 +191,11 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
+    if const { cylinders::can_be_pair::<S1, S2>() }
+        && let Some(now) = FacePair::of(a, b, Vec3::ZERO, 0.0).and_then(|pair| pair.now())
+    {
+        return now.is_some();
+    }
     let origin = b.transformation.apply_to_origin();
     gjk(support_from(a, origin), own_support(b)).is_some()
 }
@@ -342,6 +348,11 @@ where
     T1: Transformation3d,
     T2: Transformation3d,
 {
+    if const { cylinders::can_be_pair::<S1, S2>() }
+        && let Some(now) = FacePair::of(a, b, Vec3::ZERO, 0.0).and_then(|pair| pair.now())
+    {
+        return now.map(|out| out.normal * out.depth);
+    }
     let origin = b.transformation.apply_to_origin();
     let simplex = gjk(support_from(a, origin), own_support(b))?;
     // EPA's vector pushes `b` away from `a`. Handed the closures that GJK took, it had them kept in

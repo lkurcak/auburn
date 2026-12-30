@@ -2,8 +2,7 @@
 
 ## Now
 
-1. [A cylinder on a flat face, by the face](backlog/cylinder-face.md): a wheel on a road, exact however
-   large the road, and touching it in the middle of its tread. Then a release, for tarmac's wheels.
+1. Light: Release 0.7.61, with `Cylinder3d`, for tarmac's wheels.
 
 ## Later
 
@@ -94,6 +93,11 @@
   early, 3 of 17,916, with the ray up to 2.9e-3 outside it, past the slack of 2e-3. Up to 3 times,
   none does, and up to 30, 92 of 644,332 casts of every pair are wrong, 90 of them of a ball or a
   capsule. 2D has none up to 30.
+- A cylinder over a long edge, as a wheel on a curb: its `cast` goes by the support functions' tolerance,
+  1e-5 of the larger shape's size. Against the same edge 2 m long, of 2400 casts each, one 20 m long is hit
+  up to 0.4 mm early with the normal 0.013 rad off, 200 m 4 mm and 0.1, 2 km 2 cm and 1 rad. The two first
+  touch on a face, which has a formula, or on an edge: a cast against only what is near of the edges by the
+  first one's contact would go by the wheel's size, not the edge's. It takes 2 to 3 µs, too.
 - A game's own ball about a box's or a polyhedron's middle, where two of its faces are nearly as
   near, goes out by the further at 1000 times the cases: 5 to 7 of the `deep` tests' 8 million in 3D,
   a `Round` against a `Box3d` or a `Poly3d` under a `Transform3d`, 1.6 to 2.8 times the slack
@@ -329,6 +333,9 @@
 
 ## Done
 
+- A `Cylinder3d` on a flat face of a box or a polyhedron goes by the face: exact however large the face is,
+  by its own normal, and touching in the middle, in 0.14 µs where it took 3. With tarmac's wheels swept as
+  cylinders and held up below their hubs, 2 of its car's 93 tests fail, both of a run's bits, where 34 did
 - `Cylinder3d`, for tarmac's wheels: a solid cylinder in every query, by its support function. On the way,
   EPA no longer gives a way out along a curved shape's side where a point only touches it, and a ball's
   contact beside a rim is where its normal says
