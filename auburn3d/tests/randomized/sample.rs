@@ -115,6 +115,8 @@ pub struct Config {
     pub rotate: bool,
     /// How `Transform3d`, `ScaleTranslate3d` and bevy `Transform` scale.
     pub scale: Scale,
+    /// What part of the cases a check draws, as one in so many: see [`Self::fewer`].
+    pub one_in: usize,
 }
 
 impl Config {
@@ -128,6 +130,7 @@ impl Config {
         max_speed: 10.0,
         rotate: true,
         scale: Scale::Positive,
+        one_in: 1,
     };
     /// Rotation, no scale.
     pub const RIGID: Self = Self {
@@ -191,12 +194,19 @@ impl Config {
         }
     }
 
+    /// The same with one in ten of the cases, for two cylinders: the search for how deep they are, or how
+    /// far apart, takes 20 to 100 times as long as another pair's.
+    pub const fn fewer(self) -> Self {
+        Self { one_in: 10, ..self }
+    }
+
     /// How many cases a check draws of it: `base`, by [`cases`], or a quarter of them where the scales
     /// are uneven, as the search for how deep two stretched shapes are takes most of the suite's time.
     pub fn cases(&self, base: usize) -> usize {
+        let base = cases(base) / self.one_in;
         match self.scale {
-            Scale::Uneven => cases(base) / 4,
-            _ => cases(base),
+            Scale::Uneven => base / 4,
+            _ => base,
         }
     }
 

@@ -1692,22 +1692,42 @@ impl Cylinders {
 /// Where along the way from 0 to 1 a convex function is least, by the sign of how it `grows`.
 fn least_along(grows: impl Fn(f64) -> f64) -> f64 {
     let (mut lo, mut hi) = (0.0, 1.0);
-    if grows(lo) >= 0.0 {
+    let (mut falls, mut rises) = (grows(lo), grows(hi));
+    if falls >= 0.0 {
         return lo;
     }
-    if grows(hi) <= 0.0 {
+    if rises <= 0.0 {
         return hi;
     }
-    for _ in 0..45 {
-        let mid = 0.5 * (lo + hi);
+    // By a secant, with the end that it keeps twice counted for half as much, and every fourth step
+    // halved, so that it takes no more than four times the steps of halving alone, mostly a fifth.
+    let mut kept_lo = None;
+    for step in 1..180 {
+        let width: f64 = hi - lo;
+        if width <= 1e-14 {
+            break;
+        }
+        let mid = if step % 4 == 0 {
+            lo + 0.5 * width
+        } else {
+            (lo + width * (falls / (falls - rises))).clamp(lo + 5e-15, hi - 5e-15)
+        };
         let slope = grows(mid);
         if slope == 0.0 {
             return mid;
         }
         if slope < 0.0 {
-            lo = mid;
+            (lo, falls) = (mid, slope);
+            if kept_lo == Some(false) {
+                rises *= 0.5;
+            }
+            kept_lo = Some(false);
         } else {
-            hi = mid;
+            (hi, rises) = (mid, slope);
+            if kept_lo == Some(true) {
+                falls *= 0.5;
+            }
+            kept_lo = Some(true);
         }
     }
     0.5 * (lo + hi)
@@ -1755,12 +1775,17 @@ fn least_on_circle(reach: impl Fn(f64, f64) -> f64) -> (f64, (f64, f64)) {
             continue;
         }
         let (mut lo, mut hi) = ((i as f64 - 1.0) * step, (i as f64 + 1.0) * step);
+        let [mut p, mut q] = [hi - ratio * (hi - lo), lo + ratio * (hi - lo)];
+        let [mut at_p, mut at_q] = [at(p), at(q)];
         for _ in 0..30 {
-            let [p, q] = [hi - ratio * (hi - lo), lo + ratio * (hi - lo)];
-            if at(p) < at(q) {
-                hi = q;
+            if at_p < at_q {
+                (hi, q, at_q) = (q, p, at_p);
+                p = hi - ratio * (hi - lo);
+                at_p = at(p);
             } else {
-                lo = p;
+                (lo, p, at_p) = (p, q, at_q);
+                q = lo + ratio * (hi - lo);
+                at_q = at(q);
             }
         }
         let angle = 0.5 * (lo + hi);

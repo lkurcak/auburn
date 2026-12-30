@@ -78,17 +78,16 @@ impl Cylinder {
 
 impl Shape for Cylinder {
     /// On the rim of the side that `dir` goes towards, furthest across the axis, or that side's middle,
-    /// where `dir` is along the axis within [`ALONG`]: any point of the side will do then.
-    ///
-    /// What of `dir` is across the axis is taken twice, as the first leaves a rounding of `dir` along
-    /// it: where `dir` is nearly along the axis, that is as long as the rest, and took the rim's point
-    /// off the flat side by as much as the radius.
+    /// where `dir` is along the axis within a few roundings: any point of the side will do then.
     fn support(&self, dir: Vec3) -> Vec3 {
         let e = self.b - self.a;
         debug_assert!(e != Vec3::ZERO, "a cylinder's ends are apart");
         let axis = e.normalize_or_zero();
         let along = axis.dot(dir);
         let end = if along > 0.0 { self.b } else { self.a };
+        // Taken twice, as the first leaves a rounding of `dir` along the axis: where `dir` is nearly
+        // along it, that is as long as the rest, and took the rim's point off the flat side by as much
+        // as the radius.
         let across = dir - axis * along;
         let across = across - axis * axis.dot(across);
         let length = across.length();
