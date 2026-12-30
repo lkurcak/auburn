@@ -324,6 +324,8 @@
 
 ## Done
 
+- Released 0.7.60 on crates.io, which breaks nothing: auburn3d's queries answer the same to the bit on every
+  machine (#287)
 - auburn3d's queries answer the same to the bit on x86-64, ARM and the web, as `dynamics` did, for tarmac's
   replays: no sine, `powi` or `hypot` of the platform's, and no product of turns that glam sums in another
   order on another processor. `tests/same.rs` holds each query to one number
@@ -344,5 +346,3 @@
   3D, and `Contact::from_touch` (#278)
 - Where two shapes touch, all of it and not one point, by `each_touch` in 3D, and `Contact::from_touch`,
   a contact at each place: for tarmac's block and the humanoid's ragdoll
-- Released 0.7.56 on crates.io, which breaks nothing: motors for joints, and joints and contacts that start
-  a step from what the last one pushed, in `auburn3d::dynamics` (#276)
