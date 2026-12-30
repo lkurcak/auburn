@@ -11,6 +11,10 @@ name: Features
 # they do on each system, which CI tests. The docs too, with warnings as
 # errors, as docs.rs builds them with the default features.
 #
+# On ARM, auburn3d's `same` alone, with each crate's vectors: its answers are
+# the same bits on every machine, and bevy's glam, another version, rounded
+# otherwise there. CI tests ARM only on macOS, and not on a pull request.
+#
 # With neither glam nor bevy, each crate fails by one error, its
 # `compile_error!`, which says what to take.
 
@@ -83,6 +87,25 @@ jobs:
         run: |
           # shellcheck disable=SC2086 # one argument per word
           cargo doc -p auburn2d -p auburn3d --no-deps --locked $FEATURES
+
+  arm:
+    name: the same on ARM
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: arm
+          cache-bin: false
+      - name: glam's vectors
+        run: cargo test -p auburn3d --test same --locked
+      - name: bevy's vectors
+        run: cargo test -p auburn3d --test same --locked --no-default-features --features bevy
 
   neither:
     name: neither glam nor bevy

@@ -2,8 +2,9 @@
 # and what these work out isn't: the platform's math library has its own sines, `powi` is left
 # unspecified, and glam sums four parts in an order of each processor's. The `libm` crate is
 # the same code everywhere, and `sqrt` and the roundings are exact. `src/lib.rs` turns the lint on: the
-# tests and the benchmarks take what they like. It can't see glam's `*` of two `Quat`s, which is
-# `transformation::product`'s, so `tests/same.rs` checks what comes of it all.
+# tests and the benchmarks take what they like. It can't see glam's `*` of a `Quat`, by another or by a
+# `Vec3`, which are `transformation::product`'s and `turned`'s, so `tests/same.rs` checks what comes of
+# it all.
 disallowed-methods = [
     "f32::sin",
     "f32::cos",
@@ -61,4 +62,5 @@ disallowed-methods = [
     { path = "glam::Quat::normalize", reason = "the length of its parts, as a `Vec3` or by hand" },
     { path = "glam::Vec4::dot", reason = "the parts of a product, in an order of your own" },
     { path = "glam::Quat::mul_quat", reason = "`transformation::product`" },
+    { path = "glam::Quat::mul_vec3", reason = "`transformation::turned`" },
 ]

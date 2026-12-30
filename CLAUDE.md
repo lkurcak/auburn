@@ -176,9 +176,10 @@ The pairs held in an enum (#94, #115, #200, #204), whose way each crate's `by_ty
 ### The same on every machine
 
 - auburn3d's answers are the same bits on every machine and in every build, for tarmac's replays.
-  `tests/same.rs` holds each query to a number, which a change to the answers changes, on purpose: say
-  so in its pull request. `clippy.toml` lists what differs between machines, but for glam's `*` of two
-  `Quat`s, which it can't see: take `transformation::product`. A `Quat` times a `Vec3` is the same.
+  `tests/same.rs` holds each query to a number, which a change to the answers changes: say so in its
+  pull request. `clippy.toml` lists what differs between machines, but for glam's `*` of a
+  `Quat`, which it can't see: take `transformation`'s `product` and `turned`. Try ARM with bevy's glam
+  too, another version.
 
 ### The casts
 
