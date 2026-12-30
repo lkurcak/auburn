@@ -115,6 +115,8 @@ pub struct Config {
     pub rotate: bool,
     /// How `Transform3d`, `ScaleTranslate3d` and bevy `Transform` scale.
     pub scale: Scale,
+    /// What part of the cases a check draws, as one in so many: see [`Self::fewer`].
+    pub one_in: usize,
 }
 
 impl Config {
@@ -128,6 +130,7 @@ impl Config {
         max_speed: 10.0,
         rotate: true,
         scale: Scale::Positive,
+        one_in: 1,
     };
     /// Rotation, no scale.
     pub const RIGID: Self = Self {
@@ -191,12 +194,19 @@ impl Config {
         }
     }
 
+    /// The same with one in ten of the cases, for two cylinders: the search for how deep they are, or how
+    /// far apart, takes 20 to 100 times as long as another pair's.
+    pub const fn fewer(self) -> Self {
+        Self { one_in: 10, ..self }
+    }
+
     /// How many cases a check draws of it: `base`, by [`cases`], or a quarter of them where the scales
     /// are uneven, as the search for how deep two stretched shapes are takes most of the suite's time.
     pub fn cases(&self, base: usize) -> usize {
+        let base = cases(base) / self.one_in;
         match self.scale {
-            Scale::Uneven => cases(base) / 4,
-            _ => cases(base),
+            Scale::Uneven => base / 4,
+            _ => base,
         }
     }
 
@@ -505,6 +515,29 @@ impl Sample for Capsule {
                 b,
                 radius: f64::from(self.radius) * place.length_scales().x,
             },
+        }
+    }
+}
+
+impl Sample for Cylinder3d {
+    const NAME: &'static str = "Cylinder3d";
+    /// From one end of a segment as [`Segment`] samples it to the other, along an axis a quarter of the
+    /// time, as a wheel's axle is, of a radius from `min_size` to `max_size`.
+    fn sample(rng: &mut Rng, cfg: &Config) -> Self {
+        let Segment { a, b } = Segment::sample(rng, cfg);
+        Cylinder3d::new(a, b, rng.range(cfg.min_size, cfg.max_size))
+    }
+    fn geometry(&self, place: &impl Place) -> Geometry {
+        let scales = place.length_scales();
+        assert_eq!(
+            scales,
+            DVec3::splat(scales.x),
+            "a cylinder that is stretched has no truth"
+        );
+        Geometry::Cylinder {
+            a: place.world(self.a),
+            b: place.world(self.b),
+            radius: f64::from(self.radius) * scales.x,
         }
     }
 }

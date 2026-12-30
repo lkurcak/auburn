@@ -12,9 +12,10 @@
 //! A shape is in its own frame: a [`Point`](prelude::Point) at its origin, a
 //! [`Ball`](prelude::Ball) by its radius and a [`Box3d`](prelude::Box3d) by its half size, around
 //! it, a [`Segment`](prelude::Segment) by its two ends, a [`Capsule`](prelude::Capsule) by the
-//! ends of its segment and its radius, a convex [`Poly3d`](prelude::Poly3d) by the points it is
-//! the hull of, or a shape of the game's own, which implements [`Shape`](prelude::Shape).
-//! [`Shape3d`](prelude::Shape3d) is any of the built-in ones but a polyhedron.
+//! ends of its segment and its radius, a [`Cylinder3d`](prelude::Cylinder3d) by the middles of its flat
+//! sides and its radius, a convex [`Poly3d`](prelude::Poly3d) by the points it is the hull of, or a
+//! shape of the game's own, which implements [`Shape`](prelude::Shape).
+//! [`Shape3d`](prelude::Shape3d) is any of the built-in ones but a cylinder and a polyhedron.
 //!
 //! A shape's `at` puts it somewhere, as a [`Collider`](prelude::Collider): at a `Vec3`, or under a
 //! [`ScaleTranslate3d`](prelude::ScaleTranslate3d), which scales it too, or a
@@ -274,7 +275,9 @@ with_vectors! {
     pub mod prelude {
         pub use crate::cast::CastHit;
         pub use crate::collider::Collider;
-        pub use crate::shape::{Ball, Box3d, Capsule, Point, Poly3d, Segment, Shape, Shape3d};
+        pub use crate::shape::{
+            Ball, Box3d, Capsule, Cylinder3d, Point, Poly3d, Segment, Shape, Shape3d,
+        };
         pub use crate::slide::{Slide, SlideHit};
         pub use crate::touch::Touch;
         pub use crate::transformation::{ScaleTranslate3d, Transform3d, Transformation3d};

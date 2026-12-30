@@ -699,16 +699,16 @@ impl Slack {
 }
 
 /// Whether the library takes a pair, of geometries `a` and `b`, as a point against a rounded box,
-/// by one formula: a point or a ball against any shape but a polyhedron or one of the game's own,
-/// where one is rounded, and a capsule against a box, a segment or a capsule turned the same way,
+/// by one formula: a point or a ball against any shape but a polyhedron, a cylinder or one of the
+/// game's own, where one is rounded, and a capsule against a box, a segment or a capsule turned the same way,
 /// or a quarter turn from it.
 fn by_formula(shapes: [Primitive<'_>; 2], a: &Geometry, b: &Geometry) -> bool {
-    use Primitive::{Ball, Capsule, Other, Point, Poly3d};
+    use Primitive::{Ball, Capsule, Cylinder3d, Other, Point, Poly3d};
     if a.ellipsoid().is_some() || b.ellipsoid().is_some() {
         return false;
     }
     match shapes.into() {
-        (Poly3d(_) | Other, _) | (_, Poly3d(_) | Other) => false,
+        (Poly3d(_) | Cylinder3d(_) | Other, _) | (_, Poly3d(_) | Cylinder3d(_) | Other) => false,
         (Point | Ball(_), _) | (_, Point | Ball(_)) => a.radius() + b.radius() > 0.0,
         (Capsule(_), _) | (_, Capsule(_)) => {
             let axes = |g: &Geometry| match g {
@@ -892,13 +892,16 @@ pub fn deep(pair: &Pair<dyn Casts>, cfg: &Config, n: usize) -> Outcome {
 }
 
 /// How large `shape` is, for the skin that a move keeps, by `move_and_slide`'s docs: a ball's or a
-/// capsule's radius, a box's shortest half side, 0 for a point or a segment, and for any other
-/// shape, the shortest half side of the box around it.
+/// capsule's radius, a box's shortest half side, a cylinder's radius or half its length, 0 for a
+/// point or a segment, and for any other shape, the shortest half side of the box around it.
 fn size(shape: Primitive<'_>, geometry: &Geometry) -> f64 {
     match (shape, geometry) {
         (Primitive::Point | Primitive::Segment(_), _) => 0.0,
         (Primitive::Ball(_) | Primitive::Capsule(_), _) if geometry.ellipsoid().is_none() => {
             geometry.radius()
+        }
+        (Primitive::Cylinder3d(_), Geometry::Cylinder { a, b, radius }) => {
+            radius.min(0.5 * a.distance(*b))
         }
         (_, Geometry::Box { half, .. }) => half.iter().copied().fold(f64::INFINITY, f64::min),
         _ => {
@@ -1028,7 +1031,7 @@ impl Approach {
         let point = wide(hit.point);
         let on_a = a.shifted(at - n * gap.clamp(skin, skin + beyond));
         let off = -depth_of(point, &on_a).min(depth_of(point, b));
-        let most = 4.0 * slack + ahead + TILT * (a.radius() + b.radius());
+        let most = 4.0 * slack + ahead + TILT * (a.curve() + b.curve());
         (off > most).then(|| format!("the point is {off:.3e} off the two, of {most:.3e}"))
     }
 }

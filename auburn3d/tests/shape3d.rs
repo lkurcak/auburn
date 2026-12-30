@@ -1,5 +1,5 @@
-//! `Shape3d`, which holds any of the built-in shapes, as a game with shapes of more than one kind
-//! holds them in 3D.
+//! `Shape3d`, which holds any of the built-in shapes but a cylinder and a polyhedron, as a game with
+//! shapes of more than one kind holds them in 3D.
 
 use auburn3d::prelude::*;
 use auburn3d::shape::Primitive;

@@ -2,6 +2,9 @@
 
 ## Now
 
+1. [A cylinder on a flat face, by the face](backlog/cylinder-face.md): a wheel on a road, exact however
+   large the road, and touching it in the middle of its tread. Then a release, for tarmac's wheels.
+
 ## Later
 
 ### Rigid bodies (`auburn3d::dynamics`)
@@ -13,6 +16,8 @@
 - A limit to a ball joint that differs by the way it leans, as a hip's: `ball_within`'s is a cone.
 - More than one place of `each_touch` for a `Poly3d` that is flat or stretched unevenly, and for a
   game's own shape, once a game lays one on another: they get one, as auburn knows no faces of theirs.
+- More than one place of `each_touch` for a `Cylinder3d`, and a `Body::cylinder`, once a game has a barrel
+  or a wheel as a body: lying or standing, it touches at one place, which doesn't hold it up.
 - `each_touch` on a `Poly3d` as fast as parry's manifold: a lying capsule on a ramp takes 2.2 times as long,
   a box on a rock of 24 points 2.8 and two such rocks 4.1, about half of each for the way out and the rest
   for edges, most of them far from the touch. A box on a box takes 1.1 times, and a box on a ramp 0.75.
@@ -30,7 +35,6 @@
   one 10 or 100 times larger or smaller, a place is off by more than 128 roundings of how far the two
   reach on 58 of 4.62 million scenes at 200 times, in five pairs' tests, which are ignored
   ([What the suite shows of `each_touch`'s steps](backlog/each-touch-steps.md)).
-- For tarmac: a cylinder, for a wheel. Its `BACKLOG.md` says what it is for there.
 - With the next release that breaks the API, in `dynamics`: `Contact::press` and `rub` are private, as
   neither game calls one, and a game with a friction of its own takes `solve` with no grip, as tarmac's
   wheels do. `Motor` is `#[non_exhaustive]` with a `const fn new`, unless it has its speed by then.
@@ -133,6 +137,7 @@
 - Playground: polygons other than regular ones, with vertices to drag. Only convex ones:
   `Poly2d::new` panics on others in debug builds, until it takes any points, as below. A
   segment's and a capsule's ends to drag on the canvas too, where the side panel sets them.
+- With the next release that breaks the API: `Shape3d` has a cylinder, as it is exhaustive.
 - With the next release that breaks the API: `Poly2d` takes any points, as the hull of them, as
   `Poly3d` does, and gives its vertices by `vertices()`, in order around it, where a game reads
   and writes them as the public field `points`, in the order it listed them (seventh review).
@@ -324,6 +329,9 @@
 
 ## Done
 
+- `Cylinder3d`, for tarmac's wheels: a solid cylinder in every query, by its support function. On the way,
+  EPA no longer gives a way out along a curved shape's side where a point only touches it, and a ball's
+  contact beside a rim is where its normal says
 - Released 0.7.60 on crates.io, which breaks nothing: auburn3d's queries answer the same to the bit on every
   machine (#287, #289)
 - auburn3d's queries answer the same to the bit on x86-64, ARM and the web, as `dynamics` did, for tarmac's
@@ -345,5 +353,3 @@
   are a figure's at 240 steps a second, and the suite shows nothing of four of `each_touch`'s steps
 - Released 0.7.57 on crates.io, which breaks nothing: `each_touch`, every place where two shapes touch, in
   3D, and `Contact::from_touch` (#278)
-- Where two shapes touch, all of it and not one point, by `each_touch` in 3D, and `Contact::from_touch`,
-  a contact at each place: for tarmac's block and the humanoid's ragdoll

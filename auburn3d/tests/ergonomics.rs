@@ -94,3 +94,31 @@ fn a_collider_in_a_static() {
         ScaleTranslate3d::from_scale(2.0).with_translation(Vec3::new(4.9, 0.0, 0.0));
     assert!(COLLIDER.collides(&Point.at(&POINT_AT)));
 }
+
+/// A game takes both preludes whole, so no name in auburn's is one of bevy's: two of a name are an error
+/// wherever a game uses it. bevy has a `Cylinder`, for its meshes, so auburn's is `Cylinder3d`.
+#[cfg(feature = "bevy")]
+mod with_bevys_prelude {
+    use auburn3d::prelude::*;
+    use bevy::prelude::*;
+
+    #[test]
+    fn no_name_is_two_things() {
+        fn named<S: Shape, T: Transformation3d>(_: Option<(CastHit, Slide, SlideHit, Touch)>) {}
+        named::<Point, Vec3>(None);
+        named::<Ball, Transform3d>(None);
+        named::<Box3d, ScaleTranslate3d>(None);
+        named::<Segment, Transform>(None);
+        named::<Capsule, Vec3>(None);
+        named::<Cylinder3d, Vec3>(None);
+        named::<Poly3d, Vec3>(None);
+        named::<Shape3d, Vec3>(None);
+        // bevy's own, by the name it has there.
+        let mesh = Cylinder::new(0.5, 2.0);
+        let end = Vec3::Y * mesh.half_height;
+        let barrel = Cylinder3d::new(-end, end, mesh.radius);
+        let at = Transform::from_rotation(Quat::IDENTITY);
+        let barrel: Collider<_, _> = barrel.at(&at);
+        assert_eq!(barrel.bounding_box().1, Vec3::new(0.5, 1.0, 0.5));
+    }
+}

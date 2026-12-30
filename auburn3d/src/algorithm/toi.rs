@@ -742,7 +742,12 @@ impl Reached {
             let core = self.x - normal * radii.sum();
             let on_face =
                 flat.is_some_and(|flat| self.simplex.face(&support, normal, flat, core, slack));
-            if !on_face && !self.simplex.by_shapes(&support, normal, core, slack) {
+            // A shape's own point can stand in for one it already was, as a ball's center does, and
+            // leave the other's, GJK's from normals that were off, as far from `core` as they were.
+            let held = on_face
+                || self.simplex.by_shapes(&support, normal, core, slack)
+                    && self.simplex.gap_and_witness(core).0.sqrt() <= slack + TILT * size;
+            if !held {
                 self.simplex.refresh(&support, normal, core, size);
             }
             return RayHit {

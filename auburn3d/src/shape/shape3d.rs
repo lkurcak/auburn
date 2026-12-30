@@ -5,14 +5,15 @@ use crate::shape::Primitive;
 
 #[derive(Debug, Clone, Copy)]
 #[cfg_attr(feature = "bevy", derive(bevy::prelude::Component))]
-/// Any of the built-in shapes but a polyhedron, as one type: a game whose things come in several
-/// shapes keeps them in one list, or as one component, and each query takes two of them by the
-/// formulas of the shapes they are.
+/// Any of the built-in shapes but a cylinder and a polyhedron, as one type: a game whose things come
+/// in several shapes keeps them in one list, or as one component, and each query takes two of them
+/// by the formulas of the shapes they are.
 ///
 /// It is `Copy`, and its constructors are `const fn`, as the shapes' own are, so it has no
-/// [`Poly3d`], whose vertices are an `Arc`. A game with polyhedra, or shapes of its own, and other
-/// shapes in one enum makes its own, which implements [`Shape`] and hands out each one's
-/// [`primitive`](Shape::primitive), as this one does: the second example below is one.
+/// [`Poly3d`], whose vertices are an `Arc`. It has no [`Cylinder3d`] yet. A game with either, or
+/// shapes of its own, and other shapes in one enum makes its own, which implements [`Shape`] and
+/// hands out each one's [`primitive`](Shape::primitive), as this one does: the second example below
+/// is one.
 ///
 /// # Examples
 ///

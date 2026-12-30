@@ -185,6 +185,12 @@ Ties, and where the facing features miss (#146, #148, #159, #161, #163, #165):
   between them and where they are nearest from the part of one across the other, by 3D's `part_across`,
   whose docs say why, and never from their cross product. `f64` does as well, where a sweep needs the
   cross product itself. Edges within 8 roundings of parallel are the ends' and the corners'.
+- A cylinder takes the support functions' path in every pair, as a game's own curved shape does, so its
+  hidden constants say it can be one. Its support function takes what of a direction is across the axis
+  twice: once leaves a rounding of it along the axis, which stretched to the radius put the rim off the
+  flat side. A simplex of points of its side is nearly flat, and EPA, whose polytope breaks on it, starts
+  again as thick as the set. Steps that swap one shape's own point in say nothing where that shape's core
+  is one point, as a ball's: hold the simplex to the contact before keeping it.
 - Against a box, a segment or a capsule turned another way, a 3D capsule's casts sweep its segment,
   each touch worked out only where it holds, so that the first is when they touch, by a select, with
   no tolerance (#161, #165).
@@ -319,6 +325,10 @@ The suites' truth (#117, #126, #183):
   moves that the docs don't promise end inside. Its moves are a small part of the mover's size, as
   those that go wrong start within a few skins of a surface.
 
+- A cylinder's truth is the distance between the cores, by a formula against all but another cylinder.
+  Two of them take the search over the ways out, 20 to 100 times as long as any other pair, so they draw
+  a tenth of the cases, by `Config::fewer`.
+
 What the suites don't hold (fifteenth review):
 
 - One way out is held by its length alone, which grows with the square of the normal's angle from
@@ -365,6 +375,9 @@ What it is (#57, #68, #78, #79):
   a second way to write `toi(..) <= dt`.
 - An answer whose parts need names is a struct, as `CastHit` and `Slide`. `toi_and_exit` gives a
   tuple, whose order its name gives. `penetrates` keeps its name, the field's.
+- No name in the prelude is one of bevy's, as a game takes both whole: two of a name are an error wherever
+  it is used. So a cylinder is `Cylinder3d`, as bevy has a `Cylinder` for its meshes
+  (`tests/ergonomics.rs`).
 - Each public type has one path: a shape and `Primitive` in `shape`, a transformation in
   `transformation`, `CastHit` in `cast`, `Slide` in `slide`, `Touch` in `touch`, and `Rotation2d` at
   the root, as `Quat` is in 3D. A module of one type, or of trait impls alone, is private. The

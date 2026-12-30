@@ -1,6 +1,6 @@
-//! The shapes, each in its own frame: [`Point`], [`Ball`], [`Box3d`], [`Segment`], [`Capsule`]
-//! and [`Poly3d`], and [`Shape3d`], any of them but a polyhedron. A shape of the game's own
-//! implements [`Shape`].
+//! The shapes, each in its own frame: [`Point`], [`Ball`], [`Box3d`], [`Segment`], [`Capsule`],
+//! [`Cylinder3d`] and [`Poly3d`], and [`Shape3d`], any of them but the last two. A shape of the
+//! game's own implements [`Shape`].
 
 use crate::sealed::Flag;
 use crate::{Vec3, prelude::Collider, transformation::Transformation3d};
@@ -8,6 +8,7 @@ use crate::{Vec3, prelude::Collider, transformation::Transformation3d};
 mod ball;
 mod box3d;
 mod capsule;
+mod cylinder3d;
 mod point;
 pub(crate) mod poly3d;
 mod segment;
@@ -16,6 +17,7 @@ mod shape3d;
 pub use ball::Ball;
 pub use box3d::Box3d;
 pub use capsule::Capsule;
+pub use cylinder3d::Cylinder3d;
 pub use point::Point;
 pub use poly3d::Poly3d;
 pub use segment::Segment;
@@ -24,8 +26,8 @@ pub use shape3d::Shape3d;
 /// A convex shape, in its own frame, that a [`Collider`] puts somewhere.
 ///
 /// A shape of the game's own implements [`support`](Self::support), and every query works with
-/// it through that alone, by GJK, EPA and a ray cast. The built-in shapes have exact formulas
-/// against each other as well: see [`primitive`](Self::primitive).
+/// it through that alone, by GJK, EPA and a ray cast. The built-in shapes but a [`Cylinder3d`] have
+/// exact formulas against each other as well: see [`primitive`](Self::primitive).
 pub trait Shape {
     /// The point of the shape furthest along `dir`, in the shape's own frame: any of them where
     /// there are several, as along a box's face. `dir` need not be of unit length.
@@ -58,8 +60,8 @@ pub trait Shape {
     const BASIC: Flag = Flag(false);
 
     /// Whether the shape can be a box: `false` for those that never are, as a [`Point`], a
-    /// [`Ball`], a [`Segment`], a [`Capsule`] and a [`Poly3d`]. Any other shape keeps `true`, as
-    /// its [`primitive`](Self::primitive) can be a [`Box3d`].
+    /// [`Ball`], a [`Segment`], a [`Capsule`], a [`Cylinder3d`] and a [`Poly3d`]. Any other shape keeps
+    /// `true`, as its [`primitive`](Self::primitive) can be a [`Box3d`].
     ///
     /// A query tests two boxes turned different ways only if both shapes can be boxes, and one
     /// of their transformations can turn them, after an `if` on this constant and
@@ -72,8 +74,8 @@ pub trait Shape {
     const BOX: Flag = Flag(true);
 
     /// Whether the shape can be a segment: `false` for those that never are, as a [`Point`], a
-    /// [`Ball`], a [`Box3d`], a [`Capsule`] and a [`Poly3d`]. Any other shape keeps `true`, as its
-    /// [`primitive`](Self::primitive) can be a [`Segment`].
+    /// [`Ball`], a [`Box3d`], a [`Capsule`], a [`Cylinder3d`] and a [`Poly3d`]. Any other shape keeps
+    /// `true`, as its [`primitive`](Self::primitive) can be a [`Segment`].
     ///
     /// A query takes a box that doesn't turn and a segment along an axis by the formulas of two
     /// boxes, only if one shape can be a box and the other a segment, after an `if` on this
@@ -86,8 +88,8 @@ pub trait Shape {
     const SEGMENT: Flag = Flag(true);
 
     /// Whether the shape can be a polyhedron: `false` for those that never are, as a [`Point`], a
-    /// [`Ball`], a [`Box3d`], a [`Segment`], a [`Capsule`] and a [`Shape3d`]. Any other shape
-    /// keeps `true`, as its [`primitive`](Self::primitive) can be a [`Poly3d`].
+    /// [`Ball`], a [`Box3d`], a [`Segment`], a [`Capsule`], a [`Cylinder3d`] and a [`Shape3d`]. Any
+    /// other shape keeps `true`, as its [`primitive`](Self::primitive) can be a [`Poly3d`].
     ///
     /// A query takes a polyhedron's pairs by the separating axis test only if one of the shapes
     /// can be one, after an `if` on this constant. So rustc leaves the test out of the other
@@ -99,8 +101,8 @@ pub trait Shape {
     const POLYHEDRON: Flag = Flag(true);
 
     /// Whether the shape can be a capsule: `false` for those that never are, as a [`Point`], a
-    /// [`Ball`], a [`Box3d`], a [`Segment`] and a [`Poly3d`]. Any other shape keeps `true`, as its
-    /// [`primitive`](Self::primitive) can be a [`Capsule`].
+    /// [`Ball`], a [`Box3d`], a [`Segment`], a [`Cylinder3d`] and a [`Poly3d`]. Any other shape keeps
+    /// `true`, as its [`primitive`](Self::primitive) can be a [`Capsule`].
     ///
     /// A query sweeps a capsule's segment against a segment or another capsule's, turned another
     /// way, only if one shape can be a capsule and the other a capsule or a segment, after an `if`
@@ -115,7 +117,8 @@ pub trait Shape {
     /// Whether the shape can be curved: `false` for those that never are, as a [`Point`], a
     /// [`Box3d`], a [`Segment`] and a [`Poly3d`], which every transformation leaves a polytope.
     /// Any other shape keeps `true`, as its [`primitive`](Self::primitive) can be a [`Ball`] or a
-    /// [`Capsule`], which a transformation can stretch, or none of the built-in shapes.
+    /// [`Capsule`], which a transformation can stretch, a [`Cylinder3d`], which is curved as it is, or
+    /// none of the built-in shapes.
     ///
     /// A cast through the support functions takes its steps at a curve only where a shape can be
     /// curved with no radius to round it by: one of the game's own, by [`OWN`](Self::OWN), or a
@@ -131,8 +134,9 @@ pub trait Shape {
 
     /// Whether the shape can be one of the game's own, whose [`primitive`](Self::primitive) is
     /// [`Primitive::Other`]: `false` for the built-in shapes, a [`Shape3d`] too, which is always
-    /// one of them. Any other shape keeps `true`, a game's enum of shapes too, though it hands
-    /// out a built-in shape every time.
+    /// one of them, but for a [`Cylinder3d`], which every query takes as it does a game's own. Any
+    /// other shape keeps `true`, a game's enum of shapes too, though it hands out a built-in shape
+    /// every time.
     ///
     /// Such a shape can be curved as it is, where a ball or a capsule is only once its
     /// transformation stretches it: see [`CURVED`](Self::CURVED).
@@ -168,6 +172,8 @@ pub enum Primitive<'a> {
     Segment(&'a Segment),
     /// A [`Capsule`].
     Capsule(&'a Capsule),
+    /// A [`Cylinder3d`], which has no formula: the queries take it by its support function.
+    Cylinder3d(&'a Cylinder3d),
     /// Any other shape.
     Other,
 }

@@ -3,9 +3,10 @@
 //! Each built-in shape has its own formula, as in 2D: a box's reach along each axis is its half
 //! size, turned, and a ball's is its radius, scaled, or an ellipsoid's under an uneven scale. A
 //! segment's, a polyhedron's and a capsule's core are their vertices, as the transformation puts
-//! them. Any other shape, or any but a point under a transformation without
-//! [`rotation_and_scale`](Transformation3d::rotation_and_scale), goes through the collider's
-//! support function, along each way of each axis.
+//! them, and a cylinder's its two ends, widened by the reach of a disk square on to the way between
+//! them. Any other shape, a cylinder that is stretched, or any but a point under a transformation
+//! without [`rotation_and_scale`](Transformation3d::rotation_and_scale), goes through the
+//! collider's support function, along each way of each axis.
 //!
 //! For a shape and a transformation known by their types, rustc folds the match on the shape and
 //! the tests of the scale away: a ball's box at a `Vec3` is its center less and plus its radius,
@@ -46,6 +47,16 @@ pub(crate) fn of<S: Shape, T: Transformation3d>(c: &Collider<'_, S, T>) -> (Vec3
         Primitive::Capsule(capsule) => {
             let (min, max) = between(place(capsule.a), place(capsule.b));
             let reach = ball_reach::<T>(capsule.radius, rot, scale);
+            (min - reach, max + reach)
+        }
+        // The box around its two flat sides' middles, widened by how far each side reaches. A disk
+        // stretched unevenly is an ellipse, which its support function has.
+        Primitive::Cylinder3d(cylinder) if is_even(scale) => {
+            debug_assert!(cylinder.a != cylinder.b, "a cylinder's ends are apart");
+            let (a, b) = (place(cylinder.a), place(cylinder.b));
+            let (min, max) = between(a, b);
+            let axis = turned(rot, cylinder.b - cylinder.a).normalize_or_zero();
+            let reach = disk_reach(cylinder.radius * scale.x.abs(), axis);
             (min - reach, max + reach)
         }
         _ => by_support(c),
@@ -90,7 +101,7 @@ fn around(center: Vec3, reach: Vec3) -> (Vec3, Vec3) {
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn ball_reach<T: Transformation3d>(radius: f32, rot: Quat, scale: Vec3) -> Vec3 {
     let s = scale.abs();
-    if s.x.to_bits() == s.y.to_bits() && s.y.to_bits() == s.z.to_bits() {
+    if is_even(scale) {
         return Vec3::splat(radius * s.x);
     }
     if !const { T::TURNS.0 } {
@@ -100,6 +111,21 @@ fn ball_reach<T: Transformation3d>(radius: f32, rot: Quat, scale: Vec3) -> Vec3 
     let turn = Mat3::from_quat(rot);
     let (x, y, z) = (turn.x_axis * s.x, turn.y_axis * s.y, turn.z_axis * s.z);
     radius * (x * x + y * y + z * z).sqrt()
+}
+
+/// Whether `scale` is the same along every axis, but for its sign, as bits.
+#[cfg_attr(not(debug_assertions), inline(always))]
+pub(super) fn is_even(scale: Vec3) -> bool {
+    let s = scale.abs();
+    s.x.to_bits() == s.y.to_bits() && s.y.to_bits() == s.z.to_bits()
+}
+
+/// How far a disk of `radius`, square on to the unit vector `axis`, reaches from its middle along x, y
+/// and z: the radius times the sine of the angle between each and `axis`, by the axis's other two parts,
+/// which keep it exact where the angle is small.
+fn disk_reach(radius: f32, axis: Vec3) -> Vec3 {
+    let sq = axis * axis;
+    radius * Vec3::new(sq.y + sq.z, sq.x + sq.z, sq.x + sq.y).sqrt()
 }
 
 /// How far a box of half size `half` reaches from its center along x, y and z, scaled by `scale`
