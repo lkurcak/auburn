@@ -96,8 +96,8 @@ struct HorizonEdge {
 /// found so far: slightly longer than the penetration depth, but not shorter.
 pub fn epa<F1, F2>(initial_simplex: Simplex, support_a: F1, support_b: F2) -> Vec3
 where
-    F1: Fn(Vec3) -> Vec3,
-    F2: Fn(Vec3) -> Vec3,
+    F1: Fn(Vec3) -> Vec3 + Copy,
+    F2: Fn(Vec3) -> Vec3 + Copy,
 {
     penetration(initial_simplex, support_a, support_b, EPA_MAX_ITERATIONS)
         .map_or(Vec3::ZERO, |(normal, depth)| normal * depth)
@@ -107,6 +107,11 @@ where
 /// direction is there for shapes that only touch, after `steps` steps at most. `None` where
 /// GJK's simplex doesn't have a direction: fewer than four points, or four on a plane, which
 /// happens only for shapes that touch.
+///
+/// Nearly on a plane, as where a point touches a cylinder's side, along which GJK's points nearly
+/// lie, rounding turns the simplex's faces any way, and the polytope breaks on its first step: the way
+/// out was then along the cylinder, half its length. So where it breaks, it starts again as
+/// [`touching`] does, and the shorter of the two ways is it.
 pub(crate) fn penetration<F1, F2>(
     initial_simplex: Simplex,
     support_a: F1,
@@ -114,8 +119,8 @@ pub(crate) fn penetration<F1, F2>(
     steps: usize,
 ) -> Option<(Vec3, f32)>
 where
-    F1: Fn(Vec3) -> Vec3,
-    F2: Fn(Vec3) -> Vec3,
+    F1: Fn(Vec3) -> Vec3 + Copy,
+    F2: Fn(Vec3) -> Vec3 + Copy,
 {
     // GJK only returns fewer points when its first one is the origin: the shapes touch.
     if initial_simplex.count() < 4 {
@@ -123,7 +128,16 @@ where
     }
     let simplex = initial_simplex;
     let corners = [simplex.get(0), simplex.get(1), simplex.get(2), simplex.get(3)];
-    expand(corners, None, support_a, support_b, steps)
+    let (out, broke) = expand(corners, None, support_a, support_b, steps);
+    if !broke {
+        return out;
+    }
+    let again = touching(support_a, support_b, steps);
+    match (out, again) {
+        (Some((_, depth)), Some((_, less))) if less < depth => again,
+        (None, _) => again,
+        _ => out,
+    }
 }
 
 /// The way out of shapes that only touch, or that are apart or overlap by a rounding, where GJK's
@@ -144,7 +158,7 @@ where
     F2: Fn(Vec3) -> Vec3,
 {
     let (corners, least) = thick_tetrahedron(&|dir| support_a(dir) - support_b(-dir))?;
-    expand(corners, Some(least), support_a, support_b, steps)
+    expand(corners, Some(least), support_a, support_b, steps).0
 }
 
 /// A tetrahedron of points of the convex set that `support` describes, about as thick as the set: the
@@ -187,14 +201,14 @@ fn thick_tetrahedron(support: &dyn Fn(Vec3) -> Vec3) -> Option<([Vec3; 4], (Vec3
 
 /// EPA from the tetrahedron of `corners`, points of the Minkowski difference, as [`penetration`] and
 /// [`touching`] have it, with the way out `best` found before it, if any. `best` itself if they are on a
-/// plane.
+/// plane. Beside it, whether rounding broke the polytope, so that the way out is only the best so far.
 fn expand<F1, F2>(
     corners: [Vec3; 4],
     mut best: Option<(Vec3, f32)>,
     support_a: F1,
     support_b: F2,
     steps: usize,
-) -> Option<(Vec3, f32)>
+) -> (Option<(Vec3, f32)>, bool)
 where
     F1: Fn(Vec3) -> Vec3,
     F2: Fn(Vec3) -> Vec3,
@@ -213,7 +227,7 @@ where
     if orientation == 0.0 || orientation.is_nan() {
         // Flat. GJK finds the last corner past the origin, off the others' plane, unless the
         // origin is on the Minkowski difference's boundary: the shapes touch.
-        return best;
+        return (best, false);
     }
     if orientation > 0.0 {
         points.swap(1, 2);
@@ -265,7 +279,7 @@ where
         if !is_loop(&horizon) {
             // Rounding made the visible faces something other than a disk. Patching that
             // would break the polytope, so settle for the best answer so far.
-            break;
+            return (best, true);
         }
 
         let first = faces.len();
@@ -285,7 +299,7 @@ where
         debug_assert!(is_closed(&faces), "EPA's polytope has a hole");
     }
 
-    best
+    (best, false)
 }
 
 /// Whether every kept face's neighbors are kept too and share its edges, the other way
