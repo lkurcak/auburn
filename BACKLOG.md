@@ -2,11 +2,8 @@
 
 ## Now
 
-1. [A cylinder in a thin box or polyhedron goes out by a face where a shorter way
-   is](backlog/cylinder-thin.md), up to 68% longer, and a `cast` from there has that face's normal:
-   0.7.61's, where it lies along the face or stands on it and the shape is thinner than twice the depth.
-   A test of three lines in `clip` mends all 48 that the suite has wrong by it at 1000 times the cases
-   (eighteenth review).
+1. Light: Release 0.7.62 on crates.io, which breaks nothing: a cylinder's way out of a thin box or
+   polyhedron, before tarmac takes its wheels from 0.7.61.
 1. Deep: [A mover pressed between two obstacles that are nearly opposed sinks into the
    first](backlog/wedge.md): a walker held for a minute against two walls 0.04 rad apart ends 4 cm in
    one, in 2D too, and the city's 1 mm in a wall beside a planter (eighteenth review).
@@ -368,6 +365,9 @@
 
 ## Done
 
+- A `Cylinder3d` in a box or a polyhedron thinner than twice the depth no longer goes out by a face where a
+  shorter way is, up to 68% longer, nor has a `cast` from there that face's normal: 0.7.61's, which the
+  eighteenth review found at 1000 times the cases, and a stick made by hand has on every nudge
 - The eighteenth review, of the cylinder and what the pull requests since #282 chose: a cylinder in a thin
   shape and a mover in a narrow wedge are under Now, a game's own shape on a face, a wheel by a floor's own
   edge and what 1000 times the cases found are under Later, and tarmac's backlog says what is out
@@ -392,6 +392,3 @@
   nearest point in `f64`, in 2D too. The `moves` tests hold against obstacles 100 times larger
 - Released 0.7.58 on crates.io, which breaks nothing: `each_touch` has every corner of a body that is deep
   in a floor many times its size (#283)
-- `each_touch` on a floor many times a body's size: a corner on the body's outline, over a nearly upright
-  side of it, is no longer left out deep in a large floor, and the randomized suite draws one shape 10
-  and 100 times the other's size

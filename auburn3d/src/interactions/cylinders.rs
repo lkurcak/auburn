@@ -367,6 +367,11 @@ impl<'a> FacePair<'a> {
         for slab in (0..self.slabs.count()).filter(|&slab| slab != face.slab) {
             let (n, lo, hi) = self.slabs.get(slab);
             let (lo, hi) = (lo + inset, hi - inset);
+            // Drawn in by more than half its width, a slab holds nothing: a line that crosses it would
+            // be clipped to what lies between its bounds, swapped.
+            if lo > hi {
+                return None;
+            }
             let (d, slope) = (n.dot(p), n.dot(along));
             if slope == 0.0 {
                 if d < lo || d > hi {

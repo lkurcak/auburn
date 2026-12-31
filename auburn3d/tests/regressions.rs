@@ -2065,6 +2065,73 @@ fn a_point_that_touches_a_hull_of_a_games_own_hits_its_face() {
     }
 }
 
+/// A stick 0.4 thick and 4 long, turned an eighth of a turn about its length, and a cylinder of
+/// radius 1 across it, 0.6 in from its end and 0.1 off its middle, so that its side lies along the
+/// end's face. The shortest way out is off the stick's edge, 1.18 along x. None of the cylinder is
+/// as far in from the stick's sides as it is deep in the end, 1.6, so the end's way is not known
+/// to be the shortest: but a slab drawn in by more than half its width was taken for what lay
+/// between its swapped bounds, and the way out was by the end, 35% longer, with a `cast` from
+/// there by the end's normal. The randomized suites found it at 1000 times the cases, 48 times,
+/// each with a cylinder along an axis in a prism. It is no rounding: of 2000 nudges of the
+/// cylinder by 0.01 and as many by 0.1, every way out was more than 2% past the shortest of those
+/// along the stick's and the cylinder's axes, up to 56%, and 144 of those by 1. Now the furthest
+/// is 1e-4 of it past, so the test allows 1e-3, over 50 of each.
+#[test]
+fn a_cylinder_across_a_thin_stick_goes_out_off_its_edge() {
+    let stick = Box3d::new(Vec3::new(0.2, 0.2, 2.0));
+    let turn = Transform3d::from_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_4));
+    let cylinder = Cylinder3d::new(Vec3::new(0.0, -1.5, 0.0), Vec3::new(0.0, 1.5, 0.0), 1.0);
+    let h = 0.5f64.sqrt();
+    // How far the cylinder at `c` has to go along `n` to be out of the stick: how far each
+    // reaches along it, less how far apart they are.
+    let reach = |n: DVec3, c: DVec3| {
+        let stick = 0.2 * (h * (n.x + n.y)).abs() + 0.2 * (h * (n.y - n.x)).abs() + 2.0 * n.z.abs();
+        let cylinder = 1.5 * n.y.abs() + (n.x * n.x + n.z * n.z).sqrt();
+        stick + cylinder - n.dot(c)
+    };
+    let axes = [
+        DVec3::X,
+        DVec3::Y,
+        DVec3::Z,
+        DVec3::new(h, h, 0.0),
+        DVec3::new(-h, h, 0.0),
+    ];
+    // Each nudge's coordinates are drawn from -1 to 1.
+    let mut draw = drawn();
+    for nudge in [0.0, 0.01, 0.1, 1.0] {
+        for _ in 0..50 {
+            let at = Vec3::new(0.1, 0.0, 1.4) + Vec3::new(draw(), draw(), draw()) * nudge;
+            let (a, b) = (cylinder.at(&at), stick.at(&turn));
+            let c = wide(at);
+            let shortest = (axes.iter())
+                .flat_map(|&n| [reach(n, c), reach(-n, c)])
+                .fold(f64::INFINITY, f64::min);
+            let Some(out) = a.penetrates(&b) else {
+                // Nudged by 1, it can be clear of the stick, past its end.
+                assert!(nudge == 1.0, "at {at:?}: they overlap by {shortest}");
+                continue;
+            };
+            let out = wide(out);
+            let past = out.length() - shortest;
+            assert!(
+                past < 1e-3 * shortest,
+                "at {at:?}: out by {out:?}, {past} past {shortest}"
+            );
+            let left = reach(out.normalize(), c) - out.length();
+            assert!(
+                left < 1e-3 * shortest,
+                "at {at:?}: {left} still in after {out:?}"
+            );
+            let hit = a.cast(&b, Vec3::ZERO).expect("they overlap");
+            let past = reach(wide(hit.normal), c) - shortest;
+            assert!(
+                hit.time == 0.0 && past < 1e-3 * shortest,
+                "at {at:?}: {hit:?}, {past} past {shortest}"
+            );
+        }
+    }
+}
+
 // Degenerate shapes that work today.
 
 #[test]
