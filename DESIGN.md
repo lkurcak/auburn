@@ -355,6 +355,10 @@ What the suites don't hold (fifteenth review):
   not by a face's normal: turned off, the steps for those change no count (seventeenth review).
 - Before a step goes or stays on what the suites answer, count the cases that take it, and ask
   which check would show what it does.
+- A formula that answers in place of a search, as a cylinder's way out by a face, is held only where the
+  suites draw what its test has to refuse, and a prism thinner than twice the depth under a cylinder along
+  an axis is 1 of 50,000 scenes, none at 20 times the cases: make that scene by hand, with nudges, as
+  `regressions.rs`' stick is.
 - EPA's second start where its polytope broke, and the hold of a simplex to the contact, are held by a
   cylinder's tests alone, `touching::cylinder_vec3` and `cast::cylinder::own_vec3`: other pairs take
   each, and no count of theirs changes without it (eighteenth review).
