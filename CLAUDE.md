@@ -130,12 +130,14 @@ code or tests, read its opening and the parts your change touches:
   what its opening says doesn't belong there.
 - It runs both randomized suites whole at 1000 times the cases, which a pull request's 20 times
   can't reach: `AUBURN_RANDOMIZED_SCALE=1000 cargo test --profile randomized --all-features -p
-  auburn3d --test randomized -- --test-threads=22`, and `-p auburn2d` beside it. They take 5.3 and
-  4.4 hours of CPU: on the runner's 48 CPUs, 25 minutes side by side (seventeenth review).
+  auburn3d --test randomized -- --include-ignored --test-threads=22`, and `-p auburn2d` beside it. On
+  the runner's 48 CPUs, 3D's takes 57 minutes since the cylinder's tests, two of which run to its end on
+  a thread each, and 2D's 26 beside it. What failed is printed only as a run ends, so start them first,
+  and time nothing meanwhile (eighteenth review).
 - To try a constant's values, a scratch build reads it from the environment, one build for every
   value. A switch for each step, and a count of the casts that take it, printed as the process ends,
   say which steps still run and what each is for (fifteenth review).
-- `python3 tools/api-diff.py v0.7.57`, with the last review's release, says which public items
+- `python3 tools/api-diff.py v0.7.61`, with the last review's release, says which public items
   came, went or changed since, their docs too, by rustdoc's JSON with every feature and the
   hidden items.
 

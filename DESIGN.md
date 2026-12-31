@@ -78,7 +78,9 @@ The pairs held in an enum (#94, #115, #200, #204), whose way each crate's `by_ty
   `tests/same.rs` holds each query to a number, which a change to the answers changes: say so in its
   pull request. `clippy.toml` lists what differs between machines, but for glam's `*` of a
   `Quat`, which it can't see: take `transformation`'s `product` and `turned`. Try ARM with bevy's glam
-  too, another version.
+  too, another version, which fuses the products there: `features.yml`'s job for it is the check. glam
+  without SIMD, and x86 built for the machine's own instructions, answer the same, and need none
+  (eighteenth review).
 
 ## The casts
 
@@ -106,9 +108,9 @@ Casts from far away (#162, #168, #174, #227):
   tests allow it by `by_formula`, and no other pair.
 - Go on from nearby by moving `a` in the world, before any frame takes it: moved in a polyhedron's, a
   capsule's ends had each been rounded far away, which turned its segment.
-- Ask whether shapes are far apart only once they touch: asked first, two turned boxes 40 apart took
-  1.7 times as long to miss, and a game with no broad phase casts against many such. No benchmark's
-  pair takes 2D's `hit_from_far`, yet how it is called moved the casts by up to 1.2 times.
+- Ask whether shapes are far apart only once they touch: asked first, it slowed every cast that
+  misses, and a game with no broad phase makes many such. No benchmark's pair takes 2D's
+  `hit_from_far`, yet how it is called moves the casts' times.
 
 GJK finds the point of its simplex nearest to the ray's, and whether a new one is nearer, in `f64`, in
 both crates, and gives it as `f32`s, for a few percent of the time at most: a move's skin, 1/256 of the
@@ -121,15 +123,16 @@ there for, are in the docs of `toi.rs`, 3D's in full:
 - Only a core that can be curved, a game's own shape or a ball or a capsule under an uneven scale,
   takes them, behind `Cores::CAN_CURVE`: a new step goes there too.
 - Every query measures such a shape from its own origin, turned and scaled as `rotation_and_scale`
-  says. In the world, 1e4 from its origin, a rounding of the shape's place turned 7% of the ways out
-  by more than 1e-2 rad, and Newton's method on that turn, a second tilt and a slack for the rounding
-  were there to take it back. Only a transformation that gives `None` is left so: no step is for it.
-  `collides` and `penetrates` take the colliders' support functions from there, not the forms' cores,
-  which a match on every call made up to 3 times as slow.
+  says. In the world, far from its origin, a rounding of the shape's place turned the ways out, and
+  steps were there only to take that back. A transformation that gives `None` is left so: no step is
+  for it. `collides` and `penetrates` take the colliders' support functions from there, not the
+  forms' cores, which a match on every call slowed.
 - The shortest way out is the one along which the set reaches least, by its support points, exact to
   a rounding of the set's size, not of the reach, and not where `a` leaves, good only to the ray
   cast's tolerance.
 - Compare distances, not their squares, which a radius turns into the radius times them.
+- A step that swaps one shape's own point into the simplex says nothing where that shape's core is one
+  point, as a ball's: hold the simplex to the contact before keeping it (#291).
 - Before changing a step or taking one out, run both suites at 1000 times the cases, and look at what
   they don't hold, below. 2D keeps a few that only 3D's suite still needs, so that the two crates take
   one method, which a change to either reads once.
@@ -186,20 +189,15 @@ Ties, and where the facing features miss (#146, #148, #159, #161, #163, #165):
   whose docs say why, and never from their cross product. `f64` does as well, where a sweep needs the
   cross product itself. Edges within 8 roundings of parallel are the ends' and the corners'.
 - A cylinder takes the support functions' path, as a game's own curved shape does, so its hidden constants
-  say it can be one, but against a box or a polyhedron it asks the faces first, by `cylinders`' `FacePair`.
-  How far it reaches along a face's normal is a formula, so the faces' planes moved out by that say when
-  the two miss, and the last that the path enters is where they touch, if what of the cylinder comes to it
-  first is on the face. Ask that on the face's plane, and not a skin above it, where sides that lean are
-  elsewhere. Nothing there goes by the face's size, which the support functions' tolerance does. `toi`,
-  `cast`, `toi_and_exit` and a move take it from the one place, so that their times agree to the bit.
-- The way out by a face is the shortest where what of the cylinder is the deepest in it is as far in from
-  every other face: a ball of that depth around it is in the shape. So it needs no GJK, whose rounding on a
-  floor 40 km wide is more than a skin, and no EPA. Held against EPA's instead, it was lost to it by the
-  rounding of a large floor's support points, half the time on a tilted one 6 km wide.
-- A cylinder's support function takes what of a direction is across the axis twice: once leaves a
-  rounding of it along the axis, which stretched to the radius put the rim off the flat side. A simplex of points of its side is nearly flat, and EPA, whose polytope breaks on it, starts
-  again as thick as the set. Steps that swap one shape's own point in say nothing where that shape's core
-  is one point, as a ball's: hold the simplex to the contact before keeping it.
+  say it can be one, but against a box or a polyhedron it asks the faces first, by `cylinders`' `FacePair`,
+  whose docs say how. Nothing there goes by the face's size, which the support functions' tolerance does,
+  and whether the cylinder comes onto the face is asked on the face's plane, not a skin above it, where
+  sides that lean are elsewhere. `toi`, `cast`, `toi_and_exit` and a move take it from the one place, so
+  that their times agree to the bit.
+- Its way out by a face needs no GJK and no EPA, and is never held against EPA's, which the rounding of a
+  large floor's support points has win. Where it can't say that the face's is the shortest, EPA's takes
+  over, longer than the shortest by 1e-5 of the floor's size at most, not by the 1% of the depth it is held
+  to: nothing shows at the hand-over (eighteenth review).
 - Against a box, a segment or a capsule turned another way, a 3D capsule's casts sweep its segment,
   each touch worked out only where it holds, so that the first is when they touch, by a select, with
   no tolerance (#161, #165).
@@ -250,6 +248,11 @@ Its queries (#121, #123, #134, #159, #168):
 - It slides along every hit, whatever its slant, with no mode that stops. A game steps up or stands
   on an edge by its own casts, from the hits' normals, as `tests/slide.rs` steps up a box. A
   parameter comes with a game that needs what that can't do.
+- The way out of what a move starts in, and the step back from a hit, each go along one obstacle's
+  normal, held against no other. Between two that are nearly opposed, that takes a mover pressed in
+  into the first, a little each step ([the wedge](backlog/wedge.md)). So a change to either is tried
+  over a second of moves in a row: one move alone, as the suites make, ends in nothing (eighteenth
+  review).
 
 A game's own moves, and the skin (#100):
 
@@ -270,17 +273,17 @@ How they stay fast (#131, #136):
 
 - A joint is solved for where the step ends, not where it starts, and nothing moves the bodies back
   after. How their paths bend follows from how they turn, which the rounds change, so `Hold` looks at
-  it again every 4 rounds (`LOOKS`): by one look before them, a chain of three links gained 0.9 of what
-  it had to swing by in 20 s, and one of six, 6 times as much. At 1, 2 and 8, some chain gains more.
+  it again every 4 rounds (`LOOKS`): by one look before them, a chain gained energy as it swung, the
+  longer the more, and at 1, 2 and 8, some chain gains more.
 - What `Hold` sees ahead between rounds is by speeds the bodies won't end up with, a thin limb's most,
-  so a joint's turning is taken to bend by no more than `BENDS`: without it, limbs flew apart, 6 of 400
-  falls of a ragdoll, and at every size. It does as well at a quarter of its 0.05 and at four times.
+  so a joint's turning is taken to bend by no more than `BENDS`: without it, a ragdoll's limbs flew
+  apart in some falls, at every size. It does as well at a quarter of its 0.05 and at four times.
 - A contact with what stands still takes the same steps as before it could be with a body, by an
   `Option`, so that tarmac's runs stay the same to the bit.
 - What bears a load starts from what the last step pushed (`Hold::start`, `Contact::start`), whole: by
   0.8 to 0.95 of it, a figure's feet crept. Shorter steps with fewer rounds didn't help. Not what a
-  limit pushed: started from that, 1 fall of a ragdoll in 16 never came to rest. So a limb that leans on
-  a limit still creeps, by 0.7 mm/s for a figure's feet with its knees straight.
+  limit pushed: started from that, some falls of a ragdoll never came to rest. So a limb that leans on
+  a limit still creeps, as `BACKLOG.md` has it.
 - A step that starts so takes back a tenth at most of what a joint is apart or a motor is off (`TAKES`):
   by all of it, a chain of rods held out to the side gained speed out of nothing. A motor of 1e6 N m/rad
   in such a chain still needs 16 rounds: by 8, its rods flew. Less of it holds a longer chain and slows
@@ -333,7 +336,6 @@ The suites' truth (#117, #126, #183):
   within a rounding of a place 1e4 away: aimed at from inside, a large one had them meet far out, and
   moves that the docs don't promise end inside. Its moves are a small part of the mover's size, as
   those that go wrong start within a few skins of a surface.
-
 - A cylinder's truth is the distance between the cores, by a formula against all but another cylinder.
   Two of them take the search over the ways out, 20 to 100 times as long as any other pair, so they draw
   a tenth of the cases, by `Config::fewer`.
@@ -347,18 +349,21 @@ What the suites don't hold (fifteenth review):
   a little less can pass: for such a change, print each `Report`'s count before and after, at 200
   times the cases of the `cast::own` tests.
 - `each_touch` of shapes of like size is held to 4e-5 of both, and of one 10 or 100 times the other to
-  8e-5 of the smaller and 128 roundings of how far they reach: at 16, 0.16% are wrong. A place given is
+  8e-5 of the smaller and 128 roundings of how far they reach: at 16, 0.16% are wrong, the near end of one
+  tail that thins to nothing, so the slack hides no other fault (eighteenth review). A place given is
   held to the surface of both, not to the sides that face each other, and a way out by how deep it is,
   not by a face's normal: turned off, the steps for those change no count (seventeenth review).
 - Before a step goes or stays on what the suites answer, count the cases that take it, and ask
   which check would show what it does.
+- EPA's second start where its polytope broke, and the hold of a simplex to the contact, are held by a
+  cylinder's tests alone, `touching::cylinder_vec3` and `cast::cylinder::own_vec3`: other pairs take
+  each, and no count of theirs changes without it (eighteenth review).
 - A move's first hit is held by the plane of its normal, which can cut half a skin into the two, and
   its later hits by where the move ends alone.
 - A contact's point on a stretched curve is held along it only to the library's `TILT` times the
   curve's radius, and to the tolerance off it. To take the curve's own point instead of those found
   along tilted ways, a flat side has to be told from a curve: by how far the point moves with the
-  tilt, half as many casts were wrong in 2D at stretches up to 3 and as many in 3D, and at up to 10,
-  7 times as many in 3D.
+  tilt, more of 3D's casts were wrong at stretches up to 10, not fewer.
 
 Neither glam nor bevy (#111):
 
