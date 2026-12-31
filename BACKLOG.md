@@ -2,8 +2,14 @@
 
 ## Now
 
-1. Deep: [The eighteenth review: `Cylinder3d`, and what the pull requests since #282
-   chose](backlog/cylinder-review.md), with both randomized suites at 1000 times the cases.
+1. [A cylinder in a thin box or polyhedron goes out by a face where a shorter way
+   is](backlog/cylinder-thin.md), up to 68% longer, and a `cast` from there has that face's normal:
+   0.7.61's, where it lies along the face or stands on it and the shape is thinner than twice the depth.
+   A test of three lines in `clip` mends all 48 that the suite has wrong by it at 1000 times the cases
+   (eighteenth review).
+1. Deep: [A mover pressed between two obstacles that are nearly opposed sinks into the
+   first](backlog/wedge.md): a walker held for a minute against two walls 0.04 rad apart ends 4 cm in
+   one, in 2D too, and the city's 1 mm in a wall beside a planter (eighteenth review).
 
 ## Later
 
@@ -29,11 +35,14 @@
   which side a corner is on, and `line_on`'s limit by the whole's depth. Its `b`'s corners move one scene
   either way. A check for each, or without them, and timed
   ([What the suite shows of `each_touch`'s steps](backlog/each-touch-steps.md)).
-- `each_touch` against a `Poly3d` is wrong on 44 of the suite's 40.7 million scenes at 1000 times the
-  cases, most on one thinner than a tenth of its length, by up to 2.7e-3. Not on a sliver: a point 7e-6
-  from a prism that has a seventh point within 6e-7 of a face is said to be 3.3e-4 from it. And against
-  one 10 or 100 times larger or smaller, a place is off by more than 128 roundings of how far the two
-  reach on 58 of 4.62 million scenes at 200 times, in five pairs' tests, which are ignored
+- `each_touch` against a `Poly3d` is wrong on 39 of the suite's 40.7 million scenes at 1000 times the
+  cases, 44 at the seventeenth review, most on one thinner than a tenth of its length, by up to 2.7e-3.
+  Not on a sliver: a point 7e-6 from a prism that has a seventh point within 6e-7 of a face is said to be
+  3.3e-4 from it.
+  And against one 10 or 100 times larger or smaller, a place is off by more than 128 roundings of how far
+  the two reach on 350 of 23.1 million scenes: 210 of the 1.5 million of five pairs' tests, which are
+  ignored, and 140 in twelve pairs' that pass at 20 times, 75 of them a `Rock` on a `Capsule` 100 times
+  larger, 1 in 4000, where its test draws 6000
   ([What the suite shows of `each_touch`'s steps](backlog/each-touch-steps.md)).
 - With the next release that breaks the API, in `dynamics`: `Contact::press` and `rub` are private, as
   neither game calls one, and a game with a friction of its own takes `solve` with no grip, as tarmac's
@@ -54,9 +63,10 @@
   figure's: at 240, the leg of a figure a tenth the size gives way. And `SLOP`, `RISES` and `MENDS` by the
   body's size, or the game's to set: crates that aren't started rest 2 mm deep at each contact at any
   size, so six of 5 cm sink by a quarter of one ([Rigid bodies at other sizes](backlog/dynamics-sizes.md)).
-- Once tarmac and the humanoid take `each_touch`, which is out since 0.7.57, where they have 0.7.54 and
-  0.7.56: whether each dropped its own, and what it wrote around it, for the review after
-  (seventeenth review).
+- Once tarmac and the humanoid take `each_touch`, which is out since 0.7.57, and tarmac's wheels
+  `Cylinder3d`, out since 0.7.61, where they still have 0.7.54 and 0.7.56: whether each dropped its own,
+  and what it wrote around it, for the review after. A wheel's load below its hub is tarmac's to write,
+  as a car's tires are (eighteenth review).
 
 ### Base layer and upkeep
 
@@ -68,15 +78,19 @@
   reviews wrote several obstacles in a scratch copy of 3D's, the last with every kind and a game's own
   shapes, by the exact truth, and 5.3 million moves among 2 to 6 of them ended in none and went through
   none: keep such a test in both suites, by one enum of the shapes, as a check for each pair is large.
+  Each made one move, which is why none found [the wedge](backlog/wedge.md): the test makes a second
+  of them in a row (eighteenth review).
 - 3D's suite took 382,000 more lines of LLVM IR with `each_touch` (#278), 5.38 to 5.76 million, and
   0.3 GB more to build, 2.6: 181,000 are 16 more copies of the casts through the support functions, as
   `one` asks `cast` at rest, and is compiled each way round for every pair with a polyhedron, a game's
   own shape or a transformation that stretches. The rocks' five pairs, of a type of their own, are
   151,000 of it. By `dyn` support functions, as `beside` takes them, `one` would be one copy, if a cast
-  at rest can be had so (seventeenth review).
+  at rest can be had so (seventeenth review). The cylinder took 675,000 more, to 6.47 million, and
+  0.13 GB: its 65 pairs' copies of GJK, EPA and the casts, and `epa::touching` for every pair that has
+  EPA, 754 where 571 had it, as EPA starts again by it (eighteenth review).
 - A `Box3d` that moves up to a `Capsule` can hit it by a normal whose plane cuts into the two, by up to
-  52 skins: 16 of 600,000 such scenes of 3D's `moves` tests at 1000 times the cases, 2 against a capsule
-  as large, 10 against one 10 times larger and 4 against 100. Not traced. In 2D, 3 of 22.8 million
+  52 skins: 12 of 600,000 such scenes of 3D's `moves` tests at 1000 times the cases, 1 against a capsule
+  as large, 8 against one 10 times larger and 3 against 100. Not traced. In 2D, 3 of 22.8 million
   scenes are wrong there, and none ends inside: a `Poly2d` against a `Ball` and a `Round` against one by
   a normal that leaves out up to 2.6 skins, and a `Capsule` against a `Box2d` by its point.
 - From where a `cast` had two shapes touch but for a rounding, the next `cast` of a ball or a capsule
@@ -98,7 +112,23 @@
   1e-5 of the larger shape's size. Against the same edge 2 m long, of 2400 casts each, one 20 m long is hit
   up to 0.4 mm early with the normal 0.013 rad off, 200 m 4 mm and 0.1, 2 km 2 cm and 1 rad. The two first
   touch on a face, which has a formula, or on an edge: a cast against only what is near of the edges by the
-  first one's contact would go by the wheel's size, not the edge's. It takes 2 to 3 µs, too.
+  first one's contact would go by the wheel's size, not the edge's. It takes 2 to 3 µs, too. By a floor's
+  own edge as well: a wheel that leans 0.02 rad and comes straight down with its lowest point 0.5 mm past
+  the edge of a floor 1 km wide is hit 2.7 cm early, by a normal 1.5 rad off, and on a floor 10 m wide
+  0.1 mm early (eighteenth review).
+- A `Cylinder3d` deep in a ball goes out by a way 1.2% longer than the shortest, past the 1% that EPA is
+  held to, in 1 of a million scenes at 1000 times the cases, and the plane of its `cast`'s normal from
+  there cuts 3e-4 to 5e-4 of the depth into the two, in 2 of 200,000. And a cylinder's move has a hit whose
+  point is off the two by 1% more than the slack against a `Poly3d`, and 8% against a segment 100 times
+  larger, 2 of 200,000 (eighteenth review). Not traced.
+- `benches` has no `Cylinder3d`: a wheel's `cast`, `penetrates` and move on a floor, which #292 timed in
+  its pull request alone, so that a change to `cylinders.rs` has a benchmark to run.
+- A game's own shape on a flat face, by how far its support point reaches along the face's normal, as a
+  cylinder's goes since #292, in 2D too: through the support functions, a game's own ball that comes down
+  onto a floor is hit up to 9e-5 early on one 10 wide, 2e-3 on 200, 2e-2 on 2000 and 0.26 on 40,000, by the
+  right normal, and as much in 2D, where a built-in `Ball` is exact at every width and a leaning
+  `Cylinder3d` within 3e-8. A cone on its point is hit 3e-5 early on 2000. Once a game has a shape of its
+  own on a floor that large: none has one (eighteenth review).
 - A game's own ball about a box's or a polyhedron's middle, where two of its faces are nearly as
   near, goes out by the further at 1000 times the cases: 5 to 7 of the `deep` tests' 8 million in 3D,
   a `Round` against a `Box3d` or a `Poly3d` under a `Transform3d`, 1.6 to 2.8 times the slack
@@ -112,7 +142,11 @@
   the cases since the suites draw walls of nearly parallel faces, one in each of 8 pairs of 300,000,
   and 1 of 59,934 at 200 times before. The time and the point are right. The longer the edge, the more
   it is: a ball that moves up to a `Poly3d` 100 times its size hits it by a normal whose plane cuts in
-  by up to 1055 skins, in 4 of 100,000 scenes, so that pair's `moves` test there is ignored.
+  by up to 1055 skins, in 4 of 100,000 scenes, so that pair's `moves` test there is ignored. A ball's
+  or a capsule's move up to one of its own size or 10 times it has 5 more, by a quarter of a skin to 7.
+  And a `Poly3d` cast at a capsule from 1000 away: its plane cuts 3.4e-3 into the two, 1 of the `far`
+  tests' scenes at 1000 times the cases, which found none before. Of 2000 starts within 0.01 of that
+  one, 40 cut 2.4e-3 or more, up to 6.8e-3, and 44 on 0.7.57: not new, only drawn (eighteenth review).
 - [Performance](backlog/performance.md): GJK, EPA and the casts that have no formula.
 - A game's debug build builds auburn with debug assertions, so without its forced inlining, which
   goes by them (`CLAUDE.md`, Tests): with the game's crate at opt-level 1 and its dependencies at
@@ -334,6 +368,10 @@
 
 ## Done
 
+- The eighteenth review, of the cylinder and what the pull requests since #282 chose: a cylinder in a thin
+  shape and a mover in a narrow wedge are under Now, a game's own shape on a face, a wheel by a floor's own
+  edge and what 1000 times the cases found are under Later, and tarmac's backlog says what is out
+  (tarmac#69)
 - Released 0.7.61 on crates.io, which breaks nothing: `Cylinder3d`, for tarmac's wheels (#291, #292)
 - A `Cylinder3d` on a flat face of a box or a polyhedron goes by the face: exact however large the face is,
   by its own normal, and touching in the middle, in 0.14 µs where it took 3. With tarmac's wheels swept as
@@ -357,6 +395,3 @@
 - `each_touch` on a floor many times a body's size: a corner on the body's outline, over a nearly upright
   side of it, is no longer left out deep in a large floor, and the randomized suite draws one shape 10
   and 100 times the other's size
-- The seventeenth review, of rigid bodies and `each_touch`, left ten items under Later: a chain that whips
-  gains energy, six rods held out by stiff motors fly when started from the last step's, the constants
-  are a figure's at 240 steps a second, and the suite shows nothing of four of `each_touch`'s steps
