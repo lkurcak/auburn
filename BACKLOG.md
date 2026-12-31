@@ -2,8 +2,6 @@
 
 ## Now
 
-1. Light: Release 0.7.62 on crates.io, which breaks nothing: a cylinder's way out of a thin box or
-   polyhedron, before tarmac takes its wheels from 0.7.61.
 1. Deep: [A mover pressed between two obstacles that are nearly opposed sinks into the
    first](backlog/wedge.md): a walker held for a minute against two walls 0.04 rad apart ends 4 cm in
    one, in 2D too, and the city's 1 mm in a wall beside a planter (eighteenth review).
@@ -365,6 +363,8 @@
 
 ## Done
 
+- Released 0.7.62 on crates.io, which breaks nothing: a cylinder's way out of a thin box or polyhedron
+  (#296)
 - A `Cylinder3d` in a box or a polyhedron thinner than twice the depth no longer goes out by a face where a
   shorter way is, up to 68% longer, nor has a `cast` from there that face's normal: 0.7.61's, which the
   eighteenth review found at 1000 times the cases, and a stick made by hand has on every nudge
@@ -390,5 +390,3 @@
 - A 3D box or `Poly3d` that moves up to an obstacle 30 times its size or more no longer has a hit whose
   normal cuts into it, nor does a capsule at a large `Poly3d`'s sharp edge end inside: GJK finds its
   nearest point in `f64`, in 2D too. The `moves` tests hold against obstacles 100 times larger
-- Released 0.7.58 on crates.io, which breaks nothing: `each_touch` has every corner of a body that is deep
-  in a floor many times its size (#283)
