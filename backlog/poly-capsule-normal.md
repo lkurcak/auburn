@@ -74,10 +74,28 @@ the edge's, whose length has the plane across it cut 0.57 into the polyhedron, 8
 way would do for it: of a side and a corner within a rounding of each other, the one whose normal has
 the shapes the further apart.
 
+## At 1000 times the cases
+
+What the eighteenth review's run of the whole suite found of it, beside the 8 casts above (31 Dec 2026):
+
+- A ball that moves up to a `Poly3d` 100 times its size hits it by a normal whose plane cuts in by up to
+  1055 skins, in 4 of 100,000 scenes.
+- A ball's or a capsule's move up to a `Poly3d` of its own size or 10 times it has 5 more, by a quarter
+  of a skin to 7.
+- A `Poly3d` cast at a capsule from 1000 away: its plane cuts 3.4e-3 into the two, 1 of the `far` tests'
+  scenes, which found none before. Of 2000 starts within 0.01 of that one, 40 cut 2.4e-3 or more, up to
+  6.8e-3, and 44 on 0.7.57: not new, only drawn.
+
 ## What to do
 
 1. Take a ball's normal so, and a capsule's end's, and time a ball's casts against a ramp, whose
    edges and corners are found with no branch: a regression test of one of each, in
    `tests/regressions.rs`, and `moves`' ignored test put back into `vec3_100_times`.
+   A box's sweep of a capsule's segment had the same, the other way round, a box's corner at a
+   capsule's side beside its end, and asks no longer which touches tie: it holds the first touch to
+   how far apart its normal has the two, the radius for the right one, and short of that by more than
+   its tolerance takes the way between their nearest points (`Core::touch_by_nearest` in
+   `turned_capsules.rs`). A tie by time missed a path that grazes, whose touches are a rounding over
+   its slant apart. Here, the way between the nearest points is GJK's, as `way_out` takes it.
 2. Run that test's pairs at 200 times the cases again, and the whole of both suites at a scale
    between a pull request's 20 and a review's 1000, to see what else those two miss.

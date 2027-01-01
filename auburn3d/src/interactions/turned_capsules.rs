@@ -417,12 +417,18 @@ impl Core {
     /// other end is no nearer that face's plane, that is the first of them all, as the whole
     /// capsule is beyond the plane then.
     ///
-    /// Where its side reaches an edge nearly along it, the touch of its end, or of the edge's
-    /// corner, comes no more than a rounding later, with a normal turned by up to the square root
-    /// of that over the radius, and rounding can put it first, as against a polyhedron's edge.
-    /// So if the sides touch within `tolerance` of the first, it takes whichever of the two
-    /// normals has the shapes the further apart along it: where they touch, theirs has them
-    /// touching, and any other cuts into them.
+    /// Where two of them come within a rounding of each other, as its end's and a corner's with
+    /// its side beside that end, or its side's with an edge nearly along it, rounding can put
+    /// first the one whose normal is turned from the other's, by up to the square root of that
+    /// over the radius, and the plane across it cuts into the two by that times their length: a
+    /// box's corner 2.3e-4 along a capsule's side from where its end begins had the end's normal,
+    /// 1.1e-4 rad off, whose plane cut 3.1 of the box's skins into a capsule 150 times its size.
+    /// Which of the two is first is no test of that: along a path that grazes the box, they are
+    /// a rounding over its slant apart, more than any tolerance. So the normal is held to what
+    /// makes it right, how far apart it has the two: at the touch, the right one has them the
+    /// radius apart, and any other less. Short of that by more than `tolerance`, the touch is by
+    /// the way between their nearest points there, as [`Core::nearest`] has it, which weighs such
+    /// ties by the same, [`Core::further_apart`].
     fn first_touch(&self, dir: Vec3, radius: f32, half_b: Vec3, tolerance: f32) -> Option<First> {
         let [p, q] = self.ends();
         let e = q - p;
@@ -460,9 +466,8 @@ impl Core {
             return None;
         }
         let from = p + dir * along;
-        let sides = || edge.nearest_between(half_b, from, e);
         let (on_core, on_b) = if along == by_side {
-            sides()
+            edge.nearest_between(half_b, from, e)
         } else if along == by_corner {
             let corner = corner_of(half_b, corner);
             let u = ((corner - from).dot(e) / e.length_squared()).clamp(0.0, 1.0);
@@ -471,23 +476,47 @@ impl Core {
             let at = end + dir * along;
             (at, at - out)
         };
-        let first = |normal: Vec3, point: Vec3| First {
+        let normal = unit(on_core - on_b).unwrap_or(-dir);
+        // How far apart along the normal, out of the box, the segment is from it. Within the
+        // radius now, they are nearer, and the way out is `way_out_and_point`'s.
+        let lower = e.dot(normal);
+        let lower = if lower < 0.0 { lower } else { 0.0 };
+        let apart = from.dot(normal) + lower - half_b.dot(normal.abs());
+        if along > 0.0
+            && apart < radius - tolerance
+            && let Some((normal, point)) = self.moved(dir * along).further_apart(half_b, apart)
+        {
+            return Some(First {
+                along,
+                normal,
+                point,
+            });
+        }
+        Some(First {
             along,
             normal,
-            point,
-        };
-        let normal = unit(on_core - on_b).unwrap_or(-dir);
-        if by_side - along <= tolerance && by_side != along {
-            // How far apart along the unit vector `n`, out of the box, the segment is from it.
-            let apart = |n: Vec3| from.dot(n).min((from + e).dot(n)) - half_b.dot(n.abs());
-            let (on_core, on_edge) = sides();
-            if let Some(by_sides) = unit(on_core - on_edge)
-                && apart(by_sides) > apart(normal)
-            {
-                return Some(first(by_sides, on_edge));
-            }
-        }
-        Some(first(normal, on_b))
+            point: on_b,
+        })
+    }
+
+    /// The unit vector along the way between the segment's and the nearest points of the box of
+    /// half size `half_b`, and the box's, if it has the two further apart than `apart`, as a
+    /// touch's normal did that fell short of what they are.
+    ///
+    /// Out of line and cold: one first touch in 9000 of the randomized suite's takes it, and
+    /// each is within `tolerance` of the radius after. For a quarter of them, no other touch
+    /// comes within `tolerance` of the first: the path grazes, or the normal is the difference
+    /// of two points far along a capsule many times as long as its radius, a rounding of its
+    /// length off. It is handed no touch, which would be made ready for it in memory on every
+    /// pass, taken or not.
+    #[cold]
+    #[inline(never)]
+    fn further_apart(&self, half_b: Vec3, apart: f32) -> Option<(Vec3, Vec3)> {
+        let (way, point) = self.nearest(half_b);
+        let [p, q] = self.ends();
+        let normal = unit(way)?;
+        (p.dot(normal).min(q.dot(normal)) - half_b.dot(normal.abs()) > apart)
+            .then_some((normal, point))
     }
 }
 
