@@ -2,6 +2,10 @@
 
 ## Now
 
+1. A point or a segment at a corner of a `Poly3d` stretched unevenly, or of a game's own shape, is moved
+   through it to its far side, and a `cast`'s point is there: 30% of points within 1e-7 of one. The way out is
+   right, and how far goes by a ray that runs along a side of the set, and meets it anywhere. The set's reach
+   along the way is how far, in both crates.
 1. [A normal from an edge or a capsule's side is square to it, in every sweep](backlog/square-normals.md):
    a capsule at a `Segment` or a `Capsule` 100 times its size, or a box at one, as #303 has it for a
    polyhedron.
@@ -136,9 +140,6 @@
   tests at 1000 times the cases. Perhaps the same: one deep in a ball goes out by a way 1.2% longer than
   the shortest, past the 1% that EPA is held to, in 1 of a million, and the plane of its `cast`'s normal
   from there cuts 3e-4 to 5e-4 of the depth into the two, in 2 of 200,000 (nineteenth review).
-- A `Point` on a hull of a game's own, stretched and mirrored by bevy's `Transform`, is moved out of it by
-  0.62, where it is 6e-9 from it: EPA's way out, in 1 of some 80,000 scenes of `touching`, one at 300 times
-  the cases and none at 3000. Not traced.
 - A cylinder's move has a hit whose point is off the two by 8% more than the slack, against a segment 100
   times larger, in 1 of 100,000: the one wrong scene of 3D's `moves` tests at 1000 times the cases
   (nineteenth review). Not traced.
