@@ -256,11 +256,11 @@ Its queries (#121, #123, #134, #159, #168):
   than a step back, gets into no gap under 2 skins wider than itself and through any 2.25 wider, as
   `tests/slide.rs` holds in both crates by walks of a minute. A change to the way out, the step back
   or what touches is tried so, over moves in a row: one move alone, as the suites make, ends in
-  nothing (eighteenth review).
+  nothing (eighteenth review, #298).
 - The point of what touches already, for a pair cast through the support functions, is that cast's,
   back along the side by as far as the hit is ahead, in both crates. A formula for the point takes
   the side of each that faces the other by the normal, and that cast's is a rounding off a side's
-  own: a capsule whose side lay against a box's corner had its point halfway to its end.
+  own: a capsule whose side lay against a box's corner had its point halfway to its end (#298).
 
 A game's own moves, and the skin (#100):
 
