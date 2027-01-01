@@ -1194,6 +1194,140 @@ fn capsules_that_lie_along_each_other_part_by_the_shortest_way() {
     }
 }
 
+/// How far segments `a` and `b`, each by its ends, are apart, in `f64`: from an end of one to the
+/// other, or where they cross, between the lines.
+fn segments_apart([a, b]: [DVec3; 2], [c, d]: [DVec3; 2]) -> f64 {
+    let from = |p: DVec3, [a, b]: [DVec3; 2]| {
+        let e = b - a;
+        let along = ((p - a).dot(e) / e.length_squared()).clamp(0.0, 1.0);
+        (p - a - e * along).length()
+    };
+    let (e, f, w) = (b - a, d - c, a - c);
+    let n = e.cross(f);
+    // Where along each the lines are nearest, from 0 to the square of `n`.
+    let squared = n.length_squared();
+    let within = |along: f64| (0.0..=squared).contains(&along);
+    if squared > 1e-12 * e.length_squared() * f.length_squared()
+        && within(f.cross(w).dot(n))
+        && within(e.cross(w).dot(n))
+    {
+        return w.dot(n).abs() / squared.sqrt();
+    }
+    let ends = [
+        from(a, [c, d]),
+        from(b, [c, d]),
+        from(c, [a, b]),
+        from(d, [a, b]),
+    ];
+    ends.into_iter().fold(f64::INFINITY, f64::min)
+}
+
+/// The ends of a capsule's segment where `t` puts them, in `f64`.
+fn segment_of(capsule: &Capsule, t: &Transform3d) -> [DVec3; 2] {
+    let ends = placed(&[capsule.a, capsule.b], t);
+    [ends[0], ends[1]]
+}
+
+/// Two links of a chain that hang from the origin, as an arm and its forearm hang from an elbow:
+/// capsules 1 long whose segments meet at an end but for a rounding, as each is held as its middle and
+/// half its length. The way out was along the way between those two ends, which was that rounding and
+/// pointed anywhere: one link went out by 0.4, its radii, straight down another that leaned by 10
+/// degrees from it, and was 0.33 in it still. At whole tens of degrees, 317 of the 1836 here that bend
+/// were more than 0.1 in each other still (the nineteenth review). In one line, they were right.
+#[test]
+fn links_that_hang_from_one_point_go_out_of_each_other() {
+    let link = Capsule::new(Vec3::Y * -0.5, Vec3::Y * 0.5, 0.2);
+    let hung = |spin: i32, lean: i32| {
+        let turn = Quat::from_rotation_y((spin as f32).to_radians())
+            * Quat::from_rotation_z((lean as f32).to_radians());
+        Transform3d::from_translation(turn * link.a).with_rotation(turn)
+    };
+    for bend in (0..=180).step_by(10) {
+        for lean in (0..180).step_by(10) {
+            for spin in (0..180).step_by(30) {
+                let (ta, tb) = (hung(spin, lean), hung(spin, lean + bend));
+                let out = link.at(&ta).penetrates(&link.at(&tb));
+                let out = wide(out.expect("they hang from one point"));
+                let moved = segment_of(&link, &ta).map(|end| end + out);
+                let still = 0.4 - segments_apart(moved, segment_of(&link, &tb));
+                assert!(
+                    still < 1e-5 && out.length() < 0.4 + 1e-5,
+                    "{still} in each other, moved by {out}: {bend} from {lean}, about {spin}"
+                );
+            }
+        }
+    }
+}
+
+/// Capsules, and a capsule and a segment, that a game joins at an end of each, or at an end of one and
+/// a place along the other, by its own `f32`s, as the links above. Of 2000 pairs each at the origin and
+/// up to 5 from it, 98 and 84 were in each other still by over a hundredth of their radii, by up to 0.92
+/// of them, whether by `penetrates`, along a `cast`'s normal or after a move at rest, and up to 100 from
+/// it, 55 along the normal of the deepest of `each_touch`. By `f64`, now each is within 1.4e-4 of the
+/// radii, so the test allows 1e-3.
+#[test]
+fn capsules_joined_at_an_end_go_out_of_each_other() {
+    let mut draw = drawn();
+    let mut between = |lo: f32, hi: f32| lo + (hi - lo) * (0.5 * draw() + 0.5);
+    for away in [0.0, 5.0, 100.0] {
+        for i in 0..2000 {
+            let [u, v] = [(); 2].map(|()| {
+                let mut part = || between(-1.0, 1.0);
+                Quat::from_xyzw(part(), part(), part(), part()).normalize()
+            });
+            let [x, y, z] = [(); 3].map(|()| between(-away, away));
+            let joint = Vec3::new(x, y, z);
+            let [(half_a, r), (half_b, s)] =
+                [(); 2].map(|()| (between(0.1, 0.6), between(0.05, 0.3)));
+            let capsule = |half: f32, radius| Capsule::new(Vec3::Y * -half, Vec3::Y * half, radius);
+            let (a, b) = (capsule(half_a, r), capsule(half_b, s));
+            // `a` by its lower end, and `b` by its upper one or by a place along it.
+            let on_b = if i % 2 == 0 {
+                half_b
+            } else {
+                between(-0.8, 0.8) * half_b
+            };
+            let ta = Transform3d::from_translation(joint - u * a.a).with_rotation(u);
+            let tb = Transform3d::from_translation(joint - v * (Vec3::Y * on_b)).with_rotation(v);
+            // The segment, from a capsule as wide as both.
+            let (wider, segment) = (capsule(half_a, r + s), Segment::new(b.a, b.b));
+            let (at_a, at_b) = (a.at(&ta), b.at(&tb));
+
+            let out = at_a.penetrates(&at_b);
+            let of_segment = wider.at(&ta).penetrates(&segment.at(&tb));
+            let hit = at_a.cast(&at_b, Vec3::NEG_Y);
+            let mut touches = Vec::new();
+            at_a.each_touch(&at_b, 0.0, |touch| touches.push(touch));
+            let deepest = touches.iter().max_by(|t, u| t.depth.total_cmp(&u.depth));
+            let moved = at_a.move_and_slide([at_b], Vec3::ZERO, 0.0).moved;
+
+            let radii = f64::from(r) + f64::from(s);
+            let (ends_a, ends_b) = (segment_of(&a, &ta), segment_of(&b, &tb));
+            // How far they are in each other once `a` has moved by `way`, as a share of the radii.
+            let still =
+                |way: DVec3| 1.0 - segments_apart(ends_a.map(|end| end + way), ends_b) / radii;
+            for (what, way) in [
+                ("way out", out.map(wide)),
+                ("way out of a segment", of_segment.map(wide)),
+                ("cast's normal", hit.map(|hit| wide(hit.normal) * radii)),
+                ("touch", deepest.map(|touch| wide(touch.normal) * radii)),
+            ] {
+                let way = way.expect("they are joined");
+                let (still, long) = (still(way), way.length() / radii - 1.0);
+                assert!(
+                    still < 1e-3 && long < 1e-3,
+                    "{still} in by its {what}, {way}, {long} too long: {a:?} at {ta:?}, {b:?} at {tb:?}"
+                );
+            }
+            let still = still(wide(moved));
+            assert!(
+                still < 0.0,
+                "moved by {moved}, {still} in: {a:?} at {ta:?}, {b:?} at {tb:?}"
+            );
+        }
+    }
+}
+
 /// How far a cast's contact is, at most, from the one that the same cast has from nearby: the
 /// angle between their normals, and how far apart their points are. Over 200 starts each with
 /// `a` nudged from `start` by up to 0.01 and by up to 1 along each axis, drawn by a xorshift:
@@ -2216,6 +2350,58 @@ fn plane_from_polyhedron(core: &[DVec3], radius: f32, vertices: &[DVec3], normal
         .map(|v| v.dot(n))
         .fold(f64::NEG_INFINITY, f64::max);
     least - f64::from(radius) - most
+}
+
+/// A ball centered on a corner of a polyhedron but for a rounding, and a capsule with an end there: as
+/// the links above, the way between the core and the polyhedron was that rounding, and pointed anywhere.
+/// The plane across it cut up to 0.97 of the radius into the polyhedron once the ball had moved, on 1272
+/// of 2000 nudges of the two alike by 0.01, and on 720 by 1, and the capsule's on 561 by 1 (the
+/// randomized suite's `joined` tests, 1 Jan 2027). It takes a rock: no ball on a corner of a ramp or a
+/// regular prism did so. Now the way out there is along the axis that has the two the furthest apart,
+/// and none is further in than 3.9e-7 of the radius, so the test allows 1e-5.
+#[test]
+fn a_ball_centered_on_a_polyhedrons_corner_goes_out_of_it() {
+    let points = [
+        Vec3::new(-1.830_281_5, -2.051_316_7, -0.650_419_6),
+        Vec3::new(-0.082_320_39, 1.423_502_1, -1.477_955_2),
+        Vec3::new(1.985_431_9, 0.469_129_92, -1.493_048_2),
+        Vec3::new(-3.246_228, -1.035_697_9, 0.148_915_02),
+        Vec3::new(1.481_767_2, 0.329_502_08, 0.458_063_75),
+    ];
+    let b = Poly3d::new(points);
+    let on_b = at(
+        [-0.785_831_5, 1.902_018_7, -1.853_462_1],
+        [0.665_633_4, -0.498_863_34, 0.217_350_3, 0.510_711_67],
+        0.738_471_4,
+    );
+    let corner = Vec3::new(-0.629_717_6, 1.119_614_6, -0.996_448_5);
+    let radius = 1.131_699_7;
+    let away = (corner - on_b.translation).normalize();
+    let (ball, capsule) = (Ball::new(radius), Capsule::new(Vec3::ZERO, away, radius));
+    let mut draw = drawn();
+    for nudge in [0.01, 1.0] {
+        for _ in 0..2000 {
+            // The two alike, so that only the rounding of where they are changes.
+            let by = Vec3::new(draw(), draw(), draw()) * nudge;
+            let ta = corner + by;
+            let tb = on_b.with_translation(on_b.translation + by);
+            let (ball, capsule, b) = (ball.at(&ta), capsule.at(&ta), b.at(&tb));
+            let vertices = placed(&points, &tb);
+            for (out, hit, end) in [
+                (ball.penetrates(&b), ball.cast(&b, Vec3::ZERO), Vec3::ZERO),
+                (capsule.penetrates(&b), capsule.cast(&b, Vec3::ZERO), away),
+            ] {
+                let (out, hit) = (out.expect("it is in it"), hit.expect("it is in it"));
+                let core = [Vec3::ZERO, end].map(|p| wide(p) + wide(ta) + wide(out));
+                let apart = plane_from_polyhedron(&core, radius, &vertices, hit.normal);
+                let long = out.length() - radius;
+                assert!(
+                    apart > f64::from(-1e-5 * radius) && long < 1e-5 * radius,
+                    "the plane of {hit:?} is {apart} from it, moved by {out} from {ta}"
+                );
+            }
+        }
+    }
 }
 
 /// The starts of a regression test's moves: `start`, 200 of it nudged along the unit vector

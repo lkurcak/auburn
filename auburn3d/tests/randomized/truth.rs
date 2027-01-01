@@ -1430,8 +1430,10 @@ impl Truth {
                 }
             }
         }
+        // An end on the cylinder's surface is a rounding off it, though the rest may go through.
         let distance = way.length();
-        (distance > 0.0).then(|| (distance, way.normalize() * -sign))
+        let rounding = 1e-11 * (cylinder.reach() + other.reach());
+        (distance > rounding).then(|| (distance, way.normalize() * -sign))
     }
 
     /// How deep a capsule of `radius` is in a box or a polyhedron, `flat`, once the first shape is
@@ -2268,6 +2270,39 @@ mod tests {
             apart > 200 && through > 200,
             "{apart} apart, {through} through"
         );
+    }
+
+    /// A segment that starts on a cylinder's surface and goes into it is as deep as if it started a hair
+    /// before: its end, but for a rounding, was all of it that the two had in common, in 1 of 3000.
+    #[test]
+    fn a_segment_from_a_cylinders_surface_is_in_it() {
+        let mut point = scattered(21, 1.0, DVec3::ZERO);
+        let mut inside = 0;
+        for i in 0..2000 {
+            let cylinder = any_cylinder(DVec3::ZERO, &mut point);
+            let from = cylinder.nearest_on_core(point() * 9.0);
+            let to = from + point() * 2.0;
+            let depth = |a: DVec3| {
+                let segment = Geometry::Capsule {
+                    a,
+                    b: to,
+                    radius: 0.5,
+                };
+                let pair = if i % 2 == 0 {
+                    (&segment, &cylinder)
+                } else {
+                    (&cylinder, &segment)
+                };
+                Truth::new(pair.0, pair.1).depth(DVec3::ZERO)
+            };
+            let (at, before) = (depth(from), depth(from - (to - from) * 1e-9));
+            assert!(
+                (at - before).abs() < 1e-7,
+                "{at}, {before}: {cylinder:?}, {from} to {to}"
+            );
+            inside += usize::from(at > 0.51);
+        }
+        assert!(inside > 400, "{inside} of 2000 go in");
     }
 
     /// Of many sides, a prism is nearly a cylinder, and its truth is by its faces and edges.

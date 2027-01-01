@@ -2077,6 +2077,11 @@ fn rounded_cast<'a, A: CoreIn<'a>>(
 /// for a point. A segment's other axes, the cross products of its edge with `b`'s, are each
 /// across every vertex of `b`, so it takes them only if each face's slab holds the segment: where
 /// one has it apart, GJK says how far, and they can't say more.
+///
+/// Where the core touches `b` but for a rounding, as that of a ball centered on a corner, the way
+/// between their nearest points is that rounding, and points anywhere. So within [`TOLERANCE`] of
+/// how far they reach, as of two segments that meet, the way out is along the test's axis, which is
+/// longer than the shortest by how near they are at most.
 fn rounded_way_out<'a, A: CoreIn<'a>>(
     a: &A::World,
     radius: f32,
@@ -2103,12 +2108,12 @@ fn rounded_way_out<'a, A: CoreIn<'a>>(
     let core = &pair.a;
     // `near` is from the core's nearest point to `b`'s, in `b`'s frame.
     let near = nearest_to_origin(|dir| core.support(dir), |dir| b.support(dir));
-    let Some((distance, normal)) = near.and_then(|(near, _)| length_and_direction(-near)) else {
-        // In it by rounding, where the test has them apart: touching, across the axis that has
-        // them apart the most.
-        return Some((b.in_world(normal), radius));
-    };
-    (distance <= radius).then(|| (b.in_world(normal), radius - distance))
+    let touching = TOLERANCE * b.size().max(core.far());
+    match near.and_then(|(near, _)| length_and_direction(-near)) {
+        Some((distance, _)) if distance > radius => None,
+        Some((distance, way)) if distance > touching => Some((b.in_world(way), radius - distance)),
+        _ => Some((b.in_world(normal), radius + depth)),
+    }
 }
 
 /// Takes the ways out of a core along the unit vector `axis`, along which it overlaps a polyhedron

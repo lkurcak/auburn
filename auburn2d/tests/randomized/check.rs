@@ -846,7 +846,46 @@ const DEEP: f64 = 0.02;
 /// shows only in how far the set reaches, as 3D's check says. So the ways out aren't counted by
 /// their turn, as [`TURNED`]'s are: 13% of the `far` config's are past it.
 pub fn deep(pair: &Pair<dyn Casts>, cfg: &Config, n: usize) -> Outcome {
-    let label = pair.label("deep", cfg);
+    parted(pair, "deep", cfg, n, |rng, a, b| {
+        let off = wide(rng.direction()) * (DEEP * (a.reach() + b.reach()) * f64::from(rng.unit()));
+        [a.center(), b.center() + off]
+    })
+}
+
+/// Joined at a point of the core of each, as two links that hang from one point are, or a ball on the edge
+/// of a crate, `cast` takes the shortest way out, as [`deep`] asks of it.
+///
+/// The cores then touch but for a rounding of where the shapes are, which is all that the way between
+/// their nearest points is, and it points anywhere. No other check has them so: by such a way, one of two
+/// capsules went out along the other, and was in it still by over a tenth of their radii.
+pub fn joined(pair: &Pair<dyn Casts>, cfg: &Config, n: usize) -> Outcome {
+    parted(pair, "joined", cfg, n, |rng, a, b| {
+        [a, b].map(|shape| of_core(rng, shape))
+    })
+}
+
+/// A corner of the shape's core, half the time, the middle of two of them, or a place between two.
+fn of_core(rng: &mut Rng, shape: &Geometry) -> DVec2 {
+    let corners = &shape.points;
+    let p = corners[rng.below(corners.len())];
+    let q = corners[rng.below(corners.len())];
+    match rng.below(4) {
+        0 | 1 => p,
+        2 => 0.5 * (p + q),
+        _ => p.lerp(q, f64::from(rng.unit())),
+    }
+}
+
+/// The check of [`deep`] and [`joined`], with `a` moved so that the first of the two places that `places`
+/// draws is at the second, as far as `f32`s have it.
+fn parted(
+    pair: &Pair<dyn Casts>,
+    name: &str,
+    cfg: &Config,
+    n: usize,
+    places: impl Fn(&mut Rng, &Geometry, &Geometry) -> [DVec2; 2],
+) -> Outcome {
+    let label = pair.label(name, cfg);
     let mut rng = Rng::from_label(&label);
     let mut out = Outcome::new(label, n);
     let tol = cfg.tolerance();
@@ -854,9 +893,8 @@ pub fn deep(pair: &Pair<dyn Casts>, cfg: &Config, n: usize) -> Outcome {
     for _ in 0..n {
         let mut s = (pair.draw)(&mut rng, cfg);
         let (ga, gb) = (s.a(), s.b());
-        let off =
-            wide(rng.direction()) * (DEEP * (ga.reach() + gb.reach()) * f64::from(rng.unit()));
-        s.move_a_to(narrow(gb.center() - (ga.center() - s.origin()) + off));
+        let [from, to] = places(&mut rng, &ga, &gb);
+        s.move_a_to(narrow(to - (from - s.origin())));
         let vel = if rng.chance(0.5) {
             Vec2::new(rng.zero(), rng.zero())
         } else {

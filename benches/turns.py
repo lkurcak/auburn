@@ -60,10 +60,16 @@ def binary(version, bench):
     kept = WORK / commit / bench
     if not kept.exists():
         source = WORK / commit / "source"
-        shutil.rmtree(source, ignore_errors=True)
-        source.mkdir(parents=True)
-        with tarfile.open(fileobj=io.BytesIO(git("archive", commit))) as tar:
-            tar.extractall(source, filter="data")
+        if not source.exists():
+            # Unpacked beside it, so that it is whole once it is there, for two benchmarks at once.
+            (WORK / commit).mkdir(exist_ok=True)
+            unpacked = Path(tempfile.mkdtemp(dir=WORK / commit))
+            with tarfile.open(fileobj=io.BytesIO(git("archive", commit))) as tar:
+                tar.extractall(unpacked, filter="data")
+            try:
+                unpacked.rename(source)
+            except OSError:  # Another run had it there first.
+                shutil.rmtree(unpacked)
         shutil.copy2(build(source, WORK / commit / "target", bench), kept)
     return kept
 

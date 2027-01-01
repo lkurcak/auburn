@@ -191,7 +191,7 @@ const WANT: [(&str, u64); 9] = [
     ("toi", 0xb139_6020_81f8_7c13),
     ("cast", 0xf059_d2a7_7818_d5f1),
     ("toi_and_exit", 0xfbf5_04f3_4967_c90d),
-    ("each_touch", 0x46f8_330f_171a_c1b1),
+    ("each_touch", 0xfa15_033b_43a4_d78c),
     ("move_and_slide", 0xb502_7686_4c62_2c18),
     ("move_and_collide", 0x910d_00ed_d22d_454f),
 ];

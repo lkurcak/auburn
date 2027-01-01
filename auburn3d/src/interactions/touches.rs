@@ -747,11 +747,14 @@ fn lines(
             depth: radius - distance,
         }
     };
-    let (s, t) = nearest_between(from, e, f);
-    let nearest = pair(s, t);
+    let at_nearest = nearest_between(from, e, f);
+    let nearest = pair(at_nearest.0, at_nearest.1);
     if nearest.depth < -near {
         return;
     }
+    let is_one = |(s, t): (f32, f32), (u, v): (f32, f32)| {
+        (s - u).abs() * e.length() + (t - v).abs() * f.length() <= same
+    };
     let beside = |p: Vec3, along: Vec3| {
         let squared = along.length_squared();
         if squared > 0.0 { (p.dot(along) / squared).clamp(0.0, 1.0) } else { 0.0 }
@@ -770,15 +773,14 @@ fn lines(
     });
     let mut found: [Option<((f32, f32), Touch)>; 4] = [None; 4];
     for (k, &place) in from_a.iter().chain(&from_b).enumerate() {
-        let Some((s, t)) = place else {
+        let Some(place) = place else {
             continue;
         };
-        let touch = pair(s, t);
-        let is_new = |&((u, v), _): &((f32, f32), Touch)| {
-            (s - u).abs() * e.length() + (t - v).abs() * f.length() > same
-        };
+        // Where the two cross beside an end, that end's own way out is further through.
+        let touch = if is_one(place, at_nearest) { nearest } else { pair(place.0, place.1) };
+        let is_new = |&(other, _): &((f32, f32), Touch)| !is_one(place, other);
         if touch.depth >= -near && found.iter().flatten().all(is_new) {
-            found[k] = Some(((s, t), touch));
+            found[k] = Some((place, touch));
         }
     }
     let ends = || found.iter().flatten().map(|&(_, touch)| touch);
