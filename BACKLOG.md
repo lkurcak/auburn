@@ -2,6 +2,9 @@
 
 ## Now
 
+1. Deep: [The nineteenth review: the casts' held normals, and what the pull requests since #295
+   chose](backlog/held-review.md), with both randomized suites at 1000 times the cases.
+
 ## Later
 
 ### Rigid bodies (`auburn3d::dynamics`)
