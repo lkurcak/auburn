@@ -397,17 +397,17 @@ mod far {
     held_pairs!(far_test!(held_transform2d @ Transform2d, Config::BASE, Slack::EXACT,));
 }
 
-/// `deep_test!(name @ T, config, [A-B, ...])` runs `check::deep` on each pair, with both shapes
-/// placed by a `T`.
+/// `deep_test!(name: check @ T, config, [A-B, ...])` runs `check::check`, `deep` or `joined`, on each
+/// pair, with both shapes placed by a `T`.
 macro_rules! deep_test {
-    ($(#[$attr:meta])* $name:ident @ $T:ty, $cfg:expr, [$($A:ident-$B:ident),* $(,)?]) => {
+    ($(#[$attr:meta])* $name:ident: $check:ident @ $T:ty, $cfg:expr, [$($A:ident-$B:ident),* $(,)?]) => {
         $(#[$attr])*
         #[test]
         fn $name() {
             let mut report = Report::default();
             $(
                 let pair = check::casts::<$A, $B, $T, $T>();
-                report.push(check::deep(&pair, &$cfg, $cfg.cases(DEEP_CASES)));
+                report.push(check::$check(&pair, &$cfg, $cfg.cases(DEEP_CASES)));
             )*
             report.finish();
         }
@@ -416,21 +416,51 @@ macro_rules! deep_test {
 
 mod deep {
     use super::*;
-    own_pairs!(deep_test!(own_vec2 @ Vec2, Config::BASE,));
-    own_pairs!(deep_test!(own_transform2d @ Transform2d, Config::BASE,));
-    own_pairs!(deep_test!(own_transform2d_tiny @ Transform2d, Config::TINY,));
-    own_pairs!(deep_test!(own_transform2d_huge @ Transform2d, Config::HUGE,));
-    own_pairs!(deep_test!(own_transform2d_far @ Transform2d, Config::FAR,));
+    own_pairs!(deep_test!(own_vec2: deep @ Vec2, Config::BASE,));
+    own_pairs!(deep_test!(own_transform2d: deep @ Transform2d, Config::BASE,));
+    own_pairs!(deep_test!(own_transform2d_tiny: deep @ Transform2d, Config::TINY,));
+    own_pairs!(deep_test!(own_transform2d_huge: deep @ Transform2d, Config::HUGE,));
+    own_pairs!(deep_test!(own_transform2d_far: deep @ Transform2d, Config::FAR,));
     // A ball and a capsule are curved as a game's own shapes are where they are stretched.
     deep_test!(
         #[cfg(feature = "bevy")]
-        bevy_transform_uneven @ bevy::prelude::Transform, Config::UNEVEN,
+        bevy_transform_uneven: deep @ bevy::prelude::Transform, Config::UNEVEN,
         [
             Ball-Point, Ball-Ball, Ball-Box2d, Ball-Segment, Ball-Capsule, Ball-Poly2d,
             Capsule-Point, Capsule-Ball, Capsule-Box2d, Capsule-Segment, Capsule-Capsule,
             Capsule-Poly2d
         ]
     );
+}
+
+/// `rounded_pairs!(test!(args,))` is `test!(args, [A-B, ...])` with every ordered pair of which a ball or a
+/// capsule is one, so that they are in each other by a radius where their cores only touch.
+macro_rules! rounded_pairs {
+    ($test:ident!($($args:tt)*)) => {
+        $test!($($args)* [
+            Ball-Point, Ball-Ball, Ball-Box2d, Ball-Segment, Ball-Capsule, Ball-Poly2d,
+            Ball-Shape2d, Capsule-Point, Capsule-Ball, Capsule-Box2d, Capsule-Segment,
+            Capsule-Capsule, Capsule-Poly2d, Capsule-Shape2d, Point-Ball, Point-Capsule, Box2d-Ball,
+            Box2d-Capsule, Segment-Ball, Segment-Capsule, Poly2d-Ball, Poly2d-Capsule, Shape2d-Ball,
+            Shape2d-Capsule
+        ]);
+    };
+}
+
+mod joined {
+    use super::*;
+    rounded_pairs!(deep_test!(vec2: joined @ Vec2, Config::BASE,));
+    rounded_pairs!(deep_test!(transform2d: joined @ Transform2d, Config::BASE,));
+    rounded_pairs!(deep_test!(transform2d_mirrored: joined @ Transform2d, Config::MIRRORED,));
+    rounded_pairs!(deep_test!(transform2d_tiny: joined @ Transform2d, Config::TINY,));
+    rounded_pairs!(deep_test!(transform2d_huge: joined @ Transform2d, Config::HUGE,));
+    rounded_pairs!(deep_test!(transform2d_far: joined @ Transform2d, Config::FAR,));
+    rounded_pairs!(deep_test!(
+        #[cfg(feature = "bevy")]
+        bevy_transform_uneven: joined @ bevy::prelude::Transform, Config::UNEVEN,
+    ));
+    own_pairs!(deep_test!(own_vec2: joined @ Vec2, Config::BASE,));
+    own_pairs!(deep_test!(own_transform2d: joined @ Transform2d, Config::BASE,));
 }
 
 /// `moves_test!(name: check @ T, config, [A-B, ...])` runs `check::check`, `moves` or `touching`, on

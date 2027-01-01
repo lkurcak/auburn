@@ -2,9 +2,6 @@
 
 ## Now
 
-1. [Two 3D capsules whose segments meet, parted by a way that leaves them in each
-   other](backlog/joined-capsules.md): two links that hang from one point are 0.33 in each other still, of
-   0.4, once moved by `penetrates`.
 1. [A shape that grazes from a rounding away has a hit long after](backlog/ball-graze-time.md), in both
    crates: up to 3% of the casts along what a `cast` has brought a ball or a capsule up to.
 1. [A normal from an edge or a capsule's side is square to it, in every sweep](backlog/square-normals.md):
@@ -135,11 +132,15 @@
   own edge as well: a wheel that leans 0.02 rad and comes straight down with its lowest point 0.5 mm past
   the edge of a floor 1 km wide is hit 2.7 cm early, by a normal 1.5 rad off, and on a floor 10 m wide
   0.1 mm early (eighteenth review).
-- A `Cylinder3d` deep in a ball goes out by a way 1.2% longer than the shortest, past the 1% that EPA is
-  held to, in 1 of a million scenes at 1000 times the cases, and the plane of its `cast`'s normal from
-  there cuts 3e-4 to 5e-4 of the depth into the two, in 2 of 200,000. And a cylinder's move has a hit whose
-  point is off the two by 8% more than the slack, against a segment 100 times larger, in 1 of 100,000: the
-  one wrong scene of 3D's `moves` tests at 1000 times the cases (nineteenth review). Not traced.
+- A ball's way out of a `Cylinder3d` by a formula, the nearer of the side and the ends. With the ball at
+  the middle of one half as long as it is wide, to 0.2%, EPA's 128 steps go round the side before they find
+  the end nearer, and the way out is 7e-4 to 8e-4 of it too long: 2 of 1.2 million scenes of the `joined`
+  tests at 1000 times the cases. Perhaps the same: one deep in a ball goes out by a way 1.2% longer than
+  the shortest, past the 1% that EPA is held to, in 1 of a million, and the plane of its `cast`'s normal
+  from there cuts 3e-4 to 5e-4 of the depth into the two, in 2 of 200,000 (nineteenth review).
+- A cylinder's move has a hit whose point is off the two by 8% more than the slack, against a segment 100
+  times larger, in 1 of 100,000: the one wrong scene of 3D's `moves` tests at 1000 times the cases
+  (nineteenth review). Not traced.
 - `benches` has no `Cylinder3d`: a wheel's `cast`, `penetrates` and move on a floor, which #292 timed in
   its pull request alone, so that a change to `cylinders.rs` has a benchmark to run.
 - A game's own shape on a flat face, by how far its support point reaches along the face's normal, as a
@@ -377,6 +378,13 @@
 
 ## Done
 
+- Two 3D capsules, or a capsule and a `Segment`, that meet at an end, as a chain's links or an arm and its
+  forearm do, go out of each other by a way that parts them, by `penetrates`, a `cast`, a move's start and
+  `each_touch`: 3 to 8% of them were in each other still by over a tenth of their radii, as the way was
+  along a rounding. So does a ball or a capsule with its core on a rock's corner or edge, 1 in 10,000. The
+  suites' new `joined` tests put a corner, an edge or a side of one's core at the other's, in both crates:
+  at 1000 times the cases, 2 of the built-in pairs' 28 million scenes are wrong, of a ball at the middle of
+  a cylinder
 - `benches/turns.py` times a change against `main` in turns, id by id, on a machine that won't go quiet: the
   same binary reads within 2% of itself at a load of 60
 - The nineteenth review, of the casts' held normals and what the pull requests since #295 chose: two
@@ -408,8 +416,3 @@
   step. It is never deeper in a skin than a step back, gets into no gap less than 2 skins wider than
   itself, where it got into one as wide, and the city's walker stays out of the wall beside its planter.
   On the way, a 2D capsule that touches a box's corner by its side has the corner for its point
-- Released 0.7.62 on crates.io, which breaks nothing: a cylinder's way out of a thin box or polyhedron
-  (#296)
-- A `Cylinder3d` in a box or a polyhedron thinner than twice the depth no longer goes out by a face where a
-  shorter way is, up to 68% longer, nor has a `cast` from there that face's normal: 0.7.61's, which the
-  eighteenth review found at 1000 times the cases, and a stick made by hand has on every nudge

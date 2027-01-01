@@ -45,6 +45,7 @@ use crate::interactions::generic::{
 };
 use crate::interactions::rounded_segments::{self, Segments};
 use crate::interactions::segments::{across, between, nearest_between, nearest_by_part, part_across};
+use crate::interactions::separating_axes::TOLERANCE;
 use crate::interactions::turned_capsules::{
     Turned, can_be_pair, segment_cuboid_point, segment_cuboid_way_out,
 };
@@ -697,7 +698,15 @@ pub(super) fn way_out(a: &Form, b: &Form, vel: Vec3) -> Option<Option<(Vec3, f32
 }
 
 /// [`way_out`] for segments `a` and `b`, rounded by `radius` together: out from where they are
-/// nearest, or where they cross, square on to both.
+/// nearest, or where they meet, square on to both.
+///
+/// They meet where they are within [`TOLERANCE`] of their lengths of each other, as two links that
+/// hang from one point are: a capsule's end is its middle and half its length, so it comes back a
+/// rounding off, and the way between two such ends is that rounding, which points anywhere. By it, 3
+/// to 8% of links joined at random went along one of them, and were in each other still by over a
+/// tenth of their radii. The nearer two ends are, the more a rounding turns that way, while square
+/// on to both is longer than the shortest by how near they are at most: at the tolerance, each is
+/// within 3e-4 of the radii of it.
 ///
 /// Inlined into [`way_out`], as it was while that was its only caller: once the sweep of two
 /// segments took it too, at the start, LLVM left it a call there, and two turned capsules'
@@ -725,9 +734,11 @@ pub(super) fn segments_way_out(
         (_, true) => near - f * (near.dot(f) / f.length_squared()),
         _ => near,
     };
+    let meet = TOLERANCE * TOLERANCE * (e.length_squared() + f.length_squared());
     match length_and_direction(near) {
-        Some((distance, normal)) => (distance <= radius).then_some((normal, radius - distance)),
-        None => {
+        Some((distance, _)) if distance > radius => None,
+        Some((distance, normal)) if distance * distance > meet => Some((normal, radius - distance)),
+        _ => {
             let normal = match crate::cast::unit(n) {
                 Some(n) if n.dot(vel) > 0.0 => -n,
                 Some(n) => n,

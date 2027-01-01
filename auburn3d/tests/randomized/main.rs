@@ -384,17 +384,17 @@ mod far {
     ));
 }
 
-/// `deep_test!(name @ T, config, [A-B, ...])` runs `check::deep` on each pair, with both shapes
-/// placed by a `T`.
+/// `deep_test!(name: check @ T, config, [A-B, ...])` runs `check::check`, `deep` or `joined`, on each
+/// pair, with both shapes placed by a `T`.
 macro_rules! deep_test {
-    ($(#[$attr:meta])* $name:ident @ $T:ty, $cfg:expr, [$($A:ident-$B:ident),* $(,)?]) => {
+    ($(#[$attr:meta])* $name:ident: $check:ident @ $T:ty, $cfg:expr, [$($A:ident-$B:ident),* $(,)?]) => {
         $(#[$attr])*
         #[test]
         fn $name() {
             let mut report = Report::default();
             $(
                 let pair = check::casts::<$A, $B, $T, $T>();
-                report.push(check::deep(&pair, &$cfg, $cfg.cases(DEEP_CASES)));
+                report.push(check::$check(&pair, &$cfg, $cfg.cases(DEEP_CASES)));
             )*
             report.finish();
         }
@@ -403,26 +403,67 @@ macro_rules! deep_test {
 
 mod deep {
     use super::*;
-    own_pairs!(deep_test!(own_vec3 @ Vec3, Config::BASE,));
-    own_pairs!(deep_test!(own_transform3d @ Transform3d, Config::BASE,));
-    own_pairs!(deep_test!(own_transform3d_tiny @ Transform3d, Config::TINY,));
-    own_pairs!(deep_test!(own_transform3d_huge @ Transform3d, Config::HUGE,));
-    own_pairs!(deep_test!(own_transform3d_far @ Transform3d, Config::FAR,));
-    cylinder_pairs!(deep_test!(cylinder_vec3 @ Vec3, Config::BASE,));
-    cylinder_pairs!(deep_test!(cylinder_transform3d @ Transform3d, Config::BASE,));
-    cylinder_pairs!(deep_test!(cylinder_transform3d_tiny @ Transform3d, Config::TINY,));
-    cylinder_pairs!(deep_test!(cylinder_transform3d_huge @ Transform3d, Config::HUGE,));
-    cylinder_pairs!(deep_test!(cylinder_transform3d_far @ Transform3d, Config::FAR,));
-    deep_test!(two_cylinders @ Transform3d, Config::BASE.fewer(), [Cylinder3d-Cylinder3d]);
+    own_pairs!(deep_test!(own_vec3: deep @ Vec3, Config::BASE,));
+    own_pairs!(deep_test!(own_transform3d: deep @ Transform3d, Config::BASE,));
+    own_pairs!(deep_test!(own_transform3d_tiny: deep @ Transform3d, Config::TINY,));
+    own_pairs!(deep_test!(own_transform3d_huge: deep @ Transform3d, Config::HUGE,));
+    own_pairs!(deep_test!(own_transform3d_far: deep @ Transform3d, Config::FAR,));
+    cylinder_pairs!(deep_test!(cylinder_vec3: deep @ Vec3, Config::BASE,));
+    cylinder_pairs!(deep_test!(cylinder_transform3d: deep @ Transform3d, Config::BASE,));
+    cylinder_pairs!(deep_test!(cylinder_transform3d_tiny: deep @ Transform3d, Config::TINY,));
+    cylinder_pairs!(deep_test!(cylinder_transform3d_huge: deep @ Transform3d, Config::HUGE,));
+    cylinder_pairs!(deep_test!(cylinder_transform3d_far: deep @ Transform3d, Config::FAR,));
+    deep_test!(two_cylinders: deep @ Transform3d, Config::BASE.fewer(), [Cylinder3d-Cylinder3d]);
     // A ball and a capsule are curved as a game's own shapes are where they are stretched.
     deep_test!(
         #[cfg(feature = "bevy")]
-        bevy_transform_uneven @ bevy::prelude::Transform, Config::UNEVEN,
+        bevy_transform_uneven: deep @ bevy::prelude::Transform, Config::UNEVEN,
         [
             Ball-Point, Ball-Ball, Ball-Box3d, Ball-Segment, Ball-Capsule, Ball-Poly3d,
             Capsule-Point, Capsule-Ball, Capsule-Box3d, Capsule-Segment, Capsule-Capsule,
             Capsule-Poly3d
         ]
+    );
+}
+
+/// `rounded_pairs!(test!(args,))` is `test!(args, [A-B, ...])` with every ordered pair of which a ball or a
+/// capsule is one, so that they are in each other by a radius where their cores only touch.
+macro_rules! rounded_pairs {
+    ($test:ident!($($args:tt)*)) => {
+        $test!($($args)* [
+            Ball-Point, Ball-Ball, Ball-Box3d, Ball-Segment, Ball-Capsule, Ball-Poly3d,
+            Capsule-Point, Capsule-Ball, Capsule-Box3d, Capsule-Segment, Capsule-Capsule,
+            Capsule-Poly3d, Point-Ball, Point-Capsule, Box3d-Ball, Box3d-Capsule, Segment-Ball,
+            Segment-Capsule, Poly3d-Ball, Poly3d-Capsule
+        ]);
+    };
+}
+
+mod joined {
+    use super::*;
+    rounded_pairs!(deep_test!(vec3: joined @ Vec3, Config::BASE,));
+    rounded_pairs!(deep_test!(transform3d: joined @ Transform3d, Config::BASE,));
+    rounded_pairs!(deep_test!(transform3d_mirrored: joined @ Transform3d, Config::MIRRORED,));
+    rounded_pairs!(deep_test!(transform3d_tiny: joined @ Transform3d, Config::TINY,));
+    rounded_pairs!(deep_test!(transform3d_huge: joined @ Transform3d, Config::HUGE,));
+    rounded_pairs!(deep_test!(transform3d_far: joined @ Transform3d, Config::FAR,));
+    rounded_pairs!(deep_test!(
+        #[cfg(feature = "bevy")]
+        bevy_transform_uneven: joined @ bevy::prelude::Transform, Config::UNEVEN,
+    ));
+    own_pairs!(deep_test!(own_vec3: joined @ Vec3, Config::BASE,));
+    own_pairs!(deep_test!(own_transform3d: joined @ Transform3d, Config::BASE,));
+    deep_test!(
+        cylinder_vec3: joined @ Vec3, Config::BASE,
+        [Ball-Cylinder3d, Capsule-Cylinder3d, Cylinder3d-Ball, Cylinder3d-Capsule]
+    );
+    deep_test!(
+        cylinder_transform3d: joined @ Transform3d, Config::BASE,
+        [Ball-Cylinder3d, Capsule-Cylinder3d, Cylinder3d-Ball, Cylinder3d-Capsule]
+    );
+    deep_test!(
+        cylinder_transform3d_far: joined @ Transform3d, Config::FAR,
+        [Ball-Cylinder3d, Capsule-Cylinder3d, Cylinder3d-Ball, Cylinder3d-Capsule]
     );
 }
 

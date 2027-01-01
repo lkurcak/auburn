@@ -158,11 +158,15 @@ Ties, and where the facing features miss (#146, #148, #159, #161, #163, #165):
   taken out, as the polyhedron's `across` does. The sweeps of a box and of two segments don't yet
   ([backlog/square-normals.md](backlog/square-normals.md)).
 - Where two cores touch but for a rounding, the way from one's nearest point to the other's is that
-  rounding, and points anywhere: take the normal from the separating axis test, or a move goes in.
-  Without that test, it is EPA's from a start as thick as the set, by `epa::touching`: a line through
-  the shapes' middles can run along the face they touch at. Cores further apart than their radii don't
-  touch, whatever that way is. Two segments' way out in 3D still goes by that rounding
-  ([backlog/joined-capsules.md](backlog/joined-capsules.md)).
+  rounding, and points anywhere: take the normal from the separating axis test, or a move goes in, and
+  two segments' square on to both. Without that test, it is EPA's from a start as thick as the set, by
+  `epa::touching`: a line through the shapes' middles can run along the face they touch at. Cores further
+  apart than their radii don't touch, whatever that way is.
+- A core touches a segment or a polyhedron so within `TOLERANCE` of their size. A rounding turns the way
+  between them by its share of how near they are, and the other normal's is longer by how near they are at
+  most: by 16 roundings, which do for a box and a segment, two ends were left in each other by 0.3% of
+  their radii. Which of the two normals has the cores further apart doesn't tell: a face's can have a rock
+  further from a ball 100 times its size than GJK's has, by a rounding, and touches it beside the rock.
 - The three sweeps, a polyhedron's, a box's and two segments', share their method, not their code,
   as what they could share is small (eleventh review): so what one of them gets wrong, look for in the
   other two, with one shape 100 and 1000 times the other (nineteenth review).
@@ -353,6 +357,9 @@ The suites' truth (#117, #126, #183):
   within a rounding of a place 1e4 away: aimed at from inside, a large one had them meet far out, and
   moves that the docs don't promise end inside. Its moves are a small part of the mover's size, as
   those that go wrong start within a few skins of a surface.
+- What a game puts at one place by its own arithmetic, as two links at a joint, no random scene has
+  there: `deep` puts two shapes' middles together, and `joined` an end, an edge or a side of each's core,
+  where every other check passed capsules that were wrong in 13 to 16% of its scenes.
 - A cylinder's truth is the distance between the cores, by a formula against all but another cylinder.
   Two of them take the search over the ways out, 20 to 100 times as long as any other pair, so they draw
   a tenth of the cases, by `Config::fewer`.

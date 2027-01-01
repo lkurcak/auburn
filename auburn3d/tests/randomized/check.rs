@@ -492,6 +492,8 @@ struct Within {
     cut: f64,
     /// How far the point can be outside either shape, or from the one where they touch.
     off: f64,
+    /// How far the normal can be turned, in radians: the point is as far along a curve from there.
+    turn: f64,
     /// How far the normal can go along `vel`, both unit vectors: a graze goes square on to it.
     graze: f64,
 }
@@ -502,6 +504,7 @@ impl Within {
         Self {
             cut: tolerance,
             off: tolerance,
+            turn: 0.0,
             graze: 1e-3,
         }
     }
@@ -552,7 +555,8 @@ fn contact_error(
     // Where a point or a ball touches, only one point will do.
     let off = contact(&moved, b).map_or(0.0, |q| (p - q).length());
     let outside = (-in_a).max(-in_b);
-    let along = within.off + TILT * a.flattest().max(b.flattest());
+    let along =
+        within.off + within.turn * a.curve().max(b.curve()) + TILT * a.flattest().max(b.flattest());
     (gap < -within.cut || outside > within.off || off > along).then(|| {
         format!(
             "the plane across the normal cuts {:.3e} into them, the point is {:.3e} outside a \
@@ -807,6 +811,7 @@ pub fn far(pair: &Pair<dyn Casts>, cfg: &Config, n: usize, slack: Slack) -> Outc
                 let within = Within {
                     cut: exact.cut + allowed + turn * (ga.reach() + gb.reach()),
                     off: exact.off + allowed / cosine,
+                    turn: exact.turn,
                     graze: exact.graze + turn,
                 };
                 contact_error(hit, vel, &truth, start, within)
@@ -850,17 +855,72 @@ const DEEP: f64 = 0.02;
 /// at 1000 times the cases (#213 to #219). So the ways out aren't counted by their turn, as
 /// [`TURNED`]'s are: 17% of the `far` config's are past it.
 pub fn deep(pair: &Pair<dyn Casts>, cfg: &Config, n: usize) -> Outcome {
-    let label = pair.label("deep", cfg);
+    parted(pair, "deep", cfg, n, 0.0, |rng, a, b| {
+        let off = wide(rng.direction()) * (DEEP * (a.reach() + b.reach()) * f64::from(rng.unit()));
+        [a.center(), b.center() + off]
+    })
+}
+
+/// Joined at a point of the core of each, as two links that hang from one point are, or a ball on the edge
+/// of a crate, `cast` takes the shortest way out, as [`deep`] asks of it.
+///
+/// The cores then touch but for a rounding of where the shapes are, which is all that the way between
+/// their nearest points is, and it points anywhere. No other check has them so: by such a way, one of two
+/// capsules went out along the other, and was in it still by over a tenth of their radii.
+///
+/// From an edge or a corner many ways out are as short, so a rounding of the shapes' size, or where a
+/// search stops, turns the one it takes: by up to 2e-3 rad at 1000 times the cases, no longer by 1e-5.
+/// So the point can be as far along a ball as [`TURNED`] has it.
+pub fn joined(pair: &Pair<dyn Casts>, cfg: &Config, n: usize) -> Outcome {
+    parted(pair, "joined", cfg, n, TURNED, |rng, a, b| {
+        [a, b].map(|shape| of_core(rng, shape))
+    })
+}
+
+/// A corner of the shape's core, half the time, the middle of two of them, or a place between two.
+fn of_core(rng: &mut Rng, shape: &Geometry) -> DVec3 {
+    let corners = shape.corners();
+    let p = corners[rng.below(corners.len())];
+    let q = corners[rng.below(corners.len())];
+    let at = match rng.below(4) {
+        0 | 1 => p,
+        2 => 0.5 * (p + q),
+        _ => p.lerp(q, f64::from(rng.unit())),
+    };
+    // A cylinder's are its axis's ends: as often on its side or its rim as on the axis.
+    match shape {
+        Geometry::Cylinder { a, b, radius } if rng.chance(0.5) => {
+            let out = wide(rng.direction()).reject_from(b - a);
+            at + *radius * out.normalize_or_zero()
+        }
+        _ => at,
+    }
+}
+
+/// The check of [`deep`] and [`joined`], with `a` moved so that the first of the two places that `places`
+/// draws is at the second, as far as `f32`s have it, and the normal turned by up to `turn` radians.
+fn parted(
+    pair: &Pair<dyn Casts>,
+    name: &str,
+    cfg: &Config,
+    n: usize,
+    turn: f64,
+    places: impl Fn(&mut Rng, &Geometry, &Geometry) -> [DVec3; 2],
+) -> Outcome {
+    let label = pair.label(name, cfg);
     let mut rng = Rng::from_label(&label);
     let mut out = Outcome::new(label, n);
     let tol = cfg.tolerance();
+    let within = Within {
+        turn,
+        ..Within::tolerance(tol)
+    };
     let narrow = |p: DVec3| Vec3::new(p.x as f32, p.y as f32, p.z as f32);
     for _ in 0..n {
         let mut s = (pair.draw)(&mut rng, cfg);
         let (ga, gb) = (s.a(), s.b());
-        let off =
-            wide(rng.direction()) * (DEEP * (ga.reach() + gb.reach()) * f64::from(rng.unit()));
-        s.move_a_to(narrow(gb.center() - (ga.center() - s.origin()) + off));
+        let [from, to] = places(&mut rng, &ga, &gb);
+        s.move_a_to(narrow(to - (from - s.origin())));
         let vel = if rng.chance(0.5) {
             Vec3::new(rng.zero(), rng.zero(), rng.zero())
         } else {
@@ -875,9 +935,7 @@ pub fn deep(pair: &Pair<dyn Casts>, cfg: &Config, n: usize) -> Outcome {
         out.cases += 1;
         let (hit, toi) = (s.cast(vel), s.toi(vel));
         let error = match hit {
-            Some(hit) if hit.time == 0.0 => {
-                contact_error(hit, vel, &truth, DVec3::ZERO, Within::tolerance(tol))
-            }
+            Some(hit) if hit.time == 0.0 => contact_error(hit, vel, &truth, DVec3::ZERO, within),
             _ => Some("no hit now".into()),
         };
         if toi != Some(0.0) || error.is_some() {

@@ -49,8 +49,9 @@
 //!   enough, and where it is the deepest, if that is between them. Two of them touch where an end of
 //!   either is beside the other, and where they are the nearest, if that is deeper. Each place is a
 //!   ball's of those that a capsule is made of, with that ball's own way out: so a capsule over an
-//!   edge has one normal at its one end and another at the other. A ball whose center is in the other
-//!   shape, or whose own way out is more than 60° off the whole capsule's, takes the whole's.
+//!   edge has one normal at its one end and another at the other. A ball whose center is in a box or a
+//!   polyhedron, or whose own way out of it is more than 60° off the whole capsule's, takes the whole's.
+//!   So does an end that meets another capsule's segment, as where two links hang from one point.
 //! - A ball or a point touches at one place. So does a [`Cylinder3d`](crate::prelude::Cylinder3d), even
 //!   where it lies along its side or stands on its end, which one place doesn't hold up, a shape of
 //!   the game's own, one that bevy's `Transform` stretches unevenly, but for a box or a segment, a

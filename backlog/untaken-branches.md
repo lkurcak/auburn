@@ -4,16 +4,15 @@
 
 The nineteenth review (1 Jan 2027) had a scratch copy print each of the branches that the coverage
 report had as never run, once a process, over every hand-written test and the randomized suite at 100
-times the cases. No test takes these 26, so none says whether what they give is right, or whether they
+times the cases. No test takes these 25, so none says whether what they give is right, or whether they
 are there for anything:
 
 | where | the branch |
 | --- | --- |
 | `slide.rs`, `first_hit` | a second obstacle that a `move_and_collide` would reach, later than the first, and sooner |
 | `slide.rs`, `beside_edges_hit` | two obstacles hit at the same time, the one earlier in the list second |
-| `capsules.rs`, `segments_way_out` | two segments that cross at a distance of 0 ([joined capsules](joined-capsules.md)) |
 | `segments.rs`, `penetration` | two segments that touch, parallel; and the normal turned against `vel` |
-| `separating_axes.rs` | a segment at a corner; faces that miss each other; two edges that meet, parallel, and past their ends |
+| `separating_axes.rs` | a segment at a corner; faces that miss each other; two edges that meet, parallel, and past their ends, which `joined` takes at 20 times |
 | `polyhedra.rs` | `entry`'s graze at the start; `meets`, level and off the plane; `nearest_between`, parallel; `contact_point`, the middle of `b`'s corners |
 | `cylinders.rs`, a cast at a face | no number says when |
 | `touches.rs`, `line_on` | no ball of the line touches |
