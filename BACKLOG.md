@@ -378,6 +378,8 @@
 
 ## Done
 
+- Released 0.7.66 on crates.io, which breaks nothing: two links that hang from one point go out of each
+  other (#308)
 - Two 3D capsules, or a capsule and a `Segment`, that meet at an end, as a chain's links or an arm and its
   forearm do, go out of each other by a way that parts them, by `penetrates`, a `cast`, a move's start and
   `each_touch`: 3 to 8% of them were in each other still by over a tenth of their radii, as the way was
