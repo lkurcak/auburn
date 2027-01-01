@@ -380,10 +380,11 @@
 ## Done
 
 - A shape that goes on along what it touches, as a game's does from where a `cast` stopped it, has no hit
-  long after the two have parted: 1 to 4% of those of balls, capsules and points and segments did, in both
-  crates, by up to thousands of times their size, as the time was one rounding over another. Two 2D segments
-  have the normal of the one that is touched, where 3% had the other's, no ray goes between two 2D walls that
-  share a corner, where 1 in 30 aimed at it did, and a ray's casts at a wall take 5% less time
+  long after the two have parted: 1 to 4% of the hits of balls, capsules and points were that, in both
+  crates, and 8% of two 3D segments', by up to thousands of times their size, as the time was one rounding
+  over another. Two 2D segments have the normal of the one that is touched, where 12% of such hits had the
+  other's, no ray goes between two 2D walls that share a corner, where 1 in 30 aimed at it did, and a ray's
+  casts at a wall take 5% less time
 - Released 0.7.66 on crates.io, which breaks nothing: two links that hang from one point go out of each
   other (#308)
 - Two 3D capsules, or a capsule and a `Segment`, that meet at an end, as a chain's links or an arm and its

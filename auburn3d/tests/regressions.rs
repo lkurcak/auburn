@@ -1345,11 +1345,11 @@ fn rounded_segment(axis: Vec3, half: f32, radius: f32) -> Shape3d {
 /// other, square on to the normal there, as a game's do that takes what leads into a wall off its
 /// velocity and goes on from where a `cast` stopped. They near each other by a rounding alone, and when
 /// they touch, one rounding over another, came out as any time: of a million of each pair here, 1 to 4%
-/// of the hits were with the two apart, by up to thousands of times their size, and a point along a
-/// segment had 12, by up to 0.04. A point that moved along the segment it was on had a normal along it
-/// too. Now none is over 3.1e-5 apart, and the plane across a normal, which a graze has to the root of a
-/// rounding, goes no more than 4.4e-3 into either, so the test allows 1e-4 and 1e-2. Found by the
-/// randomized suite, as its `touching` tests go on from a cast.
+/// of the hits were with the two apart, and 8% of two segments', by up to 9100, where the shapes are about
+/// 1, and a point along a segment had 12, by up to 0.04. A point that moved along the segment it was on
+/// had a normal along it too. Now none is over 3.1e-5 apart, and the plane across a normal, which a graze
+/// has to the root of a rounding, goes no more than 4.4e-3 into either, so the test allows 1e-4 and 1e-2.
+/// Found by the randomized suite, as its `touching` tests go on from a cast.
 #[test]
 fn shapes_that_go_on_along_each_other_hit_only_where_they_touch() {
     let mut draw = drawn();
