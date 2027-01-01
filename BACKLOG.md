@@ -2,6 +2,12 @@
 
 ## Now
 
+1. Deep: [A `Box3d` that moves up to a `Capsule`](backlog/box-capsule-normal.md) can hit it by a
+   normal whose plane cuts into the capsule, by up to 52 skins: 12 of 600,000 such scenes of 3D's `moves`
+   tests at 1000 times the cases, and 1 of 2000 at 20 times, for which the pair's test at 10 times is
+   ignored. That one is traced: a corner that meets the capsule's side beside where its end begins has
+   the end's normal.
+
 ## Later
 
 ### Rigid bodies (`auburn3d::dynamics`)
@@ -87,15 +93,15 @@
   at rest can be had so (seventeenth review). The cylinder took 675,000 more, to 6.47 million, and
   0.13 GB: its 65 pairs' copies of GJK, EPA and the casts, and `epa::touching` for every pair that has
   EPA, 754 where 571 had it, as EPA starts again by it (eighteenth review).
-- [A `Box3d` that moves up to a `Capsule`](backlog/box-capsule-normal.md) can hit it by a normal
-  whose plane cuts into the two, by up to 52 skins: 12 of 600,000 such scenes of 3D's `moves` tests at
-  1000 times the cases, 1 against a capsule as large, 8 against one 10 times larger and 3 against 100,
-  and 1 of 2000 at 20 times, for which `moves::transform3d_10_times_of_a_box3d_at_a_capsule` is ignored.
-  That one is traced: a corner that meets the capsule's side 2e-4 from where its end begins has the
-  end's normal, 1e-4 rad off the side's, and the capsule is 150 times as long as the box is thin. In
-  2D, 3 of 22.8 million scenes are wrong there, and none ends inside: a `Poly2d` against a `Ball` and a
-  `Round` against one by a normal that leaves out up to 2.6 skins, and a `Capsule` against a `Box2d` by
-  its point, which may be the point of a capsule that touches a box's corner by its side, mended since.
+- In 2D, 3 of 22.8 million scenes of the `moves` tests at 1000 times the cases are wrong, and none ends
+  inside: a `Poly2d` against a `Ball` and a `Round` against one by a normal that leaves out up to 2.6
+  skins, and a `Capsule` against a `Box2d` by its point, which may be the point of a capsule that
+  touches a box's corner by its side, mended since (#298).
+- `slide2d` and `slide3d` time a move by the pair's own types alone, so what a change costs a game's own
+  enum of shapes doesn't show: at 0.7.63 the city's cost test has a capsule's step onto a box and along
+  it at 120 ns, from 103, and along a prism at 429, from 455, where the move is the same hit for hit
+  and the benchmarks had the step within 5% (#298, city#126). A scene of each by such an enum, and what
+  became of those 17 ns.
 - From where a `cast` had two shapes touch but for a rounding, the next `cast` of a ball or a capsule
   against a `Poly3d` can have a normal whose plane cuts into them, by 0.026 and 0.008: 2 of the
   randomized suites' 20.6 million `touching` scenes in 3D at 1000 times the cases. 2D has none.
