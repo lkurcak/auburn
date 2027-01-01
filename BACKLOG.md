@@ -365,6 +365,8 @@
 
 ## Done
 
+- Released 0.7.65 on crates.io, which breaks nothing: a ball or a capsule that comes up to a polyhedron's
+  edge hits it by a normal square to the edge (#303)
 - A ball or a capsule that comes up to a `Poly3d`'s edge hits it by a normal square to the edge, by a move
   or a `cast`: beside the edge's corner, or with a capsule's end and its side as near, rounding put the
   other touch first, and the plane across its normal cut up to 1806 of the mover's skins into a polyhedron
@@ -398,6 +400,3 @@
   edge and what 1000 times the cases found are under Later, and tarmac's backlog says what is out
   (tarmac#69)
 - Released 0.7.61 on crates.io, which breaks nothing: `Cylinder3d`, for tarmac's wheels (#291, #292)
-- A `Cylinder3d` on a flat face of a box or a polyhedron goes by the face: exact however large the face is,
-  by its own normal, and touching in the middle, in 0.14 µs where it took 3. With tarmac's wheels swept as
-  cylinders and held up below their hubs, 2 of its car's 93 tests fail, both of a run's bits, where 34 did
