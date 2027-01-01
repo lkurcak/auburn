@@ -1021,8 +1021,8 @@ impl<'a> CoreIn<'a> for PointIn {
     fn edges_touch(&self, dir: Vec3, radius: f32, b: &Polyhedron<'a>) -> Option<(f32, Vec3, Vec3)> {
         let (along, near) = point_edges_touch(self.0, dir, radius, b);
         let at = self.0 + dir * along;
-        let on_b = b.nearest_on(near, at);
-        along.is_finite().then(|| (along, unit(at - on_b).unwrap_or(-dir), on_b))
+        let (on_b, way) = b.way_from(near, at, rounding(self, b));
+        along.is_finite().then(|| (along, unit(way).unwrap_or(-dir), on_b))
     }
 }
 
@@ -1101,11 +1101,8 @@ impl<'a> CoreIn<'a> for SegmentIn {
     /// Where its side reaches an edge nearly along it, its nearest point to the edge moves far
     /// along it for a little change in the gap, and the touch of its end, or of the edge's corner,
     /// comes no more than a rounding later, with a normal turned by up to the square root of that
-    /// over the radius. Rounding can put it first: a capsule's segment ending beside an edge took
-    /// its end's normal, 7e-4 rad off, and the plane across it cut 2.4e-3 into the shapes, about 5
-    /// across. So if the sides touch within a rounding of the first, it takes whichever of the two
-    /// normals has the shapes the further apart along it: where they touch, theirs has them
-    /// touching, and any other cuts into them.
+    /// over the radius. Rounding can put it first, and this takes what is first: a cast holds the
+    /// normal to what makes it right, by [`RoundedCast::held`].
     fn edges_touch(&self, dir: Vec3, radius: f32, b: &Polyhedron<'a>) -> Option<(f32, Vec3, Vec3)> {
         let [p, q] = self.0;
         let e = q - p;
@@ -1117,34 +1114,27 @@ impl<'a> CoreIn<'a> for SegmentIn {
             return None;
         }
         let from = p + dir * along;
-        let sides = || {
+        let rounding = rounding(self, b);
+        let (on_b, way) = if along == by_side {
             let (start, edge) = b.side(side);
             let (on_b, on_core) = nearest_between(start, edge, from, e);
-            (on_core, on_b)
-        };
-        let (on_core, on_b) = if along == by_side {
-            sides()
+            // Between the ends of both, across both: across the edge, and then across what of
+            // the segment is across the edge, which leaves it so. From the edge's end, across
+            // the segment alone.
+            let way = on_core - on_b;
+            let part = part_along(way, edge, rounding);
+            let back = if part.is_some() { e.dot(edge) / edge.length_squared() } else { 0.0 };
+            let way = way - edge * part.unwrap_or(0.0);
+            (on_b, across(way, e - edge * back, rounding))
         } else if along == by_corner {
             let corner = b.corner(corner);
             let u = ((corner - from).dot(e) / e.length_squared()).clamp(0.0, 1.0);
-            (from + e * u, corner)
+            (corner, across(from + e * u - corner, e, rounding))
         } else {
             let (end, near) = if along == at_p { (p, near_p) } else { (q, near_q) };
-            let at = end + dir * along;
-            (at, b.nearest_on(near, at))
+            b.way_from(near, end + dir * along, rounding)
         };
-        let normal = unit(on_core - on_b).unwrap_or(-dir);
-        if by_side - along <= b.tolerance() + TOLERANCE * radius && by_side != along {
-            // How far apart along the unit vector `n`, out of `b`, the segment is from `b`.
-            let apart = |n: Vec3| from.dot(n).min((from + e).dot(n)) - b.span(n).1;
-            let (on_core, on_side) = sides();
-            if let Some(by_sides) = unit(on_core - on_side)
-                && apart(by_sides) > apart(normal)
-            {
-                return Some((along, by_sides, on_side));
-            }
-        }
-        Some((along, normal, on_b))
+        Some((along, unit(way).unwrap_or(-dir), on_b))
     }
 }
 
@@ -1178,9 +1168,10 @@ fn widened(
     (if wide { tolerance } else { below }, if wide { tolerance } else { above })
 }
 
-/// How far off a face's plane [`CoreIn::meets`] has the core for having moved it onto the plane: a
-/// few roundings of how far the core and the polyhedron `b` reach from `b`'s origin. Half of one of
-/// `b`'s size was enough for a capsule as long as `b`, and 16 did no harm.
+/// How far off a face's plane [`CoreIn::meets`] has the core for having moved it onto the plane,
+/// and how much of a way from an edge [`across`] takes for rounding: a few roundings of how far the
+/// core and the polyhedron `b` reach from `b`'s origin. Half of one of `b`'s size was enough for a
+/// capsule as long as `b`, and 16 did no harm.
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn rounding<'a>(core: &impl CoreIn<'a>, b: &Polyhedron<'a>) -> f32 {
     4.0 * f32::EPSILON * b.size().max(core.far())
@@ -1226,13 +1217,15 @@ impl Polyhedron<'_> {
         (self.scale * from, self.scale * e)
     }
 
-    /// The point of its edge or corner `near` nearest to `p`, in its frame.
-    fn nearest_on(&self, near: Near, p: Vec3) -> Vec3 {
+    /// The point of its edge or corner `near` nearest to `p`, in its frame, and the way from it to
+    /// `p`, [`across`] the edge, for a `rounding` of where they are.
+    fn way_from(&self, near: Near, p: Vec3, rounding: f32) -> (Vec3, Vec3) {
         match near {
-            Near::Corner(i) => self.corner(i),
+            Near::Corner(i) => (self.corner(i), p - self.corner(i)),
             Near::Side(k) => {
                 let (from, e) = self.side(k);
-                from + e * ((p - from).dot(e) / e.length_squared()).clamp(0.0, 1.0)
+                let on = from + e * ((p - from).dot(e) / e.length_squared()).clamp(0.0, 1.0);
+                (on, across(p - on, e, rounding))
             }
         }
     }
@@ -1243,6 +1236,28 @@ impl Polyhedron<'_> {
         let s = self.scale;
         (p / s, dir * s.signum(), radius / s.abs())
     }
+}
+
+/// `way`, between a point of a segment along `e` and the point of another shape nearest it, less
+/// its part along the segment, if that is no longer than `rounding`.
+///
+/// Between the segment's ends, the way is square to it, and what it has along it is the rounding
+/// of where the two points are. That turns a normal, as long as a ball's radius, by it over the
+/// radius, and tips the plane across it by that times the segment's length: for a ball at an edge
+/// of a polyhedron 100 times its size, by more than the cast's tolerance in 1 touch of 7. A longer
+/// part is the way from the segment's end, and stays.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn across(way: Vec3, e: Vec3, rounding: f32) -> Vec3 {
+    way - e * part_along(way, e, rounding).unwrap_or(0.0)
+}
+
+/// How many times `e`, a segment's vector, `way` has along it, if that part is shorter than
+/// `rounding`, which [`across`] takes out: `None` if it is longer, or the segment has no length.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn part_along(way: Vec3, e: Vec3, rounding: f32) -> Option<f32> {
+    // The part's length, times the segment's.
+    let (along, length_squared) = (way.dot(e), e.length_squared());
+    (along * along < rounding * rounding * length_squared).then_some(along / length_squared)
 }
 
 /// The points nearest each other of the segment from `p` along `e` and the one from `q` along `f`,
@@ -1803,9 +1818,11 @@ impl<'a, A: CoreIn<'a>> RoundedCast<'a, A> {
         tied
     }
 
-    /// When the core first touches the polyhedron from now on, and how: `None` if never.
-    fn entry(&self) -> Option<RoundedTouch> {
-        let touch = self.entry_from_start()?;
+    /// When the core first touches the polyhedron from now on, and how: `None` if never. With the
+    /// normal and the point of a touch by an edge or a corner [`held`](Self::held), if `held`: a
+    /// cast's, as a time needs neither.
+    fn entry(&self, held: bool) -> Option<RoundedTouch> {
+        let touch = self.entry_from_start(held)?;
         if self.start == 0.0 {
             return Some(touch);
         }
@@ -1821,7 +1838,7 @@ impl<'a, A: CoreIn<'a>> RoundedCast<'a, A> {
     }
 
     /// When the core first touches the polyhedron from `start` on, and how, from `start`.
-    fn entry_from_start(&self) -> Option<RoundedTouch> {
+    fn entry_from_start(&self, held: bool) -> Option<RoundedTouch> {
         let Slabs {
             entry, entry_face, ..
         } = self.slabs;
@@ -1834,8 +1851,9 @@ impl<'a, A: CoreIn<'a>> RoundedCast<'a, A> {
             {
                 return Some(RoundedTouch::At(entry, face.0, point));
             }
-            let at = self.core.moved(self.dir * (entry * self.speed));
-            let (along, normal, point) = at.edges_touch(self.dir, self.radius, &self.b)?;
+            let shift = self.dir * (entry * self.speed);
+            let touch = self.core.moved(shift).edges_touch(self.dir, self.radius, &self.b)?;
+            let (along, normal, point) = if held { self.held(shift, touch) } else { touch };
             return Some(RoundedTouch::At(entry + along / self.speed, normal, point));
         }
         // In the slabs now: in the polyhedron, or within the radius of it across the face that has
@@ -1849,18 +1867,63 @@ impl<'a, A: CoreIn<'a>> RoundedCast<'a, A> {
         // the skin of a move hit a tetrahedron 1500 across, 0.41 off its edge, by a normal of the
         // face beside it, and slid along that into the edge.
         if let Some((normal, point)) = self.meets_now(self.tolerance()) {
-            let nearest = self.nearest_now();
+            let nearest = self.nearest_at(Vec3::ZERO);
             let (distance, normal, point) = nearest.unwrap_or((0.0, normal, point));
             if distance <= self.radius + self.tolerance() {
                 return Some(RoundedTouch::Now(normal, point));
             }
         }
-        let (along, normal, point) = self.core.edges_touch(self.dir, self.radius, &self.b)?;
+        let touch = self.core.edges_touch(self.dir, self.radius, &self.b)?;
+        let (along, normal, point) = if held { self.held(Vec3::ZERO, touch) } else { touch };
         Some(if along > 0.0 {
             RoundedTouch::At(along / self.speed, normal, point)
         } else {
             RoundedTouch::Now(normal, point)
         })
+    }
+
+    /// A touch by an edge or a corner, as [`CoreIn::edges_touch`] has it of the core moved by
+    /// `shift`, with its normal held to what makes it right, how far apart it has the two: at the
+    /// touch, the right one has them the radius apart, and any other less.
+    ///
+    /// Where two touches come within a rounding of each other, as a ball's with an edge and with
+    /// the corner at its end, or a capsule's end's and its side's with an edge nearly along it,
+    /// rounding can put first the one whose normal is turned from the other's, by up to the square
+    /// root of that over the radius, and the plane across it cuts into the two by that times the
+    /// edge's length: a ball 4e-3 along an edge 339 long from its corner had the corner's normal,
+    /// 1.8e-3 rad off, whose plane cut 88 of its skins into the polyhedron. Which is first is no
+    /// test of that, as a path that grazes has them a rounding over its slant apart. So short of
+    /// the radius by more than the tolerance, the touch is by the way between their nearest points
+    /// there, GJK's, if that has them further apart: 1 touch in 11,000 of the randomized suite's,
+    /// and no more than 1 in 2700 of any of its tests', now that an edge's normal is [`across`] it.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn held(&self, shift: Vec3, (along, normal, point): (f32, Vec3, Vec3)) -> (f32, Vec3, Vec3) {
+        let shift = shift + self.dir * along;
+        let apart = self.apart(shift, normal);
+        if along > 0.0
+            && apart < self.radius - self.tolerance()
+            && let Some((normal, point)) = self.further_apart(shift, apart)
+        {
+            return (along, normal, point);
+        }
+        (along, normal, point)
+    }
+
+    /// How far apart along the unit vector `normal`, out of the polyhedron, the core moved by
+    /// `shift` is from it.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn apart(&self, shift: Vec3, normal: Vec3) -> f32 {
+        self.core.span(normal).0 + shift.dot(normal) - self.b.span(normal).1
+    }
+
+    /// The unit normal out of the polyhedron along the way between its nearest point and that of
+    /// the core moved by `shift`, and the polyhedron's, if it has the two further apart than
+    /// `apart`, as a touch's normal did that fell short of what they are. Out of line and cold.
+    #[cold]
+    #[inline(never)]
+    fn further_apart(&self, shift: Vec3, apart: f32) -> Option<(Vec3, Vec3)> {
+        let (_, normal, point) = self.nearest_at(shift)?;
+        (self.apart(shift, normal) > apart).then_some((normal, point))
     }
 
     /// Whether the core is in the polyhedron now, or within the radius of it across the face that
@@ -1886,13 +1949,13 @@ impl<'a, A: CoreIn<'a>> RoundedCast<'a, A> {
         Some((normal, point))
     }
 
-    /// How far the core is from the polyhedron now, the unit normal out of the polyhedron there,
-    /// and its nearest point, by GJK: `None` if they touch.
+    /// How far the core, moved by `shift`, is from the polyhedron, the unit normal out of the
+    /// polyhedron there, and its nearest point, by GJK: `None` if they touch.
     #[cold]
     #[inline(never)]
-    fn nearest_now(&self) -> Option<(f32, Vec3, Vec3)> {
-        let (near, on_b) =
-            nearest_to_origin(|dir| self.core.support(dir), |dir| self.b.support(dir))?;
+    fn nearest_at(&self, shift: Vec3) -> Option<(f32, Vec3, Vec3)> {
+        let core = self.core.moved(shift);
+        let (near, on_b) = nearest_to_origin(|dir| core.support(dir), |dir| self.b.support(dir))?;
         let (distance, normal) = length_and_direction(-near)?;
         Some((distance, normal, on_b))
     }
@@ -1952,7 +2015,7 @@ fn rounded_toi<'a, A: CoreIn<'a>>(
         return rounded_way_out::<A>(a, radius, b).map(|_| 0.0);
     }
     let cast = RoundedCast::<A>::new(a, radius, b, vel)?;
-    Some(cast.entry()?.time())
+    Some(cast.entry(false)?.time())
 }
 
 /// [`Collider::toi_and_exit`] as [`rounded_toi`] has it.
@@ -1966,7 +2029,7 @@ fn rounded_toi_and_exit<'a, A: CoreIn<'a>>(
         return rounded_way_out::<A>(a, radius, b).map(|_| (0.0, f32::INFINITY));
     }
     let cast = RoundedCast::<A>::new(a, radius, b, vel)?;
-    let entry = cast.entry()?.time();
+    let entry = cast.entry(false)?.time();
     Some((entry, cast.exit(entry)))
 }
 
@@ -1982,7 +2045,7 @@ fn rounded_cast<'a, A: CoreIn<'a>>(
         return rounded_hit::<A>(a, radius, b);
     }
     let cast = RoundedCast::<A>::new(a, radius, b, vel)?;
-    let (time, normal, point) = match cast.entry()? {
+    let (time, normal, point) = match cast.entry(true)? {
         RoundedTouch::Now(normal, point) => match rounded_way_out::<A>(a, radius, b) {
             Some(way_out) => return Some(rounded_hit_by::<A>(a, radius, b, way_out)),
             None => (0.0, normal, point),

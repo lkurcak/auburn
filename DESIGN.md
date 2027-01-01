@@ -150,7 +150,13 @@ Ties, and where the facing features miss (#146, #148, #159, #161, #163, #165):
   a rounding over its slant apart in time, past any tolerance. So a box's sweep of a capsule's
   segment asks the first touch itself: short of the radius by more than the tolerance along its
   normal, it takes the way between their nearest points there, which weighs ties by distance. A
-  polyhedron's and two segments' still ask by time.
+  ball's or a capsule's `cast` against a polyhedron asks its edge's or corner's touch the same, and a
+  time doesn't, which needs no normal. Two segments' still ask by time.
+- A normal from an edge is square to it. The way from an edge's nearest point has a part along the
+  edge by rounding alone, which turns a ball's normal by it over the radius: against a polyhedron 100
+  times the ball's size, the plane was past the tolerance in 1 touch of 7, none of them a tie. So a
+  part shorter than a rounding of where the two are is taken out, by `across`, which leaves the check
+  above the ties, 1 touch in 11,000. Widening the check by that noise instead left planes 7 skins in.
 - Where two cores touch but for a rounding, the way from one's nearest point to the other's is that
   rounding, and points anywhere: take the normal from the separating axis test, or a move goes in.
   Without that test, it is EPA's from a start as thick as the set, by `epa::touching`: a line through

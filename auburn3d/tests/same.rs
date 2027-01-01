@@ -189,11 +189,11 @@ const WANT: [(&str, u64); 9] = [
     ("collides", 0x1fa0_50d0_ed4c_001a),
     ("penetrates", 0x2aca_956d_ede6_e332),
     ("toi", 0xb139_6020_81f8_7c13),
-    ("cast", 0xf092_53f3_c712_7921),
+    ("cast", 0xf059_d2a7_7818_d5f1),
     ("toi_and_exit", 0xfbf5_04f3_4967_c90d),
     ("each_touch", 0x46f8_330f_171a_c1b1),
-    ("move_and_slide", 0xf9bd_185e_6ccc_7ea6),
-    ("move_and_collide", 0x29e4_b40d_efd3_3870),
+    ("move_and_slide", 0xb502_7686_4c62_2c18),
+    ("move_and_collide", 0x910d_00ed_d22d_454f),
 ];
 
 /// Mixes each query's answers about two shapes into its number.

@@ -2,12 +2,6 @@
 
 ## Now
 
-1. Deep: [A ball's or a capsule's `cast` against a polyhedron's edge](backlog/poly-capsule-normal.md) has
-   its normal up to 1.2e-3 rad off, where the edge's touch and its corner's come within a rounding of each
-   other: a ball that moves up to a `Poly3d` 100 times its size hits it by a plane up to 1055 skins in it,
-   for which that pair's `moves` test is ignored. A box's sweep of a capsule's segment had the same, the
-   other way round, and its way is in the details file.
-
 ## Later
 
 ### Rigid bodies (`auburn3d::dynamics`)
@@ -371,6 +365,14 @@
 
 ## Done
 
+- A ball or a capsule that comes up to a `Poly3d`'s edge hits it by a normal square to the edge, by a move
+  or a `cast`: beside the edge's corner, or with a capsule's end and its side as near, rounding put the
+  other touch first, and the plane across its normal cut up to 1806 of the mover's skins into a polyhedron
+  100 times its size. 21 of those pairs' scenes at 1000 times the cases were wrong by it, in 16 tests of
+  `cast`, `far`, `moves` and `touching`, and none now. The touch is held to how far apart its normal has
+  the two, as a box's against a capsule is, and an edge's normal has no part along the edge, which
+  rounding alone gave it. The `moves` test of a ball at a polyhedron 100 times its size is back with the
+  rest
 - Released 0.7.64 on crates.io, which breaks nothing: a box that comes up to a capsule's side beside its
   end hits it by the side's normal (#301)
 - A `Box3d` that comes up to a `Capsule`'s side beside where its end begins hits it by the side's
@@ -399,6 +401,3 @@
 - A `Cylinder3d` on a flat face of a box or a polyhedron goes by the face: exact however large the face is,
   by its own normal, and touching in the middle, in 0.14 µs where it took 3. With tarmac's wheels swept as
   cylinders and held up below their hubs, 2 of its car's 93 tests fail, both of a run's bits, where 34 did
-- `Cylinder3d`, for tarmac's wheels: a solid cylinder in every query, by its support function. On the way,
-  EPA no longer gives a way out along a curved shape's side where a point only touches it, and a ball's
-  contact beside a rim is where its normal says
