@@ -2,11 +2,11 @@
 
 ## Now
 
-1. Deep: [A `Box3d` that moves up to a `Capsule`](backlog/box-capsule-normal.md) can hit it by a
-   normal whose plane cuts into the capsule, by up to 52 skins: 12 of 600,000 such scenes of 3D's `moves`
-   tests at 1000 times the cases, and 1 of 2000 at 20 times, for which the pair's test at 10 times is
-   ignored. That one is traced: a corner that meets the capsule's side beside where its end begins has
-   the end's normal.
+1. Deep: [A ball's or a capsule's `cast` against a polyhedron's edge](backlog/poly-capsule-normal.md) has
+   its normal up to 1.2e-3 rad off, where the edge's touch and its corner's come within a rounding of each
+   other: a ball that moves up to a `Poly3d` 100 times its size hits it by a plane up to 1055 skins in it,
+   for which that pair's `moves` test is ignored. A box's sweep of a capsule's segment had the same, the
+   other way round, and its way is in the details file.
 
 ## Later
 
@@ -146,16 +146,10 @@
   the scan for its closest face, which a heap doesn't take back
   ([Performance](backlog/performance.md)). Newton's method on the turn, `align` and `quick`
   in its tries change none of the 5 (fifteenth review).
-- [A ball's or a capsule's `cast` against a polyhedron's edge](backlog/poly-capsule-normal.md) has
-  its normal up to 1.2e-3 rad off, up to 2.3 times the slack: 8 of 3D's casts at 1000 times
-  the cases since the suites draw walls of nearly parallel faces, one in each of 8 pairs of 300,000,
-  and 1 of 59,934 at 200 times before. The time and the point are right. The longer the edge, the more
-  it is: a ball that moves up to a `Poly3d` 100 times its size hits it by a normal whose plane cuts in
-  by up to 1055 skins, in 4 of 100,000 scenes, so that pair's `moves` test there is ignored. A ball's
-  or a capsule's move up to one of its own size or 10 times it has 5 more, by a quarter of a skin to 7.
-  And a `Poly3d` cast at a capsule from 1000 away: its plane cuts 3.4e-3 into the two, 1 of the `far`
-  tests' scenes at 1000 times the cases, which found none before. Of 2000 starts within 0.01 of that
-  one, 40 cut 2.4e-3 or more, up to 6.8e-3, and 44 on 0.7.57: not new, only drawn (eighteenth review).
+- [A ball that grazes a point or a box's corner from a rounding away](backlog/ball-graze-time.md)
+  has a `toi` long after: 107, where the two come no nearer than 1.6e-6 and are 18.9 apart by then. The
+  point's quadratic divides a rounding of the radius squared by the path's slant, in both crates. A move
+  asks only for hits within its step, so it does a game little harm, and the suites skip such a path.
 - [Performance](backlog/performance.md): GJK, EPA and the casts that have no formula.
 - A game's debug build builds auburn with debug assertions, so without its forced inlining, which
   goes by them (`CLAUDE.md`, Tests): with the game's crate at opt-level 1 and its dependencies at
@@ -377,6 +371,11 @@
 
 ## Done
 
+- A `Box3d` that comes up to a `Capsule`'s side beside where its end begins hits it by the side's
+  normal, by a move or a `cast`: the end's, which rounding put first, had its plane up to 52 skins in a
+  capsule 100 times the box's size, on 16 of 600,000 scenes of the `moves` tests at 1000 times the cases,
+  and none now. The sweep of a capsule's segment against a turned box holds its first touch to how far
+  apart its normal has the two, so a path that grazes, whose touches tie at no tolerance, is right too
 - Released 0.7.63 on crates.io, which breaks nothing: a mover pressed between two obstacles that are
   nearly opposed stays out of both (#298)
 - A mover pressed between two obstacles that are nearly opposed no longer sinks into the first, in 2D or
@@ -403,7 +402,3 @@
   contact beside a rim is where its normal says
 - Released 0.7.60 on crates.io, which breaks nothing: auburn3d's queries answer the same to the bit on every
   machine (#287, #289)
-- auburn3d's queries answer the same to the bit on x86-64, ARM and the web, as `dynamics` did, for tarmac's
-  replays: no sine, `powi` or `hypot` of the platform's, and no product of turns that glam sums in another
-  order on another processor, nor of a turn and a vector, which bevy's glam rounds otherwise on ARM.
-  `tests/same.rs` holds each query to one number, on ARM too in CI

@@ -2132,6 +2132,80 @@ fn a_cylinder_across_a_thin_stick_goes_out_off_its_edge() {
     }
 }
 
+/// A box's corner that came up to a capsule's side just beside where its end begins had the end's
+/// normal: the corner's touch with the side and the end's with the corner come within a rounding
+/// of each other, and rounding put the end's first, 1.1e-4 rad from square to the capsule's core,
+/// so that the plane across it cut 3.1 of the box's skins into a capsule 150 times the box's size
+/// (the randomized suite's `moves` test at 20 times the cases, since #298). Its first touch is now
+/// held to how far apart its normal has the two. By `f64`, a move's plane is to be a skin from the
+/// capsule, as the box is then, and a cast's to touch it.
+///
+/// The scene as found, with the box nudged along the capsule's core by up to 1e-3, which leaves
+/// its corner beside the end, and any way by up to 0.01: of 2000 nudges each, 0.7.63 had a move's
+/// plane in the capsule on 237 and on 33, by up to 13.9 skins, and a cast's on 237 of the first.
+/// Now a move's is 0.94 to 1.11 skins from it on every one, a skin being 5.8e-4, and a cast's
+/// no more than 0.074 in it, so the test asks for 0.75 to 1.25, and for no more than 0.25 in it.
+#[test]
+fn a_box_at_a_capsules_side_beside_its_end_hits_the_side() {
+    let a = Box3d::new(Vec3::new(0.369_863_78, 0.201_358_6, 0.148_266_42));
+    let start = Vec3::new(-0.306_675_55, -2.567_188_7, 1.279_851_2);
+    let turn = [-0.279_838_83, -0.303_096_32, 0.600_756_9, 0.684_772_97];
+    let b = Capsule::new(
+        Vec3::new(1.789_682_4, -17.426_32, 5.502_448),
+        Vec3::new(1.789_682_4, 11.598_551, 5.502_448),
+        2.841_190_3,
+    );
+    let tb = at(
+        [9.457_433, -12.192_066, 3.212_698],
+        [0.339_820_83, 0.337_436_17, 0.840_919_7, -0.252_017_2],
+        0.766_697_76,
+    );
+    let vel = Vec3::new(1.929_172_2, 4.761_095, -0.229_093_6);
+    let time = 0.030_422_918;
+    let skin = f64::from(a.half_size.min_element()) / 256.0;
+    let ends = placed(&[b.a, b.b], &tb);
+    let radius = f64::from(b.radius) * f64::from(tb.scale);
+    let core = (ends[1] - ends[0]).normalize();
+    // Each nudge's coordinates are drawn from -1 to 1.
+    let mut draw = drawn();
+    let mut nudges = vec![Vec3::ZERO];
+    nudges.extend((0..200).map(|_| {
+        let along = core * (f64::from(draw()) * 1e-3);
+        Vec3::new(along.x as f32, along.y as f32, along.z as f32)
+    }));
+    nudges.extend((0..200).map(|_| Vec3::new(draw(), draw(), draw()) * 0.01));
+    for nudge in nudges {
+        let ta = at((start + nudge).into(), turn, 1.0);
+        let (moving, still) = (a.at(&ta), b.at(&tb));
+        let corners = placed(&corners(a.half_size), &ta);
+        // How far the plane across `normal` through the box's nearest corner, once the box has
+        // moved by `moved`, is from the capsule, in skins.
+        let apart = |normal: Vec3, moved: DVec3| {
+            let n = wide(normal);
+            let least = (corners.iter())
+                .map(|&corner| (corner + moved).dot(n))
+                .fold(f64::INFINITY, f64::min);
+            (least - ends[0].dot(n).max(ends[1].dot(n)) - radius) / skin
+        };
+        // Out of the skin first, as each move goes.
+        let out = moving.move_and_collide([still], Vec3::ZERO, 0.0).moved;
+        let slide = moving.move_and_slide([still], vel, time);
+        let hit = slide.hits().first().expect("it moves into the capsule");
+        let from = apart(hit.normal, wide(out) + wide(vel) * f64::from(hit.time));
+        assert!(
+            (0.75..1.25).contains(&from),
+            "nudged by {nudge:?}: the plane of {hit:?} is {from} skins from the capsule"
+        );
+        let hit = moving.cast(&still, vel).expect("it moves into the capsule");
+        // Nudged into the capsule, they part by the shortest way, however deep.
+        let from = apart(hit.normal, wide(vel) * f64::from(hit.time));
+        assert!(
+            hit.time == 0.0 || (-0.25..0.25).contains(&from),
+            "nudged by {nudge:?}: the plane of {hit:?} is {from} skins from the capsule"
+        );
+    }
+}
+
 // Degenerate shapes that work today.
 
 #[test]

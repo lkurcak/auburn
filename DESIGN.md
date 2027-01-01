@@ -146,6 +146,11 @@ Ties, and where the facing features miss (#146, #148, #159, #161, #163, #165):
   normal has the shapes the further apart, by `furthest_apart`: only the right one reaches their
   distance, so a wider tolerance can't make the answer worse. A rounding of the square of a distance
   is the distance times the shapes' size.
+- Two touches tie by where the shapes are, not by when they come: along a path that grazes, they are
+  a rounding over its slant apart in time, past any tolerance. So a box's sweep of a capsule's
+  segment asks the first touch itself: short of the radius by more than the tolerance along its
+  normal, it takes the way between their nearest points there, which weighs ties by distance. A
+  polyhedron's and two segments' still ask by time.
 - Where two cores touch but for a rounding, the way from one's nearest point to the other's is that
   rounding, and points anywhere: take the normal from the separating axis test, or a move goes in.
   Without that test, it is EPA's from a start as thick as the set, by `epa::touching`: a line through
