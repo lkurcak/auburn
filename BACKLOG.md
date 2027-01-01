@@ -376,10 +376,10 @@
 
 ## Done
 
-- A move that starts with a `Segment` at a box's corner, two polyhedra corner to corner, or a point at a
-  corner of a game's own shape, or of one stretched unevenly, doesn't take it through to the far side, where
-  1 in 900 to 1 in 100 went, in both crates, and where the point of 1 `cast` in 130 was: a ray cast back along
-  the way out said how far it goes. The suites' new `cornered` tests have two shapes touch by a corner of each
+- A move that starts with a `Segment` at a turned box's corner, or a point at a corner of a game's own shape
+  or of one stretched unevenly, doesn't take it through to the far side, where 1 in 900 to 1 in 100 went, in
+  both crates, and where the point of 1 `cast` in 130 was: a ray cast back along the way out said how far it
+  goes. The suites' new `cornered` tests have two shapes touch by a corner of each
 - A shape that goes on along what it touches, as a game's does from where a `cast` stopped it, has no hit
   long after the two have parted: 1 to 4% of the hits of balls, capsules and points were that, in both
   crates, and 8% of two 3D segments', by up to thousands of times their size, as the time was one rounding

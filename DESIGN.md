@@ -369,8 +369,8 @@ The suites' truth (#117, #126, #183):
 - What a game puts at one place by its own arithmetic, as two links at a joint, no random scene has
   there: `deep` puts two shapes' middles together, and `joined` an end, an edge or a side of each's core,
   where every other check passed capsules that were wrong in 13 to 16% of its scenes. `cornered` has the
-  two touch by a corner of each: of what it finds in seven pairs at 20 times the cases, `touching` found one
-  at 300.
+  two touch by a corner of each, where a move took 27 of the suites' pairs through each other at 300 times
+  the cases, and `touching` found one of them.
 - A cylinder's truth is the distance between the cores, by a formula against all but another cylinder.
   Two of them take the search over the ways out, 20 to 100 times as long as any other pair, so they draw
   a tenth of the cases, by `Config::fewer`.
