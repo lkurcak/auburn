@@ -2,8 +2,20 @@
 
 ## Now
 
-1. Deep: [The nineteenth review: the casts' held normals, and what the pull requests since #295
-   chose](backlog/held-review.md), with both randomized suites at 1000 times the cases.
+1. [Two 3D capsules whose segments meet, parted by a way that leaves them in each
+   other](backlog/joined-capsules.md): two links that hang from one point are 0.33 in each other still, of
+   0.4, once moved by `penetrates`.
+1. [A shape that grazes from a rounding away has a hit long after](backlog/ball-graze-time.md), in both
+   crates: up to 3% of the casts along what a `cast` has brought a ball or a capsule up to.
+1. [A normal from an edge or a capsule's side is square to it, in every sweep](backlog/square-normals.md):
+   a capsule at a `Segment` or a `Capsule` 100 times its size, or a box at one, as #303 has it for a
+   polyhedron.
+1. [A scene for each branch that no test takes](backlog/untaken-branches.md), the choice between two
+   obstacles of `move_and_collide` first: with it taken out, every test of both crates passes.
+1. The docs of both crates: a ball's or a capsule's normal at an edge or a corner goes to its center or its
+   segment, where "Contact normals" says that more than one fits. And how exact an answer is, which they
+   don't say: a cast with no closed formula within about 1e-5 of the shapes' sizes, EPA's way out within 1%
+   of the depth (nineteenth review).
 
 ## Later
 
@@ -82,6 +94,11 @@
   than itself with its skin, it ends in the first wall. Held against the obstacles before, a way out
   goes a skin over the sine of the angle for a skin's depth, through whatever is there, and in a gap
   nowhere, so it wants the walls themselves before their skins, and a limit.
+- The randomized suites' pairs as jobs on one queue, where each test has a thread to itself and two of a
+  cylinder's run on alone to the end: at 1000 times the cases, 3D's takes about 30 minutes, not 57, and
+  2D's 11, not 26, and a pair's failures are printed as it ends. Tried in a scratch copy, which has to
+  share one pool of polyhedra and hulls among the threads: with one for each, 3D's passed the 256 GB of the
+  runner's container and was killed (nineteenth review).
 - 3D's suite took 382,000 more lines of LLVM IR with `each_touch` (#278), 5.38 to 5.76 million, and
   0.3 GB more to build, 2.6: 181,000 are 16 more copies of the casts through the support functions, as
   `one` asks `cast` at rest, and is compiled each way round for every pair with a polyhedron, a game's
@@ -90,18 +107,14 @@
   at rest can be had so (seventeenth review). The cylinder took 675,000 more, to 6.47 million, and
   0.13 GB: its 65 pairs' copies of GJK, EPA and the casts, and `epa::touching` for every pair that has
   EPA, 754 where 571 had it, as EPA starts again by it (eighteenth review).
-- In 2D, 3 of 22.8 million scenes of the `moves` tests at 1000 times the cases are wrong, and none ends
+- In 2D, 2 of 22.7 million scenes of the `moves` tests at 1000 times the cases are wrong, and neither ends
   inside: a `Poly2d` against a `Ball` and a `Round` against one by a normal that leaves out up to 2.6
-  skins, and a `Capsule` against a `Box2d` by its point, which may be the point of a capsule that
-  touches a box's corner by its side, mended since (#298).
+  skins (nineteenth review).
 - `slide2d` and `slide3d` time a move by the pair's own types alone, so what a change costs a game's own
   enum of shapes doesn't show: at 0.7.63 the city's cost test has a capsule's step onto a box and along
   it at 120 ns, from 103, and along a prism at 429, from 455, where the move is the same hit for hit
   and the benchmarks had the step within 5% (#298, city#126). A scene of each by such an enum, and what
   became of those 17 ns.
-- From where a `cast` had two shapes touch but for a rounding, the next `cast` of a ball or a capsule
-  against a `Poly3d` can have a normal whose plane cuts into them, by 0.026 and 0.008: 2 of the
-  randomized suites' 20.6 million `touching` scenes in 3D at 1000 times the cases. 2D has none.
 - The randomized suites draw shapes turned nearly alike, an edge or a segment 1e-8 to 1e-1 rad from
   the other's face, as a crate on a floor lies, in each module for every pair. They turn shapes any
   way or by quarter turns, so they needed 28 million casts for one contact point 5e-3 off, where a
@@ -125,8 +138,8 @@
 - A `Cylinder3d` deep in a ball goes out by a way 1.2% longer than the shortest, past the 1% that EPA is
   held to, in 1 of a million scenes at 1000 times the cases, and the plane of its `cast`'s normal from
   there cuts 3e-4 to 5e-4 of the depth into the two, in 2 of 200,000. And a cylinder's move has a hit whose
-  point is off the two by 1% more than the slack against a `Poly3d`, and 8% against a segment 100 times
-  larger, 2 of 200,000 (eighteenth review). Not traced.
+  point is off the two by 8% more than the slack, against a segment 100 times larger, in 1 of 100,000: the
+  one wrong scene of 3D's `moves` tests at 1000 times the cases (nineteenth review). Not traced.
 - `benches` has no `Cylinder3d`: a wheel's `cast`, `penetrates` and move on a floor, which #292 timed in
   its pull request alone, so that a change to `cylinders.rs` has a benchmark to run.
 - A game's own shape on a flat face, by how far its support point reaches along the face's normal, as a
@@ -143,10 +156,6 @@
   the scan for its closest face, which a heap doesn't take back
   ([Performance](backlog/performance.md)). Newton's method on the turn, `align` and `quick`
   in its tries change none of the 5 (fifteenth review).
-- [A ball that grazes a point or a box's corner from a rounding away](backlog/ball-graze-time.md)
-  has a `toi` long after: 107, where the two come no nearer than 1.6e-6 and are 18.9 apart by then. The
-  point's quadratic divides a rounding of the radius squared by the path's slant, in both crates. A move
-  asks only for hits within its step, so it does a game little harm, and the suites skip such a path.
 - [Performance](backlog/performance.md): GJK, EPA and the casts that have no formula.
 - A game's debug build builds auburn with debug assertions, so without its forced inlining, which
   goes by them (`CLAUDE.md`, Tests): with the game's crate at opt-level 1 and its dependencies at
@@ -356,7 +365,7 @@
   repo) is one, on `move_and_slide`, where it grows first: it moves down onto the ground and
   up a step by `move_and_collide` (#100), which took out all it reckoned of the skin, and stands at
   the edge of a ledge. It rides movers and is pushed by them, by a `move_and_slide` in each one's
-  frame. It takes 0.7.53 from crates.io (seventeenth review). Rising from a jump
+  frame. It takes 0.7.63 from crates.io (nineteenth review). Rising from a jump
   into a slope it could stand on, it ran up the hillside in the air, as `Slide::vel` turns the
   speed into the slope up it, so it keeps the lesser of its own `vel.y` and `Slide::vel`'s while
   it rises: a controller of auburn's would need the same (eighth review). The playground's
@@ -368,6 +377,10 @@
 
 ## Done
 
+- The nineteenth review, of the casts' held normals and what the pull requests since #295 chose: two
+  capsules that meet, a graze, the normals of two more sweeps, the branches that no test takes and two gaps
+  in the docs are under Now, and the suites' pairs on one queue is under Later. At 1000 times the cases no
+  pair has more wrong than at 0.7.61, and 3D's moves and casts 1 where they had 35
 - Released 0.7.65 on crates.io, which breaks nothing: a ball or a capsule that comes up to a polyhedron's
   edge hits it by a normal square to the edge (#303)
 - A ball or a capsule that comes up to a `Poly3d`'s edge hits it by a normal square to the edge, by a move
@@ -402,4 +415,3 @@
   shape and a mover in a narrow wedge are under Now, a game's own shape on a face, a wheel by a floor's own
   edge and what 1000 times the cases found are under Later, and tarmac's backlog says what is out
   (tarmac#69)
-- Released 0.7.61 on crates.io, which breaks nothing: `Cylinder3d`, for tarmac's wheels (#291, #292)
