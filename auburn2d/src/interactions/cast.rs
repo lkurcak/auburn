@@ -2093,9 +2093,9 @@ fn crossing_span(a: &Segment, b: &Segment, x: &Form<'_>, y: &Form<'_>, vel: Vec2
 /// When it crosses the line is the formula a game writes for a ray: where
 /// `p + vel t = a + (b - a) s`, crossed with `b - a`. Whether that is between the ends isn't by `s`,
 /// a second quotient over the same number, but by which side of the path each end is on. Nearly
-/// along the segment, `s` is a rounding over another, and a ray that had left the segment by its end
+/// along the segment, `s` is one rounding over another, and a ray that had left the segment by its end
 /// hit it long after. And where two walls share a corner, each finds the corner's side of the path by
-/// the same numbers, so none goes between them, as 1 in 50 of those aimed at the corner did by `s`.
+/// the same numbers, so none goes between them, as 1 in 30 of those aimed at the corner did by `s`.
 ///
 /// A segment has no width, so the polygons' test takes the moment twice, across its normal and
 /// across X or Y, and where the two differ by rounding, as for a segment turned by a right angle that
@@ -2115,7 +2115,7 @@ fn point_segment<R>(
     let ([a, b], e) = (segment.ends.map(|end| end - p), segment.vector());
     let (x, y) = (vel.x * e.y, vel.y * e.x);
     let cross = x - y;
-    // By squares, so that it holds at rest too, as both are 0 then, and where either is NaN.
+    // By squares, so that one at rest, where both are 0, goes this way too, as NaN does.
     #[allow(clippy::neg_cmp_op_on_partial_ord)]
     if !(cross * cross > NEARLY_ALONG * (x * y)) {
         if is_at_rest(vel) {

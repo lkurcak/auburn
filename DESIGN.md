@@ -151,6 +151,12 @@ Ties, and where the facing features miss (#146, #148, #159, #161, #163, #165):
   ball's or a capsule's `cast` against a polyhedron asks its edge's or corner's touch the same, and a
   time doesn't, which needs no normal. Two segments' ask by time, and need no more: once their normals
   are square, as below, no tie shows with one 100 times the other's size (nineteenth review).
+- When two shapes touch, along a path that grazes, is one rounding over another, so it can be any time,
+  and what else is over the same number can be anything: how far along a segment they touch, or which way
+  the little that a velocity has across one points. So a quadratic's sooner root is no later than the
+  other, by when the two are at most twice as far apart as now. Where along a segment they touch comes from
+  where they are then, or from which side of the path each end is on. And a way across a segment is
+  `segments::across`'s, which takes none from a rounding.
 - A normal from an edge, or from a capsule's side, is square to it, in every sweep. The way from its
   nearest point has a part along it by rounding alone, which turns the normal by that over the radius,
   and the plane cuts in by the turn times the larger shape's length: no tie, so no check for ties
@@ -186,10 +192,11 @@ Ties, and where the facing features miss (#146, #148, #159, #161, #163, #165):
 - A ray is a point's cast, as `cast`'s docs say: a `Ray` type would be a second way to call it (#74).
 - A segment is its two ends in its own frame, so a level's walls go at `Vec2::ZERO`. It has no width,
   so a point or a 3D segment touches one only where it is on it, as computed, with no tolerance (#75).
-- In 2D, a point or a segment moving against a segment goes by where their lines cross: the
-  polygons' test took that moment across two flat slabs, and a ray missed a wall (#74). Its rare path
-  along the segment's line answers no `None` that would tell the query the pair has no formula: then
-  LLVM kept the support functions' cast in the loop (#86).
+- In 2D, a point or a segment moving against a segment goes by where their lines cross, and by which
+  side of the path each end is on, worked out from the end alone: so no ray goes between two walls that
+  share a corner. The polygons' test took that moment across two flat slabs, and a ray missed a wall
+  (#74). Its rare path along the segment's line answers no `None` that would tell the query the pair has
+  no formula: then LLVM kept the support functions' cast in the loop (#86).
 - A box that doesn't turn and a segment along an axis are two boxes turned the same way, by the basic
   pairs' formulas, and any other box and segment go to a copy out of line (#87).
 - A capsule is a box of no width along its segment, rounded by its radius, so its pairs with a
@@ -388,6 +395,9 @@ What the suites don't hold (fifteenth review):
   each, and no count of theirs changes without it (eighteenth review).
 - A move's first hit is held by the plane of its normal, which can cut half a skin into the two, and
   its later hits by where the move ends alone.
+- The contact of a path that grazes a curve: its normal is good to the root of a rounding, so where
+  `touching` goes on along `b` from where a `cast` stopped, it holds the time alone, and the contact only
+  if neither shape has a curve.
 - A contact's point on a stretched curve is held along it only to the library's `TILT` times the
   curve's radius, and to the tolerance off it. To take the curve's own point instead of those found
   along tilted ways, a flat side has to be told from a curve: by how far the point moves with the
