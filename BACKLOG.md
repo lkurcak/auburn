@@ -371,6 +371,8 @@
 
 ## Done
 
+- Released 0.7.63 on crates.io, which breaks nothing: a mover pressed between two obstacles that are
+  nearly opposed stays out of both (#298)
 - A mover pressed between two obstacles that are nearly opposed no longer sinks into the first, in 2D or
   3D: what it touches, within an eighth of a skin of the skin, it goes no nearer, by `move_and_slide` or
   `move_and_collide`, where up to the skin and a step back from it took it into the other's skin on every
@@ -399,5 +401,3 @@
   replays: no sine, `powi` or `hypot` of the platform's, and no product of turns that glam sums in another
   order on another processor, nor of a turn and a vector, which bevy's glam rounds otherwise on ARM.
   `tests/same.rs` holds each query to one number, on ARM too in CI
-- Released 0.7.59 on crates.io, which breaks nothing: a move up to an obstacle 100 times larger hits it by
-  the right normal, in 2D and 3D (#285)
