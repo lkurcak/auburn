@@ -24,13 +24,20 @@
 //!
 //! After each hit, it steps back along the contact's normal by 1/16 of the skin, so that
 //! rounding can't leave it within the skin of the next box along. What `a` is less than 1/8 of
-//! the skin beyond the skin of counts as touching too, if `vel` goes into it, though the step is
-//! too short to take it into the skin, as steps shorter than about 1/700 s are under gravity:
-//! `a` moves no nearer, and slides on along it. That is measured along the normal of the contact
-//! that the cast finds where `vel` would take `a` into the skin, which on such a step can be well
-//! ahead: a character running off the end of a floor can stop touching it a little before the
-//! end. A point or a segment has no width, so no skin: it slides as the casts move it, and can
-//! catch on a seam.
+//! the skin beyond the skin of counts as touching too, if `vel` goes into it: `a` moves no
+//! nearer, and slides on along it, whether the step would take it into the skin or is too short
+//! to, as steps shorter than about 1/700 s are under gravity. So a character at rest stays where
+//! it is, pressed between two walls too: a step back from one wall's skin, along that wall's
+//! normal, would take it into the other's, and between walls that are nearly opposed, further in
+//! on every step. That is measured along the normal of the contact that the cast finds where
+//! `vel` would take `a` into the skin, which can be well ahead where `vel` goes nearly along it: a
+//! character running off the end of a floor can stop touching it a little before the end. A point
+//! or a segment has no width, so no skin: it slides as the casts move it, and can catch on a
+//! seam.
+//!
+//! Between two obstacles that face each other, `a` needs room for its skin on both sides: it goes
+//! into no gap less than 2 skins wider than itself, and through any that is 2.25 skins wider or
+//! more, under 1% of its size, which leaves the step back from both, and as much again.
 //!
 //! The skin goes by the size of `a`, but `f32` rounds positions the more the further they are from
 //! the origin: two next to each other are about 1/10,000,000 of that distance apart. So for a
@@ -129,13 +136,14 @@
 //! up does.
 //!
 //! It stops `a` back along `vel` from the hit, as far beyond the skin as a hit of
-//! `move_and_slide` leaves it, along the hit's normal, but no further back than where it set out:
-//! so a move straight down moves `a` only down, and one that starts nearer than that leaves it
-//! where it is. A [`cast`](crate::collider::Collider::cast) leaves `a` touching what it hits,
-//! within the skin, and the next move first moves it out the shortest way: at the edge of a
-//! ledge, outwards along the edge's slanted normal. So a character of radius 0.3, with its center
-//! 0.2 past the edge, stood on it by a cast down on every step, at 60 steps a second, creeps off
-//! it in 98 steps, where by `move_and_collide` it moves by nothing for a minute.
+//! `move_and_slide` leaves it, along the hit's normal: so a move straight down moves `a` only
+//! down. What `a` touches already, less than 1/8 of the skin beyond the skin, stops it where it
+//! is, no nearer and no further off. A [`cast`](crate::collider::Collider::cast) leaves `a`
+//! touching what it hits, within the skin, and the next move first moves it out the shortest way:
+//! at the edge of a ledge, outwards along the edge's slanted normal. So a character of radius 0.3,
+//! with its center 0.2 past the edge, stood on it by a cast down on every step, at 60 steps a
+//! second, creeps off it in 98 steps, where by `move_and_collide` it moves by nothing for a
+//! minute.
 
 use crate::Vec3;
 use std::fmt;

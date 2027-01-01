@@ -182,6 +182,44 @@ fn hits_the_floor_it_stands_on_on_every_step_however_short() {
 }
 
 #[test]
+fn a_capsule_that_touches_a_boxs_corner_by_its_side_hits_it_at_the_corner() {
+    // A case of the randomized suite's. The capsule lies at a slant, 0.06 of its skin beyond the
+    // skin of the box's corner, which is 0.03 along its side from the middle. The normal of its
+    // cast is 8e-6 rad off its side's, by which a formula for the point took the capsule's end for
+    // what faces the corner, and the point was halfway to it, 0.069 from the corner.
+    let capsule = Capsule::new(
+        Vec2::new(-0.6170808, -0.5951243),
+        Vec2::new(-0.5191785, -0.39932352),
+        1.0231732,
+    );
+    let at = Vec2::new(1.14321, 0.96476066);
+    let tile = Box2d::new(Vec2::new(16.024288, 12.338108));
+    let tile_at = Vec2::new(17.506207, -12.3548355);
+    let corner = tile_at + Vec2::new(-16.024288, 12.338108);
+    let vel = Vec2::new(8.037145, -3.99896);
+    // A step too short to take it into the skin, and one that would.
+    for time in [1e-6, 0.015607357] {
+        let moves = [
+            capsule
+                .at(&at)
+                .move_and_slide([tile.at(&tile_at)], vel, time),
+            capsule
+                .at(&at)
+                .move_and_collide([tile.at(&tile_at)], vel, time),
+        ];
+        for slide in moves {
+            let &[hit] = slide.hits() else {
+                panic!("a step of {time}: {slide:?}");
+            };
+            assert_eq!(hit.time, 0.0, "a step of {time}: {slide:?}");
+            // Moved to 2000 places up to 30 away, it is 5.3e-7 off at most.
+            let off = hit.point.distance(corner);
+            assert!(off < 1e-4, "a step of {time}: {off} from the corner");
+        }
+    }
+}
+
+#[test]
 fn moves_out_of_what_it_starts_in() {
     // Sunk 0.25 into the floor, it comes out by the shortest way, up, and then falls back onto
     // it.
@@ -359,6 +397,191 @@ fn moves_along_a_turned_corridor_barely_wider_than_it() {
         let off = slide.moved - vel;
         assert!(off.dot(along).abs() < 1e-4, "at {angle}: {slide:?}");
         assert!(off.dot(normal).abs() < skin, "at {angle}: {slide:?}");
+    }
+}
+
+/// A ball pressed between two obstacles that are nearly opposed: in the crease of two walls, and
+/// at a gap between two, whose corners, rounded by the skin, make such a crease. A step up to one
+/// obstacle's skin and back from it, along its normal, goes into the other's skin by nearly as
+/// much, so a ball that made one on every step sank into the first of the two.
+mod pressed_between_two {
+    use super::*;
+
+    const BALL: Ball = Ball::new(0.3);
+    const SKIN: f32 = 0.3 / 256.0;
+
+    /// Two walls `angle` apart, whose faces meet at the origin: one's is y = 0, and the other's
+    /// leans over it. `leaning_first` says which comes first among the obstacles.
+    fn walls(angle: f32, leaning_first: bool) -> [(Box2d, Transform2d); 2] {
+        let wall = Box2d::new(Vec2::new(40.0, 0.25));
+        let (along, into) = (Vec2::from_angle(angle), Vec2::from_angle(angle).perp());
+        let flat = (wall, Transform2d::from_translation(Vec2::new(30.0, -0.25)));
+        let leaning = (
+            wall,
+            Transform2d::from_angle(angle).with_translation(along * 40.0 + into * 0.25),
+        );
+        if leaning_first {
+            [leaning, flat]
+        } else {
+            [flat, leaning]
+        }
+    }
+
+    /// How far within the skin of either wall the ball is at `pos`, at most: under 0, beyond both.
+    fn within(pos: Vec2, angle: f32) -> f32 {
+        let into = Vec2::from_angle(angle).perp();
+        0.3 + SKIN - pos.y.min(-pos.dot(into))
+    }
+
+    /// Where a skin off both walls stops the ball, along x, and 0.3 short of there.
+    fn stop_and_start(angle: f32) -> (f32, Vec2) {
+        let half = (0.5 * angle).tan();
+        let stop = (0.3 + SKIN) / half;
+        (stop, Vec2::new(stop + 0.3, (stop + 0.3) * half))
+    }
+
+    #[test]
+    fn held_in_a_crease_for_a_minute_it_stays_out_of_both_walls() {
+        // It sank into the wall that came first, on every walk whose way led away from that one
+        // and into the other: within a minute, 8 skins between walls 0.08 rad apart, 35 at 0.04
+        // and 101 at 0.02, still going.
+        for angle in [0.3, 0.15, 0.08, 0.04, 0.02] {
+            let (stop, start) = stop_and_start(angle);
+            let (along, into) = (Vec2::from_angle(angle), Vec2::from_angle(angle).perp());
+            // Along either wall and a little away from it, into the other, with the walls either
+            // way round.
+            let flat = Vec2::new(-3.0, 0.01);
+            let leant = along * -3.0 - into * 0.01;
+            for (vel, leaning_first) in [(flat, false), (flat, true), (leant, false), (leant, true)]
+            {
+                for steps_a_second in [60.0, 144.0] {
+                    let obstacles = walls(angle, leaning_first);
+                    let scene = format!(
+                        "{angle} rad, at {vel}, {steps_a_second} steps a second, the leaning wall \
+                         first: {leaning_first}"
+                    );
+                    let mut pos = start;
+                    for step in 0..(60.0 * steps_a_second) as usize {
+                        let obstacles = obstacles.iter().map(|(b, at)| b.at(at));
+                        let slide =
+                            BALL.at(&pos)
+                                .move_and_slide(obstacles, vel, 1.0 / steps_a_second);
+                        pos += slide.moved;
+                        let deep = within(pos, angle);
+                        assert!(
+                            deep < SKIN / 8.0,
+                            "{scene}, step {step}: {} skins in a skin, at {pos}",
+                            deep / SKIN
+                        );
+                    }
+                    // And it got there.
+                    assert!(pos.x < stop + 0.05, "{scene}: at {pos}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn pressed_into_a_crease_another_way_on_every_step_it_stays_out_of_both_walls() {
+        // At a lean and a speed that change on every step, and on every third walk, in for a few
+        // steps and out for a few.
+        let mut rng = Rng(3);
+        for angle in [0.3, 0.08, 0.02] {
+            let (_, start) = stop_and_start(angle);
+            for walk in 0..12 {
+                let obstacles = walls(angle, walk % 2 == 1);
+                let dt = if walk % 4 < 2 {
+                    1.0 / 60.0
+                } else {
+                    1.0 / 144.0
+                };
+                // Into the crease, at any lean between the two walls' and a little past each.
+                let (lean, speed) = (rng.range(-0.5, 0.5 + angle), rng.range(1.0, 6.0));
+                let mut pos = start;
+                for step in 0..2000 {
+                    let back = walk % 3 == 2 && step / 7 % 2 == 1;
+                    let lean = lean + rng.range(-0.3, 0.3) + if back { 3.1 } else { 0.0 };
+                    let vel = -Vec2::from_angle(lean) * speed * rng.range(0.5, 1.5);
+                    let obstacles = obstacles.iter().map(|(b, at)| b.at(at));
+                    pos += BALL.at(&pos).move_and_slide(obstacles, vel, dt).moved;
+                    let deep = within(pos, angle);
+                    assert!(
+                        deep < SKIN / 8.0,
+                        "{angle} rad, walk {walk}, step {step}: {} skins in a skin, at {pos}",
+                        deep / SKIN
+                    );
+                }
+            }
+        }
+    }
+
+    /// Where the ball ends, pressed for 3 s into a corridor along -x between two walls, whose
+    /// mouth is at x = 0 and which is `wider` skins wider than the ball, from 0.5 in front of the
+    /// mouth and `side` off its middle, at 3 and `lean` off the corridor's way, with all of it
+    /// moved by `at`: and whether it ever was in a wall.
+    fn into_a_corridor(at: Vec2, wider: f32, side: f32, lean: f32, dt: f32) -> (Vec2, bool) {
+        let gap = 0.6 + wider * SKIN;
+        let wall = Box2d::new(Vec2::new(2.0, 10.0));
+        let walls = [
+            at + Vec2::new(-2.0, -10.0),
+            at + Vec2::new(-2.0, gap + 10.0),
+        ];
+        let vel = -Vec2::from_angle(lean) * 3.0;
+        let mut pos = at + Vec2::new(0.5, 0.5 * gap + side);
+        let mut inside = false;
+        for _ in 0..(3.0 / dt) as usize {
+            let obstacles = walls.iter().map(|at| wall.at(at));
+            pos += BALL.at(&pos).move_and_slide(obstacles, vel, dt).moved;
+            inside |= walls.iter().any(|at| BALL.at(&pos).collides(&wall.at(at)));
+        }
+        (pos - at, inside)
+    }
+
+    /// The walks that [`into_a_corridor`] makes: how far off the middle of the mouth, at what
+    /// lean, and the step.
+    fn walks(sides: f32) -> impl Iterator<Item = (f32, f32, f32)> {
+        (0..40).map(move |i| {
+            let i = i as f32;
+            let dt = if i % 2.0 == 0.0 {
+                1.0 / 60.0
+            } else {
+                1.0 / 144.0
+            };
+            (sides * (i * 0.37).sin(), 0.5 * (i * 0.61).sin(), dt)
+        })
+    }
+
+    #[test]
+    fn gets_into_no_gap_less_than_2_skins_wider_than_it() {
+        // With its skin, it is 2 skins wider than itself. Sinking into a wall at the mouth, it got
+        // into narrower gaps.
+        for at in [Vec2::ZERO, Vec2::new(30.0, 200.0)] {
+            for wider in [0.0, 1.0, 1.5, 1.9] {
+                for (side, lean, dt) in walks(0.4) {
+                    let (end, inside) = into_a_corridor(at, wider, side, lean, dt);
+                    let walk = format!("{wider} skins wider, at {at}, from {side} at {lean}");
+                    assert!(end.x > -0.1, "{walk}: it ends at {end}");
+                    assert!(!inside, "{walk}: it was in a wall");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn goes_through_a_gap_2_25_skins_wider_than_it() {
+        // A step back from each wall, and as much again, which is how far off one it touches it
+        // already: from in front of the mouth, at any lean, it goes in and out of the far end, 4
+        // on.
+        for at in [Vec2::ZERO, Vec2::new(30.0, 200.0)] {
+            for wider in [2.25, 2.5, 4.0] {
+                for (side, lean, dt) in walks(0.0) {
+                    let (end, inside) = into_a_corridor(at, wider, side, lean, dt);
+                    let walk = format!("{wider} skins wider, at {at}, at {lean}");
+                    assert!(end.x < -4.3, "{walk}: it ends at {end}");
+                    assert!(!inside, "{walk}: it was in a wall");
+                }
+            }
+        }
     }
 }
 
@@ -683,27 +906,27 @@ mod tiles {
     }
 }
 
+/// A small generator, so that the scenes are the same on every run.
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> f32 {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (self.0 >> 40) as f32 / (1u64 << 24) as f32
+    }
+
+    fn range(&mut self, lo: f32, hi: f32) -> f32 {
+        lo + (hi - lo) * self.next()
+    }
+}
+
 /// Random scenes of boxes, some turned, and balls, with a ball or a box moving through them:
 /// wherever it starts outside them, it never ends in one.
 mod scenes {
     use super::*;
-
-    /// A small generator, so that the scenes are the same on every run.
-    struct Rng(u64);
-
-    impl Rng {
-        fn next(&mut self) -> f32 {
-            self.0 = self
-                .0
-                .wrapping_mul(6_364_136_223_846_793_005)
-                .wrapping_add(1_442_695_040_888_963_407);
-            (self.0 >> 40) as f32 / (1u64 << 24) as f32
-        }
-
-        fn range(&mut self, lo: f32, hi: f32) -> f32 {
-            lo + (hi - lo) * self.next()
-        }
-    }
 
     #[test]
     fn never_ends_in_an_obstacle() {

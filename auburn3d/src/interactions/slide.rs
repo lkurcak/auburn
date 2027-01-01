@@ -54,7 +54,8 @@ const STEP_BACK: f32 = 1.0 / 16.0;
 
 /// How far beyond the skin of an obstacle the shape touches it already, as a fraction of the
 /// skin, along the normal of where `vel` would take it into the skin: twice as far as a hit
-/// leaves it, so that rounding can't take a shape at rest out of it.
+/// leaves it, so that rounding can't take a shape at rest out of it. What it touches, it goes no
+/// nearer, however long the step.
 const TOUCHING: f32 = 2.0 * STEP_BACK;
 
 /// How far into an obstacle a velocity can go and still count as along it, as the sine of the
@@ -127,16 +128,18 @@ where
             slide.moved += vel * left;
             break;
         };
-        let point = if hit.time <= left {
+        let gap = gap(hit.time, hit.normal, vel);
+        let point = if gap > touching {
             let point = hit_point::<S1, _, _>(&x, slide.moved, &b, &hit);
             slide.moved += vel * hit.time + hit.normal * step_back;
             left -= hit.time;
             point
         } else {
-            // It touches already, so it goes no nearer, and out to where a hit leaves it if it is
-            // nearer than that.
+            // It touches already, so it goes no nearer, whether the step would reach the skin or
+            // not, and out to where a hit leaves it if it is nearer than that. Up to the skin and
+            // a step back from it, along this normal alone, a mover at rest between two obstacles
+            // that are nearly opposed went into the other's skin, a little more on every step.
             let point = touching_point::<S1, _, _>(&x, slide.moved, &b, skin, &hit, vel);
-            let gap = gap(hit.time, hit.normal, vel);
             slide.moved += hit.normal * (step_back - gap).max(0.0);
             point
         };
@@ -180,18 +183,18 @@ where
         slide.moved += vel * time;
         return slide;
     };
-    let (time, point) = if hit.time <= time {
+    let (time, point) = if gap(hit.time, hit.normal, vel) > skin * TOUCHING {
         let point = hit_point::<S1, _, _>(&x, slide.moved, &b, &hit);
         // Back along `vel` from the hit, to where a hit of `move_and_slide` leaves it along the
-        // normal, so that a move straight down moves it only down, but not back past where it
-        // set out.
+        // normal, so that a move straight down moves it only down: less than half the way it
+        // came, as it set out from further off than it touches.
         let back = skin * STEP_BACK / -vel.dot(hit.normal);
-        slide.moved += vel * (hit.time - back).max(0.0);
+        slide.moved += vel * (hit.time - back);
         (hit.time, point)
     } else {
-        // It touches already, so it goes no nearer. Moving it out along the normal to where a
-        // hit leaves it, as `move_and_slide` does, rounding would move it out a little on some
-        // moves and never in: at the edge of a ledge, off it.
+        // It touches already, so it goes no nearer, as in `move_and_slide`. Moving it out along
+        // the normal to where a hit leaves it, as that does, rounding would move it out a little
+        // on some moves and never in: at the edge of a ledge, off it.
         let point = touching_point::<S1, _, _>(&x, slide.moved, &b, skin, &hit, vel);
         (0.0, point)
     };
@@ -780,6 +783,7 @@ fn hit_point<S1: Shape, S2: Shape, T: Transformation3d>(
 /// For a hit of the shape at its form `x` moved by `shift`, which it touches already but for
 /// less than [`TOUCHING`] of the skin: the point where it would touch `b`, but for the skin,
 /// moving straight into it along the normal, instead of on along `vel` as far as `hit` has it.
+/// Within the skin, `hit` has it from where the shape is, and how deep.
 fn touching_point<S1: Shape, S2: Shape, T: Transformation3d>(
     x: &Form,
     shift: Vec3,
@@ -788,6 +792,9 @@ fn touching_point<S1: Shape, S2: Shape, T: Transformation3d>(
     hit: &GrownHit,
     vel: Vec3,
 ) -> Vec3 {
+    if hit.time <= 0.0 {
+        return hit_point::<S1, _, _>(x, shift, b, hit);
+    }
     let ahead = hit.time * vel;
     let straight_in = hit.normal * ahead.dot(hit.normal);
     match hit.contact {
