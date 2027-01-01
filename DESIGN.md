@@ -249,18 +249,27 @@ Its queries (#121, #123, #134, #159, #168):
   on an edge by its own casts, from the hits' normals, as `tests/slide.rs` steps up a box. A
   parameter comes with a game that needs what that can't do.
 - The way out of what a move starts in, and the step back from a hit, each go along one obstacle's
-  normal, held against no other. Between two that are nearly opposed, that takes a mover pressed in
-  into the first, a little each step ([the wedge](backlog/wedge.md)). So a change to either is tried
-  over a second of moves in a row: one move alone, as the suites make, ends in nothing (eighteenth
-  review).
+  normal, held against no other: between two that are nearly opposed, each goes into the other's skin
+  by nearly as much. So what a mover touches, within `TOUCHING` of the skin, it goes no nearer, by
+  either move, however long the step: up to the skin and a step back, on every step, took one pressed
+  into a crease into the first wall, and into gaps narrower than itself. It is never deeper in a skin
+  than a step back, gets into no gap under 2 skins wider than itself and through any 2.25 wider, as
+  `tests/slide.rs` holds in both crates by walks of a minute. A change to the way out, the step back
+  or what touches is tried so, over moves in a row: one move alone, as the suites make, ends in
+  nothing (eighteenth review, #298).
+- The point of what touches already, for a pair cast through the support functions, is that cast's,
+  back along the side by as far as the hit is ahead, in both crates. A formula for the point takes
+  the side of each that faces the other by the normal, and that cast's is a rounding off a side's
+  own: a capsule whose side lay against a box's corner had its point halfway to its end (#298).
 
 A game's own moves, and the skin (#100):
 
 - A walker's moves down onto the ground and up onto a step go by `move_and_collide`,
   `move_and_slide` stopped at its first hit, so that the skin stays auburn's and free to change: a
   `Collider::skin` would leave each game to work out how far short of a slanted hit to stop.
-- It stops back along `vel`, not back past where it set out: stepped back along the normal, a move
-  down onto an edge crept outwards. Touching already, it goes no nearer and doesn't move out.
+- It stops back along `vel`: stepped back along the normal, a move down onto an edge crept outwards.
+  Touching already, it goes no nearer and doesn't move out, and has the first hit that
+  `move_and_slide` has, which the suites hold the two to.
 
 How they stay fast (#131, #136):
 

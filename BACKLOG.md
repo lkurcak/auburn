@@ -2,10 +2,6 @@
 
 ## Now
 
-1. Deep: [A mover pressed between two obstacles that are nearly opposed sinks into the
-   first](backlog/wedge.md): a walker held for a minute against two walls 0.04 rad apart ends 4 cm in
-   one, in 2D too, and the city's 1 mm in a wall beside a planter (eighteenth review).
-
 ## Later
 
 ### Rigid bodies (`auburn3d::dynamics`)
@@ -73,8 +69,16 @@
   reviews wrote several obstacles in a scratch copy of 3D's, the last with every kind and a game's own
   shapes, by the exact truth, and 5.3 million moves among 2 to 6 of them ended in none and went through
   none: keep such a test in both suites, by one enum of the shapes, as a check for each pair is large.
-  Each made one move, which is why none found [the wedge](backlog/wedge.md): the test makes a second
-  of them in a row (eighteenth review).
+  Each made one move, which is why none found the mover that sank in a crease, which `tests/slide.rs`
+  holds by walks of its own now: the test makes a second of them in a row (eighteenth review).
+- A way out of two obstacles at once, for a mover put within the skins of both, or pushed there by one
+  that moves: no move of its own takes it there. By each in turn, the way out of the second goes back
+  into the first, so a ball put 10 skins deep in both walls of a crease is 20 deep in the first a step
+  later, and comes out by the square of the angle a step: at 0.3 rad within a second of 60 steps, at
+  0.08 within a minute, and at 0.02 it is 16 deep after 10 s and 5 after a minute. In a gap narrower
+  than itself with its skin, it ends in the first wall. Held against the obstacles before, a way out
+  goes a skin over the sine of the angle for a skin's depth, through whatever is there, and in a gap
+  nowhere, so it wants the walls themselves before their skins, and a limit.
 - 3D's suite took 382,000 more lines of LLVM IR with `each_touch` (#278), 5.38 to 5.76 million, and
   0.3 GB more to build, 2.6: 181,000 are 16 more copies of the casts through the support functions, as
   `one` asks `cast` at rest, and is compiled each way round for every pair with a polyhedron, a game's
@@ -83,11 +87,15 @@
   at rest can be had so (seventeenth review). The cylinder took 675,000 more, to 6.47 million, and
   0.13 GB: its 65 pairs' copies of GJK, EPA and the casts, and `epa::touching` for every pair that has
   EPA, 754 where 571 had it, as EPA starts again by it (eighteenth review).
-- A `Box3d` that moves up to a `Capsule` can hit it by a normal whose plane cuts into the two, by up to
-  52 skins: 12 of 600,000 such scenes of 3D's `moves` tests at 1000 times the cases, 1 against a capsule
-  as large, 8 against one 10 times larger and 3 against 100. Not traced. In 2D, 3 of 22.8 million
-  scenes are wrong there, and none ends inside: a `Poly2d` against a `Ball` and a `Round` against one by
-  a normal that leaves out up to 2.6 skins, and a `Capsule` against a `Box2d` by its point.
+- [A `Box3d` that moves up to a `Capsule`](backlog/box-capsule-normal.md) can hit it by a normal
+  whose plane cuts into the two, by up to 52 skins: 12 of 600,000 such scenes of 3D's `moves` tests at
+  1000 times the cases, 1 against a capsule as large, 8 against one 10 times larger and 3 against 100,
+  and 1 of 2000 at 20 times, for which `moves::transform3d_10_times_of_a_box3d_at_a_capsule` is ignored.
+  That one is traced: a corner that meets the capsule's side 2e-4 from where its end begins has the
+  end's normal, 1e-4 rad off the side's, and the capsule is 150 times as long as the box is thin. In
+  2D, 3 of 22.8 million scenes are wrong there, and none ends inside: a `Poly2d` against a `Ball` and a
+  `Round` against one by a normal that leaves out up to 2.6 skins, and a `Capsule` against a `Box2d` by
+  its point, which may be the point of a capsule that touches a box's corner by its side, mended since.
 - From where a `cast` had two shapes touch but for a rounding, the next `cast` of a ball or a capsule
   against a `Poly3d` can have a normal whose plane cuts into them, by 0.026 and 0.008: 2 of the
   randomized suites' 20.6 million `touching` scenes in 3D at 1000 times the cases. 2D has none.
@@ -363,6 +371,12 @@
 
 ## Done
 
+- A mover pressed between two obstacles that are nearly opposed no longer sinks into the first, in 2D or
+  3D: what it touches, within an eighth of a skin of the skin, it goes no nearer, by `move_and_slide` or
+  `move_and_collide`, where up to the skin and a step back from it took it into the other's skin on every
+  step. It is never deeper in a skin than a step back, gets into no gap less than 2 skins wider than
+  itself, where it got into one as wide, and the city's walker stays out of the wall beside its planter.
+  On the way, a 2D capsule that touches a box's corner by its side has the corner for its point
 - Released 0.7.62 on crates.io, which breaks nothing: a cylinder's way out of a thin box or polyhedron
   (#296)
 - A `Cylinder3d` in a box or a polyhedron thinner than twice the depth no longer goes out by a face where a
@@ -387,6 +401,3 @@
   `tests/same.rs` holds each query to one number, on ARM too in CI
 - Released 0.7.59 on crates.io, which breaks nothing: a move up to an obstacle 100 times larger hits it by
   the right normal, in 2D and 3D (#285)
-- A 3D box or `Poly3d` that moves up to an obstacle 30 times its size or more no longer has a hit whose
-  normal cuts into it, nor does a capsule at a large `Poly3d`'s sharp edge end inside: GJK finds its
-  nearest point in `f64`, in 2D too. The `moves` tests hold against obstacles 100 times larger
