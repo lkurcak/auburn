@@ -2206,6 +2206,136 @@ fn a_box_at_a_capsules_side_beside_its_end_hits_the_side() {
     }
 }
 
+/// How far the plane across `normal`, through the lowest point along it of a ball or a capsule of
+/// `radius` about `core`, is from the polyhedron of `vertices`, in `f64`.
+fn plane_from_polyhedron(core: &[DVec3], radius: f32, vertices: &[DVec3], normal: Vec3) -> f64 {
+    let n = wide(normal);
+    let least = core.iter().map(|p| p.dot(n)).fold(f64::INFINITY, f64::min);
+    let most = vertices
+        .iter()
+        .map(|v| v.dot(n))
+        .fold(f64::NEG_INFINITY, f64::max);
+    least - f64::from(radius) - most
+}
+
+/// The starts of a regression test's moves: `start`, 200 of it nudged along the unit vector
+/// `along` by up to 1e-3, and 200 any way by up to 0.01, drawn by a xorshift.
+fn nudged(start: Vec3, along: Vec3) -> Vec<Vec3> {
+    let mut draw = drawn();
+    let mut starts = vec![start];
+    starts.extend((0..200).map(|_| start + along * (draw() * 1e-3)));
+    starts.extend((0..200).map(|_| start + Vec3::new(draw(), draw(), draw()) * 0.01));
+    starts
+}
+
+/// A ball that came up to an edge of a polyhedron 350 times its size, 339 long, 4e-3 from the
+/// corner at its end, had the corner's normal: it touches the two within a rounding of the same
+/// moment, and the corner's came first, 1.8e-3 rad from square to the edge, so that the plane
+/// across it cut 88 of the ball's skins into the polyhedron (the randomized suite's `moves` test
+/// at 20 times the cases, 29 Dec 2026). A cast's first touch by an edge or a corner is now held
+/// to how far apart its normal has the two, and an edge's is square to it. By `f64`, a move's
+/// plane is to be a skin from the polyhedron, as the ball is then, and a cast's to touch it.
+///
+/// The scene as found, and with the ball nudged along the edge by up to 1e-3 and any way by up to
+/// 0.01. Of 2000 nudges each, 0.7.64 had a move's plane less than half a skin from the polyhedron
+/// on 695 and on 150, up to 146 skins in it, and a cast's half a skin in it on 32 of the second.
+/// Now a move's is 0.61 to 1.11 skins from it on every one, where the cast's tolerance is half a
+/// skin, and a cast's within 0.01, so the test asks for 0.25 to 1.25, and 0.25.
+#[test]
+fn a_ball_at_a_large_polyhedrons_edge_beside_its_corner_hits_the_edge() {
+    let a = Ball::new(1.658_870_5);
+    let start = Vec3::new(3.882_501_8, 2.304_967_2, 1.753_620_9);
+    let corners = [
+        Vec3::new(4.880_279_5, -229.622_57, 314.381_32),
+        Vec3::new(-48.581_333, -147.177_64, -216.701_25),
+        Vec3::new(-22.688_305, -128.810_87, -267.140_23),
+        Vec3::new(147.152_08, -357.177_64, -83.691_47),
+    ];
+    let b = Poly3d::new(corners);
+    let tb = Vec3::new(-144.691_88, 358.678_2, 85.767_84);
+    let vel = Vec3::new(1.430_355_9, -2.405_465, 7.027_362_3);
+    let time = 0.206_349_36;
+    let skin = f64::from(a.radius) / 256.0;
+    let vertices: Vec<DVec3> = corners.iter().map(|&v| wide(v) + wide(tb)).collect();
+    let edge = (corners[3] - corners[2]).normalize();
+    for ta in nudged(start, edge) {
+        let (moving, still) = (a.at(&ta), b.at(&tb));
+        // Out of the skin first, as each move goes.
+        let out = moving.move_and_collide([still], Vec3::ZERO, 0.0).moved;
+        let slide = moving.move_and_slide([still], vel, time);
+        let hit = slide.hits().first().expect("it moves into the polyhedron");
+        let at = wide(ta) + wide(out) + wide(vel) * f64::from(hit.time);
+        let from = plane_from_polyhedron(&[at], a.radius, &vertices, hit.normal) / skin;
+        assert!(
+            (0.25..1.25).contains(&from),
+            "from {ta:?}: the plane of {hit:?} is {from} skins from the polyhedron"
+        );
+        let hit = moving
+            .cast(&still, vel)
+            .expect("it moves into the polyhedron");
+        let at = wide(ta) + wide(vel) * f64::from(hit.time);
+        let from = plane_from_polyhedron(&[at], a.radius, &vertices, hit.normal) / skin;
+        assert!(
+            hit.time == 0.0 || (-0.25..0.25).contains(&from),
+            "from {ta:?}: the plane of {hit:?} is {from} skins from the polyhedron"
+        );
+    }
+}
+
+/// A capsule's move up to a polyhedron 150 times its size, as the ball's above: the plane of its
+/// hit cut 34 of its skins into the polyhedron (the randomized suite's `moves` test at 1000 times
+/// the cases, 1 Jan 2027). Nudged along x by up to 1e-3 and any way by up to 0.01, 2000 times
+/// each, 0.7.64 had the plane less than half a skin from the polyhedron on 62 and on 3, up to 79
+/// skins in it, and a cast's half a skin in it on 3. Now a move's is 0.66 to 1.13 skins from it
+/// on every one, where the cast's tolerance is 0.4 of a skin, and a cast's within 0.01, so the
+/// test asks for 0.25 to 1.25, and 0.25.
+#[test]
+fn a_capsule_at_a_large_polyhedrons_edge_hits_it_by_a_plane_outside_it() {
+    let a = Capsule::new(
+        Vec3::new(-0.604_282_8, 1.842_722, 0.431_973_52),
+        Vec3::new(1.263_820_6, -0.848_824_6, -0.371_500_9),
+        1.224_667_7,
+    );
+    let start = Vec3::new(1.940_709, 2.894_318_6, -2.146_737_3);
+    let corners = [
+        Vec3::new(-40.323_063, -158.296_02, -105.367_584),
+        Vec3::new(-21.035_13, -73.288_77, -106.831_77),
+        Vec3::new(-6.504_402, -11.684_27, -75.158_46),
+        Vec3::new(-173.511_83, -209.327_79, -46.477_657),
+        Vec3::new(113.746_42, 145.851_17, 80.800_92),
+        Vec3::new(143.133_33, 55.333_49, -67.542_01),
+    ];
+    let b = Poly3d::new(corners);
+    let tb = Vec3::new(-140.842_9, -54.036_568, 65.379_56);
+    let vel = Vec3::new(-5.453_739, 6.875_069, 3.240_815_2);
+    let time = 0.094_167_29;
+    let skin = f64::from(a.radius) / 256.0;
+    let vertices: Vec<DVec3> = corners.iter().map(|&v| wide(v) + wide(tb)).collect();
+    for ta in nudged(start, Vec3::X) {
+        let (moving, still) = (a.at(&ta), b.at(&tb));
+        let core = |moved: DVec3| [a.a, a.b].map(|end| wide(end) + wide(ta) + moved);
+        let out = moving.move_and_collide([still], Vec3::ZERO, 0.0).moved;
+        let slide = moving.move_and_slide([still], vel, time);
+        // Nudged away from it, it may not reach it.
+        if let Some(hit) = slide.hits().first() {
+            let at = core(wide(out) + wide(vel) * f64::from(hit.time));
+            let from = plane_from_polyhedron(&at, a.radius, &vertices, hit.normal) / skin;
+            assert!(
+                (0.25..1.25).contains(&from),
+                "from {ta:?}: the plane of {hit:?} is {from} skins from the polyhedron"
+            );
+        }
+        if let Some(hit) = moving.cast(&still, vel) {
+            let at = core(wide(vel) * f64::from(hit.time));
+            let from = plane_from_polyhedron(&at, a.radius, &vertices, hit.normal) / skin;
+            assert!(
+                hit.time == 0.0 || (-0.25..0.25).contains(&from),
+                "from {ta:?}: the plane of {hit:?} is {from} skins from the polyhedron"
+            );
+        }
+    }
+}
+
 // Degenerate shapes that work today.
 
 #[test]
