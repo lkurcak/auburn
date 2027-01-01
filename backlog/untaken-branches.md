@@ -4,7 +4,7 @@
 
 The nineteenth review (1 Jan 2027) had a scratch copy print each of the branches that the coverage
 report had as never run, once a process, over every hand-written test and the randomized suite at 100
-times the cases. No test takes these 25, so none says whether what they give is right, or whether they
+times the cases. No test takes these 22, so none says whether what they give is right, or whether they
 are there for anything:
 
 | where | the branch |
@@ -16,9 +16,9 @@ are there for anything:
 | `polyhedra.rs` | `entry`'s graze at the start; `meets`, level and off the plane; `nearest_between`, parallel; `contact_point`, the middle of `b`'s corners |
 | `cylinders.rs`, a cast at a face | no number says when |
 | `touches.rs`, `line_on` | no ball of the line touches |
-| `toi.rs` | `exit_along` and `out_along` by the entry, as there is no exit (`exit_distance_along`'s is taken at 100 times, not at 5); `face` with no flat way, and with no way across; `hit`, settled at 0 |
+| `toi.rs` | `face` with no flat way, and with no way across; `hit`, settled at 0 |
 | `epa.rs` | no way out before its polytope broke; `thick_tetrahedron` of a segment |
-| `cast.rs`, two cores that touch | no way out; the line out of one misses the other; EPA has none |
+| `cast.rs`, two cores that touch | no way out; EPA has none |
 
 **`first_hit` is the one that a game would meet.** It is `move_and_collide`'s own copy of the loop that
 `move_and_slide` has, and with its choice taken out, `let sooner = true;`, so that the last obstacle in

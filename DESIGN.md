@@ -127,7 +127,9 @@ there for, are in the docs of `toi.rs`, 3D's in full:
   forms' cores, which a match on every call slowed.
 - The shortest way out is the one along which the set reaches least, by its support points, exact to
   a rounding of the set's size, not of the reach, and not where `a` leaves, good only to the ray
-  cast's tolerance.
+  cast's tolerance. How far it goes and where the two then touch are at that reach too, by no ray: from
+  a corner the way runs along a side of the set, which a ray back along it meets anywhere, by a
+  rounding, and a move that started with a segment at a box's corner took it through the box.
 - Compare distances, not their squares, which a radius turns into the radius times them.
 - A step that swaps one shape's own point into the simplex says nothing where that shape's core is one
   point, as a ball's: hold the simplex to the contact before keeping it (#291).
@@ -366,7 +368,9 @@ The suites' truth (#117, #126, #183):
   those that go wrong start within a few skins of a surface.
 - What a game puts at one place by its own arithmetic, as two links at a joint, no random scene has
   there: `deep` puts two shapes' middles together, and `joined` an end, an edge or a side of each's core,
-  where every other check passed capsules that were wrong in 13 to 16% of its scenes.
+  where every other check passed capsules that were wrong in 13 to 16% of its scenes. `cornered` has the
+  two touch by a corner of each: of what it finds in seven pairs at 20 times the cases, `touching` found one
+  at 300.
 - A cylinder's truth is the distance between the cores, by a formula against all but another cylinder.
   Two of them take the search over the ways out, 20 to 100 times as long as any other pair, so they draw
   a tenth of the cases, by `Config::fewer`.
