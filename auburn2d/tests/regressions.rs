@@ -1676,14 +1676,15 @@ fn a_point_on_a_triangles_side_does_not_go_through_it() {
 
 /// How far the shortest way out of a shape goes was where a ray cast back along it meets the shape. From a
 /// corner the way runs along a side, so by a rounding the ray met that side anywhere, or nothing, and a
-/// move by nothing took what was at the corner through the shape, 1 time in 1200 here. So was the point of a
-/// `cast` up to 2.6 from the corner, 1 time in 130. Both are where the shape reaches furthest along the
-/// way out now.
+/// move by nothing took what was at the corner through the shape, a segment at a box's 1 time in 100 here. So
+/// was the point of a `cast` at a stretched shape's up to 2.6 from the corner, 1 time in 75. Both are where
+/// the shape reaches furthest along the way out now.
 #[test]
 fn what_is_at_a_corner_is_not_moved_through_the_shape() {
     let mut draw = drawn();
     for _ in 0..20_000 {
-        let corners = corners(Vec2::new(draw(), draw()).abs() + 0.1);
+        let half = Vec2::new(draw(), draw()).abs() + 0.1;
+        let corners = corners(half);
         let turned = Transform2d {
             translation: Vec2::new(draw(), draw()) * 3.0,
             rotation: Rotation2d::from_angle(draw() * 3.2),
@@ -1694,7 +1695,8 @@ fn what_is_at_a_corner_is_not_moved_through_the_shape() {
             s: Vec2::new(draw(), draw()).abs() + 0.3,
         };
         let vel = Vec2::new(draw(), draw());
-        // A game's own box, and a built-in shape stretched as a game's own transformation does.
+        // A box, a game's own, and a built-in shape stretched as a game's own transformation does.
+        stays_at(Box2d::new(half).at(&turned), turned.apply(corners[0]), vel);
         let own = Hull(Poly2d::new(corners));
         stays_at(own.at(&turned), turned.apply(corners[0]), vel);
         let corners = corners.map(|corner| turned.rotation * corner);

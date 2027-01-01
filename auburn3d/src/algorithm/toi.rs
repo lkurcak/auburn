@@ -210,8 +210,7 @@ where
 ///
 /// Not by a ray cast back along it. From a corner the shortest way out runs along a face of the set, and by
 /// a rounding the ray meets that one, anywhere along it, or nothing: a move, which starts by going out of
-/// what it is in, took a `Segment` with its end at a box's corner through the box 1 time in 900, and a
-/// point at a corner of a box of a game's own 1 time in 100.
+/// what it is in, took up to 1 in 100 of the segments and points at a box's corner through the box.
 ///
 /// `support_a` and `support_b` are as for [`rounded_shape_cast`].
 pub(crate) fn depth_along<F1, F2>(support_a: F1, support_b: F2, radii: Radii, dir: Vec3) -> f32
