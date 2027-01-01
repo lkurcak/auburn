@@ -73,18 +73,16 @@ default branch, so it has to be true there.
 
 - `cargo bench -p auburn-benches` times the queries next to parry and the hand-written formula, and
   `move_and_slide` alone, in the groups [`benches/README.md`](benches/README.md) lists. For a change
-  to a query's speed, or a move's, run the benchmarks it touches before and after it
-  (`-- --save-baseline before`, then `-- --baseline before`) and put the numbers in the pull
-  request.
+  to a query's speed, or a move's, run the benchmarks it touches against `main`'s, in turns, by
+  `python3 benches/turns.py <benchmark>`, and put the numbers in the pull request.
 - A change to GJK, EPA, the ray cast or the steps at a curve runs `own2d` and `own3d`, whose pairs
   alone take all of them: untimed, the steps at a curve took a game's own ball's `cast` in 3D from
   1.1 to 1.7 times parry's time to 11 to 27 (#185 to #194). Diff the support points they print
   with `main`'s first, by scene and the same at any load
   ([`benches/README.md`](benches/README.md#support-points)), and then time the scenes that moved.
 - Before timing, and before keeping code for a time, read
-  [Reading a time](benches/README.md#reading-a-time): a quiet machine, `cat /proc/loadavg` first, or
-  turns with `main`'s binary where it won't go quiet, a target dir of its own for `main`, what moves a
-  time though the code is the same, pairs far apart, counting a loop's jumps, and `python3
+  [Reading a time](benches/README.md#reading-a-time): turns with `main`'s binary, what moves a time
+  though the code is the same, pairs far apart, counting a loop's jumps, and `python3
   benches/diff-loops.py` after a change to the basic pairs' code, whose list goes in the pull request.
 - A rare path kept as a call, `#[cold]` or not, slows the loop though it is never taken (#71), and
   so does one that takes what it needs by value (fourth review). A path that needs the forms in
