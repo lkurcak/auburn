@@ -695,16 +695,17 @@ impl Edge {
 /// units of `v`'s length: infinite if never, and 0 if it is within it now.
 ///
 /// The quadratic of a polyhedron's sweep, `entry` in [`polyhedra`](super::polyhedra), which
-/// stays precise however far away the point starts, in vectors of four: as arrays, LLVM made
-/// each lane's selects branches, with a square root and a division of its own, and a capsule's
-/// `toi` took 1.28 times as long.
+/// stays precise however far away the point starts, and along a graze, in vectors of four: as arrays,
+/// LLVM made each lane's selects branches, with a square root and a division of its own, and a
+/// capsule's `toi` took 1.28 times as long.
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn entries([x, y, z]: [Vec4; 3], v: Vec3, a: f32, r2: f32) -> Vec4 {
     let b = x * v.x + y * v.y + z * v.z;
     let c = x * x + y * y + z * z - r2;
     let cross = [y * v.z - z * v.y, z * v.x - x * v.z, x * v.y - y * v.x];
     let discriminant = a * r2 - (cross[0] * cross[0] + cross[1] * cross[1] + cross[2] * cross[2]);
-    let along = c / (discriminant.sqrt() - b);
+    let far = discriminant.sqrt() - b;
+    let along = (c / far).min(far * (1.0 / a));
     let ahead = b.cmplt(Vec4::ZERO) & discriminant.cmpge(Vec4::ZERO);
     let ahead = Vec4::select(ahead, along, Vec4::INFINITY);
     Vec4::select(c.cmple(Vec4::ZERO), Vec4::ZERO, ahead)

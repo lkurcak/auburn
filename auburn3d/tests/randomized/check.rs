@@ -1186,6 +1186,8 @@ pub fn moves(pair: &Pair<dyn Moves>, cfg: &Config, n: usize) -> Outcome {
 ///
 /// - `cast` has a hit if the path goes into `b`, and they touch as it says;
 /// - `cast` at rest has one if they overlap, by the same;
+/// - by the part of that velocity along `b`, square on to the first hit's normal, they touch when
+///   `toi_and_exit` says, if it does, and as `cast` does, which hits as it enters;
 /// - `move_and_slide` doesn't end inside, and by no time, moves out no further than the skin and how deep
 ///   they are.
 ///
@@ -1230,6 +1232,13 @@ pub fn touching(pair: &Pair<dyn Moves>, cfg: &Config, n: usize) -> Outcome {
         };
         let on = s.cast(vel);
         let at_rest = s.cast(Vec3::ZERO);
+        // Along `b`, the path only grazes it. On a curve, a rounding of where they are turns the normal
+        // there by its root, so it is held only where neither has one.
+        let flat = [&a, &b]
+            .iter()
+            .all(|shape| shape.curve() + shape.flattest() == 0.0);
+        let along = vel.reject_from_normalized(hit.normal);
+        let (span, graze) = (s.toi_and_exit(along), s.cast(along));
         let size = size(s.primitives()[0], &a);
         let time = 2.0 * size as f32 / vel.length() * rng.range(0.1, 1.0).powi(3);
         let slide = s.move_and_slide(vel, time);
@@ -1239,6 +1248,18 @@ pub fn touching(pair: &Pair<dyn Moves>, cfg: &Config, n: usize) -> Outcome {
             .or_else(|| {
                 error(at_rest, Vec3::ZERO, truth.depth(DVec3::ZERO))
                     .map(|error| format!("at rest, {error}"))
+            })
+            .or_else(|| {
+                let depth = |t: f32| truth.depth(wide(along) * f64::from(t));
+                let depths = span.map(|(entry, exit)| [depth(entry), depth(exit)]);
+                let touch = depths.is_none_or(|[entry, exit]| entry.min(exit) > -slack);
+                let same = graze.map(|hit| hit.time) == span.map(|(entry, _)| entry);
+                let error = if touch && same {
+                    error(graze.filter(|_| flat), along, 0.0)
+                } else {
+                    Some(format!("{span:?}, {depths:?} deep, and {graze:?}"))
+                };
+                error.map(|error| format!("at {along}, along it: {error}"))
             })
             .or_else(|| {
                 // A point or a segment has no skin, so a move leaves it as near as a cast does.

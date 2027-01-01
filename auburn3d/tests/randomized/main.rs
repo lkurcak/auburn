@@ -542,6 +542,13 @@ mod touching {
         moves_test!(cylinder_transform3d_10_times: touching @ Transform3d, Config::TIMES_10,)
     );
     moves_test!(two_cylinders: touching @ Vec3, Config::BASE.fewer(), [Cylinder3d-Cylinder3d]);
+    // No path goes deep through two segments, but a game's next one goes on in the plane of both.
+    moves_test!(segments_vec3: touching @ Vec3, Config::BASE, [Segment-Segment]);
+    moves_test!(segments_vec3_10_times: touching @ Vec3, Config::TIMES_10, [Segment-Segment]);
+    moves_test!(segments_transform3d: touching @ Transform3d, Config::BASE, [Segment-Segment]);
+    moves_test!(
+        segments_transform3d_10_times: touching @ Transform3d, Config::TIMES_10, [Segment-Segment]
+    );
     hull_pairs!(moves_test!(hull_vec3: touching @ Vec3, Config::BASE,));
     hull_pairs!(moves_test!(hull_transform3d: touching @ Transform3d, Config::BASE,));
     hull_pairs!(moves_test!(hull_transform3d_10_times: touching @ Transform3d, Config::TIMES_10,));

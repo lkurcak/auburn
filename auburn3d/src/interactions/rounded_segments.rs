@@ -561,7 +561,7 @@ enum Feature {
 /// never gets nearer.
 ///
 /// The quadratic of [`turned_capsules`](super::turned_capsules)' corners, with a velocity for each
-/// point, which stays precise however far away the point starts.
+/// point, which stays precise however far away the point starts, and along a graze.
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn entries([x, y, z]: [Vec4; 3], [u, v, w]: [Vec4; 3], r2: f32) -> Vec4 {
     let a = u * u + v * v + w * w;
@@ -569,7 +569,8 @@ fn entries([x, y, z]: [Vec4; 3], [u, v, w]: [Vec4; 3], r2: f32) -> Vec4 {
     let c = x * x + y * y + z * z - r2;
     let cross = [y * w - z * v, z * u - x * w, x * v - y * u];
     let discriminant = a * r2 - (cross[0] * cross[0] + cross[1] * cross[1] + cross[2] * cross[2]);
-    let along = c / (discriminant.sqrt() - b);
+    let far = discriminant.sqrt() - b;
+    let along = (c / far).min(far / a);
     let ahead = b.cmplt(Vec4::ZERO) & discriminant.cmpge(Vec4::ZERO);
     let ahead = Vec4::select(ahead, along, Vec4::INFINITY);
     Vec4::select(c.cmple(Vec4::ZERO), Vec4::ZERO, ahead)

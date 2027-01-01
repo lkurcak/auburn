@@ -524,6 +524,139 @@ fn least_gap_from_touching<A: Shape, B: Shape>(
     least
 }
 
+/// How far segments `a` and `b`, each by its ends, are apart, in `f64`: from an end of one to the
+/// other, or 0 where they cross.
+fn segments_apart([a, b]: [DVec2; 2], [c, d]: [DVec2; 2]) -> f64 {
+    let from = |p: DVec2, [a, b]: [DVec2; 2]| {
+        let e = b - a;
+        let squared = e.length_squared().max(f64::MIN_POSITIVE);
+        let along = ((p - a).dot(e) / squared).clamp(0.0, 1.0);
+        (p - a - e * along).length()
+    };
+    let splits = |[a, b]: [DVec2; 2], [c, d]: [DVec2; 2]| {
+        (b - a).perp_dot(c - a) * (b - a).perp_dot(d - a) < 0.0
+    };
+    if splits([a, b], [c, d]) && splits([c, d], [a, b]) {
+        return 0.0;
+    }
+    let ends = [
+        from(a, [c, d]),
+        from(b, [c, d]),
+        from(c, [a, b]),
+        from(d, [a, b]),
+    ];
+    ends.into_iter().fold(f64::INFINITY, f64::min)
+}
+
+/// A segment from `half` one way along `axis` to `half` the other, rounded by `radius`: a ball or a
+/// point where it has no length.
+fn rounded_segment(axis: Vec2, half: f32, radius: f32) -> Shape2d {
+    let end = axis * half;
+    match (half > 0.0, radius > 0.0) {
+        (false, false) => Shape2d::Point(Point),
+        (false, true) => Shape2d::Ball(Ball::new(radius)),
+        (true, false) => Shape2d::Segment(Segment::new(-end, end)),
+        (true, true) => Shape2d::Capsule(Capsule::new(-end, end, radius)),
+    }
+}
+
+/// Shapes that touch but for a rounding, an end of one on a side or an end of the other, and then move
+/// along each other, square on to the normal there, as a game's do that takes what leads into a wall off
+/// its velocity and goes on from where a `cast` stopped. They near each other by a rounding alone, and
+/// when they touch, one rounding over another, came out as any time: of a million of each pair here, 1 to
+/// 3% of the hits were with the two apart, by up to 250, but for a capsule against a segment or a capsule,
+/// and two segments, 3% of whose normals were the other one's, and cut up to 4.2 into them. Now none is
+/// over 4.1e-5 apart, and the line across a normal, which a graze has to the root of a rounding, goes no
+/// more than 1.9e-3 into either, so the test allows 1e-4 and 1e-2. Found by the randomized suite, as its
+/// `touching` tests go on from a cast.
+#[test]
+fn shapes_that_go_on_along_each_other_hit_only_where_they_touch() {
+    let mut draw = drawn();
+    // Half its length and its radius, about which each is drawn.
+    let (point, ball) = ((0.0, 0.0), (0.0, 1.0));
+    let (segment, capsule) = ((1.0, 0.0), (1.0, 1.0));
+    for (one, other) in [
+        (ball, point),
+        (ball, ball),
+        (ball, segment),
+        (capsule, point),
+        (capsule, ball),
+        (capsule, segment),
+        (capsule, capsule),
+        (point, segment),
+        (segment, segment),
+    ] {
+        let mut hits = 0;
+        for i in 0..2000 {
+            let mut way = || Vec2::new(draw(), draw()).normalize();
+            let (n, at, u, v) = (way(), way() * 5.0, way(), way());
+            let mut size = |(half, radius)| (half * (1.1 + draw()), radius * (1.1 + draw()));
+            let ((half_a, r), (half_b, s)) = (size(one), size(other));
+            let out = |way: Vec2| way * way.dot(n).signum();
+            // `a`'s lower end touches a side of `b`, or its upper end, across `n`.
+            let u = out(u);
+            let (v, on_b) = if i % 2 == 0 {
+                (n.perp(), half_b * draw())
+            } else {
+                (out(v), half_b)
+            };
+            let from = at + v * on_b + n * (r + s) + u * half_a;
+            let off = n * 10.0_f32.powf(-6.0 + 3.0 * draw()) * draw().signum();
+            let vel = (n.perp() * draw().signum() + off) * (1.1 + draw());
+            let (a, b) = (rounded_segment(u, half_a, r), rounded_segment(v, half_b, s));
+            let (a, b) = (a.at(&from), b.at(&at));
+            let (toi, span, hit) = (a.toi(&b, vel), a.toi_and_exit(&b, vel), a.cast(&b, vel));
+
+            let ends = |at: Vec2, end: Vec2| [wide(at) - wide(end), wide(at) + wide(end)];
+            let moved = |t: f32| ends(from, u * half_a).map(|end| end + wide(vel) * f64::from(t));
+            let of_b = ends(at, v * half_b);
+            let (entry, exit) = span.unzip();
+            for t in [toi, entry, exit, hit.map(|hit| hit.time)]
+                .into_iter()
+                .flatten()
+            {
+                let apart = segments_apart(moved(t), of_b) - f64::from(r) - f64::from(s);
+                assert!(
+                    apart < 1e-4,
+                    "{apart} apart at {t}: {a:?} at {vel}, {b:?}: {hit:?}, {span:?}"
+                );
+            }
+            let Some(hit) = hit else { continue };
+            hits += 1;
+            let (p, n) = (wide(hit.point), wide(hit.normal));
+            let a_cut = moved(hit.time).map(|end| (p - end).dot(n) + f64::from(r));
+            let b_cut = of_b.map(|end| (end - p).dot(n) + f64::from(s));
+            let cut = a_cut.into_iter().chain(b_cut).fold(0.0, f64::max);
+            assert!(cut < 1e-2, "cut by {cut}: {a:?} at {vel}, {b:?}: {hit:?}");
+        }
+        assert!(hits > 400, "{hits} hits of {one:?} and {other:?}");
+    }
+}
+
+/// Rays at the corner where one wall ends and the next starts, as a level's do, go through one of them.
+/// How far along each a ray met it was over that wall's own cross product, and 3.4% of these went
+/// between the two. Now each finds which side of the path the corner is on, by the same numbers.
+#[test]
+fn no_ray_goes_between_two_walls_that_share_a_corner() {
+    let mut draw = drawn();
+    for _ in 0..10_000 {
+        let mut way = || Vec2::new(draw(), draw());
+        let (corner, from, at) = (way() * 3.0, way() * 10.0, way() * 5.0);
+        let vel = (corner - (from - at)) * (1.1 + draw());
+        // A wall to either side of the path.
+        let mut aside = |sign: f32| {
+            let turn = Vec2::from_angle(sign * (1.5 + 1.3 * draw()));
+            corner + turn.rotate(vel.normalize()) * (1.1 + draw())
+        };
+        let walls = [
+            Segment::new(aside(1.0), corner),
+            Segment::new(corner, aside(-1.0)),
+        ];
+        let hits = walls.map(|wall| Point.at(&from).toi(&wall.at(&at), vel));
+        assert_ne!(hits, [None; 2], "{walls:?} at {at}, from {from} at {vel}");
+    }
+}
+
 /// A ball or an upright capsule that a cast leaves touching a box is outside the box rounded by its
 /// radius, but by a rounding, and can be in the box widened by it. Cast again from there, as a game
 /// that moves by its own casts does, it entered the widened box at 0 along both axes, and took x's

@@ -1199,7 +1199,8 @@ fn capsules_that_lie_along_each_other_part_by_the_shortest_way() {
 fn segments_apart([a, b]: [DVec3; 2], [c, d]: [DVec3; 2]) -> f64 {
     let from = |p: DVec3, [a, b]: [DVec3; 2]| {
         let e = b - a;
-        let along = ((p - a).dot(e) / e.length_squared()).clamp(0.0, 1.0);
+        let squared = e.length_squared().max(f64::MIN_POSITIVE);
+        let along = ((p - a).dot(e) / squared).clamp(0.0, 1.0);
         (p - a - e * along).length()
     };
     let (e, f, w) = (b - a, d - c, a - c);
@@ -1325,6 +1326,95 @@ fn capsules_joined_at_an_end_go_out_of_each_other() {
                 "moved by {moved}, {still} in: {a:?} at {ta:?}, {b:?} at {tb:?}"
             );
         }
+    }
+}
+
+/// A segment from `half` one way along `axis` to `half` the other, rounded by `radius`: a ball or a
+/// point where it has no length.
+fn rounded_segment(axis: Vec3, half: f32, radius: f32) -> Shape3d {
+    let end = axis * half;
+    match (half > 0.0, radius > 0.0) {
+        (false, false) => Shape3d::Point(Point),
+        (false, true) => Shape3d::Ball(Ball::new(radius)),
+        (true, false) => Shape3d::Segment(Segment::new(-end, end)),
+        (true, true) => Shape3d::Capsule(Capsule::new(-end, end, radius)),
+    }
+}
+
+/// Shapes that touch but for a rounding, by a side of each or an end of each, and then move along each
+/// other, square on to the normal there, as a game's do that takes what leads into a wall off its
+/// velocity and goes on from where a `cast` stopped. They near each other by a rounding alone, and when
+/// they touch, one rounding over another, came out as any time: of a million of each pair here, 1 to 4%
+/// of the hits were with the two apart, by up to thousands of times their size, and a point along a
+/// segment had 12, by up to 0.04. A point that moved along the segment it was on had a normal along it
+/// too. Now none is over 3.1e-5 apart, and the plane across a normal, which a graze has to the root of a
+/// rounding, goes no more than 4.4e-3 into either, so the test allows 1e-4 and 1e-2. Found by the
+/// randomized suite, as its `touching` tests go on from a cast.
+#[test]
+fn shapes_that_go_on_along_each_other_hit_only_where_they_touch() {
+    let mut draw = drawn();
+    // Half its length and its radius, about which each is drawn.
+    let (point, ball) = ((0.0, 0.0), (0.0, 1.0));
+    let (segment, capsule) = ((1.0, 0.0), (1.0, 1.0));
+    for (one, other) in [
+        (ball, point),
+        (ball, ball),
+        (ball, segment),
+        (capsule, point),
+        (capsule, ball),
+        (capsule, segment),
+        (capsule, capsule),
+        (point, segment),
+        (segment, segment),
+    ] {
+        let mut hits = 0;
+        for i in 0..2000 {
+            let mut way = || Vec3::new(draw(), draw(), draw()).normalize();
+            let (n, at, u, v, w) = (way(), way() * 5.0, way(), way(), way());
+            let mut size = |(half, radius)| (half * (1.1 + draw()), radius * (1.1 + draw()));
+            let ((half_a, r), (half_b, s)) = (size(one), size(other));
+            let along = |way: Vec3| way.reject_from_normalized(n).normalize();
+            let out = |way: Vec3| way * way.dot(n).signum();
+            // Where on each they touch, across `n`: of `a`, its lower end, and of `b`, its upper one.
+            let (u, v, on_a, on_b) = if i % 2 == 0 {
+                (along(u), along(v), half_a * draw(), half_b * draw())
+            } else {
+                (out(u), out(v), -half_a, half_b)
+            };
+            let from = at + v * on_b + n * (r + s) - u * on_a;
+            // Two in three nearly along `b`'s axis.
+            let vel = match i % 3 {
+                0 => along(w),
+                _ => along(v) + along(w) * 10.0_f32.powf(-6.0 + 3.0 * draw()),
+            };
+            let vel = vel * (1.1 + draw());
+            let (a, b) = (rounded_segment(u, half_a, r), rounded_segment(v, half_b, s));
+            let (a, b) = (a.at(&from), b.at(&at));
+            let (toi, span, hit) = (a.toi(&b, vel), a.toi_and_exit(&b, vel), a.cast(&b, vel));
+
+            let ends = |at: Vec3, end: Vec3| [wide(at) - wide(end), wide(at) + wide(end)];
+            let moved = |t: f32| ends(from, u * half_a).map(|end| end + wide(vel) * f64::from(t));
+            let of_b = ends(at, v * half_b);
+            let (entry, exit) = span.unzip();
+            for t in [toi, entry, exit, hit.map(|hit| hit.time)]
+                .into_iter()
+                .flatten()
+            {
+                let apart = segments_apart(moved(t), of_b) - f64::from(r) - f64::from(s);
+                assert!(
+                    apart < 1e-4,
+                    "{apart} apart at {t}: {a:?} at {vel}, {b:?}: {hit:?}, {span:?}"
+                );
+            }
+            let Some(hit) = hit else { continue };
+            hits += 1;
+            let (p, n) = (wide(hit.point), wide(hit.normal));
+            let a_cut = moved(hit.time).map(|end| (p - end).dot(n) + f64::from(r));
+            let b_cut = of_b.map(|end| (end - p).dot(n) + f64::from(s));
+            let cut = a_cut.into_iter().chain(b_cut).fold(0.0, f64::max);
+            assert!(cut < 1e-2, "cut by {cut}: {a:?} at {vel}, {b:?}: {hit:?}");
+        }
+        assert!(hits > 400, "{hits} hits of {one:?} and {other:?}");
     }
 }
 
