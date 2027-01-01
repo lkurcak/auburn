@@ -1673,3 +1673,52 @@ fn a_point_on_a_triangles_side_does_not_go_through_it() {
         assert!(deep < 1e-5, "{on}: {deep} deep, {slide:?}");
     }
 }
+
+/// How far the shortest way out of a shape goes was where a ray cast back along it meets the shape. From a
+/// corner the way runs along a side, so by a rounding the ray met that side anywhere, or nothing, and a
+/// move by nothing took what was at the corner through the shape, 1 time in 1200 here. So was the point of a
+/// `cast` up to 2.6 from the corner, 1 time in 130. Both are where the shape reaches furthest along the
+/// way out now.
+#[test]
+fn what_is_at_a_corner_is_not_moved_through_the_shape() {
+    let mut draw = drawn();
+    for _ in 0..20_000 {
+        let corners = corners(Vec2::new(draw(), draw()).abs() + 0.1);
+        let turned = Transform2d {
+            translation: Vec2::new(draw(), draw()) * 3.0,
+            rotation: Rotation2d::from_angle(draw() * 3.2),
+            scale: 1.0,
+        };
+        let stretched = Stretch {
+            t: turned.translation,
+            s: Vec2::new(draw(), draw()).abs() + 0.3,
+        };
+        let vel = Vec2::new(draw(), draw());
+        // A game's own box, and a built-in shape stretched as a game's own transformation does.
+        let own = Hull(Poly2d::new(corners));
+        stays_at(own.at(&turned), turned.apply(corners[0]), vel);
+        let corners = corners.map(|corner| turned.rotation * corner);
+        let built_in = Poly2d::new(corners);
+        stays_at(built_in.at(&stretched), stretched.apply(corners[0]), vel);
+    }
+}
+
+/// A point at a `corner` of `b`, and a segment from there on, away from `b`'s origin, which is its middle:
+/// a move by nothing leaves them there, and a cast that finds them touching has them touch there.
+fn stays_at<S: Shape, T: Transformation2d>(b: Collider<'_, S, T>, corner: Vec2, vel: Vec2) {
+    let away = Segment::new(Vec2::ZERO, corner - b.transformation.apply_to_origin());
+    let (point, segment) = (Point.at(&corner), away.at(&corner));
+    let moves = [
+        point.move_and_slide([b], Vec2::ZERO, 0.0),
+        segment.move_and_slide([b], Vec2::ZERO, 0.0),
+    ];
+    for slide in moves {
+        assert!(slide.moved.length() < 1e-5, "{corner}: {slide:?}");
+    }
+    for hit in [point.cast(&b, vel), segment.cast(&b, vel)] {
+        if let Some(hit) = hit.filter(|hit| hit.time == 0.0) {
+            let off = (hit.point - corner).length();
+            assert!(off < 1e-5, "{corner}: {hit:?}");
+        }
+    }
+}

@@ -28,7 +28,7 @@ use super::generic::{
     basic_overlaps, basic_penetration, length_and_direction, overlaps, penetration,
 };
 use crate::Vec2;
-use crate::algorithm::toi::{Radii, exit_distance_along, nearest_to_origin};
+use crate::algorithm::toi::{Radii, depth_along, nearest_to_origin};
 use crate::cast::{is_at_rest, unit};
 use crate::collider::Collider;
 use crate::shape::Shape;
@@ -615,7 +615,7 @@ where
         }
     }
     let normal = way_out(core_a, core_b)?;
-    Some((normal, exit_distance_along(core_a, core_b, radii, normal)?))
+    Some((normal, depth_along(core_a, core_b, radii, normal)))
 }
 
 /// The radii that round the cores of `a` and `b`, at their forms `x` and `y`, in a cast through
