@@ -113,9 +113,7 @@ Casts from far away (#162, #168, #174, #227):
   `hit_from_far`, yet how it is called moves the casts' times.
 
 GJK finds the point of its simplex nearest to the ray's, and whether a new one is nearer, in `f64`, in
-both crates, and gives it as `f32`s, for a few percent of the time at most: a move's skin, 1/256 of the
-mover's size, is a few roundings of a set 150 times larger, and a box's hit there had a plane that cut 178
-skins into the two.
+both crates: a move's skin, 1/256 of the mover's size, is a few roundings of a set 150 times larger.
 
 Contacts at a curve through the support functions (#185 to #222), whose steps, and the case each is
 there for, are in the docs of `toi.rs`, 3D's in full:
@@ -151,19 +149,23 @@ Ties, and where the facing features miss (#146, #148, #159, #161, #163, #165):
   segment asks the first touch itself: short of the radius by more than the tolerance along its
   normal, it takes the way between their nearest points there, which weighs ties by distance. A
   ball's or a capsule's `cast` against a polyhedron asks its edge's or corner's touch the same, and a
-  time doesn't, which needs no normal. Two segments' still ask by time.
-- A normal from an edge is square to it. The way from an edge's nearest point has a part along the
-  edge by rounding alone, which turns a ball's normal by it over the radius: against a polyhedron 100
-  times the ball's size, the plane was past the tolerance in 1 touch of 7, none of them a tie. So a
-  part shorter than a rounding of where the two are is taken out, by `across`, which leaves the check
-  above the ties, 1 touch in 11,000. Widening the check by that noise instead left planes 7 skins in.
+  time doesn't, which needs no normal. Two segments' ask by time, and need no more: once their normals
+  are square, as below, no tie shows with one 100 times the other's size (nineteenth review).
+- A normal from an edge, or from a capsule's side, is square to it, in every sweep. The way from its
+  nearest point has a part along it by rounding alone, which turns the normal by that over the radius,
+  and the plane cuts in by the turn times the larger shape's length: no tie, so no check for ties
+  finds it at a price worth paying, and one widened by that noise leaves planes in. So the part is
+  taken out, as the polyhedron's `across` does. The sweeps of a box and of two segments don't yet
+  ([backlog/square-normals.md](backlog/square-normals.md)).
 - Where two cores touch but for a rounding, the way from one's nearest point to the other's is that
   rounding, and points anywhere: take the normal from the separating axis test, or a move goes in.
   Without that test, it is EPA's from a start as thick as the set, by `epa::touching`: a line through
   the shapes' middles can run along the face they touch at. Cores further apart than their radii don't
-  touch, whatever that way is.
+  touch, whatever that way is. Two segments' way out in 3D still goes by that rounding
+  ([backlog/joined-capsules.md](backlog/joined-capsules.md)).
 - The three sweeps, a polyhedron's, a box's and two segments', share their method, not their code,
-  as what they could share is small (eleventh review).
+  as what they could share is small (eleventh review): so what one of them gets wrong, look for in the
+  other two, with one shape 100 and 1000 times the other (nineteenth review).
 - Rounding can take an axis only nearly that of the touch, and the facing features then miss each
   other by a rounding over an edge's slope. So the point is where they overlap, or a corner only
   where the other holds it, and otherwise from GJK's nearest points, out of line and cold: `b`'s in
@@ -234,12 +236,11 @@ Its queries (#121, #123, #134, #159, #168):
   through EPA, `penetrates` was off by 2.4e-3 of the shapes' size. Tried and no faster: a support
   function 8 vertices at a time, GJK before the edges, or stopping it past the radius.
 - Their casts sweep the core across the faces' slabs widened by the radius, and then the edges and
-  corners, 8 at a time, with no branch: with one each, a ball against a ramp took 0.5 µs more. But
-  whether the core is over the face it crosses goes by the other slabs widened by 4 ulps of the
-  shapes' size, and only on the side that faces the way that face does. By the tolerance, 1e-5 of
-  it, a sliver's slab let it past the sliver's edge, and by nothing, a wall whose side is two faces
-  in one plane but for a rounding, as one rounded far from its middle, let a walker through.
-  Now, where only the tolerance has the core touch, GJK's distance says whether it does.
+  corners, 8 at a time, with no branch. But whether the core is over the face it crosses goes by the
+  other slabs widened by 4 ulps of the shapes' size, and only on the side that faces the way that face
+  does. By the tolerance, 1e-5 of it, a sliver's slab let it past the sliver's edge, and by nothing, a
+  wall whose side is two faces in one plane but for a rounding, as one rounded far from its middle, let a
+  walker through. Now, where only the tolerance has the core touch, GJK's distance says whether it does.
 
 ## Bounding boxes and moves
 
@@ -268,10 +269,6 @@ Its queries (#121, #123, #134, #159, #168):
   `tests/slide.rs` holds in both crates by walks of a minute. A change to the way out, the step back
   or what touches is tried so, over moves in a row: one move alone, as the suites make, ends in
   nothing (eighteenth review, #298).
-- The point of what touches already, for a pair cast through the support functions, is that cast's,
-  back along the side by as far as the hit is ahead, in both crates. A formula for the point takes
-  the side of each that faces the other by the normal, and that cast's is a rounding off a side's
-  own: a capsule whose side lay against a box's corner had its point halfway to its end (#298).
 
 A game's own moves, and the skin (#100):
 
@@ -375,10 +372,10 @@ What the suites don't hold (fifteenth review):
   not by a face's normal: turned off, the steps for those change no count (seventeenth review).
 - Before a step goes or stays on what the suites answer, count the cases that take it, and ask
   which check would show what it does.
-- A formula that answers in place of a search, as a cylinder's way out by a face, is held only where the
-  suites draw what its test has to refuse, and a prism thinner than twice the depth under a cylinder along
-  an axis is 1 of 50,000 scenes, none at 20 times the cases: make that scene by hand, with nudges, as
-  `regressions.rs`' stick is.
+- A test that refuses a formula's answer is held only by a scene where nothing else would: a cylinder's
+  way out by a face is refused under a thin shape 1 time in 13, in CI too, and the refusal alone decides
+  about 1 scene at 20 times the cases. So a branch that runs isn't a branch that's held: make the scene
+  by hand, with nudges, as `regressions.rs`' stick is (#296, nineteenth review).
 - EPA's second start where its polytope broke, and the hold of a simplex to the contact, are held by a
   cylinder's tests alone, `touching::cylinder_vec3` and `cast::cylinder::own_vec3`: other pairs take
   each, and no count of theirs changes without it (eighteenth review).
