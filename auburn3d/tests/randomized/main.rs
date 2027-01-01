@@ -467,7 +467,7 @@ mod joined {
     );
 }
 
-/// `moves_test!(name: check @ T, config, [A-B, ...])` runs `check::check`, `moves` or `touching`, on
+/// `moves_test!(name: check @ T, config, [A-B, ...])` runs `check::check`, `moves`, `touching` or `cornered`, on
 /// each pair, against a `B` of `config`, with both shapes placed by a `T`.
 macro_rules! moves_test {
     ($(#[$attr:meta])* $name:ident: $check:ident @ $T:ty, $cfg:expr, [$($A:ident-$B:ident),* $(,)?]) => {
@@ -561,6 +561,42 @@ mod touching {
     hull_pairs!(moves_test!(
         #[cfg(feature = "bevy")]
         hull_bevy_transform_uneven: touching @ bevy::prelude::Transform, Config::UNEVEN,
+    ));
+}
+
+mod cornered {
+    use super::*;
+    far_pairs!(moves_test!(vec3: cornered @ Vec3, Config::BASE,));
+    far_pairs!(moves_test!(vec3_10_times: cornered @ Vec3, Config::TIMES_10,));
+    far_pairs!(moves_test!(transform3d: cornered @ Transform3d, Config::BASE,));
+    far_pairs!(moves_test!(transform3d_10_times: cornered @ Transform3d, Config::TIMES_10,));
+    own_pairs!(moves_test!(own_vec3: cornered @ Vec3, Config::BASE,));
+    own_pairs!(moves_test!(own_vec3_10_times: cornered @ Vec3, Config::TIMES_10,));
+    own_pairs!(moves_test!(own_transform3d: cornered @ Transform3d, Config::BASE,));
+    own_pairs!(moves_test!(own_transform3d_10_times: cornered @ Transform3d, Config::TIMES_10,));
+    cylinder_pairs!(moves_test!(cylinder_vec3: cornered @ Vec3, Config::BASE,));
+    cylinder_pairs!(
+        moves_test!(cylinder_transform3d_10_times: cornered @ Transform3d, Config::TIMES_10,)
+    );
+    moves_test!(two_cylinders: cornered @ Vec3, Config::BASE.fewer(), [Cylinder3d-Cylinder3d]);
+    moves_test!(segments_vec3: cornered @ Vec3, Config::BASE, [Segment-Segment]);
+    moves_test!(segments_vec3_10_times: cornered @ Vec3, Config::TIMES_10, [Segment-Segment]);
+    moves_test!(segments_transform3d: cornered @ Transform3d, Config::BASE, [Segment-Segment]);
+    moves_test!(
+        segments_transform3d_10_times: cornered @ Transform3d, Config::TIMES_10, [Segment-Segment]
+    );
+    hull_pairs!(moves_test!(hull_vec3: cornered @ Vec3, Config::BASE,));
+    hull_pairs!(moves_test!(hull_transform3d: cornered @ Transform3d, Config::BASE,));
+    hull_pairs!(moves_test!(hull_transform3d_10_times: cornered @ Transform3d, Config::TIMES_10,));
+    // A stretched polyhedron takes no formula against a point or a segment, as a game's own doesn't.
+    moves_test!(
+        #[cfg(feature = "bevy")]
+        bevy_transform_uneven: cornered @ bevy::prelude::Transform, Config::UNEVEN,
+        [Point-Poly3d, Segment-Poly3d, Poly3d-Point, Poly3d-Segment]
+    );
+    hull_pairs!(moves_test!(
+        #[cfg(feature = "bevy")]
+        hull_bevy_transform_uneven: cornered @ bevy::prelude::Transform, Config::UNEVEN,
     ));
 }
 

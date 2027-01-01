@@ -1132,19 +1132,11 @@ where
     }
     // They overlap now, touching counts: out by the shortest move.
     let normal = way_out(core_a, core_b).unwrap_or_else(|| against(vel));
-    // Where `a`, moving out along `normal`, stops overlapping `b`, and the normal there.
-    let (normal, point) = match out_along::<(S1, S2, T1, T2), _, _>(core_a, core_b, radii, normal) {
-        Some(out) => (out.normal, out.point),
-        // The line misses the set by a rounding, as where they touch at a corner.
-        None => {
-            let nearest = nearest_to_origin(core_a, core_b).map(|(_, on_b)| on_b);
-            (normal, nearest.unwrap_or_else(|| core_b(normal)) + normal * radii.b)
-        }
-    };
+    let hit = out_along::<(S1, S2, T1, T2), _, _>(core_a, core_b, radii, normal);
     Some(CastHit {
         time: 0.0,
-        normal,
-        point: point + origin,
+        normal: hit.normal,
+        point: hit.point + origin,
     })
 }
 

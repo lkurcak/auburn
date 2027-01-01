@@ -907,10 +907,13 @@ impl Geometry {
             .fold(to(self, other).min(to(other, self)), f64::min)
     }
 
-    /// The point of a cylinder furthest along `n`: any of them where there are several.
-    fn support(&self, n: DVec3) -> DVec3 {
+    /// Its point furthest along the unit vector `n`, but for a stretched shape's: any of them where there are
+    /// several.
+    pub fn support(&self, n: DVec3) -> DVec3 {
         let Geometry::Cylinder { a, b, radius } = self else {
-            unreachable!("a cylinder's, for how far a flat shape is from it");
+            let corners = self.corners().into_iter();
+            let furthest = corners.max_by(|p, q| p.dot(n).total_cmp(&q.dot(n)));
+            return furthest.expect("a core has a corner") + n * self.radius();
         };
         let axis = (*b - *a).normalize();
         let end = if n.dot(axis) > 0.0 { *b } else { *a };

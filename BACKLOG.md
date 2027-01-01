@@ -2,10 +2,6 @@
 
 ## Now
 
-1. A point or a segment at a corner of a `Poly3d` stretched unevenly, or of a game's own shape, is moved
-   through it to its far side, and a `cast`'s point is there: 30% of points within 1e-7 of one. The way out is
-   right, and how far goes by a ray that runs along a side of the set, and meets it anywhere. The set's reach
-   along the way is how far, in both crates.
 1. [A normal from an edge or a capsule's side is square to it, in every sweep](backlog/square-normals.md):
    a capsule at a `Segment` or a `Capsule` 100 times its size, or a box at one, as #303 has it for a
    polyhedron.
@@ -380,6 +376,10 @@
 
 ## Done
 
+- A move that starts with a `Segment` at a turned box's corner, or a point at a corner of a game's own shape
+  or of one stretched unevenly, doesn't take it through to the far side, where up to 1 in 100 went, in both
+  crates, and where the point of 1 `cast` in 75 was, at a stretched one's: a ray cast back along the way out
+  said how far it goes. The suites' new `cornered` tests have two shapes touch by a corner of each
 - A shape that goes on along what it touches, as a game's does from where a `cast` stopped it, has no hit
   long after the two have parted: 1 to 4% of the hits of balls, capsules and points were that, in both
   crates, and 8% of two 3D segments', by up to thousands of times their size, as the time was one rounding
@@ -418,5 +418,3 @@
   capsule 100 times the box's size, on 16 of 600,000 scenes of the `moves` tests at 1000 times the cases,
   and none now. The sweep of a capsule's segment against a turned box holds its first touch to how far
   apart its normal has the two, so a path that grazes, whose touches tie at no tolerance, is right too
-- Released 0.7.63 on crates.io, which breaks nothing: a mover pressed between two obstacles that are
-  nearly opposed stays out of both (#298)

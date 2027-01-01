@@ -205,46 +205,25 @@ where
     gjk(&support_a, rounded_b).is_some()
 }
 
-/// Where shape `a`, moving along the unit vector `dir`, stops overlapping shape `b`, which it
-/// overlaps now, in units of distance along `dir`: the exit alone, as each try of a way out in
-/// [`out_along`] takes it. `None` only if the line misses the set, by rounding.
+/// How far shape `a`, which overlaps shape `b` now, goes along the unit vector `dir`, the shortest way
+/// out, to be out of it: as far as the set reaches along it, as its face across `dir` is there.
+///
+/// Not by a ray cast back along it. From a corner the shortest way out runs along a face of the set, and by
+/// a rounding the ray meets that one, anywhere along it, or nothing: a move, which starts by going out of
+/// what it is in, took up to 1 in 100 of the segments and points at a box's corner through the box.
 ///
 /// `support_a` and `support_b` are as for [`rounded_shape_cast`].
-fn exit_along<C, F1, F2>(
-    support_a: F1,
-    support_b: F2,
-    radii: Radii,
-    dir: Vec3,
-) -> Option<RayHit>
-where
-    C: Cores,
-    F1: Fn(Vec3) -> Vec3,
-    F2: Fn(Vec3) -> Vec3,
-{
-    let sweep = Sweep::new(support_a, support_b, radii, dir);
-    // Rounding can make the ray cast miss a graze, which enters and exits at once, and where
-    // the shapes overlap now, that is now.
-    sweep.exit::<C>().or_else(|| sweep.entry::<C>())
-}
-
-/// [`exit_along`]'s distance alone, as the depth of a way out takes it.
-pub(crate) fn exit_distance_along<F1, F2>(
-    support_a: F1,
-    support_b: F2,
-    radii: Radii,
-    dir: Vec3,
-) -> Option<f32>
+pub(crate) fn depth_along<F1, F2>(support_a: F1, support_b: F2, radii: Radii, dir: Vec3) -> f32
 where
     F1: Fn(Vec3) -> Vec3,
     F2: Fn(Vec3) -> Vec3,
 {
-    let sweep = Sweep::new(support_a, support_b, radii, dir);
-    sweep.exit_distance().or_else(|| sweep.entry_distance())
+    Point::of(support_a, support_b, dir).at.dot(dir) + radii.sum()
 }
 
 /// How shape `a`, which overlaps shape `b` now, touches it once it has moved out along the unit
-/// vector `dir`, the shortest way out as GJK or EPA found it: the normal, and the point. `None`
-/// only if the line misses the set, by rounding.
+/// vector `dir`, the shortest way out as GJK or EPA found it: the normal, and the point, where the set
+/// reaches furthest along the way ([`Sweep::out`]).
 ///
 /// The normal is `dir` itself unless a core is curved. EPA stops once the depth it has found is
 /// within its tolerance, which on a curve leaves its normal off by the square root of that over
@@ -256,8 +235,7 @@ where
 ///
 /// First by [`Simplex::quick`], a few support points, where the set there is a face, an edge
 /// or a point of a curve: kept where the set reaches no further along it than along `dir`, with
-/// the point by its face. Each try of a way out below is a ray cast and the contact where it
-/// ends, and a game's own ball took 3 to 11 of them for each `cast` of shapes that overlap.
+/// the point by its face. What follows takes GJK's steps to the contact, for each way out that it tries.
 ///
 /// Where that keeps none, the way out goes down how far the set reaches, by
 /// [`Simplex::lower`], and `quick` is asked again from there, up to [`LOWER_STEPS`] times. EPA
@@ -271,7 +249,7 @@ where
 /// one, as two capsules' is, and `quick` kept the further.
 ///
 /// Where `quick` keeps none from there either, by [`Simplex::align`], kept only where the set's
-/// normal where `a` leaves along it, by a ray cast, turns from it by [`OUT_TOLERANCE`] at most:
+/// normal where `a` leaves along it turns from it by [`OUT_TOLERANCE`] at most:
 /// `align` is for a normal that is nearly right, and EPA's can be 0.13 rad off, as of two of a
 /// game's own capsules deep in each other, from where Newton's step went past the normals of
 /// an edge and `align` stopped where it started, with the set reaching 1.3 times the `huge`
@@ -285,15 +263,15 @@ pub(crate) fn out_along<C, F1, F2>(
     support_b: F2,
     radii: Radii,
     dir: Vec3,
-) -> Option<RayHit>
+) -> RayHit
 where
     C: Cores,
     F1: Fn(Vec3) -> Vec3 + Copy,
     F2: Fn(Vec3) -> Vec3 + Copy,
 {
-    let out = |dir| exit_along::<C, _, _>(support_a, support_b, radii, dir);
+    let out = |dir| Sweep::new(support_a, support_b, radii, dir).out::<C>();
     if !(C::CAN_CURVE && radii.curved) {
-        return Some(RayHit { normal: dir, ..out(dir)? });
+        return RayHit { normal: dir, ..out(dir) };
     }
     let reach = |dir: Vec3| Point::of(support_a, support_b, dir).at.dot(dir) + radii.sum();
     let (mut dir, mut lowered) = (dir, 0);
@@ -314,11 +292,10 @@ where
                 {
                     let reach = face.reach(origin, normal);
                     if reach + radius <= first_reach + rounding {
-                        return Some(RayHit {
-                            t: reach + radius,
+                        return RayHit {
                             normal,
                             point: face.witness(origin + normal * reach) + normal * radii.b,
-                        });
+                        };
                     }
                 }
                 (lowered < LOWER_STEPS)
@@ -342,21 +319,19 @@ where
     let from = if radius > 0.0 { x } else { x + dir * (STEP_OUT * size) };
     let near = simplex.settle(&support, from);
     let (next, _) = simplex.align(&support, unit(-near).unwrap_or(dir), origin, radius);
-    if reach(next) <= first_reach + rounding
-        && let Some(hit) = out(next)
-        && (hit.normal - next).length_squared() <= OUT_TOLERANCE * OUT_TOLERANCE
-    {
-        return Some(RayHit { normal: next, ..hit });
+    if reach(next) <= first_reach + rounding {
+        let hit = out(next);
+        if (hit.normal - next).length_squared() <= OUT_TOLERANCE * OUT_TOLERANCE {
+            return RayHit { normal: next, ..hit };
+        }
     }
-    let hit = sweep.exit::<C>().or_else(|| sweep.entry::<C>())?;
-    Some(RayHit { normal: dir, ..hit })
+    RayHit { normal: dir, ..sweep.out::<C>() }
 }
 
-/// Where a ray reaches the Minkowski difference of a cast: see [`Sweep`].
+/// How the shapes touch where a ray, or the way out, reaches the Minkowski difference of a cast: see
+/// [`Sweep`].
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RayHit {
-    /// How far along the ray.
-    pub t: f32,
     /// The set's outward normal there, a unit vector: the way to move `a` to part the shapes.
     pub normal: Vec3,
     /// A point where the shapes touch then: a point of `b`.
@@ -421,18 +396,13 @@ where
     }
 
     /// Where `a` first overlaps `b` from now on, touching counts: where it is now, at 0, if they
-    /// overlap now, and `None` if they don't from now on.
+    /// overlap now, and `None` if they don't from now on. How they touch there is left to
+    /// [`touch`](Self::touch): where they overlap now, a cast takes the way out instead.
     ///
     /// The ray starts where the line enters the set's slab, or now, if that is behind: from inside
     /// the set, it hits at once. So a hit from outside casts from one side, and shapes that
     /// overlap now, or that `a` has left behind, need no exit to tell them apart. Cast from where
     /// the line enters the slab, behind, `toi` took as long as `toi_and_exit`.
-    pub(crate) fn entry<C: Cores>(&self) -> Option<RayHit> {
-        Some(self.touch::<C>(self.enter()?))
-    }
-
-    /// Where [`entry`](Self::entry)'s ray reached the set, with how the shapes touch there left
-    /// to [`touch`](Self::touch): where they overlap now, a cast takes the way out instead.
     pub(crate) fn enter(&self) -> Option<Entry> {
         let reached = self.reach_entry()?;
         Some(Entry {
@@ -451,28 +421,44 @@ where
     /// How the shapes touch where the sweep's ray of entry reached the set, by
     /// [`Reached::touch`].
     pub(crate) fn touch<C: Cores>(&self, entry: Entry) -> RayHit {
-        let hit = entry.reached.touch::<C>(self.supports(), self.radii, self.dir);
-        self.along(hit)
+        entry.reached.touch::<C>(self.supports(), self.radii, self.dir)
     }
 
-    /// [`entry`](Self::entry)'s distance alone, with no contact.
+    /// How `a` touches `b` once it has moved out of it along `dir`, the shortest way out: straight out,
+    /// where the set reaches furthest, with no ray cast to find where that is, as [`depth_along`] says.
+    fn out<C: Cores>(&self) -> RayHit {
+        let (x, extent) = (self.hi * self.dir, self.hi - self.lo);
+        let mut simplex = Simplex::new(self.front);
+        if !(C::CAN_CURVE && self.radii.curved) && self.radii.sum() == 0.0 {
+            // [`Reached::hit`] takes a polytope's simplex as a ray cast leaves it, on the face it met.
+            let size = simplex.size(x).max(extent);
+            simplex.settle(self.supports(), x + self.dir * (STEP_OUT * size));
+        }
+        let reached = Reached {
+            t: self.hi,
+            x,
+            extent,
+            simplex,
+            normal: self.dir,
+        };
+        reached.touch::<C>(self.supports(), self.radii, -self.dir)
+    }
+
+    /// [`enter`](Self::enter)'s distance alone.
     pub(crate) fn entry_distance(&self) -> Option<f32> {
         Some(self.middle + self.reach_entry()?.t)
     }
 
     /// Where `a` stops overlapping `b`, over all of time: `None` if never, or if rounding makes
-    /// the ray cast miss a graze.
-    pub(crate) fn exit<C: Cores>(&self) -> Option<RayHit> {
-        let hit = self.reach_exit()?.touch::<C>(self.supports(), self.radii, -self.dir);
-        Some(self.along(RayHit { t: -hit.t, ..hit }))
-    }
-
-    /// [`exit`](Self::exit)'s distance alone, with no contact.
+    /// the ray cast miss a graze. The ray runs along `-dir`, from `start`.
     pub(crate) fn exit_distance(&self) -> Option<f32> {
-        Some(self.middle - self.reach_exit()?.t)
+        let (dir, extent) = (-self.dir, self.hi - self.lo);
+        let (from, to) = (-self.hi, -self.lo);
+        let reached = first_along(self.supports(), self.front, self.radii, dir, from, to, extent)?;
+        Some(self.middle - reached.t)
     }
 
-    /// Where the ray of [`entry`](Self::entry) reaches the set, from `start`.
+    /// Where the ray of [`enter`](Self::enter) reaches the set, from `start`.
     fn reach_entry(&self) -> Option<Reached> {
         let from = self.lo.max(-self.middle);
         if from > self.hi {
@@ -482,12 +468,6 @@ where
         first_along(self.supports(), self.back, self.radii, self.dir, from, self.hi, extent)
     }
 
-    /// Where the ray of [`exit`](Self::exit), along `-dir`, reaches the set, from `start`.
-    fn reach_exit(&self) -> Option<Reached> {
-        let (dir, extent) = (-self.dir, self.hi - self.lo);
-        first_along(self.supports(), self.front, self.radii, dir, -self.hi, -self.lo, extent)
-    }
-
     /// The set's support function, from `start`, for every ray cast of the sweep, by its entry
     /// and its exit: one closure, of one type, so that a build has one copy of the ray cast and
     /// of the steps after it for each pair. A closure of each caller's own, as they were, had a
@@ -495,14 +475,6 @@ where
     /// of the randomized suites' builds, by their lines of LLVM IR.
     fn supports(&self) -> impl Fn(Vec3) -> Point {
         move |dir| Point::of(&self.support_a, &self.support_b, dir).from(self.start)
-    }
-
-    /// `hit`, which is from `start`, from where `a` is now.
-    fn along(&self, hit: RayHit) -> RayHit {
-        RayHit {
-            t: self.middle + hit.t,
-            ..hit
-        }
     }
 }
 
@@ -645,7 +617,7 @@ fn first_along(
     (excess <= STALL_TOLERANCE * scale).then(|| hit(simplex, t, x, normal))
 }
 
-/// Where a ray cast reached the set, as [`first_along`] gives it.
+/// Where a ray cast reached the set, as [`first_along`] gives it, or a way out, as [`Sweep::out`] does.
 struct Reached {
     /// How far along the ray.
     t: f32,
@@ -688,7 +660,6 @@ impl Reached {
             if let Some((normal, face)) = quick {
                 let core = self.x - normal * radius;
                 return RayHit {
-                    t: self.t,
                     normal,
                     point: face.witness(core) + normal * radii.b,
                 };
@@ -751,13 +722,11 @@ impl Reached {
                 self.simplex.refresh(&support, normal, core, size);
             }
             return RayHit {
-                t: self.t,
                 normal,
                 point: self.simplex.witness(core) + normal * radii.b,
             };
         }
         RayHit {
-            t: self.t,
             normal,
             point: self.simplex.witness(self.x) + normal * radii.b,
         }
