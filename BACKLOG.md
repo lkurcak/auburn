@@ -377,6 +377,8 @@
 
 ## Done
 
+- `benches/turns.py` times a change against `main` in turns, id by id, on a machine that won't go quiet: the
+  same binary reads within 2% of itself at a load of 60
 - The nineteenth review, of the casts' held normals and what the pull requests since #295 chose: two
   capsules that meet, a graze, the normals of two more sweeps, the branches that no test takes and two gaps
   in the docs are under Now, and the suites' pairs on one queue is under Later. At 1000 times the cases no
@@ -411,7 +413,3 @@
 - A `Cylinder3d` in a box or a polyhedron thinner than twice the depth no longer goes out by a face where a
   shorter way is, up to 68% longer, nor has a `cast` from there that face's normal: 0.7.61's, which the
   eighteenth review found at 1000 times the cases, and a stick made by hand has on every nudge
-- The eighteenth review, of the cylinder and what the pull requests since #282 chose: a cylinder in a thin
-  shape and a mover in a narrow wedge are under Now, a game's own shape on a face, a wheel by a floor's own
-  edge and what 1000 times the cases found are under Later, and tarmac's backlog says what is out
-  (tarmac#69)

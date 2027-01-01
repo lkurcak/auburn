@@ -53,8 +53,7 @@ write by hand: `collides`, `penetrates`, `toi`, `cast`, `toi_and_exit` and 3D's 
 cargo bench -p auburn-benches                     # all of them, about an hour
 cargo bench -p auburn-benches --bench queries2d   # the basic pairs in 2D
 cargo bench -p auburn-benches -- 2d/collides      # those whose id starts so
-cargo bench -p auburn-benches -- --save-baseline before   # then, after a change:
-cargo bench -p auburn-benches -- --baseline before        # each one's change since
+python3 benches/turns.py queries2d                        # the working tree against main
 ```
 
 Each benchmark's id is `<2d|3d>/<query>/<moving shape>-<other shape>/<transformation>/<who>`,
@@ -194,17 +193,18 @@ What each change that timed something left the next, with the pull request that 
 - Run them on a quiet machine, `cat /proc/loadavg` first: another busy process inflates every time.
   Compare times taken on one machine, ratios to the formula too, as both move from one machine to
   another (eleventh review). The server is a Zen 2, `llvm-mca -mcpu=znver2`.
-- Where the machine won't go quiet, take turns: for each pair, `main`'s binary and the branch's
-  one after the other, two or three rounds at `--warm-up-time 0.5 --measurement-time 2`, and
-  compare each one's best, by its ratio to the formula in the same run. At loads of 2 to 83 that
-  gave what a quiet run did, to about 1 ns (#141). The load average lags a burst, so time again
-  anything that moved by more than 5%.
+- Time a change by [`turns.py`](turns.py), above all where the machine won't go quiet. It times
+  `main`'s binary, the same again, and the branch's in turns, id by id, and its second column says how
+  much is nothing. It reads each run by its fastest samples, as another process on the core only ever
+  slows one: at loads of 34 to 60 the same binary was within 2% of itself, where criterion's own
+  estimates, which `--save-baseline` compares, had it 5 to 20% apart (nineteenth review). Time again
+  what moved by more than 5%, with more `--rounds`.
 - A query that the loop calls hands its answer back through memory, and a load wider than the
   callee's stores, as `black_box` makes for an `Option`, stalls for about 5 ns.
-- To time `main` beside a branch, give a worktree of `main` a target dir of its own: cargo hashes a
-  workspace's crates by their path within it, and took the build of one checkout as fresh for the
-  other's, so that both runs timed `main`. To time a move, replay its inputs: in a test that does
-  more, LLVM inlined the rest into the move (#136).
+- To time `main` beside a branch by hand, give a worktree of `main` a target dir of its own, as
+  `turns.py` does: cargo hashes a workspace's crates by their path within it, and took the build of
+  one checkout as fresh for the other's, so that both runs timed `main`. To time a move, replay its
+  inputs: in a test that does more, LLVM inlined the rest into the move (#136).
 - A time moves with where the code lands, as unrelated code changes: one of a few nanoseconds by up
   to one, the formula's too, and a longer loop's by up to 28%, its code the same. So before reading a
   change that small, diff the loop's assembly with the baseline's: if a short loop's is the same, so
