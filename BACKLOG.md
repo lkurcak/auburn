@@ -371,6 +371,8 @@
 
 ## Done
 
+- Released 0.7.64 on crates.io, which breaks nothing: a box that comes up to a capsule's side beside its
+  end hits it by the side's normal (#301)
 - A `Box3d` that comes up to a `Capsule`'s side beside where its end begins hits it by the side's
   normal, by a move or a `cast`: the end's, which rounding put first, had its plane up to 52 skins in a
   capsule 100 times the box's size, on 16 of 600,000 scenes of the `moves` tests at 1000 times the cases,
@@ -400,5 +402,3 @@
 - `Cylinder3d`, for tarmac's wheels: a solid cylinder in every query, by its support function. On the way,
   EPA no longer gives a way out along a curved shape's side where a point only touches it, and a ball's
   contact beside a rim is where its normal says
-- Released 0.7.60 on crates.io, which breaks nothing: auburn3d's queries answer the same to the bit on every
-  machine (#287, #289)
