@@ -2,8 +2,10 @@
 
 ## Now
 
-1. [A shape that grazes from a rounding away has a hit long after](backlog/ball-graze-time.md), in both
-   crates: up to 3% of the casts along what a `cast` has brought a ball or a capsule up to.
+1. A point or a segment at a corner of a `Poly3d` stretched unevenly, or of a game's own shape, is moved
+   through it to its far side, and a `cast`'s point is there: 30% of points within 1e-7 of one. The way out is
+   right, and how far goes by a ray that runs along a side of the set, and meets it anywhere. The set's reach
+   along the way is how far, in both crates.
 1. [A normal from an edge or a capsule's side is square to it, in every sweep](backlog/square-normals.md):
    a capsule at a `Segment` or a `Capsule` 100 times its size, or a box at one, as #303 has it for a
    polyhedron.
@@ -378,6 +380,12 @@
 
 ## Done
 
+- A shape that goes on along what it touches, as a game's does from where a `cast` stopped it, has no hit
+  long after the two have parted: 1 to 4% of the hits of balls, capsules and points were that, in both
+  crates, and 8% of two 3D segments', by up to thousands of times their size, as the time was one rounding
+  over another. Two 2D segments have the normal of the one that is touched, where 12% of such hits had the
+  other's, no ray goes between two 2D walls that share a corner, where 1 in 30 aimed at it did, and a ray's
+  casts at a wall take 5% less time
 - Released 0.7.66 on crates.io, which breaks nothing: two links that hang from one point go out of each
   other (#308)
 - Two 3D capsules, or a capsule and a `Segment`, that meet at an end, as a chain's links or an arm and its
@@ -412,9 +420,3 @@
   apart its normal has the two, so a path that grazes, whose touches tie at no tolerance, is right too
 - Released 0.7.63 on crates.io, which breaks nothing: a mover pressed between two obstacles that are
   nearly opposed stays out of both (#298)
-- A mover pressed between two obstacles that are nearly opposed no longer sinks into the first, in 2D or
-  3D: what it touches, within an eighth of a skin of the skin, it goes no nearer, by `move_and_slide` or
-  `move_and_collide`, where up to the skin and a step back from it took it into the other's skin on every
-  step. It is never deeper in a skin than a step back, gets into no gap less than 2 skins wider than
-  itself, where it got into one as wide, and the city's walker stays out of the wall beside its planter.
-  On the way, a 2D capsule that touches a box's corner by its side has the corner for its point

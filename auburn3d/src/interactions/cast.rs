@@ -1647,14 +1647,19 @@ fn chord_times(p: Vec3, c: f32, radius: f32, vel: Vec3, speed_squared: f32) -> O
     // inside, the half chord is negative only by rounding, as the point leaves at once, and its
     // NaN gives that.
     let far = half_chord_squared.sqrt() - along;
-    // `c / far` from outside, and 0 from inside, where `far` can be 0 or less by rounding.
-    let entry = later(0.0, c.max(0.0) / far);
+    let exit = later(0.0, far / speed_squared);
+    // `c / far` from outside, and 0 from inside, where `far` can be 0 or less by rounding. It is no
+    // later than the exit: on a path that grazes the ball from a rounding away, `c` is that rounding
+    // and `far` next to nothing, and one over the other came long after the two had parted. As the
+    // two times multiply to `c / speed_squared`, the sooner is at most how long a tangent from `p`
+    // takes, and the two are then at most twice as far apart as now.
+    let entry = sooner(exit, c.max(0.0) / far);
     // From outside, moving away from the center, or across, it never gets nearer. `c <= 0.0` is
     // the caller's own test, if it has one, so that the compiler knows its answer.
     let ahead = (c <= 0.0) | (along < 0.0);
     select_unpredictable(
         ahead,
-        Some((entry, later(entry, far / speed_squared))),
+        Some((entry, exit)),
         None,
     )
 }

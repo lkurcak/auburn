@@ -160,10 +160,12 @@ impl Crossing {
 /// from when it reaches one end to when it reaches the other, and the normal is against `vel`.
 ///
 /// It is the formula a game writes for a ray, in 3D: where the path and the line are nearest,
-/// `p + vel t` and `a + e s` differ by a multiple of `n = vel × e`, so crossed with `e` and with
-/// `vel`, along `n`, it gives `t` and `s`, and the miss is how far apart they are along `n`. It
-/// goes along `vel`'s direction, and divides by the speed last, so that `n` neither underflows
-/// nor overflows however fast it moves.
+/// `p + vel t` and `a + e s` differ by a multiple of `n = vel × e`, so crossed with `e`, along `n`, it
+/// gives `t`, and the miss is how far apart they are along `n`. How far along the segment that is, is
+/// from where the point is then: crossed with `vel` as `t` is with `e`, `s` is over the same number,
+/// and nearly along the segment, where that is a rounding, a point that had left the segment by its
+/// end crossed it long after. It goes along `vel`'s direction, and divides by the speed last, so that
+/// `n` neither underflows nor overflows however fast it moves.
 fn point_segment(p: Vec3, segment: &Segment, vel: Vec3) -> Option<Crossing> {
     let [a, b] = segment.ends;
     let (w, e) = from_start(p, segment);
@@ -184,15 +186,17 @@ fn point_segment(p: Vec3, segment: &Segment, vel: Vec3) -> Option<Crossing> {
     let n = dir.cross(e);
     let squared = n.length_squared();
     if squared.is_normal() {
-        let t = e.cross(w).dot(n) / squared / speed;
-        let s = dir.cross(w).dot(n) / squared;
+        let t = e.cross(w).dot(n) / squared;
+        // How far along the segment it is then, times the segment's length.
+        let along = (w + dir * t).dot(e);
         let miss = w.dot(n);
-        let hits = (0.0..=1.0).contains(&s) && miss * miss <= rounding * rounding * squared;
+        let hits = (0.0..=e.length_squared()).contains(&along)
+            && miss * miss <= rounding * rounding * squared;
         // Out of the side it comes from: against `vel`, square on to the segment.
         let normal = unit(n.cross(e)).unwrap_or_else(|| against(vel));
         return hits.then_some(Crossing {
-            entry: t,
-            exit: t,
+            entry: t / speed,
+            exit: t / speed,
             normal,
         });
     }
@@ -216,9 +220,11 @@ fn point_segment(p: Vec3, segment: &Segment, vel: Vec3) -> Option<Crossing> {
 /// parallel segments.
 ///
 /// With `n = e × f`, square on to both, `a` meets `b`'s plane along it at
-/// `t = -(w · n) / (vel · n)`, and the two cross there where `a + e s + vel t = b + f u` for
-/// `s` and `u` between 0 and 1: three equations, which Cramer's rule solves. It goes along
-/// `vel`'s direction, and divides by the speed last, as [`point_segment`] does.
+/// `t = -(w · n) / (vel · n)`, and the two cross if they do from where `a` is then, `w` from `b`:
+/// where `w + e s = f u` for `s` and `u` between 0 and 1. By Cramer's rule, which has the two from
+/// where `a` starts, they are over `vel · n` as `t` is, and where that is a rounding, moving nearly in
+/// the plane of both, two far apart crossed. It goes along `vel`'s direction, and divides by the
+/// speed last, as [`point_segment`] does.
 fn segment_segment(a: &Segment, b: &Segment, vel: Vec3) -> Option<Option<Crossing>> {
     let (w, e, f) = between(a, b);
     let n = e.cross(f);
@@ -227,10 +233,11 @@ fn segment_segment(a: &Segment, b: &Segment, vel: Vec3) -> Option<Option<Crossin
     if !towards.is_normal() {
         return None;
     }
-    let t = -w.dot(n) / towards / speed;
-    let s = -dir.dot(w.cross(f)) / towards;
-    let u = dir.dot(e.cross(w)) / towards;
-    let crosses = (0.0..=1.0).contains(&s) && (0.0..=1.0).contains(&u);
+    let t = -w.dot(n) / towards;
+    let w = w + dir * t;
+    // Crossed with `f`, `s n = f × w`, and with `e`, `u n = e × w`, along `n`.
+    let within = |x: Vec3| (0.0..=n.length_squared()).contains(&x.dot(n));
+    let crosses = within(f.cross(w)) && within(e.cross(w));
     // Out of the side `a` comes from.
     let normal = match unit(n) {
         Some(n) if towards > 0.0 => -n,
@@ -238,8 +245,8 @@ fn segment_segment(a: &Segment, b: &Segment, vel: Vec3) -> Option<Option<Crossin
         None => against(vel),
     };
     Some(crosses.then_some(Crossing {
-        entry: t,
-        exit: t,
+        entry: t / speed,
+        exit: t / speed,
         normal,
     }))
 }
@@ -394,9 +401,15 @@ pub(super) fn part_across(e: Vec3, f: Vec3) -> Option<Vec3> {
 
 /// A unit vector square on to `e`, against `vel` as far as that goes: any such, where `vel`
 /// runs along `e` or is at rest, and against `vel` where `e` is zero, as for a point.
+///
+/// Where `vel` runs along `e` but for a rounding, the part of it across `e` is that rounding, and points
+/// anywhere, along `e` too, which [`part_across`] has for none. Where there is little more of it, that is
+/// still a little along `e`, so it is taken twice.
 pub(super) fn across(e: Vec3, vel: Vec3) -> Vec3 {
     let Some(along) = unit(e) else {
         return against(vel);
     };
-    unit(along * vel.dot(along) - vel).unwrap_or_else(|| along.any_orthonormal_vector())
+    let part = |way: Vec3| part_across(way, along).and_then(unit);
+    let back = unit(-vel).and_then(part).and_then(part);
+    back.unwrap_or_else(|| along.any_orthonormal_vector())
 }

@@ -1508,13 +1508,16 @@ fn ball_entry(p: Vec3, dir: Vec3, r2: f32) -> f32 {
 /// It is within it while `a s² + 2 b s + c <= 0`, for `b = p · v` and `c = |p|² - r2`. The
 /// discriminant over 4 is `a r2 - |p × v|²`, from the cross product, as in `chord_times`, which
 /// stays precise however far away the point starts, and the entry is `c` over the larger root
-/// times `a`, a form that doesn't cancel. From outside, moving away from the center, or across,
-/// or on a path that misses, it never comes nearer.
+/// times `a`, a form that doesn't cancel, and no later than that root, the exit, as `chord_times`
+/// has it too. From outside, moving away from the center, or across, or on a path that misses, it
+/// never comes nearer.
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn entry(p: Vec3, v: Vec3, a: f32, r2: f32) -> f32 {
     let (b, c) = (p.dot(v), p.length_squared() - r2);
     let discriminant = a * r2 - p.cross(v).length_squared();
-    let along = c / (discriminant.sqrt() - b);
+    let far = discriminant.sqrt() - b;
+    let (along, exit) = (c / far, far / a);
+    let along = if exit < along { exit } else { along };
     let ahead = (b < 0.0) & (discriminant >= 0.0);
     if c <= 0.0 {
         0.0

@@ -1306,16 +1306,6 @@ impl Span {
     fn forward(span: Option<Self>) -> Option<(f32, f32)> {
         from_span::toi_and_exit(span.map(|span| (span.entry, span.exit)))
     }
-
-    /// The span of `b`, moving at `-vel`, against `a`, from that of `a`, moving at `vel`,
-    /// against `b`: the same, with the normal out of the other shape.
-    #[cfg_attr(not(debug_assertions), inline(always))]
-    fn swapped(self) -> Self {
-        Self {
-            normal: -self.normal,
-            ..self
-        }
-    }
 }
 
 /// Whether shapes `S1` and `S2` can be a box and a segment, either way round, by
@@ -2096,14 +2086,20 @@ fn crossing_span(a: &Segment, b: &Segment, x: &Form<'_>, y: &Form<'_>, vel: Vec2
 ///
 /// It touches it as it crosses the segment's line between its ends (touching counts), and leaves
 /// it at once, out of the side it comes from. At rest, it is on it forever if it is on it as
-/// [`Segment::holds`] has it, so that a cast at rest agrees with `collides`. Moving along the
-/// segment's line, or against a segment whose ends are the same point, where a crossing has no
-/// answer, it takes the polygons' test, by [`point_along_segment`].
+/// [`Segment::holds`] has it, so that a cast at rest agrees with `collides`. Nearly along the
+/// segment's line, and against a segment whose ends are the same point, it is
+/// [`point_along_segment`]'s.
 ///
-/// It is the formula a game writes for a ray: where `p + vel t = a + (b - a) s`, crossed with
-/// `b - a` and with `vel`. A segment has no width, so the polygons' test takes the moment twice,
-/// across its normal and across X or Y, and where the two differ by rounding, as for a segment
-/// turned by a right angle that rounds, it misses.
+/// When it crosses the line is the formula a game writes for a ray: where
+/// `p + vel t = a + (b - a) s`, crossed with `b - a`. Whether that is between the ends isn't by `s`,
+/// a second quotient over the same number, but by which side of the path each end is on. Nearly
+/// along the segment, `s` is one rounding over another, and a ray that had left the segment by its end
+/// hit it long after. And where two walls share a corner, each finds the corner's side of the path by
+/// the same numbers, so none goes between them, as 1 in 30 of those aimed at the corner did by `s`.
+///
+/// A segment has no width, so the polygons' test takes the moment twice, across its normal and
+/// across X or Y, and where the two differ by rounding, as for a segment turned by a right angle that
+/// rounds, it misses.
 ///
 /// Whether a path crosses the segment, and whether ahead, are a toss-up for paths at random, so
 /// it picks its answer by a select, as the formula does, between `answer`'s and none: with a
@@ -2115,40 +2111,67 @@ fn point_segment<R>(
     vel: Vec2,
     answer: impl FnOnce(Touch, f32) -> R,
 ) -> Option<R> {
-    let (w, e) = segment.offsets(p);
-    let cross = vel.perp_dot(e);
-    if cross == 0.0 || is_at_rest(vel) {
+    let p = p - segment.origin;
+    let ([a, b], e) = (segment.ends.map(|end| end - p), segment.vector());
+    let (x, y) = (vel.x * e.y, vel.y * e.x);
+    let cross = x - y;
+    // By squares, so that one at rest, where both are 0, goes this way too, as NaN does.
+    #[allow(clippy::neg_cmp_op_on_partial_ord)]
+    if !(cross * cross > NEARLY_ALONG * (x * y)) {
         if is_at_rest(vel) {
-            return on_segment(w, e).then(|| answer(Touch::Overlapping, f32::INFINITY));
+            return on_segment(-a, e).then(|| answer(Touch::Overlapping, f32::INFINITY));
         }
-        let span = point_along_segment(w, e, vel)?;
+        let span = point_along_segment(a, b, vel)?;
         return Touch::from_span(Some(span), vel).map(|touch| answer(touch, span.exit));
     }
-    let (time, along) = (e.perp_dot(w) / cross, vel.perp_dot(w) / cross);
-    // Each test as a bool of its own, as `&&`, and `contains`, would branch on each.
-    #[allow(clippy::manual_range_contains)]
-    let hits = (time >= 0.0) & (along >= 0.0) & (along <= 1.0);
+    let time = a.perp_dot(e) / cross;
+    // How far across the path each end is.
+    let (c, d) = (vel.perp_dot(a), vel.perp_dot(b));
+    let (least, most) = if c < d { (c, d) } else { (d, c) };
+    // Each test as a bool of its own, as `&&` would branch on each.
+    let hits = (time >= 0.0) & (least <= 0.0) & (most >= 0.0);
     // Out of the side it comes from, against `vel`.
     let normal = unit(e.perp() * cross.signum()).unwrap_or_else(|| against(vel));
     let crossed = answer(Touch::At { time, normal }, time);
     select_unpredictable(hits, Some(crossed), None)
 }
 
-/// When a point at `w`, moving at `vel` along the line of the segment from the origin to `e`, or
-/// against a segment whose ends are the same point, overlaps it, over all of time, by the
-/// polygons' test: see [`point_segment`].
+/// The square of a thousandth: where the two products of `vel × e` are within that of each other, all
+/// but a thousandth of each cancels, as where a path is nearly along a segment turned at random, and
+/// [`point_segment`]'s time, which is over what is left, would be off by a thousand roundings or more.
+const NEARLY_ALONG: f32 = 1e-6;
+
+/// When a point at the origin, moving at `vel` nearly along the segment from `a` to `b`, or against
+/// one whose ends are the same point, overlaps it, over all of time: see [`point_segment`]. Not at
+/// rest.
 ///
-/// Out of line and cold, as it is hardly ever taken, and with forms of its own, from the
-/// segment's first end, as `w` and `e` go in registers: handed the forms, the loop of a ray's
-/// `toi` stored them on every pass.
+/// It crosses the segment where it is as far along it as the ends are across the path from each
+/// other, which is between them however the path's angle to it rounds. With both ends on its path, it
+/// takes the polygons' test.
+///
+/// Out of line and cold, as it is hardly ever taken, and handed the ends, which go in registers:
+/// handed the forms, the loop of a ray's `toi` stored them on every pass.
 #[cold]
 #[inline(never)]
-fn point_along_segment(w: Vec2, e: Vec2, vel: Vec2) -> Option<Span> {
-    let segment = Segment {
-        origin: Vec2::ZERO,
-        ends: [Vec2::ZERO, e],
-    };
-    separating_axes(&Form::Point(w), &Form::Segment(segment), vel)
+fn point_along_segment(a: Vec2, b: Vec2, vel: Vec2) -> Option<Span> {
+    let (c, d) = (vel.perp_dot(a), vel.perp_dot(b));
+    if c.min(d) > 0.0 || c.max(d) < 0.0 {
+        return None;
+    }
+    if c == d {
+        let segment = Segment {
+            origin: Vec2::ZERO,
+            ends: [a, b],
+        };
+        return separating_axes(&Form::Point(Vec2::ZERO), &Form::Segment(segment), vel);
+    }
+    let (dir, speed) = direction_and_speed(vel);
+    let time = (a + (b - a) * (c / (c - d))).dot(dir) / speed;
+    Some(Span {
+        entry: time,
+        exit: time,
+        normal: (b - a).perp() * (d - c).signum(),
+    })
 }
 
 /// Whether the point `w` is on the segment from the origin to `e`, as computed: on its line, by
@@ -2166,88 +2189,58 @@ fn on_segment(w: Vec2, e: Vec2) -> bool {
     0.0 <= along && along <= e.dot(e)
 }
 
-/// When a point at `offset + p`, moving at speed `speed` along the unit vector `dir`, crosses the
-/// segment from `a` to `b`, all from the segment's anchor, over all of time: the moment it crosses
-/// its line between its ends (touching counts), or `Some(None)` if it misses. The normal is the
-/// line's, against `dir`. `None` where that has no answer: moving along the segment's line, or
-/// against a segment whose ends are the same point.
+/// When segment `a`, moving at `vel`, overlaps segment `b`, over all of time, or `Some(None)` if it
+/// never does. `None` at rest, and for two along the path's own line, which the polygons' test has.
 ///
-/// `line` is the path's from `offset`, as [`segment_segment`] works it out once for every point on
-/// it: `dir × offset` and `dir · offset`, how far it passes from the anchor across `dir`, and how
-/// far along it.
-#[cfg_attr(not(debug_assertions), inline(always))]
-fn crossing(
-    [across, along]: [f32; 2],
-    p: Vec2,
-    [a, b]: [Vec2; 2],
-    dir: Vec2,
-    speed: f32,
-) -> Option<Option<Span>> {
-    let (w, e) = (p - a, b - a);
-    let cross = dir.perp_dot(e);
-    if cross == 0.0 {
-        return None;
-    }
-    // `dir u - e s = -(offset + w)`, `u` how far it goes: crossed with `dir`,
-    // `s (dir × e) = dir × offset + dir × w`, and `u` is where `e s` is along `dir`, from
-    // `offset + w`.
-    let s = (across + dir.perp_dot(w)) / cross;
-    let t = (s * e.dot(dir) - w.dot(dir) - along) / speed;
-    Some((0.0..=1.0).contains(&s).then(|| Span {
-        entry: t,
-        exit: t,
-        // Out of the side `dir` comes from.
-        normal: e.perp() * cross.signum(),
-    }))
-}
-
-/// When segment `a`, moving at `vel`, overlaps segment `b`, over all of time: from when an end
-/// of either first crosses the other to when one last does, or `Some(None)` if none does. `None`
-/// where a crossing has no answer, as [`crossing`] says, and at rest.
+/// The moves that put `a` onto `b` make a parallelogram, whose corners are the moves that put an end
+/// of one on an end of the other, and the path through it enters by one side and leaves by another.
+/// Where the segments are parallel, it is a segment itself, which the polygons' test misses where
+/// rounding turns one of them, as it does a point and a segment.
 ///
-/// The moves that put `a` onto `b` make a parallelogram, whose sides are the moves that put an
-/// end of one on the other, so the path through it enters and leaves through two of them: four
-/// times the formula of a point and a segment. Where the segments are parallel, it is a segment
-/// itself, which the polygons' test misses where rounding turns one of them, as it does a point
-/// and a segment.
-///
-/// Each crossing takes the path from `a`'s anchor to `b`'s, `offset`, by the same two numbers,
-/// `dir × offset` and `dir · offset`, each of which rounds once, so that the four are of one line
-/// within a rounding of the path, however far away it starts: whether it crosses within a side,
-/// and when, as where it does along `dir`. Worked out from each end apart, a path that enters near
-/// a corner could pass both sides there, or neither, and it entered where it leaves, or left where
-/// it enters, by up to 6.8 along its path, in up to 6 of 20,000 pairs cast through each other's
-/// middles from up to 1e5 away. With `dir × offset` alone shared, and each crossing's time by its
-/// side's own cross product with `offset`, a path nearly along a side crossed it a rounding over
-/// the sine of their angle from where it is within the side, and entered 10 roundings early from
-/// 1e4 away, in one pair of 100,000.
+/// Each corner's place is worked out once, for the two sides that meet there, as a [point and a
+/// segment](point_segment) go by each end's: the path crosses two sides or none, and each between its
+/// corners. Worked out for each side apart, a path that entered near a corner crossed the one side
+/// alone, and had the other segment's normal, and along a side, it crossed that anywhere. The path
+/// from `a`'s anchor to `b`'s is shared by the four as well, so that they are of one line within a
+/// rounding of the path, however far away it starts.
 #[inline]
 fn segment_segment(a: &Segment, b: &Segment, vel: Vec2) -> Option<Option<Span>> {
     if is_at_rest(vel) {
         return None;
     }
     let (dir, speed) = direction_and_speed(vel);
-    let offset = a.origin - b.origin;
-    let line = [dir.perp_dot(offset), dir.dot(offset)];
-    let [p, q] = a.ends.map(|end| crossing(line, end, b.ends, dir, speed));
-    // `b`'s ends, moving the other way, cross `a`, from `-offset`, which that path passes alike.
-    let [r, s] = b.ends.map(|end| crossing(line, end, a.ends, -dir, speed));
-    let crossings = [p?, q?, r?.map(Span::swapped), s?.map(Span::swapped)];
-    let mut span: Option<Span> = None;
-    for crossing in crossings.into_iter().flatten() {
-        span = Some(match span {
-            Some(span) => Span {
-                exit: span.exit.max(crossing.exit),
-                ..if crossing.entry < span.entry {
-                    crossing
-                } else {
-                    span
-                }
-            },
-            None => crossing,
-        });
+    let offset = b.origin - a.origin;
+    let (along, across) = (dir.dot(offset), dir.perp_dot(offset));
+    let ([p, q], [r, s]) = (a.ends, b.ends);
+    // Around it in order, how far along the path each corner is, from `offset`, and across it.
+    let corners = [r - p, r - q, s - q, s - p].map(|to| (dir.dot(to), across + dir.perp_dot(to)));
+    let (e, f) = (q - p, s - r);
+    let sides = [-e, f, e, -f];
+    let least = (corners.iter()).fold(f32::INFINITY, |least, &(_, c)| least.min(c));
+    // Whether a corner is past the path, on the one side of it. Touching counts, so one on the path is
+    // past it where no other is.
+    let past = |c: f32| c < 0.0 || (c == 0.0 && least == 0.0);
+    let (mut into, mut out) = (None, None);
+    for (i, side) in sides.into_iter().enumerate() {
+        let ((u, c), (v, d)) = (corners[i], corners[(i + 1) % 4]);
+        if past(c) != past(d) {
+            let at = u + (v - u) * (c / (c - d));
+            // Out of the side that `dir` comes from.
+            let crossing = Some((at, side.perp() * (d - c).signum()));
+            *(if past(d) { &mut into } else { &mut out }) = crossing;
+        }
     }
-    Some(span)
+    let (Some(into), Some(out)) = (into, out) else {
+        let on_the_path = corners.iter().all(|&(_, c)| c == 0.0);
+        return if on_the_path { None } else { Some(None) };
+    };
+    // Around it the one way, the path enters by the side that goes past it.
+    let normal = if e.perp_dot(f) < 0.0 { into.1 } else { out.1 };
+    Some(Some(Span {
+        entry: (into.0.min(out.0) + along) / speed,
+        exit: (into.0.max(out.0) + along) / speed,
+        normal,
+    }))
 }
 
 /// How a point at `p`, relative to the center of a ball of `radius`, first touches it from now
@@ -2331,14 +2324,20 @@ fn chord_times(p: Vec2, c: f32, radius: f32, vel: Vec2, speed_squared: f32) -> O
     // inside, the half chord is negative only by rounding, as the point leaves at once, and its
     // NaN gives that.
     let far = half_chord_squared.sqrt() - along;
-    // `c / far` from outside, and 0 from inside, where `far` can be 0 or less by rounding.
-    let entry = later(0.0, c.max(0.0) / far);
+    let exit = later(0.0, far / speed_squared);
+    // `c / far` from outside, and 0 from inside, where `far` can be 0 or less by rounding. It is no
+    // later than the exit: on a path that grazes the ball from a rounding away, `c` is that rounding
+    // and `far` next to nothing, and one over the other came long after the two had parted. As the
+    // two times multiply to `c / speed_squared`, the sooner is at most how long a tangent from `p`
+    // takes, and the two are then at most twice as far apart as now.
+    let entry = c.max(0.0) / far;
+    let entry = if entry < exit { entry } else { exit };
     // From outside, moving away from the center, or across, it never gets nearer. `c <= 0.0` is
     // the caller's own test, if it has one, so that the compiler knows its answer.
     let ahead = (c <= 0.0) | (along < 0.0);
     select_unpredictable(
         ahead,
-        Some((entry, later(entry, far / speed_squared))),
+        Some((entry, exit)),
         None,
     )
 }
