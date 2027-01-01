@@ -204,9 +204,10 @@ where
 /// How far shape `a`, which overlaps shape `b` now, goes along the unit vector `dir`, the shortest way
 /// out, to be out of it: as far as the set reaches along it, as its side across `dir` is there.
 ///
-/// By the ray cast that says when `a` leaves, a point at a corner of a box of a game's own went through
-/// the box 1 time in 100. The shortest way out runs along another of the set's sides from there, so by a
-/// rounding the ray misses the side it leaves by, and meets that one anywhere, or nothing.
+/// Not by a ray cast back along it. From a corner the shortest way out runs along a side of the set, and by
+/// a rounding the ray meets that one, anywhere along it, or nothing: a move, which starts by going out of
+/// what it is in, took a `Segment` with its end at a box's corner through the box 1 time in 900, and a
+/// point at a corner of a box of a game's own 1 time in 100.
 ///
 /// `support_a` and `support_b` are as for [`rounded_shape_cast`].
 pub(crate) fn depth_along<F1, F2>(support_a: F1, support_b: F2, radii: Radii, dir: Vec2) -> f32

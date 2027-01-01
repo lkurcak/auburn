@@ -187,6 +187,14 @@ impl Geometry {
             .map_or(0.0, |ellipse| ellipse.most().powi(2) / ellipse.least())
     }
 
+    /// Its point furthest along the unit vector `n`, but for a stretched shape's: any of them where there are
+    /// several.
+    pub fn support(&self, n: DVec2) -> DVec2 {
+        let points = self.points.iter().copied();
+        let furthest = points.max_by(|p, q| p.dot(n).total_cmp(&q.dot(n)));
+        furthest.expect("a core has a corner") + n * self.radius
+    }
+
     /// How far it is inflated along the unit vector `n`.
     pub fn round_along(&self, n: DVec2) -> f64 {
         self.radius + self.ellipse.map_or(0.0, |ellipse| ellipse.reach_along(n))

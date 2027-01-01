@@ -463,7 +463,7 @@ mod joined {
     own_pairs!(deep_test!(own_transform2d: joined @ Transform2d, Config::BASE,));
 }
 
-/// `moves_test!(name: check @ T, config, [A-B, ...])` runs `check::check`, `moves` or `touching`, on
+/// `moves_test!(name: check @ T, config, [A-B, ...])` runs `check::check`, `moves`, `touching` or `cornered`, on
 /// each pair, against a `B` of `config`, with both shapes placed by a `T`.
 macro_rules! moves_test {
     ($(#[$attr:meta])* $name:ident: $check:ident @ $T:ty, $cfg:expr, [$($A:ident-$B:ident),* $(,)?]) => {
@@ -538,6 +538,31 @@ mod touching {
     hull_pairs!(moves_test!(
         #[cfg(feature = "bevy")]
         hull_bevy_transform_uneven: touching @ bevy::prelude::Transform, Config::UNEVEN,
+    ));
+}
+
+mod cornered {
+    use super::*;
+    far_pairs!(moves_test!(vec2: cornered @ Vec2, Config::BASE,));
+    far_pairs!(moves_test!(vec2_10_times: cornered @ Vec2, Config::TIMES_10,));
+    far_pairs!(moves_test!(transform2d: cornered @ Transform2d, Config::BASE,));
+    far_pairs!(moves_test!(transform2d_10_times: cornered @ Transform2d, Config::TIMES_10,));
+    own_pairs!(moves_test!(own_vec2: cornered @ Vec2, Config::BASE,));
+    own_pairs!(moves_test!(own_vec2_10_times: cornered @ Vec2, Config::TIMES_10,));
+    own_pairs!(moves_test!(own_transform2d: cornered @ Transform2d, Config::BASE,));
+    own_pairs!(moves_test!(own_transform2d_10_times: cornered @ Transform2d, Config::TIMES_10,));
+    hull_pairs!(moves_test!(hull_vec2: cornered @ Vec2, Config::BASE,));
+    hull_pairs!(moves_test!(hull_transform2d: cornered @ Transform2d, Config::BASE,));
+    hull_pairs!(moves_test!(hull_transform2d_10_times: cornered @ Transform2d, Config::TIMES_10,));
+    // Moves out of a polygon, and a polygon's, go through the support functions, stretched or not.
+    moves_test!(
+        #[cfg(feature = "bevy")]
+        bevy_transform_uneven: cornered @ bevy::prelude::Transform, Config::UNEVEN,
+        [Point-Poly2d, Segment-Poly2d, Poly2d-Point, Poly2d-Segment]
+    );
+    hull_pairs!(moves_test!(
+        #[cfg(feature = "bevy")]
+        hull_bevy_transform_uneven: cornered @ bevy::prelude::Transform, Config::UNEVEN,
     ));
 }
 

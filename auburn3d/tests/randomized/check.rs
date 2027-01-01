@@ -1180,37 +1180,68 @@ pub fn moves(pair: &Pair<dyn Moves>, cfg: &Config, n: usize) -> Outcome {
     out
 }
 
-/// The queries from where a `cast` had `a` touch `b`, as `cfg` has it, by the exact truth: a game that
-/// moves by its own casts asks its next one there. From where they touch, within the casts' tolerance,
-/// and at a new velocity, mostly into `b`,
+/// [`from_touch`] where a `cast` had `a` touch `b`: a game that moves by its own casts asks its next one there.
+pub fn touching(pair: &Pair<dyn Moves>, cfg: &Config, n: usize) -> Outcome {
+    from_touch(pair, "touching", cfg, n, |s, rng| {
+        let first = rng.velocity();
+        if !meet(s, rng, first) {
+            return None;
+        }
+        let back = rng.range(0.1, 2.0) * Config::BASE.max_size / first.length();
+        s.move_a_to(s.origins()[0] - first * back);
+        let hit = s.cast(first)?;
+        s.move_a_to(s.origins()[0] + first * hit.time);
+        Some(hit.normal)
+    })
+}
+
+/// [`from_touch`] where `a` and `b` touch by the point of each that is furthest towards the other, by a way
+/// drawn at random: corner to corner, as few of [`touching`]'s do.
+///
+/// The ways out from a corner run along what joins it, where a rounding says what a path meets.
+pub fn cornered(pair: &Pair<dyn Moves>, cfg: &Config, n: usize) -> Outcome {
+    from_touch(pair, "cornered", cfg, n, |s, rng| {
+        let normal = rng.direction();
+        let (a, b) = (s.a(), s.b());
+        // Two points have no size for the casts' tolerance to be a share of.
+        if a.reach() + b.reach() == 0.0 {
+            return None;
+        }
+        let p = a.support(-wide(normal)) - b.support(wide(normal));
+        s.move_b_by(Vec3::new(p.x as f32, p.y as f32, p.z as f32));
+        Some(normal)
+    })
+}
+
+/// The queries from where `a` touches `b`, as `cfg` has it, by the exact truth. `place` puts them there and
+/// gives the normal, or `None` if it can't. From there, within the casts' tolerance, and at a new velocity,
+/// mostly into `b`,
 ///
 /// - `cast` has a hit if the path goes into `b`, and they touch as it says;
 /// - `cast` at rest has one if they overlap, by the same;
-/// - by the part of that velocity along `b`, square on to the first hit's normal, they touch when
-///   `toi_and_exit` says, if it does, and as `cast` does, which hits as it enters;
+/// - by the part of that velocity along `b`, square on to the normal, they touch when `toi_and_exit` says, if
+///   it does, and as `cast` does, which hits as it enters;
 /// - `move_and_slide` doesn't end inside, and by no time, moves out no further than the skin and how deep
 ///   they are.
 ///
 /// Where the path hardly goes in, or they hardly overlap, a miss is right too, and so is a hit that
 /// `vel` leaves.
-pub fn touching(pair: &Pair<dyn Moves>, cfg: &Config, n: usize) -> Outcome {
-    let label = pair.label("touching", cfg);
+fn from_touch(
+    pair: &Pair<dyn Moves>,
+    name: &str,
+    cfg: &Config,
+    n: usize,
+    place: impl Fn(&mut dyn Moves, &mut Rng) -> Option<Vec3>,
+) -> Outcome {
+    let label = pair.label(name, cfg);
     let mut rng = Rng::from_label(&label);
     let mut out = Outcome::new(label, n);
     for _ in 0..n {
         let mut s = (pair.draw)(&mut rng, cfg);
-        let first = rng.velocity();
-        if !meet(&mut *s, &mut rng, first) {
-            out.skipped += 1;
-            continue;
-        }
-        let back = rng.range(0.1, 2.0) * Config::BASE.max_size / first.length();
-        s.move_a_to(s.origins()[0] - first * back);
-        let Some(hit) = s.cast(first) else {
+        let Some(normal) = place(&mut *s, &mut rng) else {
             out.skipped += 1;
             continue;
         };
-        s.move_a_to(s.origins()[0] + first * hit.time);
         out.cases += 1;
         let (a, b) = (s.a(), s.b());
         let truth = Truth::new(&a, &b);
@@ -1225,7 +1256,7 @@ pub fn touching(pair: &Pair<dyn Moves>, cfg: &Config, n: usize) -> Outcome {
                 .map(|error| format!("{hit:?}: {error}")),
         };
         let vel = rng.velocity();
-        let vel = if vel.dot(hit.normal) > 0.0 && rng.chance(0.8) {
+        let vel = if vel.dot(normal) > 0.0 && rng.chance(0.8) {
             -vel
         } else {
             vel
@@ -1237,7 +1268,7 @@ pub fn touching(pair: &Pair<dyn Moves>, cfg: &Config, n: usize) -> Outcome {
         let flat = [&a, &b]
             .iter()
             .all(|shape| shape.curve() + shape.flattest() == 0.0);
-        let along = vel.reject_from_normalized(hit.normal);
+        let along = vel.reject_from_normalized(normal);
         let (span, graze) = (s.toi_and_exit(along), s.cast(along));
         let size = size(s.primitives()[0], &a);
         let time = 2.0 * size as f32 / vel.length() * rng.range(0.1, 1.0).powi(3);
