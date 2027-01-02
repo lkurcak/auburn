@@ -982,6 +982,11 @@ struct Approach {
     slack: f64,
     /// How far a few roundings put a point of either.
     rounding: f64,
+    /// How far the plane of a hit can cut into the two for a rounding of where they are nearest, which
+    /// turns the way between them, no longer than the skin, by that over the skin: the normal of a game's
+    /// own shape and of a cylinder, which the support functions take. A formula's is square to the edge or
+    /// the side it is from.
+    turned: f64,
 }
 
 impl Approach {
@@ -1076,11 +1081,7 @@ impl Approach {
         } else {
             (skin / 8.0, skin / 8.0 * v.length() / -n.dot(v))
         };
-        // The normal goes from where the two are nearest, no more than the skin apart, so that a
-        // rounding of their sizes turns it by that over the skin, and its plane cuts into them by
-        // that over their sizes.
-        let turned = self.rounding * (a.reach() + b.reach()) / self.size;
-        if gap < 0.5 * skin - slack - turned || gap > skin + beyond + slack {
+        if gap < 0.5 * skin - slack - self.turned || gap > skin + beyond + slack {
             return Some(format!(
                 "the plane of the hit is {:.3} skins off",
                 gap / skin
@@ -1138,13 +1139,19 @@ pub fn moves(pair: &Pair<dyn Moves>, cfg: &Config, n: usize) -> Outcome {
             continue;
         }
         let (a, b, origin) = (s.a(), s.b(), s.origin());
+        let reach = a.reach() + b.reach();
+        let rounding = 8.0 * f64::from(f32::EPSILON) * reach;
+        let by_way =
+            |shape: &Primitive| matches!(shape, Primitive::Other | Primitive::Cylinder3d(_));
+        let leans = s.primitives().iter().any(by_way);
         let approach = Approach {
             truth: Truth::new(&a, &b),
             origin,
             size,
             skin: size / 256.0,
-            slack: 2e-5 * (a.reach() + b.reach()),
-            rounding: 8.0 * f64::from(f32::EPSILON) * (a.reach() + b.reach()),
+            slack: 2e-5 * reach,
+            rounding,
+            turned: if leans { rounding * reach / size } else { 0.0 },
         };
         let back = 3.0 * size as f32 * rng.unit();
         s.move_a_to(narrow(origin - wide(vel).normalize() * f64::from(back)));

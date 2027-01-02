@@ -1896,15 +1896,15 @@ impl<'a, A: CoreIn<'a>> RoundedCast<'a, A> {
     /// edge's length: a ball 4e-3 along an edge 339 long from its corner had the corner's normal,
     /// 1.8e-3 rad off, whose plane cut 88 of its skins into the polyhedron. Which is first is no
     /// test of that, as a path that grazes has them a rounding over its slant apart. So short of
-    /// the radius by more than the tolerance, the touch is by the way between their nearest points
-    /// there, GJK's, if that has them further apart: 1 touch in 11,000 of the randomized suite's,
-    /// and no more than 1 in 2700 of any of its tests', now that an edge's normal is [`across`] it.
+    /// the radius by more than an eighth of the tolerance, which no rounding leaves it now that an
+    /// edge's normal is [`across`] it, the touch is by the way between their nearest points there,
+    /// GJK's, if that has them further apart: 1 touch in 2600 of the randomized suite's.
     #[cfg_attr(not(debug_assertions), inline(always))]
     fn held(&self, shift: Vec3, (along, normal, point): (f32, Vec3, Vec3)) -> (f32, Vec3, Vec3) {
         let shift = shift + self.dir * along;
         let apart = self.apart(shift, normal);
         if along > 0.0
-            && apart < self.radius - self.tolerance()
+            && apart < self.radius - 0.125 * self.tolerance()
             && let Some((normal, point)) = self.further_apart(shift, apart)
         {
             return (along, normal, point);

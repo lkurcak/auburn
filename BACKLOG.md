@@ -2,9 +2,6 @@
 
 ## Now
 
-1. [A normal from an edge or a capsule's side is square to it, in every sweep](backlog/square-normals.md):
-   a capsule at a `Segment` or a `Capsule` 100 times its size, or a box at one, as #303 has it for a
-   polyhedron.
 1. [A scene for each branch that no test takes](backlog/untaken-branches.md), the choice between two
    obstacles of `move_and_collide` first: with it taken out, every test of both crates passes.
 1. The docs of both crates: a ball's or a capsule's normal at an edge or a corner goes to its center or its
@@ -136,9 +133,15 @@
   tests at 1000 times the cases. Perhaps the same: one deep in a ball goes out by a way 1.2% longer than
   the shortest, past the 1% that EPA is held to, in 1 of a million, and the plane of its `cast`'s normal
   from there cuts 3e-4 to 5e-4 of the depth into the two, in 2 of 200,000 (nineteenth review).
-- A cylinder's move has a hit whose point is off the two by 8% more than the slack, against a segment 100
-  times larger, in 1 of 100,000: the one wrong scene of 3D's `moves` tests at 1000 times the cases
-  (nineteenth review). Not traced.
+- At 1000 times the mover's size, a few ties are left whose plane cuts into the two, of 5 to 7 million hits
+  each: 4 of a capsule's at a segment by over 4 skins, up to 47, as two segments' sweep holds no normal to
+  how far apart it has them, and 1 of a box's at a capsule by 500, as an end that a rounding has within its
+  radius where the sweep starts is taken unasked (`by_end == 0.0` in `Core::first_touch`). At 100 times,
+  none of either by over 0.1.
+- A cylinder's move has a hit whose point is off the two by more than the slack: by 8%, against a segment
+  100 times larger, in 1 of 100,000, the one wrong scene of 3D's `moves` tests at 1000 times the cases
+  (nineteenth review), and by 34%, against a polyhedron 10 times larger, in 1 of 40,000, which only another
+  walk found, as 0.7.65 answers it alike. Not traced.
 - `benches` has no `Cylinder3d`: a wheel's `cast`, `penetrates` and move on a floor, which #292 timed in
   its pull request alone, so that a change to `cylinders.rs` has a benchmark to run.
 - A game's own shape on a flat face, by how far its support point reaches along the face's normal, as a
@@ -376,6 +379,11 @@
 
 ## Done
 
+- A hit on the side of a `Segment` or a `Capsule` many times the mover's size has a normal square to it, in
+  3D, by a cast and by a move: a capsule's on a segment 100 times its size leaned by up to 2.6e-5, so that
+  its plane was over a skin in on 1 of 120, up to 5.3, and leans by a rounding now. So was a box's on such a
+  capsule. The suites' `moves` allow for it no more, in 2D for no pair, in 3D for a game's own and a
+  cylinder alone
 - A move that starts with a `Segment` at a turned box's corner, or a point at a corner of a game's own shape
   or of one stretched unevenly, doesn't take it through to the far side, where up to 1 in 100 went, in both
   crates, and where the point of 1 `cast` in 75 was, at a stretched one's: a ray cast back along the way out
@@ -413,8 +421,3 @@
   rest
 - Released 0.7.64 on crates.io, which breaks nothing: a box that comes up to a capsule's side beside its
   end hits it by the side's normal (#301)
-- A `Box3d` that comes up to a `Capsule`'s side beside where its end begins hits it by the side's
-  normal, by a move or a `cast`: the end's, which rounding put first, had its plane up to 52 skins in a
-  capsule 100 times the box's size, on 16 of 600,000 scenes of the `moves` tests at 1000 times the cases,
-  and none now. The sweep of a capsule's segment against a turned box holds its first touch to how far
-  apart its normal has the two, so a path that grazes, whose touches tie at no tolerance, is right too

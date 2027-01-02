@@ -426,9 +426,9 @@ impl Core {
     /// Which of the two is first is no test of that: along a path that grazes the box, they are
     /// a rounding over its slant apart, more than any tolerance. So the normal is held to what
     /// makes it right, how far apart it has the two: at the touch, the right one has them the
-    /// radius apart, and any other less. Short of that by more than `tolerance`, the touch is by
-    /// the way between their nearest points there, as [`Core::nearest`] has it, which weighs such
-    /// ties by the same, [`Core::further_apart`].
+    /// radius apart, and any other less. Short of that by more than an eighth of `tolerance`, which
+    /// no rounding leaves it, the touch is by the way between their nearest points there, as
+    /// [`Core::nearest`] has it, which weighs such ties by the same, [`Core::further_apart`].
     fn first_touch(&self, dir: Vec3, radius: f32, half_b: Vec3, tolerance: f32) -> Option<First> {
         let [p, q] = self.ends();
         let e = q - p;
@@ -466,24 +466,21 @@ impl Core {
             return None;
         }
         let from = p + dir * along;
-        let (on_core, on_b) = if along == by_side {
-            edge.nearest_between(half_b, from, e)
+        let (way, on_b) = if along == by_side {
+            edge.way_to_side(half_b, from, e)
         } else if along == by_corner {
-            let corner = corner_of(half_b, corner);
-            let u = ((corner - from).dot(e) / e.length_squared()).clamp(0.0, 1.0);
-            (from + e * u, corner)
+            corner_to_side(half_b, corner, from, e)
         } else {
-            let at = end + dir * along;
-            (at, at - out)
+            (out, end + dir * along - out)
         };
-        let normal = unit(on_core - on_b).unwrap_or(-dir);
+        let normal = unit(way).unwrap_or(-dir);
         // How far apart along the normal, out of the box, the segment is from it. Within the
         // radius now, they are nearer, and the way out is `way_out_and_point`'s.
         let lower = e.dot(normal);
         let lower = if lower < 0.0 { lower } else { 0.0 };
         let apart = from.dot(normal) + lower - half_b.dot(normal.abs());
         if along > 0.0
-            && apart < radius - tolerance
+            && apart < radius - 0.125 * tolerance
             && let Some((normal, point)) = self.moved(dir * along).further_apart(half_b, apart)
         {
             return Some(First {
@@ -503,12 +500,9 @@ impl Core {
     /// half size `half_b`, and the box's, if it has the two further apart than `apart`, as a
     /// touch's normal did that fell short of what they are.
     ///
-    /// Out of line and cold: one first touch in 9000 of the randomized suite's takes it, and
-    /// each is within `tolerance` of the radius after. For a quarter of them, no other touch
-    /// comes within `tolerance` of the first: the path grazes, or the normal is the difference
-    /// of two points far along a capsule many times as long as its radius, a rounding of its
-    /// length off. It is handed no touch, which would be made ready for it in memory on every
-    /// pass, taken or not.
+    /// Out of line and cold: one first touch in 3700 of the randomized suite's takes it, and each
+    /// is within a fortieth of `tolerance` of the radius after. It is handed no touch, which would
+    /// be made ready for it in memory on every pass, taken or not.
     #[cold]
     #[inline(never)]
     fn further_apart(&self, half_b: Vec3, apart: f32) -> Option<(Vec3, Vec3)> {
@@ -601,15 +595,7 @@ impl NearestFeatures {
         match feature {
             0 => (self.out_p, p - self.out_p),
             1 => (self.out_q, self.q - self.out_q),
-            2 => {
-                let corner = corner_of(half_b, self.corner);
-                let inverse = 1.0 / e.length_squared();
-                let across = p - corner;
-                let across = across - e * (across.dot(e) * inverse);
-                // Again, so that what is left along the segment is a rounding of the way's own
-                // length, not of the corner's distance from its end.
-                (across - e * (across.dot(e) * inverse), corner)
-            }
+            2 => corner_to_side(half_b, self.corner, p, e),
             _ => self.edge.way_to_side(half_b, p, e),
         }
     }
@@ -642,6 +628,18 @@ fn corner_of(half_b: Vec3, corner: usize) -> Vec3 {
     half_b * Vec3::new(SIDES[0].to_array()[corner % 4], SIDES[1].to_array()[corner % 4], side)
 }
 
+/// The way from corner `corner` of the box of half size `half_b` to the line of the segment from `p`
+/// along `e`, and the corner: square on to the segment.
+fn corner_to_side(half_b: Vec3, corner: usize, p: Vec3, e: Vec3) -> (Vec3, Vec3) {
+    let corner = corner_of(half_b, corner);
+    let inverse = 1.0 / e.length_squared();
+    let way = p - corner;
+    let way = way - e * (way.dot(e) * inverse);
+    // Again, so that what is left along the segment is a rounding of the way's own length, not of
+    // the corner's distance from its end.
+    (way - e * (way.dot(e) * inverse), corner)
+}
+
 impl Edge {
     /// Its middle, for the box of half size `half_b`.
     fn middle(self, half_b: Vec3) -> Vec3 {
@@ -650,24 +648,6 @@ impl Edge {
         middle[j] = SIDES[0].to_array()[self.lane] * half_b[j];
         middle[k] = SIDES[1].to_array()[self.lane] * half_b[k];
         middle
-    }
-
-    /// The points nearest each other of the segment from `p` along `e` and of the edge, each
-    /// kept to its own, for two that aren't parallel: the segment's and the edge's.
-    fn nearest_between(self, half_b: Vec3, p: Vec3, e: Vec3) -> (Vec3, Vec3) {
-        let (i, half) = (self.axis, half_b[self.axis]);
-        let (j, k) = ((i + 1) % 3, (i + 2) % 3);
-        let middle = self.middle(half_b);
-        let w = p - middle;
-        // Where their lines are nearest, along the segment, from what is across the edge alone,
-        // then the edge's nearest to that, and the segment's nearest to that.
-        let across = w[j] * e[j] + w[k] * e[k];
-        let v = (-across / (e[j] * e[j] + e[k] * e[k])).clamp(0.0, 1.0);
-        let u = (w[i] + v * e[i]).clamp(-half, half);
-        let v = (((u - w[i]) * e[i] - across) / e.length_squared()).clamp(0.0, 1.0);
-        let mut on_edge = middle;
-        on_edge[i] = u;
-        (p + e * v, on_edge)
     }
 
     /// The way from the edge's line to the line of the segment from `p` along `e`, for two that
