@@ -382,7 +382,7 @@
   sliver over and over; a capsule that lies along a face, with an end at its rim, went up to 7.7e-4 rad off
   the face's normal, on 14 to 30%; and a game's own capsule on a box's edge stayed, 1 time in 37,000, where
   GJK stopped short of it. The second was a box's hit on a capsule 1000 times its size too, by 502 skins once
-  in 12 million. A capsule's `cast` at a box takes 0.95 of its time
+  in 12 million. A capsule's `cast` at a turned box takes 0.97 of its time
 - Released 0.7.68 on crates.io, which breaks nothing: shapes of no width, as two panes or a wall and a rod,
   don't pass through each other (#314)
 - Shapes of no width no longer pass through each other, in both crates: a flat box, a `Segment`, a polygon
