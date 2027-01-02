@@ -34,7 +34,11 @@ What LLVM does with the queries, beside what `CLAUDE.md`'s Benchmarks says:
   monomorphized, only if it is `#[inline]` (#123).
 - LLVM inlines a function of one caller, which can move the code beside it, and leaves one of two
   callers a call: keep the first out of line where it did (#177), and force the second where it is
-  the hot path (#165, #168, #170).
+  the hot path (#165, #168, #170). One that grows by an arm can stop being inlined too, as
+  `polyhedra::with` did, and a point's `toi` on a ramp took 1.45 times as long.
+- A rare case of a pair in a closed form is best a change to what the formula computes with, by a
+  select, as `slack` is for two boxes of no width in 2D: a call for them, whatever it was handed, took
+  two turned boxes' `toi` 1.4 times as long, and `slack` takes `toi_and_exit` 0.7 ns.
 - Whether a vector is zero, or lies along an axis, is one comparison or a bitmask: `==` on a vector,
   or `|` of comparisons, is a branch for each component (#87, #88, #139).
 - Four lanes go as glam's `Vec4`s, by its selects, as arrays of four were a branch each (#161).
@@ -203,11 +207,11 @@ Ties, and where the facing features miss (#146, #148, #159, #161, #163, #165):
   no formula: then LLVM kept the support functions' cast in the loop (#86).
 - Two shapes of no width touch for one moment as they pass through each other, and what finds it twice, by
   two parallel axes or from the set's two sides, has it a rounding apart, either way round. So where both
-  are flat, a miss by the separating axes is asked again, out of line: in 2D as the segments that they are,
-  and in 3D by the slabs widened by that rounding. The ray cast takes the set's two sides in order. And a
-  normal comes from no length that can be a rounding: a ball's in front of a box's face is the face's, and a
-  3D capsule of no radius takes no sweep, whose normal is as long as the radius, but the support functions,
-  or, against a polyhedron, the separating axes, as a segment.
+  are flat, the slabs are wider by that rounding: on every cast of 2D's turned boxes, and for the others
+  where they miss, out of line, or in 2D they are cast as the segments that they are. The ray cast takes the
+  set's two sides in order. And a normal comes from no length that can be a rounding: a ball's in front of a
+  box's face is the face's, and a 3D capsule of no radius takes no sweep, whose normal is as long as the
+  radius, but the support functions, or, against a polyhedron, the separating axes, as a segment.
 - A box that doesn't turn and a segment along an axis are two boxes turned the same way, by the basic
   pairs' formulas, and any other box and segment go to a copy out of line (#87).
 - A capsule is a box of no width along its segment, rounded by its radius, so its pairs with a
@@ -306,7 +310,9 @@ How they stay fast (#131, #136):
 - Each obstacle's cast, and the start's test, is inlined into the move's loop, which finds the
   moving shape's form first, so that LLVM knows the pair. Only the casts through support functions,
   a polyhedron's and the sweeps are out of line. The grown pair is built from the forms as they are,
-  with the skin on its radius: growing the forms copied each tile's box through memory.
+  with the skin on its radius: growing the forms copied each tile's box through memory. The obstacles
+  that a ball's path comes beside an edge of are kept as one `BesideEdges`: each other way tried took a
+  capsule's loop 1.6 times as long.
 
 ## Rigid bodies
 

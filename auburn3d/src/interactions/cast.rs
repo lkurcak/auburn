@@ -1829,8 +1829,8 @@ pub(super) fn ball_cuboid_touch(
 /// The normal is the face's, as `ball_cuboid_touch` has it. `OF_CAPSULE`, for the ball that a
 /// capsule's pair is, it is the shortest way out to the ball's center, which is the same, but where
 /// the radius is 0: by the face's, LLVM made ten of the branches of the move's loop selects, and a
-/// capsule's move on 16 tiles took 1.4 times as long. By the face's, a box's takes 0.83 of the time
-/// it did, and a ball's 0.93.
+/// capsule's move on 16 tiles took 1.4 times as long. By the face's, a box's takes 0.85 of the time
+/// it did, and a ball's 0.91.
 #[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn ball_cuboid_touch_by_faces<const OF_CAPSULE: bool>(
     center: Vec3,
