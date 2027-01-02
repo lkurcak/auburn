@@ -3014,3 +3014,147 @@ impl Meeting {
         assert!(left > -1e-4, "{a:?}, {b:?}, {vel}: {slide:?}");
     }
 }
+
+/// A box that stands on a pane's edge, its own edge along it, starts a move by going out of the pane by
+/// the skin. Three of GJK's points were on a line there, and EPA took the face between them, whose normal
+/// is only rounding, over and over: the moves went 19 and 21 skins.
+#[test]
+fn a_box_on_a_panes_edge_goes_out_by_the_skin() {
+    let turned = |translation, [x, y, z, w]: [f32; 4], scale| Transform3d {
+        translation,
+        rotation: Quat::from_xyzw(x, y, z, w),
+        scale,
+    };
+    let scenes = [
+        (
+            Box3d::new(Vec3::new(0.5, 1.5, 0.5)),
+            turned(
+                Vec3::new(-1.4777734, 0.46761632, 2.8013427),
+                [-0.7544175, 0.20770049, -0.57463294, 0.23981637],
+                -1.5,
+            ),
+            Box3d::new(Vec3::new(0.0, 1.5, 1.5)),
+            turned(
+                Vec3::new(0.23379469, 3.5851595, 8.538411),
+                [-0.022709347, 0.9397805, 0.3164422, -0.1271269],
+                2.5,
+            ),
+        ),
+        (
+            Box3d::new(Vec3::new(1.0, 1.0, 2.0)),
+            turned(
+                Vec3::new(-1.1700625, 2.195135, 2.462181),
+                [0.011897222, -0.40526298, -0.33689985, -0.8497758],
+                2.0,
+            ),
+            Box3d::new(Vec3::new(0.5, 1.5, 0.0)),
+            turned(
+                Vec3::new(4.2230654, 1.8420964, 3.1060264),
+                [0.36265805, 0.8391064, -0.29497677, -0.27815157],
+                2.5,
+            ),
+        ),
+    ];
+    for (a, ta, b, tb) in scenes {
+        let moved = (a.at(&ta))
+            .move_and_collide([b.at(&tb)], Vec3::ZERO, 0.0)
+            .moved;
+        let skin = a.half_size.min_element() * ta.scale.abs() / 256.0;
+        assert!(
+            moved.length() < 2.0 * skin,
+            "{moved} out, by a skin of {skin}"
+        );
+    }
+}
+
+/// At rest, a flat triangle whose edge a capsule's segment crosses is hit along a shortest way out, the
+/// capsule's radius long, as `penetrates` has it. By the same face of three points on a line, the normal
+/// was one along which the two reach 0.19 further into each other.
+#[test]
+fn a_triangle_across_a_capsules_middle_is_hit_along_a_shortest_way_out() {
+    let a = Poly3d::new([
+        Vec3::new(0.99999994, 2.5, -0.99999994),
+        Vec3::new(-0.99999994, 0.5, 0.99999994),
+        Vec3::new(0.0, 0.5, -0.99999994),
+    ]);
+    let b = Capsule::new(Vec3::new(-0.5, 0.0, 0.5), Vec3::new(0.5, 1.0, -0.5), 1.5);
+    let ta = Vec3::new(0.8508754, -0.6491246, 1.6491246);
+    let tb = Vec3::new(1.0, 0.5, 1.5);
+    let hit = a.at(&ta).cast(&b.at(&tb), Vec3::ZERO).unwrap();
+    let along = |p: Vec3| p.dot(hit.normal);
+    let least = a
+        .vertices()
+        .iter()
+        .map(|&p| along(p + ta))
+        .fold(f32::INFINITY, f32::min);
+    let depth = along(b.a + tb).max(along(b.b + tb)) + b.radius - least;
+    assert!(depth < b.radius + 1e-3, "{hit:?}, {depth} deep along it");
+}
+
+/// A capsule that lies along a box's face, as far as its corner or past it by less than shows in how far
+/// its end is from there, has the face's normal where they touch, either way round, in a cast and in a move
+/// that starts a skin away. It was the way from the corner to that end, up to 7.7e-4 rad off.
+#[test]
+fn a_capsule_along_a_face_to_its_corner_has_the_faces_normal() {
+    let (crate_, pill) = (
+        Box3d::new(Vec3::new(0.5, 1.5, 1.5)),
+        Capsule::new(Vec3::new(-0.5, -2.0, -2.0), Vec3::new(-0.5, 1.0, 1.0), 0.5),
+    );
+    // The face is at x = -1, its corners where the capsule's ends are.
+    let place = Vec3::new(0.0, 3.0, 2.5);
+    let vel = Vec3::new(7.8248234, -7.8248234, -7.8248234);
+    let mut draw = drawn();
+    for _ in 0..1000 {
+        let nudge = 1e-3 * Vec3::new(draw(), draw(), draw());
+        // The gap is a skin, or half of the box's size.
+        for gap in [0.0020752, 0.25] {
+            let at = Vec3::new(-1.5 - gap, 2.5, 2.0) + nudge;
+            let (a, b) = (crate_.at(&at), pill.at(&place));
+            let casts = [
+                a.cast(&b, vel).unwrap().normal,
+                -b.cast(&a, -vel).unwrap().normal,
+                a.move_and_collide([b], vel, 1.0).hits()[0].normal,
+                -b.move_and_collide([a], -vel, 1.0).hits()[0].normal,
+            ];
+            for normal in casts {
+                assert!(
+                    normal.distance(Vec3::NEG_X) < 1e-6,
+                    "{at}, {gap} away: {casts:?}"
+                );
+            }
+        }
+    }
+}
+
+/// A capsule of a game's own that touches a box's edge or its corner goes out to its skin by a move by
+/// nothing. By `f32`, GJK saw no gain in its step towards a point 8 along the edge, and stopped 2.9e-3 from
+/// where the two touch, which is further off than the skin.
+#[test]
+fn a_pill_on_a_boxs_edge_goes_out_to_its_skin() {
+    // Both are 0.5 thick, and a move leaves them 17/16 of the skin of that away.
+    fn goes_out<T: Transformation3d>(
+        a: Collider<'_, Pill, T>,
+        b: Collider<'_, Box3d, T>,
+        edge: Vec3,
+    ) {
+        let moved = a.move_and_collide([b], Vec3::ZERO, 0.0).moved;
+        let want = edge * (0.5 / 256.0 * 17.0 / 16.0);
+        assert!(moved.distance(want) < 1e-4, "{moved}, not {want}");
+    }
+    let edge = Vec3::new(-FRAC_1_SQRT_2, 0.0, FRAC_1_SQRT_2);
+
+    let lying = Capsule::new(Vec3::new(0.0, -0.5, -1.5), Vec3::new(0.0, -0.5, 1.5), 1.0);
+    let ta = Transform3d::from_translation(Vec3::new(1.0, 0.5, 1.0)).with_scale(0.5);
+    let tb = Transform3d {
+        translation: Vec3::new(2.3535533, -3.75, -1.1035533),
+        rotation: Quat::from_xyzw(0.0, FRAC_1_SQRT_2, 0.0, FRAC_1_SQRT_2),
+        scale: -2.0,
+    };
+    let post = Box3d::new(Vec3::new(0.5, 2.0, 0.5));
+    goes_out(Pill(lying).at(&ta), post.at(&tb), edge);
+
+    let pill = Pill(Capsule::new(Vec3::ZERO, 3.5 * Vec3::Z, 0.5));
+    let at = Vec3::new(-0.5, 4.0, 1.0) + 0.5 * edge;
+    let post = Box3d::new(Vec3::new(0.5, 4.0, 1.0));
+    goes_out(pill.at(&at), post.at(&Vec3::ZERO), edge);
+}

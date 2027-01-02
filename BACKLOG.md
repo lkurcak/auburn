@@ -133,11 +133,10 @@
   tests at 1000 times the cases. Perhaps the same: one deep in a ball goes out by a way 1.2% longer than
   the shortest, past the 1% that EPA is held to, in 1 of a million, and the plane of its `cast`'s normal
   from there cuts 3e-4 to 5e-4 of the depth into the two, in 2 of 200,000 (nineteenth review).
-- At 1000 times the mover's size, a few ties are left whose plane cuts into the two, of 5 to 7 million hits
-  each: 4 of a capsule's at a segment by over 4 skins, up to 47, as two segments' sweep holds no normal to
-  how far apart it has them, and 1 of a box's at a capsule by 500, as an end that a rounding has within its
-  radius where the sweep starts is taken unasked (`by_end == 0.0` in `Core::first_touch`). At 100 times,
-  none of either by over 0.1.
+- At 1000 times the mover's size, a tie is left whose plane cuts into the two: in 6 of 18 million hits of a
+  capsule at a segment or a capsule, by 4 to 47 skins, as two segments' sweep holds no normal to how far
+  apart it has them. A ball, a capsule or a box at any other of the four stays within 0.7 of a skin, and at
+  100 times the size all do.
 - A cylinder's move has a hit whose point is off the two by more than the slack: by 8%, against a segment
   100 times larger, in 1 of 100,000, the one wrong scene of 3D's `moves` tests at 1000 times the cases
   (nineteenth review), and by 34%, against a polyhedron 10 times larger, in 1 of 40,000, which only another
@@ -378,6 +377,12 @@
 
 ## Done
 
+- A move takes a 3D shape out to its skin from where it touches, in three rare scenes that a level built
+  on a grid has: a box on a pane's edge went out by up to 50 skins, 3 times in 200,000, as EPA took one
+  sliver over and over; a capsule that lies along a face, with an end at its rim, went up to 7.7e-4 rad off
+  the face's normal, on 14 to 30%; and a game's own capsule on a box's edge stayed, 1 time in 37,000, where
+  GJK stopped short of it. The second was a box's hit on a capsule 1000 times its size too, by 502 skins once
+  in 12 million. A capsule's `cast` at a turned box takes 0.97 of its time
 - Released 0.7.68 on crates.io, which breaks nothing: shapes of no width, as two panes or a wall and a rod,
   don't pass through each other (#314)
 - Shapes of no width no longer pass through each other, in both crates: a flat box, a `Segment`, a polygon
@@ -421,11 +426,3 @@
   capsules that meet, a graze, the normals of two more sweeps, the branches that no test takes and two gaps
   in the docs are under Now, and the suites' pairs on one queue is under Later. At 1000 times the cases no
   pair has more wrong than at 0.7.61, and 3D's moves and casts 1 where they had 35
-- A ball or a capsule that comes up to a `Poly3d`'s edge hits it by a normal square to the edge, by a move
-  or a `cast`: beside the edge's corner, or with a capsule's end and its side as near, rounding put the
-  other touch first, and the plane across its normal cut up to 1806 of the mover's skins into a polyhedron
-  100 times its size. 21 of those pairs' scenes at 1000 times the cases were wrong by it, in 16 tests of
-  `cast`, `far`, `moves` and `touching`, and none now. The touch is held to how far apart its normal has
-  the two, as a box's against a capsule is, and an edge's normal has no part along the edge, which
-  rounding alone gave it. The `moves` test of a ball at a polyhedron 100 times its size is back with the
-  rest
