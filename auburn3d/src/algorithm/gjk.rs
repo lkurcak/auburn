@@ -19,6 +19,9 @@ const TOUCHING: f32 = 2.0 * f32::EPSILON;
 
 /// A simplex is a set of up to 4 points that we use to determine if the origin is contained
 /// in the Minkowski difference of two shapes.
+///
+/// Its points are `Vec3`s, unlike the ray cast's: as `Vec3A`s, they took `collides` at `Vec3` 1.5 to 2.4
+/// times as long.
 #[derive(Debug, Clone)]
 pub struct Simplex {
     points: [Vec3; 4],
@@ -66,6 +69,11 @@ impl Simplex {
 /// simplex, which the newest point was found from, so the origin is nearer to something with
 /// the newest point in it. Testing the rest anyway only lets rounding send the search back to
 /// where it came from, which finds the newest point again, forever.
+///
+/// It is forced inline, with the segment's and the triangle's parts: a call hands the direction back
+/// through memory, number by number, which a shape's rotation waits for to read it whole, and took a
+/// game's own box 1.2 times as long in `collides` under a `Transform3d`.
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn handle_simplex(simplex: &mut Simplex, direction: &mut Vec3) -> bool {
     let nearest = match simplex.count() {
         2 => nearest_on_segment(simplex.get(0), simplex.get(1), *direction),
@@ -108,6 +116,7 @@ impl Nearest {
 
 /// The part of the segment from `b` to the newest point `a` nearest the origin. `searched` is
 /// the direction that found `a`.
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn nearest_on_segment(b: Vec3, a: Vec3, searched: Vec3) -> Nearest {
     let ab = b - a;
     let ao = -a;
@@ -143,6 +152,7 @@ fn perpendicular_on_line(ab: Vec3, searched: Vec3) -> Vec3 {
 }
 
 /// The part of the triangle `c`, `b`, `a` nearest the origin, `a` being the newest point.
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn nearest_on_triangle(c: Vec3, b: Vec3, a: Vec3, searched: Vec3) -> Nearest {
     let ab = b - a;
     let ac = c - a;

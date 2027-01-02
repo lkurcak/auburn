@@ -37,7 +37,7 @@ struct Face {
     /// have a reliable one.
     normal: Vec3,
     /// How far the face's plane is from the origin, negative if the origin is outside it.
-    /// Infinite for a degenerate face, so it is never the closest.
+    /// Infinite for a degenerate face, or a removed one, so it is never the closest.
     distance: f32,
     removed: bool,
 }
@@ -71,6 +71,14 @@ impl Face {
         (self.vertices[k], self.vertices[(k + 1) % 3])
     }
 
+    /// Which of its edges runs from vertex `from` to vertex `to`. Neighboring faces always share their edge
+    /// in opposite directions.
+    fn find_edge(&self, from: usize, to: usize) -> usize {
+        (0..3)
+            .find(|&k| self.edge(k) == (from, to))
+            .expect("neighboring faces share an edge")
+    }
+
     /// Whether `point` is in front of the face, or within `coplanar` of its plane: faces that
     /// have the new point on their plane go too, so that no new face is a sliver. A
     /// degenerate face always goes when its neighbor does.
@@ -80,12 +88,15 @@ impl Face {
 }
 
 /// An edge on the horizon: the boundary between the faces a new point sees and those it
-/// doesn't. `outside` is the face that stays.
+/// doesn't.
 #[derive(Debug, Clone, Copy)]
 struct HorizonEdge {
     from: usize,
     to: usize,
+    /// The face that stays.
     outside: usize,
+    /// The new face, from the edge to the new point, and before that, the removed one.
+    inside: usize,
 }
 
 /// Run the EPA algorithm to find penetration depth and direction.
@@ -218,42 +229,26 @@ where
         let (a, b) = (support_a(dir), support_b(-dir));
         (a - b, a.abs().max(b.abs()).max_element())
     };
-    let mut points = corners.to_vec();
-
-    // Orient the tetrahedron by its corners, not by the origin, which can be on a face's
-    // plane: the last corner goes behind the first face.
-    let [p0, p1, p2, p3] = corners;
-    let orientation = (p1 - p0).cross(p2 - p0).dot(p3 - p0);
-    if orientation == 0.0 || orientation.is_nan() {
+    let Some(mut polytope) = Polytope::new(corners, steps) else {
         // Flat. GJK finds the last corner past the origin, off the others' plane, unless the
         // origin is on the Minkowski difference's boundary: the shapes touch.
         return (best, false);
-    }
-    if orientation > 0.0 {
-        points.swap(1, 2);
-    }
-    let mut faces = vec![
-        Face::new(&points, [0, 1, 2], [1, 2, 3]),
-        Face::new(&points, [0, 3, 1], [3, 2, 0]),
-        Face::new(&points, [1, 3, 2], [1, 3, 0]),
-        Face::new(&points, [2, 3, 0], [2, 1, 0]),
-    ];
+    };
 
     // Every vertex is on the Minkowski difference's boundary, so the farthest one bounds the
     // penetration depth from above.
-    let size = points.iter().map(|v| v.length()).fold(0.0, f32::max);
+    let size = corners.iter().map(|v| v.length()).fold(0.0, f32::max);
     let relative_tolerance = EPA_RELATIVE_TOLERANCE * size;
 
     // The closest face's distance is a lower bound on the penetration depth, and the support
     // point in its direction an upper one. EPA stops when they meet.
     let mut best_depth = best.map_or(f32::INFINITY, |(_, depth)| depth);
-    let mut horizon = Vec::new();
 
     for _ in 0..steps {
-        let Some(closest) = closest_face(&faces) else {
+        let Some(closest) = polytope.closest() else {
             break;
         };
-        let face = faces[closest];
+        let face = polytope.faces[closest];
 
         let (point, size) = support(face.normal);
         let depth = point.dot(face.normal);
@@ -266,92 +261,164 @@ where
         if best_depth - face.distance <= relative_tolerance.max(rounding) {
             break;
         }
-
-        // One of the face's own corners, and yet further out than the face: its normal is only rounding,
-        // as a sliver's can be, and the corner would take its own place, step after step.
-        if face.vertices.iter().any(|&i| points[i] == point) {
+        if !polytope.reach(point, closest, rounding) {
             return (best, true);
         }
-
-        // Remove the faces the new point sees, then close the hole with faces from its rim
-        // to the point.
-        let index = points.len();
-        points.push(point);
-        horizon.clear();
-        faces[closest].removed = true;
-        for k in 0..3 {
-            carve(&mut faces, &points, closest, k, rounding, &mut horizon);
-        }
-        if !is_loop(&horizon) {
-            // Rounding made the visible faces something other than a disk. Patching that
-            // would break the polytope, so settle for the best answer so far.
-            return (best, true);
-        }
-
-        let first = faces.len();
-        let n = horizon.len();
-        for (i, edge) in horizon.iter().enumerate() {
-            let next = first + (i + 1) % n;
-            let previous = first + (i + n - 1) % n;
-            faces.push(Face::new(
-                &points,
-                [edge.from, edge.to, index],
-                [edge.outside, next, previous],
-            ));
-            let outside = &mut faces[edge.outside];
-            let k = find_edge(outside, edge.to, edge.from);
-            outside.neighbors[k] = first + i;
-        }
-        debug_assert!(is_closed(&faces), "EPA's polytope has a hole");
     }
 
     (best, false)
 }
 
-/// Whether every kept face's neighbors are kept too and share its edges, the other way
-/// round. Checked in debug builds.
-fn is_closed(faces: &[Face]) -> bool {
-    let kept = faces.iter().enumerate().filter(|(_, face)| !face.removed);
-    kept.into_iter().all(|(i, face)| {
-        (0..3).all(|k| {
-            let (from, to) = face.edge(k);
-            let neighbor = &faces[face.neighbors[k]];
-            !neighbor.removed
-                && (0..3).any(|j| neighbor.edge(j) == (to, from) && neighbor.neighbors[j] == i)
-        })
-    })
+/// The polytope that [`expand`] grows inside the Minkowski difference.
+///
+/// It doesn't depend on the shapes' support functions, so that a build has one copy of it, where it has
+/// one of [`expand`] for each pair. Inlined there, it took 1.03 times as long.
+struct Polytope {
+    points: Vec<Vec3>,
+    /// Its faces, and the removed ones whose places are free.
+    faces: Vec<Face>,
+    /// The places of removed faces, which new ones take, so that [`closest`](Self::closest) looks at the
+    /// polytope's own alone. With every face that it ever had, two of a game's own balls took 1.3 times as
+    /// long.
+    free: Vec<usize>,
+    /// The edge of the hole that the newest point makes, before new faces close it.
+    horizon: Vec<HorizonEdge>,
 }
 
-/// Across edge `k` of the removed face `from`, removes the faces that see the newest point,
-/// and records the edges where it stops in `horizon`, in order around the hole.
-///
-/// Each removed face goes on with the edges after the one it was entered by, so the horizon
-/// comes out counter-clockwise, each edge starting where the previous one ends.
-fn carve(
-    faces: &mut [Face],
-    points: &[Vec3],
-    from: usize,
-    k: usize,
-    coplanar: f32,
-    horizon: &mut Vec<HorizonEdge>,
-) {
-    let (a, b) = faces[from].edge(k);
-    let next = faces[from].neighbors[k];
-    if faces[next].removed {
-        return;
+impl Polytope {
+    /// The tetrahedron of `corners`, or `None` if they are on a plane. It has room for `steps` more points,
+    /// and for the faces of a polytope of so many: growing its lists took the way out of two of a game's
+    /// own boxes 1.2 times as long.
+    fn new(corners: [Vec3; 4], steps: usize) -> Option<Self> {
+        // Orient the tetrahedron by its corners, not by the origin, which can be on a face's
+        // plane: the last corner goes behind the first face.
+        let [p0, p1, p2, p3] = corners;
+        let orientation = (p1 - p0).cross(p2 - p0).dot(p3 - p0);
+        if orientation == 0.0 || orientation.is_nan() {
+            return None;
+        }
+        let mut points = Vec::with_capacity(corners.len() + steps);
+        points.extend(corners);
+        if orientation > 0.0 {
+            points.swap(1, 2);
+        }
+        let mut faces = Vec::with_capacity(2 * points.capacity());
+        faces.extend([
+            Face::new(&points, [0, 1, 2], [1, 2, 3]),
+            Face::new(&points, [0, 3, 1], [3, 2, 0]),
+            Face::new(&points, [1, 3, 2], [1, 3, 0]),
+            Face::new(&points, [2, 3, 0], [2, 1, 0]),
+        ]);
+        Some(Self {
+            points,
+            faces,
+            free: Vec::with_capacity(16),
+            horizon: Vec::with_capacity(16),
+        })
     }
-    let point = points[points.len() - 1];
-    if faces[next].sees(points, point, coplanar) {
-        faces[next].removed = true;
-        let entered = find_edge(&faces[next], b, a);
-        carve(faces, points, next, (entered + 1) % 3, coplanar, horizon);
-        carve(faces, points, next, (entered + 2) % 3, coplanar, horizon);
-    } else {
-        horizon.push(HorizonEdge {
-            from: a,
-            to: b,
-            outside: next,
-        });
+
+    /// The face whose plane is closest to the origin, if any face is not degenerate.
+    fn closest(&self) -> Option<usize> {
+        let mut closest = (f32::INFINITY, None);
+        for (i, face) in self.faces.iter().enumerate() {
+            if face.distance < closest.0 {
+                closest = (face.distance, Some(i));
+            }
+        }
+        closest.1
+    }
+
+    /// Grows it to `point`, which is further out than the face at `closest`: removes the faces that see the
+    /// point, those within `coplanar` of it too, and closes the hole with faces from its rim to the point.
+    /// `false` if rounding broke it.
+    fn reach(&mut self, point: Vec3, closest: usize, coplanar: f32) -> bool {
+        // One of the face's own corners, and yet further out than the face: its normal is only rounding,
+        // as a sliver's can be, and the corner would take its own place, step after step.
+        let corners = self.faces[closest].vertices;
+        if corners.iter().any(|&i| self.points[i] == point) {
+            return false;
+        }
+
+        let index = self.points.len();
+        self.points.push(point);
+        self.horizon.clear();
+        self.remove(closest);
+        for k in 0..3 {
+            self.carve(closest, k, coplanar);
+        }
+        if !is_loop(&self.horizon) {
+            // Rounding made the visible faces something other than a disk. Patching that
+            // would break the polytope, so settle for the best answer so far.
+            return false;
+        }
+
+        // Each edge's new face goes in the place of a removed one, if one is left.
+        for edge in &mut self.horizon {
+            edge.inside = self.free.pop().unwrap_or_else(|| {
+                self.faces.push(self.faces[closest]);
+                self.faces.len() - 1
+            });
+        }
+        let n = self.horizon.len();
+        for (i, edge) in self.horizon.iter().enumerate() {
+            let [next, previous] = [i + 1, i + n - 1].map(|i| self.horizon[i % n].inside);
+            let corners = [edge.from, edge.to, index];
+            let neighbors = [edge.outside, next, previous];
+            self.faces[edge.inside] = Face::new(&self.points, corners, neighbors);
+            let outside = &mut self.faces[edge.outside];
+            let k = outside.find_edge(edge.to, edge.from);
+            outside.neighbors[k] = edge.inside;
+        }
+        debug_assert!(self.is_closed(), "EPA's polytope has a hole");
+        true
+    }
+
+    /// Takes the face at `i` out of the polytope, for a new one to take its place.
+    fn remove(&mut self, i: usize) {
+        self.faces[i].removed = true;
+        self.faces[i].distance = f32::INFINITY;
+        self.free.push(i);
+    }
+
+    /// Across edge `k` of the removed face `from`, removes the faces that see the newest point,
+    /// and records the edges where it stops in `horizon`, in order around the hole.
+    ///
+    /// Each removed face goes on with the edges after the one it was entered by, so the horizon
+    /// comes out counter-clockwise, each edge starting where the previous one ends.
+    fn carve(&mut self, from: usize, k: usize, coplanar: f32) {
+        let (a, b) = self.faces[from].edge(k);
+        let next = self.faces[from].neighbors[k];
+        if self.faces[next].removed {
+            return;
+        }
+        let point = self.points[self.points.len() - 1];
+        if self.faces[next].sees(&self.points, point, coplanar) {
+            self.remove(next);
+            let entered = self.faces[next].find_edge(b, a);
+            self.carve(next, (entered + 1) % 3, coplanar);
+            self.carve(next, (entered + 2) % 3, coplanar);
+        } else {
+            self.horizon.push(HorizonEdge {
+                from: a,
+                to: b,
+                outside: next,
+                inside: from,
+            });
+        }
+    }
+
+    /// Whether every face's neighbors are there too and share its edges, the other way round. Checked in
+    /// debug builds.
+    fn is_closed(&self) -> bool {
+        let kept = self.faces.iter().enumerate().filter(|(_, face)| !face.removed);
+        kept.into_iter().all(|(i, face)| {
+            (0..3).all(|k| {
+                let (from, to) = face.edge(k);
+                let neighbor = &self.faces[face.neighbors[k]];
+                !neighbor.removed
+                    && (0..3).any(|j| neighbor.edge(j) == (to, from) && neighbor.neighbors[j] == i)
+            })
+        })
     }
 }
 
@@ -363,24 +430,6 @@ fn is_loop(horizon: &[HorizonEdge]) -> bool {
             .iter()
             .zip(horizon.iter().cycle().skip(1))
             .all(|(edge, next)| edge.to == next.from)
-}
-
-/// The index of `face`'s edge from vertex `from` to vertex `to`. Neighboring faces always
-/// share their edge in opposite directions.
-fn find_edge(face: &Face, from: usize, to: usize) -> usize {
-    (0..3)
-        .find(|&k| face.edge(k) == (from, to))
-        .expect("neighboring faces share an edge")
-}
-
-/// The face whose plane is closest to the origin, if any face is not degenerate.
-fn closest_face(faces: &[Face]) -> Option<usize> {
-    faces
-        .iter()
-        .enumerate()
-        .filter(|(_, face)| !face.removed && face.distance.is_finite())
-        .min_by(|(_, a), (_, b)| a.distance.total_cmp(&b.distance))
-        .map(|(i, _)| i)
 }
 
 #[cfg(test)]

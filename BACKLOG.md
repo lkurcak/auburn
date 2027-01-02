@@ -379,6 +379,8 @@
 
 ## Done
 
+- A game's own shapes take four fifths of their time in 3D and 0.87 of it in 2D, a 2D capsule's casts 0.9 and
+  two rocks' 0.85, as GJK, EPA and the ray cast wait less for memory; and the suites' builds are 8% smaller
 - No branch of either crate goes untested but for a type's sake: 59 did, and two gave a wrong place, a thin
   rod's `each_touch` nearly along an edge, and a 2D `cast` from far away that only just touches a corner
 - Both randomized suites draw scenes on a grid, of halves and quarter turns, as a level has them, with shapes

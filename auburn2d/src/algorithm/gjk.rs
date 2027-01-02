@@ -46,6 +46,10 @@ impl Simplex {
 
 /// Check if the simplex contains the origin and update the search direction.
 /// Returns true if the origin is contained in the simplex (collision detected).
+///
+/// It is forced inline, with both its cases, as in 3D: a call hands the simplex and the direction
+/// back through memory, and took a game's own shapes up to 1.15 times as long in `collides`.
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn handle_simplex(simplex: &mut Simplex, direction: &mut Vec2) -> bool {
     if simplex.count() == 2 {
         handle_line_simplex(simplex, direction)
@@ -55,6 +59,7 @@ fn handle_simplex(simplex: &mut Simplex, direction: &mut Vec2) -> bool {
 }
 
 /// Handle the case where the simplex is a line segment.
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn handle_line_simplex(simplex: &mut Simplex, direction: &mut Vec2) -> bool {
     let a = simplex.get(1);
     let b = simplex.get(0);
@@ -77,6 +82,7 @@ fn handle_line_simplex(simplex: &mut Simplex, direction: &mut Vec2) -> bool {
 }
 
 /// Handle the case where the simplex is a triangle.
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn handle_triangle_simplex(simplex: &mut Simplex, direction: &mut Vec2) -> bool {
     let a = simplex.get(2);
     let b = simplex.get(1);
