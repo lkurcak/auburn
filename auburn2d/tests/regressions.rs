@@ -7,6 +7,8 @@
 use auburn2d::prelude::*;
 use auburn2d::transformation::Transformation2d;
 use glam::DVec2;
+use std::f32::consts::FRAC_PI_2;
+use std::fmt::Debug;
 
 fn near(got: Option<f32>, want: f32) -> bool {
     got.is_some_and(|t| (t - want).abs() < 1e-3)
@@ -1722,5 +1724,114 @@ fn stays_at<S: Shape, T: Transformation2d>(b: Collider<'_, S, T>, corner: Vec2, 
             let off = (hit.point - corner).length();
             assert!(off < 1e-5, "{corner}: {hit:?}");
         }
+    }
+}
+
+/// Two flat shapes touch for one moment as they pass through each other, and two axes square on to both had
+/// that moment a rounding apart, so that the later entry came after the sooner exit. At random turns, a box
+/// of no width went through a segment it lay along on 60% of casts, and on 31% where their own axes were a
+/// quarter turn apart, as two polygons of two points did. The ray cast through the support functions had it
+/// so for a shape that flew straight on: a move took a segment through another on 20%.
+#[test]
+fn flat_shapes_do_not_pass_through_each_other() {
+    let mut draw = drawn();
+    for scene in 0..1_000 {
+        let angle = draw() * 3.2;
+        let at = |translation: Vec2, angle: f32| Transform2d {
+            translation,
+            rotation: Rotation2d::from_angle(angle),
+            scale: 1.0,
+        };
+        let ta = at(Vec2::new(draw(), draw()) * 3.0, angle);
+        let (along, normal) = (ta.rotation * Vec2::X, ta.rotation * Vec2::Y);
+        // Down onto the other, which it meets less than 1 from its middle: straight, or at a slant.
+        let height = 2.5 + 1.5 * draw();
+        let to = ta.translation - normal * height + along * (0.3 * draw());
+        let slant = if scene % 2 == 0 { 0.0 } else { 0.2 * draw() };
+        let meet = Meeting {
+            vel: along * slant - normal * height * (2.0 + draw()),
+            height,
+            normal,
+        };
+        let end = Vec2::X * (1.5 + 0.5 * draw());
+        // The other lies along its own x, or along its own y.
+        let others = [
+            (Vec2::X, at(to, angle)),
+            (Vec2::Y, at(to, angle + FRAC_PI_2)),
+        ];
+        for (axis, tb) in others {
+            let end_b = axis * (1.5 + 0.5 * draw());
+            let flat = Box2d::new(end_b);
+            meet.each(Segment::new(-end_b, end_b).at(&tb), &ta, end);
+            meet.each(flat.at(&tb), &ta, end);
+            meet.each(Poly2d::new([-end_b, end_b]).at(&tb), &ta, end);
+            meet.each(Poly2d::from(flat).at(&tb), &ta, end);
+            meet.each(Line(end_b).at(&tb), &ta, end);
+        }
+    }
+}
+
+/// A game's own shape, from `-self.0` to `self.0`.
+#[derive(Debug)]
+struct Line(Vec2);
+
+impl Shape for Line {
+    fn support(&self, dir: Vec2) -> Vec2 {
+        self.0 * 1.0f32.copysign(self.0.dot(dir))
+    }
+}
+
+/// How a flat shape moves onto another, which lies along it, `height` below it along `normal`: at `vel`.
+struct Meeting {
+    vel: Vec2,
+    height: f32,
+    normal: Vec2,
+}
+
+impl Meeting {
+    /// Each shape of no width from `-end` to `end`, and a point, where `ta` puts it, stops at `b`.
+    fn each<B: Shape + Debug>(&self, b: Collider<'_, B, Transform2d>, ta: &Transform2d, end: Vec2) {
+        let flat = Box2d::new(end);
+        self.stops(Point.at(ta), b);
+        self.stops(Ball::new(0.0).at(ta), b);
+        self.stops(Segment::new(-end, end).at(ta), b);
+        self.stops(Capsule::new(-end, end, 0.0).at(ta), b);
+        self.stops(flat.at(ta), b);
+        self.stops(Poly2d::new([-end, end]).at(ta), b);
+        self.stops(Poly2d::from(flat).at(ta), b);
+        self.stops(Line(end).at(ta), b);
+        // No thicker than a rounding.
+        self.stops(Box2d::new(end + Vec2::Y * 1e-7).at(ta), b);
+    }
+
+    /// Every cast of `a` hits `b` as they meet, either way round, and a move of it doesn't go through `b`.
+    fn stops<A: Shape + Debug, B: Shape + Debug>(
+        &self,
+        a: Collider<'_, A, Transform2d>,
+        b: Collider<'_, B, Transform2d>,
+    ) {
+        let &Self {
+            vel,
+            height,
+            normal,
+        } = self;
+        let want = -height / vel.dot(normal);
+        let casts = [(a.cast(&b, vel), normal), (b.cast(&a, -vel), -normal)];
+        let times = [a.toi(&b, vel), b.toi(&a, -vel)];
+        let spans = [a.toi_and_exit(&b, vel), b.toi_and_exit(&a, -vel)];
+        // Along the path, to the casts' tolerance.
+        let near = |time: f32| (time - want).abs() * vel.length() < 1e-4;
+        let right = casts.iter().all(|(hit, normal)| {
+            hit.is_some_and(|hit| near(hit.time) && hit.normal.distance(*normal) < 3e-5)
+        }) && times.iter().all(|time| time.is_some_and(near))
+            && (spans.iter())
+                .all(|span| span.is_some_and(|(entry, exit)| near(entry) && near(exit)));
+        assert!(
+            right,
+            "{a:?}, {b:?}, {vel}: {casts:?}, {times:?}, {spans:?}, not {want}, {normal}"
+        );
+        let slide = a.move_and_slide([b], vel, 1.0);
+        let left = height + slide.moved.dot(normal);
+        assert!(left > -1e-4, "{a:?}, {b:?}, {vel}: {slide:?}");
     }
 }

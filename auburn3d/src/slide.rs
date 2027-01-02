@@ -31,9 +31,9 @@
 //! normal, would take it into the other's, and between walls that are nearly opposed, further in
 //! on every step. That is measured along the normal of the contact that the cast finds where
 //! `vel` would take `a` into the skin, which can be well ahead where `vel` goes nearly along it: a
-//! character running off the end of a floor can stop touching it a little before the end. A point
-//! or a segment has no width, so no skin: it slides as the casts move it, and can catch on a
-//! seam.
+//! character running off the end of a floor can stop touching it a little before the end. A shape
+//! of no width, as a point, a segment or a box with a half size of 0 is, has no skin: it slides as
+//! the casts move it, and can catch on a seam.
 //!
 //! Between two obstacles that face each other, `a` needs room for its skin on both sides: it goes
 //! into no gap less than 2 skins wider than itself, and through any that is 2.25 skins wider or

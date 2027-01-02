@@ -1780,8 +1780,11 @@ fn aligned_entry_and_exit(p: Vec3, half: Vec3, cuboid: &Cuboid, vel: Vec3) -> Op
 /// there. Otherwise it is outside the box along two axes or all three, by an edge or a corner,
 /// and [`rounded_edges_touch`] has it.
 ///
-/// The normal is out from the box's nearest point to where the center is then: on the face,
-/// edge or corner that it touches.
+/// In front of a face, the normal is that of the face it enters by, and else out from the box's
+/// nearest point to where the center is then, on the edge or corner that it touches. A point, as a
+/// ball of no radius, is on the face then, and a rounding of where that is puts it in front of the
+/// face or behind it: out from there, the normal was the wrong way round for a seventh of the points
+/// that moved onto a pane, which went through it.
 #[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn ball_cuboid_touch(
     center: Vec3,
@@ -1799,12 +1802,14 @@ pub(super) fn ball_cuboid_touch(
     let q = p + vel * time;
     let time = if beside_edge(q, half) {
         rounded_edges_touch(p, half, radius, vel, q)?
-    } else {
+    } else if time > 0.0 {
+        return Some(cuboid.touch_in_world(Touch { time, normal: face }));
+    } else if is_at_rest(vel) {
         // In front of a face, it is in the widened box at time 0 only by rounding: at rest,
         // apart, as `collides` finds it.
-        if time == 0.0 && is_at_rest(vel) {
-            return None;
-        }
+        return None;
+    } else {
+        // Moving, it has entered along every axis at 0, which says nothing of the face.
         time
     };
     let normal = unit(outside_aabb(p + vel * time, half)).unwrap_or(face);
@@ -1820,8 +1825,14 @@ pub(super) fn ball_cuboid_touch(
 /// else they hit comes sooner. A ball on a floor of tiles comes beside the edges of each tile its
 /// path down onto the floor meets ahead, as a cast looks ahead as far as it takes, but it hits the
 /// tile under it first.
+///
+/// The normal is the face's, as `ball_cuboid_touch` has it. `OF_CAPSULE`, for the ball that a
+/// capsule's pair is, it is the shortest way out to the ball's center, which is the same, but where
+/// the radius is 0: by the face's, LLVM made ten of the branches of the move's loop selects, and a
+/// capsule's move on 16 tiles took 1.4 times as long. By the face's, a box's takes 0.85 of the time
+/// it did, and a ball's 0.91.
 #[cfg_attr(not(debug_assertions), inline(always))]
-pub(super) fn ball_cuboid_touch_by_faces(
+pub(super) fn ball_cuboid_touch_by_faces<const OF_CAPSULE: bool>(
     center: Vec3,
     radius: f32,
     cuboid: &Cuboid,
@@ -1839,7 +1850,16 @@ pub(super) fn ball_cuboid_touch_by_faces(
     if time == 0.0 && is_at_rest(vel) {
         return None;
     }
-    let normal = unit(outside_aabb(p + vel * time, half)).unwrap_or(face);
+    let by_way_out = if const { OF_CAPSULE } {
+        radius > 0.0
+    } else {
+        time == 0.0
+    };
+    let normal = if by_way_out {
+        unit(outside_aabb(p + vel * time, half)).unwrap_or(face)
+    } else {
+        face
+    };
     Some(Found::Touch(cuboid.touch_in_world(Touch { time, normal })))
 }
 
@@ -1871,9 +1891,11 @@ impl Found {
 pub(super) fn touch_by_faces(a: &Form, b: &Form, vel: Vec3) -> Option<Option<Found>> {
     use Form::{Ball, Cuboid};
     match (a, b) {
-        (Ball(p, r), Cuboid(cuboid)) => Some(ball_cuboid_touch_by_faces(*p, *r, cuboid, vel)),
+        (Ball(p, r), Cuboid(cuboid)) => {
+            Some(ball_cuboid_touch_by_faces::<false>(*p, *r, cuboid, vel))
+        }
         (Cuboid(cuboid), Ball(p, r)) => {
-            Some(ball_cuboid_touch_by_faces(*p, *r, cuboid, -vel).map(Found::swapped))
+            Some(ball_cuboid_touch_by_faces::<false>(*p, *r, cuboid, -vel).map(Found::swapped))
         }
         _ => touch(a, b, vel).map(|touch| touch.map(Found::Touch)),
     }

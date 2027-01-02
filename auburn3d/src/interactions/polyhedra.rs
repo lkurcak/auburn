@@ -391,14 +391,27 @@ where
     pays(&pair).then_some((pair, swapped))
 }
 
-/// The pair of the shape of form `form` and `poly`, if the test takes it.
+/// The pair of the shape of form `form` and `poly`, if the test takes it: a capsule of no radius as its
+/// segment, as [`rounded_with`] leaves it out.
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn with(form: Form, poly: Polyhedron<'_>) -> Option<Pair<'_>> {
     Some(match form {
         Form::Point(p) => Pair::Point(p, poly),
         Form::Cuboid(c) => Pair::Box(c, poly),
         Form::Segment(s) => Pair::Segment(s, poly),
+        Form::Rounded(c, 0.0) => Pair::Segment(core_segment(&c), poly),
         _ => return None,
     })
+}
+
+/// A capsule's segment, from its center to either end, as its box `core` has it.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn core_segment(core: &Cuboid) -> Segment {
+    let end = core.in_world(core.half);
+    Segment {
+        origin: core.center,
+        ends: [-end, end],
+    }
 }
 
 /// A ball's or a capsule's pair with a polyhedron, `b`: the ball's center or the capsule's
@@ -496,6 +509,9 @@ pub(super) fn grown<'a, S: Shape, T: Transformation3d>(
 
 /// The pair of the shape of form `form`, if it is a ball or a capsule, and the polyhedron that
 /// `poly` finds, if the test takes it.
+///
+/// Not a capsule of no radius: where its side touches an edge, the normal is the way between the two, as
+/// long as the radius, and with none a rounding's. A ball of none touches by a face, whose normal it takes.
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn rounded_with<'a>(
     form: Form,
@@ -503,17 +519,13 @@ fn rounded_with<'a>(
 ) -> Option<Rounded<'a>> {
     match form {
         Form::Ball(p, r) => Some(Rounded::Ball(p, r, poly()?)),
-        Form::Rounded(c, r) => {
+        Form::Rounded(c, r) if r > 0.0 => {
             let poly = poly()?;
-            // Its segment, from its center to either end, as its box has it.
-            let end = c.in_world(c.half);
-            let segment = Segment {
-                origin: c.center,
-                ends: [-end, end],
-            };
             // A segment's axes are its crossings with each of the polyhedron's edges.
             (poly.features.edges.len() <= MAX_EDGE_PAIRS).then_some(Rounded::Capsule(
-                segment, r, poly,
+                core_segment(&c),
+                r,
+                poly,
             ))
         }
         _ => None,
@@ -2341,6 +2353,10 @@ fn holds(corners: &[Vec2], lengths: &[f32], p: Vec2, tolerance: f32) -> bool {
     }
     if let [a, b] = *corners {
         let (d, length) = (b - a, lengths[0]);
+        // A segment of one point.
+        if length <= tolerance {
+            return p.distance(a) <= tolerance;
+        }
         let along = (p - a).dot(d);
         return (d.perp_dot(p - a)).abs() <= tolerance * length
             && along >= -tolerance * length

@@ -347,8 +347,21 @@ pub(super) struct Span {
     normal: Vec3,
 }
 
+impl Span {
+    /// Overlapping for all of time, as no axis has them enter or leave: there is no entry, so no
+    /// normal.
+    const ALWAYS: Self = Self {
+        entry: f32::NEG_INFINITY,
+        exit: f32::INFINITY,
+        normal: Vec3::ZERO,
+    };
+}
+
 /// When `a`, moving at `vel`, overlaps box `b`, over all of time: from the latest time it enters
 /// the slab across an axis to the soonest it leaves one, or `None` if never.
+///
+/// Two flat shapes touch for no time, as they pass through each other, and the slabs of two axes
+/// square on to both have that moment a rounding apart: where they leave none, [`crossing`] has it.
 #[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn slabs<P: Axes>(a: &P::A, b: &P::B, vel: Vec3) -> Option<Span> {
     // At rest is at rest along every axis, however long.
@@ -357,12 +370,9 @@ pub(super) fn slabs<P: Axes>(a: &P::A, b: &P::B, vel: Vec3) -> Option<Span> {
     } else {
         b.turned_in(vel)
     };
-    let mut span = Span {
-        entry: f32::NEG_INFINITY,
-        exit: f32::INFINITY,
-        normal: Vec3::ZERO,
-    };
-    P::new(a, b).each_axis(vel, |axis, lo, hi, speed| {
+    let pair = P::new(a, b);
+    let mut span = Span::ALWAYS;
+    let meet = pair.each_axis(vel, |axis, lo, hi, speed| {
         let (entry, exit) = slab(lo, hi, speed)?;
         if entry > span.entry {
             span.entry = entry;
@@ -371,9 +381,47 @@ pub(super) fn slabs<P: Axes>(a: &P::A, b: &P::B, vel: Vec3) -> Option<Span> {
         }
         span.exit = span.exit.min(exit);
         (span.entry <= span.exit).then_some(())
-    })?;
+    });
+    if meet.is_none() {
+        return crossing(&pair, vel, pair.flat()?);
+    }
     Some(span)
 }
+
+/// When `a` and `b`, `pair`, both flat to `rounding`, pass through each other, over all of time,
+/// with `a` moving at `vel`, in `b`'s frame: the moment they touch, or `None` if they miss each
+/// other.
+///
+/// The moment is that of the first axis square on to both, along which they reach no further than
+/// rounding, as far as every other axis has them overlap then, within `rounding`. Two shapes that
+/// move along the plane they are both in meet side on, if at all, and cross no such axis.
+#[cold]
+#[inline(never)]
+fn crossing<P: Axes>(pair: &P, vel: Vec3, rounding: f32) -> Option<Span> {
+    let (mut first, mut last) = (f32::NEG_INFINITY, f32::INFINITY);
+    let mut through = None;
+    pair.each_axis(vel, |axis, lo, hi, speed| {
+        let length = axis.length();
+        let wider = rounding * length;
+        let (entry, exit) = slab(lo - wider, hi + wider, speed)?;
+        (first, last) = (first.max(entry), last.min(exit));
+        let crosses = speed.abs() > ROUNDINGS * vel.length() * length;
+        if through.is_none() && crosses && hi - lo <= 2.0 * wider {
+            through = Some((0.5 * (lo + hi) / speed, if speed > 0.0 { -axis } else { axis }));
+        }
+        (first <= last).then_some(())
+    })?;
+    let (moment, normal) = through?;
+    let moment = moment.max(first).min(last);
+    Some(Span {
+        entry: moment,
+        exit: moment,
+        normal,
+    })
+}
+
+/// A few roundings of a number, as a fraction of it.
+const ROUNDINGS: f32 = 8.0 * f32::EPSILON;
 
 /// When something moving at `speed` along an axis is within `lo..=hi` of where it starts: from
 /// when to when, unbounded both ways if it doesn't move, or `None` if never. A speed too small
@@ -471,6 +519,21 @@ pub(super) trait Axes {
         vel: Vec3,
         along: impl FnMut(Vec3, f32, f32, f32) -> Option<()>,
     ) -> Option<()>;
+
+    /// A few roundings of how far the two are from each other and reach, if both are flat within
+    /// that, as a pane and a card are, and `None` if either has a thickness.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn flat(&self) -> Option<f32> {
+        None
+    }
+}
+
+/// [`Axes::flat`], of two shapes `apart` from each other, that reach `most` together at most, and
+/// are `least` thick.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn flat_within(apart: Vec3, most: f32, least: f32) -> Option<f32> {
+    let rounding = ROUNDINGS * (apart.abs().max_element() + most);
+    (least <= rounding).then_some(rounding)
 }
 
 /// A shape's frame, in which the separating axis test works: how it turns vectors.
@@ -573,6 +636,12 @@ impl Axes for Pair {
             }
         }
         Some(())
+    }
+
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn flat(&self) -> Option<f32> {
+        let (a, b) = (self.half_a, self.half_b);
+        flat_within(self.offset, a.max_element() + b.max_element(), a.min_element() + b.min_element())
     }
 }
 
@@ -710,6 +779,13 @@ impl Axes for SegmentInBox {
         }
         Some(())
     }
+
+    /// A segment has no thickness, so as the box is.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn flat(&self) -> Option<f32> {
+        let (half, b) = (self.half.abs(), self.half_b);
+        flat_within(self.middle, half.max_element() + b.max_element(), b.min_element())
+    }
 }
 
 /// A point where segment `a`, moved by `shift`, touches box `b`, with `normal` the contact's
@@ -795,12 +871,14 @@ impl Facing {
     /// its frame.
     ///
     /// It runs along an axis if the box's two faces across that axis are as far along `m`, within
-    /// rounding: but never along the axis along which the box reaches the farthest, so that a
-    /// box as flat as rounding still has a face.
+    /// rounding, and the box is thicker than that along it: a flat box's face, which faces `m`, is the
+    /// pane that it is, and its edge, a side of that, and not a face of no height, which would hold
+    /// every point along it. It never runs along all three: `m` is at least 0.57 along one, and a box
+    /// thicker than rounding there has its two faces that much of its thickness apart along `m`.
     pub(super) fn of(half: Vec3, m: Vec3) -> Self {
         let reach = half * m.abs();
-        let (flat, farthest) = (TOLERANCE * half.max_element(), reach.max_element());
-        let runs = |k: usize| 2.0 * reach[k] <= flat && reach[k] < farthest;
+        let flat = TOLERANCE * half.max_element();
+        let runs = |k: usize| 2.0 * reach[k] <= flat && half[k] > flat;
         let spans = match [0, 1, 2].map(runs) {
             [false, false, false] => Spans::Corner,
             [true, false, false] => Spans::Edge(0),

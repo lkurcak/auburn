@@ -7,6 +7,8 @@
 use auburn3d::prelude::*;
 use auburn3d::transformation::Transformation3d;
 use glam::DVec3;
+use std::f32::consts::{FRAC_1_SQRT_2, FRAC_PI_2};
+use std::fmt::Debug;
 
 fn near(got: Option<f32>, want: f32) -> bool {
     got.is_some_and(|t| (t - want).abs() < 1e-3)
@@ -32,6 +34,7 @@ fn drawn() -> impl FnMut() -> f32 {
 // Fixed bugs.
 
 /// A box with only a support function, so that its casts go through the support functions.
+#[derive(Debug)]
 struct Crate(Vec3);
 
 impl Shape for Crate {
@@ -2758,4 +2761,256 @@ fn square_hits<A: Shape, B: Shape>(
             );
         })
         .count()
+}
+
+/// A pane that flies side on into a block's upright edge has its contact in the middle of where the edge is
+/// on the pane: its side, which reaches no further than the rest of it, was taken for a corner, and the point
+/// was 1.3 off the pane. An eighth of a pane's contacts with blocks at simple angles were so.
+#[test]
+fn a_blocks_edge_touches_a_pane_on_both() {
+    let pane = Box3d::new(Vec3::new(0.0, 2.0, 2.0));
+    let pane_at = Transform3d {
+        translation: Vec3::new(0.3, 0.5, -6.0),
+        rotation: Quat::from_rotation_y(1.0),
+        scale: 1.0,
+    };
+    let block = Box3d::new(Vec3::new(2.0, 1.5, 1.0));
+    let block_at = Transform3d {
+        rotation: Quat::from_rotation_y(0.5),
+        ..Transform3d::IDENTITY
+    };
+    let (pane, block) = (pane.at(&pane_at), block.at(&block_at));
+    // The block's edge, from y = -1.5 to 1.5, where the pane is from -1.5 to 2.5.
+    let want = block_at.rotation * Vec3::new(2.0, 0.0, -1.0);
+    for (hit, moved) in [
+        (pane.cast(&block, Vec3::Z), Vec3::ZERO),
+        (block.cast(&pane, Vec3::NEG_Z), Vec3::NEG_Z),
+    ] {
+        let hit = hit.expect("the block is in its way");
+        let want = want + moved * hit.time;
+        assert!(hit.point.distance(want) < 1e-5, "{hit:?}, not {want}");
+    }
+}
+
+/// A segment of one point touches a polyhedron where it is: every point of the face was on it, and the
+/// contact was the middle of a part of the face.
+#[test]
+fn a_segment_of_one_point_touches_a_polyhedron_where_it_is() {
+    let block = Poly3d::from(Box3d::new(Vec3::new(1.0, 0.5, 1.0)));
+    let dot = Segment::new(Vec3::ZERO, Vec3::ZERO);
+    let at = Vec3::new(0.3, 2.0, 0.4);
+    let (block, dot) = (block.at(&Vec3::ZERO), dot.at(&at));
+    for (hit, want) in [
+        (dot.cast(&block, Vec3::NEG_Y), Vec3::new(0.3, 0.5, 0.4)),
+        (block.cast(&dot, Vec3::Y), at),
+    ] {
+        let hit = hit.expect("the block is below it");
+        assert!(hit.point.distance(want) < 1e-5, "{hit:?}, not {want}");
+    }
+}
+
+/// A capsule of no radius that meets a polyhedron's edge with its side has a normal square on to both, as a
+/// segment has: it was the way between the two where they touch, as long as the radius, so with none a
+/// rounding's, and it was off for 41% of these casts.
+#[test]
+fn a_capsule_of_no_radius_meets_a_polyhedrons_edge_square_on_to_both() {
+    let mut draw = drawn();
+    for _ in 0..1_000 {
+        let half = Vec3::new(2.0, 1.0 + 0.5 * draw(), 1.0 + 0.5 * draw());
+        let block = Poly3d::from(Box3d::new(half));
+        let block_at = Transform3d {
+            translation: Vec3::new(draw(), draw(), draw()) * 3.0,
+            rotation: Quat::from_xyzw(draw(), draw(), draw(), draw()).normalize(),
+            scale: 1.0,
+        };
+        // Against the edge along x that is up and ahead, less than 1 from its middle: a capsule that crosses
+        // it at 45° or more, and goes down past it on either side.
+        let edge = Vec3::new(draw(), half.y, half.z);
+        let along = Vec3::new(0.5 * draw(), 1.0 + 0.5 * draw(), -1.0 + 0.5 * draw()).normalize();
+        let normal = along.cross(Vec3::X).normalize();
+        let normal = normal * normal.y.signum();
+        let time = 1.0 + 0.5 * draw();
+        let vel = -3.0 * (normal + 0.5 * (Vec3::X * draw() + along * draw()));
+        let end = |way: f32, far: f32| along * (way * (1.0 + 0.5 * far));
+        let capsule = Capsule::new(end(-1.0, draw()), end(1.0, draw()), 0.0);
+
+        let turn = block_at.rotation;
+        let capsule_at = Transform3d {
+            translation: block_at.translation + turn * (edge - vel * time),
+            ..block_at
+        };
+        let (a, b) = (capsule.at(&capsule_at), block.at(&block_at));
+        let (vel, normal) = (turn * vel, turn * normal);
+        let touch = block_at.translation + turn * edge;
+        for (hit, normal, moved) in [
+            (a.cast(&b, vel), normal, Vec3::ZERO),
+            (b.cast(&a, -vel), -normal, -vel * time),
+        ] {
+            let hit = hit.expect("the block is in its way");
+            let off = (
+                (hit.time - time).abs(),
+                hit.normal.distance(normal),
+                hit.point.distance(touch + moved),
+            );
+            let right = off.0 < 1e-5 && off.1 < 1e-5 && off.2 < 1e-5;
+            assert!(right, "{a:?}, {b:?}, {vel}: {hit:?}, off by {off:?}");
+        }
+        let slide = a.move_and_slide([b], vel, 1.0);
+        let left = (time * vel - slide.moved).dot(-normal);
+        assert!(left > -1e-4, "{a:?}, {b:?}, {vel}: {slide:?}");
+    }
+}
+
+/// A capsule that moves along a segment on its top, which lies along it but for a rounding, leaves it once
+/// it is past its end: their sides, which have no crossing, had one by rounding, and the capsule left the
+/// segment at 0.475, 1.2 past it.
+#[test]
+fn a_capsule_along_a_segment_leaves_it_at_its_end() {
+    let at = |translation: Vec3| Transform3d {
+        translation,
+        // A quarter turn about y.
+        rotation: Quat::from_xyzw(0.0, FRAC_1_SQRT_2, 0.0, FRAC_1_SQRT_2),
+        scale: 1.0,
+    };
+    let capsule = Capsule::new(Vec3::new(-1.5, 0.0, 1.0), Vec3::new(1.5, 0.0, -2.0), 1.5);
+    let segment = Segment::new(Vec3::new(0.5, 0.5, -0.5), Vec3::new(-0.5, 0.5, 0.5));
+    // The capsule's rear end is at x = 1, and the segment's front one at x = 4.88243.
+    let (capsule_at, segment_at) = (
+        at(Vec3::new(3.0, 0.0, -0.5)),
+        at(Vec3::new(4.38243, 1.0, 1.38243)),
+    );
+    let (capsule, segment) = (capsule.at(&capsule_at), segment.at(&segment_at));
+    let along = Vec3::new(10.0, 0.0, 10.0);
+    let spans = [
+        capsule.toi_and_exit(&segment, along),
+        segment.toi_and_exit(&capsule, -along),
+    ];
+    for span in spans {
+        assert!(near_span(span, (0.0, 0.388_243)), "{span:?}");
+    }
+}
+
+/// Two flat shapes touch for one moment as they pass through each other, and two axes square on to both had
+/// that moment a rounding apart, so that the later entry came after the sooner exit. At random turns, a pane
+/// went through another that lay along it on 59% of casts, a rod through a pane on 47%, and a bar of no
+/// width through another it crossed on 81%. The ray cast through the support functions had it so for a shape
+/// that flew straight on: a point went through a flat polygon on 25%. A move took a point through a pane on
+/// 14%, by a normal from where a rounding left it, on either side of the pane, and a capsule of no radius
+/// through another on 48%, by one as long as the radius.
+#[test]
+fn flat_shapes_do_not_pass_through_each_other() {
+    let mut draw = drawn();
+    for scene in 0..1_000 {
+        let at = |translation: Vec3, rotation: Quat| Transform3d {
+            translation,
+            rotation,
+            scale: 1.0,
+        };
+        let turn = Quat::from_xyzw(draw(), draw(), draw(), draw()).normalize();
+        let ta = at(Vec3::new(draw(), draw(), draw()) * 3.0, turn);
+        let normal = turn * Vec3::Y;
+        // Down onto the other, which it meets less than 1 from its middle: straight, or at a slant.
+        let height = 2.5 + 1.5 * draw();
+        let aside = turn * Vec3::new(0.3 * draw(), 0.0, 0.3 * draw());
+        let to = ta.translation - normal * height + aside;
+        let slant = turn * Vec3::new(0.2 * draw(), 0.0, 0.2 * draw());
+        let slant = if scene % 2 == 0 { Vec3::ZERO } else { slant };
+        let meet = Meeting {
+            vel: slant - normal * height * (2.0 + draw()),
+            height,
+            normal,
+        };
+        let mut half = || Vec3::new(1.5 + 0.5 * draw(), 0.0, 1.5 + 0.5 * draw());
+        let (half_a, half_b) = (half(), half());
+        // The other is turned about the normal, and lies across its own y, or its own x.
+        let spun = turn * Quat::from_rotation_y(draw() * 3.2);
+        let over = spun * Quat::from_rotation_z(FRAC_PI_2);
+        let half_over = Vec3::new(0.0, half_b.x, half_b.z);
+        for (half_b, tb) in [(half_b, at(to, spun)), (half_over, at(to, over))] {
+            meet.each(Box3d::new(half_b).at(&tb), &ta, half_a);
+            meet.each(Poly3d::new(corners(half_b)).at(&tb), &ta, half_a);
+            meet.each(Crate(half_b).at(&tb), &ta, half_a);
+        }
+        // Rods that cross, at 45° or more.
+        let end = Vec3::X * half_a.x;
+        let across = at(
+            to,
+            turn * Quat::from_rotation_y(FRAC_PI_2 * (1.0 + 0.5 * draw())),
+        );
+        meet.each_rod(Segment::new(-end, end).at(&across), &ta, end);
+        meet.each_rod(Capsule::new(-end, end, 0.0).at(&across), &ta, end);
+        meet.each_rod(Box3d::new(end).at(&across), &ta, end);
+        meet.each_rod(Crate(end).at(&across), &ta, end);
+    }
+}
+
+/// How a flat shape moves onto another, which lies along it, `height` below it along `normal`: at `vel`.
+struct Meeting {
+    vel: Vec3,
+    height: f32,
+    normal: Vec3,
+}
+
+impl Meeting {
+    /// Each shape of no width that reaches `half`, whose y is 0, and a point, where `ta` puts it, stops at
+    /// `b`.
+    fn each<B: Shape + Debug>(
+        &self,
+        b: Collider<'_, B, Transform3d>,
+        ta: &Transform3d,
+        half: Vec3,
+    ) {
+        self.stops(Point.at(ta), b);
+        self.stops(Ball::new(0.0).at(ta), b);
+        self.each_rod(b, ta, Vec3::X * half.x);
+        self.stops(Box3d::new(half).at(ta), b);
+        self.stops(Poly3d::new(corners(half)).at(ta), b);
+        self.stops(Crate(half).at(ta), b);
+        // No thicker than a rounding.
+        self.stops(Box3d::new(half + Vec3::Y * 1e-7).at(ta), b);
+    }
+
+    /// Each shape of no width from `-end` to `end`, where `ta` puts it, stops at `b`.
+    fn each_rod<B: Shape + Debug>(
+        &self,
+        b: Collider<'_, B, Transform3d>,
+        ta: &Transform3d,
+        end: Vec3,
+    ) {
+        self.stops(Segment::new(-end, end).at(ta), b);
+        self.stops(Capsule::new(-end, end, 0.0).at(ta), b);
+        self.stops(Box3d::new(end).at(ta), b);
+        self.stops(Crate(end).at(ta), b);
+    }
+
+    /// Every cast of `a` hits `b` as they meet, either way round, and a move of it doesn't go through `b`.
+    fn stops<A: Shape + Debug, B: Shape + Debug>(
+        &self,
+        a: Collider<'_, A, Transform3d>,
+        b: Collider<'_, B, Transform3d>,
+    ) {
+        let &Self {
+            vel,
+            height,
+            normal,
+        } = self;
+        let want = -height / vel.dot(normal);
+        let casts = [(a.cast(&b, vel), normal), (b.cast(&a, -vel), -normal)];
+        let times = [a.toi(&b, vel), b.toi(&a, -vel)];
+        let spans = [a.toi_and_exit(&b, vel), b.toi_and_exit(&a, -vel)];
+        // Along the path, to the casts' tolerance.
+        let near = |time: f32| (time - want).abs() * vel.length() < 1e-4;
+        let right = casts.iter().all(|(hit, normal)| {
+            hit.is_some_and(|hit| near(hit.time) && hit.normal.distance(*normal) < 3e-5)
+        }) && times.iter().all(|time| time.is_some_and(near))
+            && (spans.iter())
+                .all(|span| span.is_some_and(|(entry, exit)| near(entry) && near(exit)));
+        assert!(
+            right,
+            "{a:?}, {b:?}, {vel}: {casts:?}, {times:?}, {spans:?}, not {want}, {normal}"
+        );
+        let slide = a.move_and_slide([b], vel, 1.0);
+        let left = height + slide.moved.dot(normal);
+        assert!(left > -1e-4, "{a:?}, {b:?}, {vel}: {slide:?}");
+    }
 }

@@ -334,11 +334,10 @@
 - Two 3D segments that are parallel, or that move in the plane of both, cast through support
   functions (#75): as rods end to end, or a plank that falls flat onto a floor, they hit within
   1e-5 of the time. A point along a segment's line has a formula of its own.
-- A 3D box's `move_and_slide` on one tile took 86 ns, to 81 before #136 (ninth review), as LLVM laid
-  out the move's loop otherwise, though a box's path hardly ever comes beside a tile's edge: on 16
-  tiles it took 0.98 times its time. On the server's Zen 2 it takes 95 ns, and 317 on 16 tiles
-  (twelfth review). The other ways of keeping the obstacles beside edges that #136 tried took the
-  capsule's loop back to 520 ns on 16 tiles, to 320, where it takes 399 on the server.
+- A 3D capsule whose radius is a rounding of where it is, 1e-9 to 1e-7 at 1 to 4 from the origin, and no
+  zero, still goes through a segment or another such capsule, on 23 to 48% of moves flown straight on. Told
+  by two units of precision, as the ray cast tells a round set (`is_rounded`), none does, and a capsule's
+  `toi` against a segment took 1.24 times as long, and its `cast` against a box 1.16.
 - A box's `move_and_slide` against a polyhedron goes through the support functions, as a box grown
   by the skin is rounded, where its queries take the separating axis test (#121), and a point's,
   a ball's and a capsule's the polyhedron's test of their cores (#134).
@@ -379,6 +378,15 @@
 
 ## Done
 
+- Shapes of no width no longer pass through each other, in both crates: a flat box, a `Segment`, a polygon
+  or a polyhedron of points on a line or a plane, a ball or a capsule of no radius, and a game's own. Two of
+  them touch for one moment, which two axes, or the ray cast from either side, had a rounding apart, so that
+  they missed: 60% of a flat 2D box's casts at a segment along it did, 59% of a 3D pane's at another, and a
+  quarter of a point's flown straight at a flat polyhedron. A move took a point through a pane on 14%, by
+  the normal from where a rounding left it, and the side of a capsule of no radius through a solid box's
+  edge on 27%, and at a polyhedron's its normal was off on 41%. Where a block's edge touches a pane, the
+  point is on both, which an eighth weren't. A 3D box's move among boxes takes 0.85 of its time, by the
+  face's normal, and 2D's `toi` of two turned boxes 0.67, by a select
 - Released 0.7.67 on crates.io, which breaks nothing: no hit long after two shapes have parted, no move
   through a shape from its corner, and a normal square to a long side (#310, #311, #312)
 - A hit on the side of a `Segment` or a `Capsule` many times the mover's size has a normal square to it, in
