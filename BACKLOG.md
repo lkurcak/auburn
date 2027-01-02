@@ -378,6 +378,8 @@
 
 ## Done
 
+- Released 0.7.68 on crates.io, which breaks nothing: shapes of no width, as two panes or a wall and a rod,
+  don't pass through each other (#314)
 - Shapes of no width no longer pass through each other, in both crates: a flat box, a `Segment`, a polygon
   or a polyhedron of points on a line or a plane, a ball or a capsule of no radius, and a game's own. Two of
   them touch for one moment, which two axes, or the ray cast from either side, had a rounding apart, so that
@@ -419,8 +421,6 @@
   capsules that meet, a graze, the normals of two more sweeps, the branches that no test takes and two gaps
   in the docs are under Now, and the suites' pairs on one queue is under Later. At 1000 times the cases no
   pair has more wrong than at 0.7.61, and 3D's moves and casts 1 where they had 35
-- Released 0.7.65 on crates.io, which breaks nothing: a ball or a capsule that comes up to a polyhedron's
-  edge hits it by a normal square to the edge (#303)
 - A ball or a capsule that comes up to a `Poly3d`'s edge hits it by a normal square to the edge, by a move
   or a `cast`: beside the edge's corner, or with a capsule's end and its side as near, rounding put the
   other touch first, and the plane across its normal cut up to 1806 of the mover's skins into a polyhedron
