@@ -564,7 +564,7 @@ fn first_along(
         normal,
     };
     // From `x` to the point of the simplex nearest to it.
-    let mut near = simplex.nearest(x, false);
+    let mut near = simplex.nearest(x, false).as_vec3();
     for _ in 0..RAY_CAST_MAX_ITERATIONS {
         let distance = near.length();
         // `x` is at most this far outside the rounded set, along `near`.
@@ -604,7 +604,7 @@ fn first_along(
         // Rounding can make the simplex as it was as near, as when it reaches across the set
         // close to a face that the ray runs nearly along: its way to the set is then off by
         // more than the angle the ray meets the face at, and the steps along it go nowhere.
-        near = simplex.nearest(x, t == before.0 && !known);
+        near = simplex.nearest(x, t == before.0 && !known).as_vec3();
         // Without rounding, each step either moves `x` or brings the simplex closer to it.
         // With it, a step can leave the simplex no closer with a new point in it, and the next
         // step, from there, gets on. One that adds a point it had, or leaves it as it was,
@@ -998,7 +998,7 @@ impl Simplex {
         let level = (self.points[0] - x).dot(normal);
         let x_on = x + normal * level;
         let rounding = self.rounding(x_on, 0.0);
-        let mut near = self.nearest(x_on, false);
+        let mut near = self.nearest(x_on, false).as_vec3();
         for _ in 0..GJK_MAX_ITERATIONS {
             let across = near - normal * near.dot(normal);
             let length = across.length();
@@ -1013,7 +1013,7 @@ impl Simplex {
                 break;
             }
             self.push(p);
-            near = self.nearest(x_on, true);
+            near = self.nearest(x_on, true).as_vec3();
         }
         near + x_on - x
     }
@@ -1512,28 +1512,31 @@ impl Simplex {
     /// out the one across from it: where rounding has that face the nearer, it stops there, with
     /// the better answer (`backlog/performance.md`).
     ///
-    /// Whether it is nearer is asked in `f64`, as the point is found ([`nearest`](Self::nearest)).
+    /// Whether it is nearer is asked in `f64`, as the point is found ([`nearest`](Self::nearest)). A
+    /// step towards a point far off along the set can gain less than an `f32` shows, where the next
+    /// gains it all: by `f32`, a capsule of a game's own on a box's edge was 1.5 skins off it, and a
+    /// move didn't take it out to its skin.
     fn settle(&mut self, support: impl Fn(Vec3) -> Point, x: Vec3) -> Vec3 {
         let mut near = self.nearest(x, false);
         for _ in 0..GJK_MAX_ITERATIONS {
-            if near == Vec3::ZERO {
+            if near == DVec3::ZERO {
                 break;
             }
-            let p = support(-near);
+            let p = support(-near.as_vec3());
             let known = self.points[..self.len].contains(&p.at);
             // No point of the set is nearer than its support point along `near` lets it be.
-            let far = (p.at.as_dvec3() - x.as_dvec3()).dot(near.as_dvec3());
-            if known || far >= near.as_dvec3().length_squared() {
+            let far = (p.at.as_dvec3() - x.as_dvec3()).dot(near);
+            let before = near.length_squared();
+            if known || far >= before {
                 break;
             }
             self.push(p);
-            let before = near.length_squared();
             near = self.nearest(x, false);
             if near.length_squared() >= before {
                 break;
             }
         }
-        near
+        near.as_vec3()
     }
 
     /// How far out along `normal` the simplex's points are from `origin`, at most.
@@ -1577,16 +1580,16 @@ impl Simplex {
     /// It is found in `f64`, which takes as long, within a few percent: by `f32`, against a large set,
     /// it is off by more than a small radius. A move's box, grown by the skin, 1/256 of its size, hit
     /// one 150 times larger by a normal whose plane cut 178 skins into the two.
-    fn nearest(&mut self, x: Vec3, new: bool) -> Vec3 {
+    fn nearest(&mut self, x: Vec3, new: bool) -> DVec3 {
         let q = self.points.map(|p| p.as_dvec3() - x.as_dvec3());
         let (near, part) = match self.len {
-            1 => return q[0].as_vec3(),
+            1 => return q[0],
             2 => self.nearest_on_edge(q, 0, 1),
             3 => self.nearest_on_triangle(q, [0, 1, 2], new),
             _ => {
                 let tolerance = RELATIVE_TOLERANCE * self.size(x);
                 if contains_origin(q, f64::from(tolerance.max(self.rounding(x, 0.0)))) {
-                    return Vec3::ZERO;
+                    return DVec3::ZERO;
                 }
                 // The first face is the one across from the last corner.
                 FACES[usize::from(new)..]
@@ -1597,7 +1600,7 @@ impl Simplex {
             }
         };
         *self = part;
-        near.as_vec3()
+        near
     }
 
     /// The point nearest to the origin on the triangle of `q`'s points at `corners`, the

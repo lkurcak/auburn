@@ -3125,3 +3125,36 @@ fn a_capsule_along_a_face_to_its_corner_has_the_faces_normal() {
         }
     }
 }
+
+/// A capsule of a game's own that touches a box's edge or its corner goes out to its skin by a move by
+/// nothing. By `f32`, GJK saw no gain in its step towards a point 8 along the edge, and stopped 2.9e-3 from
+/// where the two touch, which is further off than the skin.
+#[test]
+fn a_pill_on_a_boxs_edge_goes_out_to_its_skin() {
+    // Both are 0.5 thick, and a move leaves them 17/16 of the skin of that away.
+    fn goes_out<T: Transformation3d>(
+        a: Collider<'_, Pill, T>,
+        b: Collider<'_, Box3d, T>,
+        edge: Vec3,
+    ) {
+        let moved = a.move_and_collide([b], Vec3::ZERO, 0.0).moved;
+        let want = edge * (0.5 / 256.0 * 17.0 / 16.0);
+        assert!(moved.distance(want) < 1e-4, "{moved}, not {want}");
+    }
+    let edge = Vec3::new(-FRAC_1_SQRT_2, 0.0, FRAC_1_SQRT_2);
+
+    let lying = Capsule::new(Vec3::new(0.0, -0.5, -1.5), Vec3::new(0.0, -0.5, 1.5), 1.0);
+    let ta = Transform3d::from_translation(Vec3::new(1.0, 0.5, 1.0)).with_scale(0.5);
+    let tb = Transform3d {
+        translation: Vec3::new(2.3535533, -3.75, -1.1035533),
+        rotation: Quat::from_xyzw(0.0, FRAC_1_SQRT_2, 0.0, FRAC_1_SQRT_2),
+        scale: -2.0,
+    };
+    let post = Box3d::new(Vec3::new(0.5, 2.0, 0.5));
+    goes_out(Pill(lying).at(&ta), post.at(&tb), edge);
+
+    let pill = Pill(Capsule::new(Vec3::ZERO, 3.5 * Vec3::Z, 0.5));
+    let at = Vec3::new(-0.5, 4.0, 1.0) + 0.5 * edge;
+    let post = Box3d::new(Vec3::new(0.5, 4.0, 1.0));
+    goes_out(pill.at(&at), post.at(&Vec3::ZERO), edge);
+}
