@@ -2,8 +2,6 @@
 
 ## Now
 
-1. [A scene for each branch that no test takes](backlog/untaken-branches.md), the choice between two
-   obstacles of `move_and_collide` first: with it taken out, every test of both crates passes.
 1. The docs of both crates: a ball's or a capsule's normal at an edge or a corner goes to its center or its
    segment, where "Contact normals" says that more than one fits. And how exact an answer is, which they
    don't say: a cast with no closed formula within about 1e-5 of the shapes' sizes, EPA's way out within 1%
@@ -114,7 +112,8 @@
   the other's face, as a crate on a floor lies, in each module for every pair. They turn shapes any
   way or by quarter turns, so they needed 28 million casts for one contact point 5e-3 off, where a
   scan of such boxes had 1 in 200 up to 0.2 off, and 3.4% of a capsule's casts against a `Poly3d`
-  wrong. By the same scan, what is still off: the plane of the normal of a 3D capsule's `cast`
+  wrong, and they never drew an `each_touch` of a rod nearly along an edge, whose place was up to 273
+  units off. By the same scan, what is still off: the plane of the normal of a 3D capsule's `cast`
   against a `Box3d` or a `Poly3d` it lies along cuts up to 5.6e-3 into them from 1 or 10 away, 3 of
   6.7 million more than 1e-3, and 1.4e-2 from 100, and 2D's 6.5e-4, and moved out of a `Poly3d` by
   `penetrates`, such a capsule is up to 2.2e-4 in it, by GJK's distance.
@@ -380,56 +379,17 @@
 
 ## Done
 
-- Both randomized suites draw scenes on a grid too, of halves and quarter turns, as a level has them: a face
-  along a face, an edge over an edge, a path straight on, and shapes of no width. On 0.7.67, 120 of 2D's
-  pairs and 91 of 3D's were wrong there. What those showed is fixed, in 0.7.68 and since, and at 1000 times
-  the cases none is wrong.
-- A move takes a 3D shape out to its skin from where it touches, in three rare scenes that a level built
-  on a grid has: a box on a pane's edge went out by up to 50 skins, 3 times in 200,000, as EPA took one
-  sliver over and over; a capsule that lies along a face, with an end at its rim, went up to 7.7e-4 rad off
-  the face's normal, on 14 to 30%; and a game's own capsule on a box's edge stayed, 1 time in 37,000, where
-  GJK stopped short of it. The second was a box's hit on a capsule 1000 times its size too, by 502 skins once
-  in 12 million. A capsule's `cast` at a turned box takes 0.97 of its time
+- No branch of either crate goes untested but for a type's sake: 59 did, and two gave a wrong place, a thin
+  rod's `each_touch` nearly along an edge, and a 2D `cast` from far away that only just touches a corner
+- Both randomized suites draw scenes on a grid, of halves and quarter turns, as a level has them, with shapes
+  of no width among them: 211 of their pairs were wrong there on 0.7.67, and none is now (#317)
+- A box on a pane's edge goes out of it by the skin, not by up to 50, and a capsule that lies along a face by
+  the face's normal (#316)
 - Released 0.7.68 on crates.io, which breaks nothing: shapes of no width, as two panes or a wall and a rod,
   don't pass through each other (#314)
-- Shapes of no width no longer pass through each other, in both crates: a flat box, a `Segment`, a polygon
-  or a polyhedron of points on a line or a plane, a ball or a capsule of no radius, and a game's own. Two of
-  them touch for one moment, which two axes, or the ray cast from either side, had a rounding apart, so that
-  they missed: 60% of a flat 2D box's casts at a segment along it did, 59% of a 3D pane's at another, and a
-  quarter of a point's flown straight at a flat polyhedron. A move took a point through a pane on 14%, by
-  the normal from where a rounding left it, and the side of a capsule of no radius through a solid box's
-  edge on 27%, and at a polyhedron's its normal was off on 41%. Where a block's edge touches a pane, the
-  point is on both, which an eighth weren't. A 3D box's move among boxes takes 0.85 of its time, by the
-  face's normal, and 2D's `toi` of two turned boxes 0.67, by a select
 - Released 0.7.67 on crates.io, which breaks nothing: no hit long after two shapes have parted, no move
   through a shape from its corner, and a normal square to a long side (#310, #311, #312)
-- A hit on the side of a `Segment` or a `Capsule` many times the mover's size has a normal square to it, in
-  3D, by a cast and by a move: a capsule's on a segment 100 times its size leaned by up to 2.6e-5, so that
-  its plane was over a skin in on 1 of 120, up to 5.3, and leans by a rounding now. So was a box's on such a
-  capsule. The suites' `moves` allow for it no more, in 2D for no pair, in 3D for a game's own and a
-  cylinder alone
-- A move that starts with a `Segment` at a turned box's corner, or a point at a corner of a game's own shape
-  or of one stretched unevenly, doesn't take it through to the far side, where up to 1 in 100 went, in both
-  crates, and where the point of 1 `cast` in 75 was, at a stretched one's: a ray cast back along the way out
-  said how far it goes. The suites' new `cornered` tests have two shapes touch by a corner of each
-- A shape that goes on along what it touches, as a game's does from where a `cast` stopped it, has no hit
-  long after the two have parted: 1 to 4% of the hits of balls, capsules and points were that, in both
-  crates, and 8% of two 3D segments', by up to thousands of times their size, as the time was one rounding
-  over another. Two 2D segments have the normal of the one that is touched, where 12% of such hits had the
-  other's, no ray goes between two 2D walls that share a corner, where 1 in 30 aimed at it did, and a ray's
-  casts at a wall take 5% less time
 - Released 0.7.66 on crates.io, which breaks nothing: two links that hang from one point go out of each
   other (#308)
-- Two 3D capsules, or a capsule and a `Segment`, that meet at an end, as a chain's links or an arm and its
-  forearm do, go out of each other by a way that parts them, by `penetrates`, a `cast`, a move's start and
-  `each_touch`: 3 to 8% of them were in each other still by over a tenth of their radii, as the way was
-  along a rounding. So does a ball or a capsule with its core on a rock's corner or edge, 1 in 10,000. The
-  suites' new `joined` tests put a corner, an edge or a side of one's core at the other's, in both crates:
-  at 1000 times the cases, 2 of the built-in pairs' 28 million scenes are wrong, of a ball at the middle of
-  a cylinder
-- `benches/turns.py` times a change against `main` in turns, id by id, on a machine that won't go quiet: the
-  same binary reads within 2% of itself at a load of 60
-- The nineteenth review, of the casts' held normals and what the pull requests since #295 chose: two
-  capsules that meet, a graze, the normals of two more sweeps, the branches that no test takes and two gaps
-  in the docs are under Now, and the suites' pairs on one queue is under Later. At 1000 times the cases no
-  pair has more wrong than at 0.7.61, and 3D's moves and casts 1 where they had 35
+- `benches/turns.py` times a change against `main` in turns, on a machine that won't go quiet (#307)
+- The nineteenth review, of the casts' held normals and what the pull requests since #295 chose (#306)

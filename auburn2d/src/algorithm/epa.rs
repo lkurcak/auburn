@@ -233,4 +233,19 @@ mod tests {
         assert!((penetration.length() - 1.0).abs() < 0.1);
         assert!((penetration.normalize().dot(Vec2::X) - 1.0).abs() < 0.1);
     }
+
+    #[test]
+    fn a_side_too_short_to_have_a_direction_is_never_the_closest() {
+        // The square of the first side's length is less than an `f32` can be. The origin is on
+        // the last one.
+        let corners = [Vec2::ZERO, Vec2::new(1e-25, 0.0), Vec2::new(-1.0, 1.0)];
+        let furthest = |dir: Vec2| {
+            (corners.into_iter()).max_by(|p, q| p.dot(dir).total_cmp(&q.dot(dir)))
+        };
+        let support = |dir: Vec2| furthest(dir).expect("a triangle has corners");
+        let (normal, depth) = expand(corners, None, support, |_| Vec2::ZERO).unwrap();
+        assert!(depth.abs() < 1e-6, "{depth}");
+        assert!(normal.dot(corners[2]).abs() < 1e-6, "{normal}");
+        assert!((normal.length() - 1.0).abs() < 1e-6, "{normal}");
+    }
 }

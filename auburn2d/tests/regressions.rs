@@ -405,6 +405,83 @@ fn turned_boxes_touch_on_both_from_far_away() {
     assert!(furthest < 0.05, "{furthest}");
 }
 
+/// The same, for a polygon from 6,300 away, 2,000 times their size, whose sides are 2e-5 rad off a
+/// right angle with the other's. Where the far test has the two touch, their sides that face each
+/// other miss, and the two are in each other by more than they were moved apart by for their nearest
+/// points, as a rounding of that path is: the point was the middle of the other's side, 2.2 off the
+/// moving one.
+#[test]
+fn polygons_that_miss_by_a_rounding_touch_on_both_from_far_away() {
+    let half_a = Vec2::new(0.027_932_376, 0.020_517_126);
+    let half_b = Vec2::new(1.122_595_5, 1.628_224_5);
+    let (a, b) = (
+        Poly2d::from(Box2d::new(half_a)),
+        Poly2d::from(Box2d::new(half_b)),
+    );
+    let start = Vec2::new(5_873.516, 2_231.846_4);
+    let turn = -0.690_877_14;
+    let ta = Transform2d::from_translation(start).with_angle(turn + 1.570_773_7);
+    let tb = Transform2d::from_translation(Vec2::ZERO).with_angle(turn);
+    let vel = Vec2::new(-0.795_902_25, -0.302_168_04);
+    let hit = a.at(&ta).cast(&b.at(&tb), vel).unwrap();
+    let moved = wide(vel) * f64::from(hit.time);
+    let a: Vec<DVec2> = (placed(&corners(half_a), &ta).iter())
+        .map(|&p| p + moved)
+        .collect();
+    let b = placed(&corners(half_b), &tb);
+    let p = wide(hit.point);
+    // A rounding of its path is 7.5e-4.
+    let off = outside(p, &a).max(outside(p, &b));
+    assert!(off < 2e-3, "{off}");
+}
+
+/// Boxes that graze a corner of each other from 6 to 60 times their size away, within a few
+/// roundings of their paths, each by sides at least 0.3 rad from the path. The far cast has them
+/// touch, and the one from nearby, which takes the contact again, has an eighth of them miss: the
+/// far one's contact stays then, and is a few roundings of the path off at most.
+#[test]
+fn turned_boxes_that_graze_from_far_away_touch_on_both() {
+    let mut draw = drawn();
+    let (mut hits, mut furthest) = (0, 0.0_f64);
+    for _ in 0..20_000 {
+        let mut half = || Vec2::new(1.05 + draw(), 1.05 + draw());
+        let (half_a, half_b) = (half(), half());
+        let angle = draw() * std::f32::consts::PI;
+        let mut off_path = || {
+            // An eighth of a turn off the path, give or take 0.48 rad, so that no side is within
+            // 0.3 rad of it.
+            let turn = angle + std::f32::consts::FRAC_PI_4 + 0.48 * draw();
+            Transform2d::from_translation(Vec2::ZERO).with_angle(turn)
+        };
+        let (mut ta, tb) = (off_path(), off_path());
+        let (along, across) = (Vec2::from_angle(angle), Vec2::from_angle(angle).perp());
+        let size = half_a.length() + half_b.length();
+        let far = size * 33.0 * (1.02 + 0.8 * draw());
+        // Beside the path, `b`'s furthest corner and `a`'s on the other side of it pass each other.
+        let reach = |half: Vec2, t: &Transform2d, dir: Vec2| {
+            (placed(&corners(half), t).iter())
+                .map(|p| p.dot(wide(dir)))
+                .fold(f64::NEG_INFINITY, f64::max)
+        };
+        let beside = reach(half_b, &tb, across) + reach(half_a, &ta, -across);
+        let rounding = far * f32::EPSILON;
+        ta.translation = across * (beside as f32 + 2.0 * rounding * draw()) - along * far;
+        let (a, b) = (Box2d::new(half_a), Box2d::new(half_b));
+        let Some(hit) = a.at(&ta).cast(&b.at(&tb), along) else {
+            continue;
+        };
+        hits += 1;
+        let moved = wide(along) * f64::from(hit.time);
+        let a: Vec<DVec2> = (placed(&corners(half_a), &ta).iter())
+            .map(|&p| p + moved)
+            .collect();
+        let (b, p) = (placed(&corners(half_b), &tb), wide(hit.point));
+        furthest = furthest.max(outside(p, &a).max(outside(p, &b)) / f64::from(rounding));
+    }
+    assert!(hits > 5_000, "{hits}");
+    assert!(furthest < 8.0, "{furthest} roundings");
+}
+
 /// The same, for two segments from 1e5 away, which touch where they cross: the point was 0.23
 /// off the moving one, and past 0.1 on 47% of 2000 nudges of it by 0.01 (the randomized
 /// suite's `far` test at 1000 times the cases, with the contact held). Now the furthest of
@@ -1605,6 +1682,61 @@ struct Hull(Poly2d);
 impl Shape for Hull {
     fn support(&self, dir: Vec2) -> Vec2 {
         self.0.support(dir)
+    }
+}
+
+/// A game's own hull, by its points, some of them in it.
+struct Points(Vec<Vec2>);
+
+impl Shape for Points {
+    fn support(&self, dir: Vec2) -> Vec2 {
+        let furthest = (self.0.iter()).max_by(|p, q| p.dot(dir).total_cmp(&q.dot(dir)));
+        *furthest.expect("a hull has points")
+    }
+}
+
+/// A thin hull 17 long across another: EPA's way out is 2e-5 longer than the shortest, as it is good
+/// to 1e-5 of their size. A cast settles its normal by how far the two reach along it, from one
+/// corner's side to the next, past the one where that no longer gets less.
+#[test]
+fn the_normal_out_of_a_long_thin_hull_is_the_shortest_way() {
+    let a = Points(vec![
+        Vec2::new(2.880_724_4, 0.177_211),
+        Vec2::new(-6.644_623_3, 0.119_543_64),
+        Vec2::new(-2.317_772_2, -0.181_109_41),
+        Vec2::new(-3.074_232_6, -0.175_652_25),
+        Vec2::new(-2.356_243_6, -0.180_872_3),
+        Vec2::new(8.544_707, -0.022_688_687),
+        Vec2::new(-8.281_765, 0.051_250_6),
+    ]);
+    let b = Points(vec![
+        Vec2::new(1.721_906_9, -0.219_337_06),
+        Vec2::new(-1.235_480_7, 0.411_679_4),
+        Vec2::new(1.877_709_6, -0.028_130_004),
+        Vec2::new(-1.866_032_2, -0.066_930_72),
+    ]);
+    let ta =
+        Transform2d::from_translation(Vec2::new(2.330_944, -2.463_769_2)).with_angle(-1.040_168_8);
+    let tb = Transform2d::from_translation(Vec2::ZERO);
+    let (in_a, in_b) = (placed(&a.0, &ta), placed(&b.0, &tb));
+    // How far `a` goes along a unit vector until it is out of `b`, and the least of that across the
+    // line through any two points of either, which the shortest way out is.
+    let most = |points: &[DVec2], dir: DVec2| {
+        (points.iter().map(|p| p.dot(dir))).fold(f64::NEG_INFINITY, f64::max)
+    };
+    let depth = |normal: DVec2| most(&in_b, normal) + most(&in_a, -normal);
+    let sides = [&in_a, &in_b].into_iter().flat_map(|points| {
+        (points.iter()).flat_map(|&p| points.iter().map(move |&q| (q - p).perp()))
+    });
+    let shortest = sides
+        .filter(|across| *across != DVec2::ZERO)
+        .map(|across| depth(across.normalize()))
+        .fold(f64::INFINITY, f64::min);
+    for vel in [Vec2::X, Vec2::NEG_Y, Vec2::new(-0.6, 0.8)] {
+        let hit = a.at(&ta).cast(&b.at(&tb), vel).unwrap();
+        assert_eq!(hit.time, 0.0);
+        let long = depth(wide(hit.normal).normalize()) - shortest;
+        assert!(long < 2e-6, "{long} longer than {shortest}");
     }
 }
 

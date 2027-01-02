@@ -119,6 +119,10 @@ macro_rules! cast_tests {
         every_pair!(cast_test!(transform2d_tiny: $kind @ Transform2d, Config::TINY,));
         every_pair!(cast_test!(transform2d_huge: $kind @ Transform2d, Config::HUGE,));
         every_pair!(cast_test!(transform2d_far: $kind @ Transform2d, Config::FAR,));
+        every_pair!(cast_test!(vec2_slow: $kind @ Vec2, Config::SLOW,));
+        every_pair!(cast_test!(vec2_fast: $kind @ Vec2, Config::FAST,));
+        every_pair!(cast_test!(transform2d_slow: $kind @ Transform2d, Config::SLOW,));
+        every_pair!(cast_test!(transform2d_fast: $kind @ Transform2d, Config::FAST,));
         every_pair!(cast_test!(
             #[cfg(feature = "bevy")]
             bevy_transform: $kind @ bevy::prelude::Transform, Config::BASE,
@@ -179,6 +183,8 @@ macro_rules! own_cast_tests {
         $pairs!(cast_test!($(#[$attr])* own_transform2d_tiny: $kind @ Transform2d, Config::TINY,));
         $pairs!(cast_test!($(#[$attr])* own_transform2d_huge: $kind @ Transform2d, Config::HUGE,));
         $pairs!(cast_test!($(#[$attr])* own_transform2d_far: $kind @ Transform2d, Config::FAR,));
+        $pairs!(cast_test!($(#[$attr])* own_transform2d_slow: $kind @ Transform2d, Config::SLOW,));
+        $pairs!(cast_test!($(#[$attr])* own_transform2d_fast: $kind @ Transform2d, Config::FAST,));
         $pairs!(cast_test!($(#[$attr])* own_vec2_at_rest: $kind at rest @ Vec2, Config::BASE,));
         $pairs!(cast_test!(
             $(#[$attr])* own_transform2d_at_rest: $kind at rest @ Transform2d, Config::RIGID,

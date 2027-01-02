@@ -45,6 +45,21 @@ fn a_wheel_stands_on_the_road_along_its_tread() {
     }
 }
 
+/// By the faces' planes, a wheel whose way takes longer than any number touched the road at a place that
+/// was none.
+#[test]
+fn a_wheel_too_slow_to_say_when_it_lands_lands_on_the_road() {
+    let hit =
+        (WHEEL.at(&Vec3::new(0.3, 100.0, 0.2))).cast(&FLOOR.0.at(&FLOOR.1), Vec3::NEG_Y * 1e-37);
+    let hit = hit.expect("it lands, at no time there is a number for");
+    assert_eq!(hit.time, f32::INFINITY);
+    near(hit.normal, Vec3::Y);
+    assert!(
+        hit.point.y.abs() < 1e-4 && (hit.point.x - 0.3).abs() <= 0.1 + 1e-4,
+        "{hit:?}"
+    );
+}
+
 #[test]
 fn a_wheel_clears_a_curb_beside_it_that_a_ball_would_stand_on() {
     let at = Vec3::new(0.0, 1.0, 0.0);

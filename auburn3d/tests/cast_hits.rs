@@ -368,10 +368,16 @@ mod every_direction {
 
     #[test]
     fn point_through_a_point_meets_it_head_on() {
-        let hit = Point
-            .at(&Vec3::new(-2.0, 0.0, 0.0))
-            .cast(&Point.at(&Vec3::ZERO), Vec3::new(4.0, 0.0, 0.0));
-        assert_hit(hit, 0.5, Vec3::NEG_X, Vec3::ZERO);
+        let (from, at, vel) = (
+            Vec3::new(-2.0, 0.0, 0.0),
+            Vec3::ZERO,
+            Vec3::new(4.0, 0.0, 0.0),
+        );
+        let hit = Point.at(&from).cast(&Point.at(&at), vel);
+        assert_hit(hit, 0.5, Vec3::NEG_X, at);
+        // A ball of no radius is one too.
+        let hit = Point.at(&from).cast(&Ball::new(0.0).at(&at), vel);
+        assert_hit(hit, 0.5, Vec3::NEG_X, at);
     }
 
     #[test]

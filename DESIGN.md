@@ -121,6 +121,8 @@ both crates: a move's skin, 1/256 of the mover's size, is a few roundings of a s
 which is nearer is told by the squares in `f64` too, as a step towards a point far along an edge gains less
 than an `f32` shows, and the next one the rest. In 2D none of 10 million scenes needed that. The way itself
 goes on as an `f32` one: three `f64`s go through memory, and a move over prisms took 1.07 times as long.
+Its ray cast asks for no stall: each step moves the ray's point, or takes in a point that the simplex didn't
+have, and what ends it otherwise is the count of its steps.
 
 Contacts at a curve through the support functions (#185 to #222), whose steps, and the case each is
 there for, are in the docs of `toi.rs`, 3D's in full:
@@ -425,6 +427,10 @@ What the suites don't hold (fifteenth review):
   way out by a face is refused under a thin shape 1 time in 13, in CI too, and the refusal alone decides
   about 1 scene at 20 times the cases. So a branch that runs isn't a branch that's held: make the scene
   by hand, with nudges, as `regressions.rs`' stick is (#296, nineteenth review).
+- A branch that no test takes can be wrong, as two of 59 were, both the last resort where nothing else had
+  found a place, given as the end or the middle of a shape's side: draw scenes near what takes it, and
+  measure what it answers, before writing a test that holds it. One that its callers rule out goes. What
+  stays with no test is there for a type's sake, as a `None` that no scene gives.
 - EPA's second start where its polytope broke, and the hold of a simplex to the contact, are held by a
   cylinder's tests alone, `touching::cylinder_vec3` and `cast::cylinder::own_vec3`: other pairs take
   each, and no count of theirs changes without it (eighteenth review).

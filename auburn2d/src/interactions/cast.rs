@@ -652,12 +652,8 @@ const fn can_have_corners<S: Shape>() -> bool {
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn comes_from_far(a: &Form<'_>, b: &Form<'_>, shift: Vec2) -> bool {
     use Form::{Polygon, Rect, Segment};
-    match (a, b) {
-        (Rect(_) | Polygon(_) | Segment(_), Rect(_) | Polygon(_) | Segment(_)) => {
-            is_far(shift, a.size() + b.size())
-        }
-        _ => false,
-    }
+    let cornered = |form: &Form<'_>| matches!(form, Rect(_) | Polygon(_) | Segment(_));
+    cornered(a) && cornered(b) && is_far(shift, a.size() + b.size())
 }
 
 /// How `a`, moving at `vel`, touches `b` at `time`, from far away, each a box, a polygon or a
@@ -722,13 +718,12 @@ fn basic_formula_hit(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<Cas
 }
 
 /// How `a`, moving at `vel`, first touches `b` from now on, by the pair's exact formula:
-/// `None` if it has none, and `Some(None)` if they never touch from now on.
+/// `None` if it has none, and `Some(None)` if they never touch from now on. Points, balls and
+/// boxes go by [`basic_touch`] first, and a capsule's pairs with a formula by theirs, by
+/// [`with_capsule`].
 #[cfg_attr(not(debug_assertions), inline(always))]
-pub(super) fn touch(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<Touch>> {
+fn touch(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<Touch>> {
     use Form::{Ball, Point, Polygon, Rect, Rounded, Segment};
-    if Form::are_basic(a, b) {
-        return basic_touch(a, b, vel);
-    }
     Some(match (a, b) {
         (Point(p), Segment(s)) => point_segment(*p, s, vel, |touch, _| touch),
         // `b` moving at `-vel` is `a` moving at `vel`.
@@ -740,11 +735,7 @@ pub(super) fn touch(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<Touc
         ) => Touch::from_span(separating_axes(a, b, vel), vel),
         (Ball(p, r), Segment(s)) => ball_rect_touch(*p, *r, &s.as_box(), vel),
         (Segment(s), Ball(p, r)) => ball_rect_touch(*p, *r, &s.as_box(), -vel).map(Touch::swapped),
-        (Rounded(..), _) | (_, Rounded(..)) => match pair_with_capsule(a, b) {
-            Some(pair) => pair.touch(vel),
-            None => at_rest(a, b, vel)?.then_some(Touch::Overlapping),
-        },
-        (Ball(..), Polygon(_)) | (Polygon(_), Ball(..)) => {
+        (Rounded(..), _) | (_, Rounded(..)) | (Ball(..), Polygon(_)) | (Polygon(_), Ball(..)) => {
             at_rest(a, b, vel)?.then_some(Touch::Overlapping)
         }
         _ => return None,
@@ -836,11 +827,7 @@ fn entry_and_exit(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<(f32, 
         ) => Span::forward(separating_axes(a, b, vel)),
         (Ball(p, r), Segment(s)) => ball_rect_entry_and_exit(*p, *r, &s.as_box(), vel),
         (Segment(s), Ball(p, r)) => ball_rect_entry_and_exit(*p, *r, &s.as_box(), -vel),
-        (Rounded(..), _) | (_, Rounded(..)) => match pair_with_capsule(a, b) {
-            Some(pair) => pair.entry_and_exit(vel),
-            None => at_rest(a, b, vel)?.then_some((0.0, f32::INFINITY)),
-        },
-        (Ball(..), Polygon(_)) | (Polygon(_), Ball(..)) => {
+        (Rounded(..), _) | (_, Rounded(..)) | (Ball(..), Polygon(_)) | (Polygon(_), Ball(..)) => {
             at_rest(a, b, vel)?.then_some((0.0, f32::INFINITY))
         }
         _ => return None,
@@ -874,7 +861,7 @@ fn basic_entry_and_exit(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Option<
 /// for pairs with an exact formula.
 #[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn contact_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec2) -> Vec2 {
-    use Form::{Ball, Point, Rect, Rounded};
+    use Form::{Ball, Point, Rounded};
     if Form::are_basic(a, b) {
         return basic_contact_point(a, b, shift, normal);
     }
@@ -883,7 +870,6 @@ pub(super) fn contact_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec
         (Point(p), _) => *p + shift,
         (_, Ball(q, r)) => *q + normal * *r,
         (Ball(p, r), _) => *p + shift - normal * *r,
-        (Rect(r), Rect(s)) => rect_contact_point(r, s, shift, normal),
         (Rounded(..), _) | (_, Rounded(..)) => rounded_contact_point(a, b, shift, normal),
         _ => facing_point(a, b, shift, normal),
     }
@@ -946,7 +932,7 @@ fn aligned_contact_point(a: &Rect, b: &Rect, shift: Vec2) -> Vec2 {
 /// [`contact_point`] for polygons and segments, against each other and against boxes: where the
 /// side or corner of each that faces the other overlap, along the contact, the middle of it, on
 /// `b`'s side, or the middle of where they are nearest, by [`nearest`], if those miss each other by
-/// more than a rounding, and failing that, the middle of `b`'s.
+/// more than a rounding.
 fn facing_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec2) -> Vec2 {
     let across = normal.perp();
     let offset = (a.anchor() - b.anchor() + shift).dot(across);
@@ -956,16 +942,16 @@ fn facing_point(a: &Form<'_>, b: &Form<'_>, shift: Vec2, normal: Vec2) -> Vec2 {
     let on_b = |along: f32| b.anchor() + normal * level + across * along;
     let tolerance = a_tolerance.max(b_tolerance);
     if lo > hi + tolerance {
-        return nearest(a, b, shift, normal, tolerance)
-            .unwrap_or_else(|| on_b(0.5 * (b_lo + b_hi)));
+        return nearest(a, b, shift, normal, tolerance);
     }
     on_b(0.5 * (lo + hi))
 }
 
 /// Where `a`, moved by `shift`, touches `b`, polygons, segments or boxes, across the unit vector
 /// `normal`, out of `b`, where the side or corner of each that faces the other miss each other: the
-/// middle of their nearest points, found by GJK with `a` moved apart by `tolerance` along `normal`.
-/// `None` if they overlap even so.
+/// middle of their nearest points, found by GJK with `a` moved along `normal` until it is
+/// `tolerance` apart from `b`. From far away, they can be in each other by a rounding of the path,
+/// which is more than `tolerance`.
 ///
 /// Rounding can make the slab that `a` enters last one whose axis is only nearly that of where
 /// they touch. Where a side beside one's side or corner lies nearly across that axis, but too far
@@ -989,9 +975,7 @@ fn nearest(
     shift: Vec2,
     normal: Vec2,
     tolerance: f32,
-) -> Option<Vec2> {
-    // Measured from `b`'s anchor, so that it is as precise far from the origin as near it.
-    let apart = a.anchor() - b.anchor() + shift + tolerance * normal;
+) -> Vec2 {
     let furthest = |form: &Form<'_>, dir: Vec2| {
         let mut best = (Vec2::ZERO, f32::NEG_INFINITY);
         form.each_corner(|p| {
@@ -1002,11 +986,16 @@ fn nearest(
         });
         best.0
     };
-    let support_a = |dir: Vec2| apart + furthest(a, dir);
+    // Measured from `b`'s anchor, so that it is as precise far from the origin as near it.
+    let from_b = a.anchor() - b.anchor() + shift;
+    let top = furthest(b, normal);
+    let moved = (tolerance - (furthest(a, -normal) + from_b - top).dot(normal)) * normal;
+    let support_a = |dir: Vec2| from_b + moved + furthest(a, dir);
     let support_b = |dir: Vec2| furthest(b, dir);
-    // From `a`'s nearest point to `b`'s, with `a` moved apart.
-    let (gap, on_b) = nearest_to_origin(support_a, support_b)?;
-    Some(b.anchor() + on_b - 0.5 * (gap + tolerance * normal))
+    // A plane is between them, so they are apart: from `a`'s nearest point to `b`'s, once moved.
+    let on_b = nearest_to_origin(support_a, support_b)
+        .map_or(top, |(gap, on_b)| on_b - 0.5 * (gap + moved));
+    b.anchor() + on_b
 }
 
 /// Whether the core of a shape `S` under a transformation `T` can be curved, with no radius to
@@ -1961,17 +1950,16 @@ impl<'a> Form<'a> {
         Some(Segment { origin, ends })
     }
 
-    /// The side or corner of a point, box, polygon or segment that faces the unit vector `m`,
+    /// The side or corner of a box, polygon or segment that faces the unit vector `m`,
     /// measured from its anchor: where it spans along `across`, how far along `m` it is, and how
     /// far short of that a corner of it can be.
     fn facing(&self, m: Vec2, across: Vec2) -> (f32, f32, f32, f32) {
         match self {
-            Form::Point(_) => (0.0, 0.0, 0.0, 0.0),
             Form::Rect(rect) => facing(&rect.corners(), m, across),
             Form::Polygon(Polygon { vertices, .. }) => facing(vertices, m, across),
             Form::Segment(Segment { ends, .. }) => facing(ends, m, across),
-            Form::Ball(..) | Form::Rounded(..) | Form::Other => {
-                unreachable!("not a point, box, polygon or segment")
+            Form::Point(_) | Form::Ball(..) | Form::Rounded(..) | Form::Other => {
+                unreachable!("not a box, polygon or segment")
             }
         }
     }

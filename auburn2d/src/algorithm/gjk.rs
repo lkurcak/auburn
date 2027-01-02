@@ -47,10 +47,10 @@ impl Simplex {
 /// Check if the simplex contains the origin and update the search direction.
 /// Returns true if the origin is contained in the simplex (collision detected).
 fn handle_simplex(simplex: &mut Simplex, direction: &mut Vec2) -> bool {
-    match simplex.count() {
-        2 => handle_line_simplex(simplex, direction),
-        3 => handle_triangle_simplex(simplex, direction),
-        _ => false,
+    if simplex.count() == 2 {
+        handle_line_simplex(simplex, direction)
+    } else {
+        handle_triangle_simplex(simplex, direction)
     }
 }
 

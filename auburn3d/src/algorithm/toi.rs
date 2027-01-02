@@ -40,8 +40,7 @@ const RELATIVE_TOLERANCE: f32 = 1e-5;
 /// also hits within this many units of f32 precision of them. [`Sweep`] measures them from near
 /// the set, so that they are about its size, however far the shape starts.
 const ROUNDING_TOLERANCE: f32 = 16.0 * f32::EPSILON;
-/// A ray cast that rounding keeps from getting any closer hits if it is this close, as a
-/// fraction of the set's size.
+/// A ray cast that is out of steps hits if it is this close, as a fraction of the set's size.
 const STALL_TOLERANCE: f32 = 1e-3;
 /// How many times the shapes' size a cast's path to where they touch is, from which a [`Sweep`], or a sweep of a capsule's segment,
 /// takes its contact again from nearby.
@@ -582,7 +581,7 @@ fn first_along(
         let p = support(-near);
         // All of the rounded set is at least this far along `towards` from `x`.
         let gap = (p.at - x).dot(towards) - radius;
-        let before = (t, distance);
+        let before = t;
         if gap > 0.0 {
             // The plane `gap` along `towards` separates `x` from the set, so the ray either
             // misses or crosses it before reaching the set.
@@ -597,23 +596,17 @@ fn first_along(
             normal = -near;
         }
         let known = simplex.points[..simplex.len].contains(&p.at);
-        let previous = (simplex.len, simplex.points);
         simplex.push(p);
         // A new point found from the same `x` is nearer than the simplex along `near`, so
         // without rounding, the part of the new simplex nearest to `x` has it as a corner.
         // Rounding can make the simplex as it was as near, as when it reaches across the set
         // close to a face that the ray runs nearly along: its way to the set is then off by
         // more than the angle the ray meets the face at, and the steps along it go nowhere.
-        (near, _) = simplex.nearest(x, t == before.0 && !known);
-        // Without rounding, each step either moves `x` or brings the simplex closer to it.
-        // With it, a step can leave the simplex no closer with a new point in it, and the next
-        // step, from there, gets on. One that adds a point it had, or leaves it as it was,
-        // would be taken again and again.
-        let same =
-            simplex.len == previous.0 && simplex.points[..simplex.len] == previous.1[..previous.0];
-        if t == before.0 && near.length() >= before.1 && (known || same) {
-            break;
-        }
+        //
+        // So no step is taken twice: each moves `x`, or takes in a point that the simplex didn't
+        // have. One it had is further off along `near` than `radius`, by more than a rounding, so
+        // it moves `x`.
+        (near, _) = simplex.nearest(x, t == before && !known);
     }
     let excess = near.length() - radius;
     let scale = simplex.size(x).max(extent);
@@ -702,8 +695,7 @@ impl Reached {
         } else if C::CAN_CURVE && radii.curved {
             let normal = unit(self.normal).unwrap_or(-dir);
             let out = self.x + normal * (STEP_OUT * self.size());
-            let near = self.simplex.settle(&support, out);
-            if near == Vec3::ZERO { normal } else { -near }
+            -self.simplex.settle(&support, out)
         } else {
             self.normal
         };
@@ -1436,9 +1428,7 @@ impl Simplex {
         let Some(u) = unit(flat - normal * flat.dot(normal)) else {
             return false;
         };
-        let Some(v) = unit(normal.cross(u)) else {
-            return false;
-        };
+        let v = normal.cross(u);
         // Along both ways at once, so that no corner ties with the next.
         let mut face = Simplex::new(support(normal + (u + v) * TILT));
         for tilt in [u - v, -u - v, -u + v] {

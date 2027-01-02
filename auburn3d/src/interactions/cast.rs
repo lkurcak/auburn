@@ -1821,10 +1821,10 @@ pub(super) fn ball_cuboid_touch(
 /// an edge or a corner: then [`Found::BesideEdge`], of when it enters it, as it touches the
 /// rounded box no sooner, and [`rounded_edges_touch`] would find when it does.
 ///
-/// Only `move_and_slide` and `move_and_collide` take it, to find what of that only where nothing
-/// else they hit comes sooner. A ball on a floor of tiles comes beside the edges of each tile its
-/// path down onto the floor meets ahead, as a cast looks ahead as far as it takes, but it hits the
-/// tile under it first.
+/// Only `move_and_slide` and `move_and_collide` take it, neither of them at rest, to find what of
+/// that only where nothing else they hit comes sooner. A ball on a floor of tiles comes beside the
+/// edges of each tile its path down onto the floor meets ahead, as a cast looks ahead as far as it
+/// takes, but it hits the tile under it first.
 ///
 /// The normal is the face's, as `ball_cuboid_touch` has it. `OF_CAPSULE`, for the ball that a
 /// capsule's pair is, it is the shortest way out to the ball's center, which is the same, but where
@@ -1846,9 +1846,6 @@ pub(super) fn ball_cuboid_touch_by_faces<const OF_CAPSULE: bool>(
     let (time, face) = point_aabb_entry(p, half + radius, vel)?;
     if beside_edge(p + vel * time, half) {
         return Some(Found::BesideEdge(time));
-    }
-    if time == 0.0 && is_at_rest(vel) {
-        return None;
     }
     let by_way_out = if const { OF_CAPSULE } {
         radius > 0.0

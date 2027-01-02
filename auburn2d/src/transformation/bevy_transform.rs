@@ -126,8 +126,11 @@ mod tests {
             assert_turns(turn_about_z(turn * tilt), angle);
             assert_turns(turn_about_z(tilt * turn), angle);
         }
-        let mirror = Quat::from_rotation_x(std::f32::consts::PI);
-        assert_eq!(turn_about_z(mirror), Rotation2d::IDENTITY);
+        // By what rounding leaves of its cosine, and by none.
+        let half_turn = Quat::from_rotation_x(std::f32::consts::PI);
+        for mirror in [half_turn, Quat::from_xyzw(1.0, 0.0, 0.0, 0.0)] {
+            assert_eq!(turn_about_z(mirror), Rotation2d::IDENTITY);
+        }
     }
 
     #[test]

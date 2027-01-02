@@ -30,7 +30,7 @@ pub(crate) fn of<S: Shape, T: Transformation2d>(c: &Collider<'_, S, T>) -> (Vec2
     };
     let place = |p| place::<T>(at, rot, scale, p);
     match shape {
-        Primitive::Ball(ball) => around(at, ball_reach::<T>(ball.radius, rot, scale)),
+        Primitive::Ball(ball) => around(at, ball_reach(ball.radius, rot, scale)),
         Primitive::Box2d(b) => around(at, box_reach::<T>(b.half_size, rot, scale)),
         Primitive::Segment(segment) => between(place(segment.a), place(segment.b)),
         Primitive::Poly2d(poly) => {
@@ -45,7 +45,7 @@ pub(crate) fn of<S: Shape, T: Transformation2d>(c: &Collider<'_, S, T>) -> (Vec2
         // point of it widened to a ball.
         Primitive::Capsule(capsule) => {
             let (min, max) = between(place(capsule.a), place(capsule.b));
-            let reach = ball_reach::<T>(capsule.radius, rot, scale);
+            let reach = ball_reach(capsule.radius, rot, scale);
             (min - reach, max + reach)
         }
         _ => by_support(c),
@@ -87,13 +87,10 @@ fn around(center: Vec2, reach: Vec2) -> (Vec2, Vec2) {
 /// queries' forms compare it, so that a scale that is one number is known to be uniform without
 /// a test.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn ball_reach<T: Transformation2d>(radius: f32, rot: Rotation2d, scale: Vec2) -> Vec2 {
+fn ball_reach(radius: f32, rot: Rotation2d, scale: Vec2) -> Vec2 {
     let s = scale.abs();
     if s.x.to_bits() == s.y.to_bits() {
         return Vec2::splat(radius * s.x);
-    }
-    if !const { T::TURNS.0 } {
-        return radius * s;
     }
     let (cos, sin) = rot.to_cos_sin();
     // Where the linear part takes x and y: its columns.

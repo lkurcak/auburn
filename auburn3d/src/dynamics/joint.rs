@@ -62,6 +62,17 @@ enum Turns {
     About { axis: DVec3, range: Option<[f64; 2]> },
 }
 
+impl Turns {
+    /// The axis their angles are read by: one of no length where they turn any way, by which every
+    /// angle is 0.
+    fn axis(&self) -> DVec3 {
+        match *self {
+            Self::Any => DVec3::ZERO,
+            Self::Within { axis, .. } | Self::About { axis, .. } => axis,
+        }
+    }
+}
+
 impl Joint {
     /// A ball joint, as a shoulder or a hip: the bodies turn about it any way.
     ///
@@ -150,24 +161,15 @@ impl Joint {
     /// seen from the axis' tip, in radians from -π to π. For a ball joint with limits, how
     /// far it is twisted about its axis, and for one with none, 0.
     pub fn angle(&self, a: &Body, b: &Body) -> f64 {
-        match self.turns {
-            Turns::Any => 0.0,
-            Turns::Within { axis, .. } | Turns::About { axis, .. } => {
-                twist(self.turned(a, b), axis)
-            }
-        }
+        twist(self.turned(a, b), self.turns.axis())
     }
 
     /// How far the axis of the second body leans away from the first one's, in radians: what a
     /// ball joint's `swing` limits. For a hinge, how far its two halves are out of line, about 0,
     /// and for a ball joint without limits, 0.
     pub fn swing(&self, a: &Body, b: &Body) -> f64 {
-        match self.turns {
-            Turns::Any => 0.0,
-            Turns::Within { axis, .. } | Turns::About { axis, .. } => {
-                between(axis, self.turned(a, b) * axis)
-            }
-        }
+        let axis = self.turns.axis();
+        between(axis, self.turned(a, b) * axis)
     }
 
     /// What holds the bodies together through a step of `dt` seconds, from how they are and move
@@ -198,8 +200,8 @@ impl Joint {
         hold.drag = hold.eased(1.0 / (self.drag * dt), None);
         match self.turns {
             Turns::Any => {}
-            Turns::Within { axis, swing, twist } => {
-                let axes = self.axes(a, b, axis);
+            Turns::Within { swing, twist, .. } => {
+                let axes = self.axes(a, b);
                 hold.row(Reads::Swing(DVec3::ZERO), DVec3::ZERO, Some(swing));
                 // What twists it turns it about the way between the two axes.
                 let about = (axes[0] + axes[1]) / (1.0 + axes[0].dot(axes[1])).max(1e-3);
@@ -224,7 +226,8 @@ impl Joint {
     }
 
     /// Its axis by each of the bodies, in the world.
-    fn axes(&self, a: &Body, b: &Body, axis: DVec3) -> [DVec3; 2] {
+    fn axes(&self, a: &Body, b: &Body) -> [DVec3; 2] {
+        let axis = self.turns.axis();
         [a.turn * axis, b.turn * (self.rest.inverse() * axis)]
     }
 
@@ -236,34 +239,26 @@ impl Joint {
             }
             // From the middle of what it may be, so that just past either limit it is just past.
             Reads::Twist(way, middle) => way * (middle + wrap(self.angle(a, b) - middle)),
-            Reads::Out(across) => match self.turns {
-                Turns::Any => 0.0,
-                Turns::Within { axis, .. } | Turns::About { axis, .. } => {
-                    let axes = self.axes(a, b, axis);
-                    across.dot(axes[0].cross(axes[1]))
-                }
-            },
+            Reads::Out(across) => {
+                let axes = self.axes(a, b);
+                across.dot(axes[0].cross(axes[1]))
+            }
         }
     }
 
     /// The way that the second body's axis leans from the first one's, as what it turned about to
     /// get there, and how far.
     fn leans(&self, a: &Body, b: &Body) -> (DVec3, f64) {
-        match self.turns {
-            Turns::Any => (DVec3::ZERO, 0.0),
-            Turns::Within { axis, .. } | Turns::About { axis, .. } => {
-                let axes = self.axes(a, b, axis);
-                let across = axes[0].cross(axes[1]);
-                let length = across.length();
-                // In line, it leans no way, and any across will do.
-                let way = if length > 1e-12 {
-                    across / length
-                } else {
-                    axes[0].any_orthonormal_vector()
-                };
-                (way, libm::atan2(length, axes[0].dot(axes[1])))
-            }
-        }
+        let axes = self.axes(a, b);
+        let across = axes[0].cross(axes[1]);
+        let length = across.length();
+        // In line, it leans no way, and any across will do.
+        let way = if length > 1e-12 {
+            across / length
+        } else {
+            axes[0].any_orthonormal_vector()
+        };
+        (way, libm::atan2(length, axes[0].dot(axes[1])))
     }
 }
 
@@ -934,6 +929,12 @@ mod tests {
         b.turn = turn_by(DVec3::Z * 0.4) * turn_by(DVec3::Y * -0.3);
         assert!((ball.swing(&a, &b) - 0.4).abs() < 1e-12);
         assert!((ball.angle(&a, &b) + 0.3).abs() < 1e-12);
+        // One with no limits has no axis to read them by, whichever way round it is turned.
+        let free = Joint::ball(DVec3::ZERO, DVec3::ZERO);
+        for turn in [b.turn, -b.turn] {
+            b.turn = turn;
+            assert_eq!([free.swing(&a, &b), free.angle(&a, &b)], [0.0; 2]);
+        }
     }
 
     /// Steps two bodies held by one joint, the first of them unmoved.
@@ -1234,12 +1235,14 @@ mod tests {
         let mut still = Body::unmoved(DVec3::ZERO, a);
         let mut ball = Body::block(2.0, DVec3::new(0.1, 0.2, 0.3));
         ball.turn = a * rest;
+        let start = ball;
         let joint = Joint::ball(DVec3::ZERO, DVec3::ZERO).with_rest(rest);
         let motor = Motor {
             stiffness: 50.0,
             damping: 5.0,
             most: f64::INFINITY,
         };
+        let way = joint.hold(&still, &ball, DT).towards(to, motor).motor;
         for _ in 0..5 * SECOND {
             let mut hold = joint.hold(&still, &ball, DT).towards(to, motor);
             hold.solve(&mut still, &mut ball);
@@ -1247,6 +1250,12 @@ mod tests {
         }
         let off = rotation(joint.turned(&still, &ball) * to.inverse());
         assert!(off.length() < 1e-9, "it is {off} off");
+        // By the other quaternion of the same turn, it goes the same way there, and not round by
+        // the other.
+        assert_eq!(
+            joint.hold(&still, &start, DT).towards(-to, motor).motor,
+            way
+        );
     }
 
     #[test]
@@ -1503,9 +1512,14 @@ mod tests {
         let mut a = Body::unmoved(DVec3::ZERO, DQuat::IDENTITY);
         let mut b = Body::unmoved(DVec3::X, DQuat::IDENTITY);
         let before = [a, b];
-        Joint::hinge_within(DVec3::ZERO, DVec3::ZERO, DVec3::Y, -1.0, 1.0)
-            .hold(&a, &b, DT)
-            .solve(&mut a, &mut b);
+        let mut hold =
+            Joint::hinge_within(DVec3::ZERO, DVec3::ZERO, DVec3::Y, -1.0, 1.0).hold(&a, &b, DT);
+        let kept = Kept {
+            pushed: DVec3::X,
+            ..Kept::default()
+        };
+        hold.start(&kept, &mut a, &mut b);
+        hold.solve(&mut a, &mut b);
         assert_eq!([a, b], before);
         let mut contact = Contact::new(DVec3::ZERO, DVec3::Y, 0.1, 0.5);
         contact.solve(&mut a);

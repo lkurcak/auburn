@@ -70,11 +70,10 @@ fn handle_simplex(simplex: &mut Simplex, direction: &mut Vec3) -> bool {
     let nearest = match simplex.count() {
         2 => nearest_on_segment(simplex.get(0), simplex.get(1), *direction),
         3 => nearest_on_triangle(simplex.get(0), simplex.get(1), simplex.get(2), *direction),
-        4 => match nearest_on_tetrahedron(simplex, *direction) {
+        _ => match nearest_on_tetrahedron(simplex, *direction) {
             Some(nearest) => nearest,
             None => return true,
         },
-        _ => return false,
     };
     simplex.set(&nearest.points[..nearest.count]);
     *direction = nearest.direction;
