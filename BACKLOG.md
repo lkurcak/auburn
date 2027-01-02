@@ -138,9 +138,10 @@
   how far apart it has them, and 1 of a box's at a capsule by 500, as an end that a rounding has within its
   radius where the sweep starts is taken unasked (`by_end == 0.0` in `Core::first_touch`). At 100 times,
   none of either by over 0.1.
-- A cylinder's move has a hit whose point is off the two by 8% more than the slack, against a segment 100
-  times larger, in 1 of 100,000: the one wrong scene of 3D's `moves` tests at 1000 times the cases
-  (nineteenth review). Not traced.
+- A cylinder's move has a hit whose point is off the two by more than the slack: by 8%, against a segment
+  100 times larger, in 1 of 100,000, the one wrong scene of 3D's `moves` tests at 1000 times the cases
+  (nineteenth review), and by 34%, against a polyhedron 10 times larger, in 1 of 40,000, which only another
+  walk found, as 0.7.65 answers it alike. Not traced.
 - `benches` has no `Cylinder3d`: a wheel's `cast`, `penetrates` and move on a floor, which #292 timed in
   its pull request alone, so that a change to `cylinders.rs` has a benchmark to run.
 - A game's own shape on a flat face, by how far its support point reaches along the face's normal, as a
