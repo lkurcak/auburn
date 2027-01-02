@@ -249,14 +249,18 @@ impl Sweep {
                 {
                     return Some(CastHit { time, ..hit });
                 }
+                let first = if first.normal == Vec3::ZERO {
+                    sweep.near(time)
+                } else {
+                    first
+                };
                 let point = sweep.point(time, &first);
                 (time, in_world(first.normal, point), shift)
             }
-            Touch::Now(normal, point) => match way_out_and_point(pair) {
-                Some((normal, point, shift)) => (0.0, (normal, point), shift),
-                // Apart by a rounding, where the sweep has them touch.
-                None => (0.0, in_world(normal, point), Vec3::ZERO),
-            },
+            Touch::Now => {
+                let (normal, point, shift) = way_out_and_point(pair);
+                (0.0, (normal, point), shift)
+            }
         };
         let point = point + pair.out * normal;
         Some(if pair.swapped {
@@ -418,7 +422,9 @@ impl Core {
 
     /// How far it goes along the unit vector `dir`, from now on, until it first comes within
     /// `radius` of the box of half size `half_b`, which it doesn't cross now, and how they touch
-    /// then: `None` if never, and no way at all if it is within the radius now.
+    /// then: `None` if never, and with no normal, which is zero, if an end of it is within the radius
+    /// now, and not by a face that the other is no nearer. The other can be as near then within a
+    /// rounding, or nearer, so that the way out is [`Sweep::near`]'s to say, if it is asked for.
     ///
     /// The first of its ends' touches, by [`end_touch`], of the box's corners' with its side, and
     /// of its side's with the box's edges'. If the end that touches first does on a face, and the
@@ -453,24 +459,18 @@ impl Core {
         };
         let outside = out.cmpne(Vec3::ZERO).bitmask();
         let on_face = outside.is_power_of_two() && towards.dot(out) >= 0.0;
-        // First of all on a face: nothing touches sooner.
-        if by_end.is_finite() && on_face {
+        // Within the radius now, or first of all on a face: nothing touches sooner.
+        if by_end == 0.0 || (by_end.is_finite() && on_face) {
             let at = end + dir * by_end;
+            let normal = if on_face {
+                Vec3::AXES[outside.trailing_zeros() as usize].copysign(out)
+            } else {
+                Vec3::ZERO
+            };
             return Some(First {
                 along: by_end,
-                normal: Vec3::AXES[outside.trailing_zeros() as usize].copysign(out),
-                point: at - out,
-            });
-        }
-        // Within the radius now, and nothing touches sooner: by the way between their nearest points, as
-        // the other end can be as near within a rounding, and straight over a face.
-        if by_end == 0.0 {
-            let (normal, point) =
-                (self.further_apart(half_b, f32::NEG_INFINITY)).unwrap_or((-dir, end - out));
-            return Some(First {
-                along: 0.0,
                 normal,
-                point,
+                point: at - out,
             });
         }
         let (by_corner, corner) = corners_touch_side(p, e, -dir, radius, half_b);
@@ -529,8 +529,8 @@ impl Core {
 }
 
 /// How a capsule's segment first touches a box, as [`Core::first_touch`] finds it: how far along
-/// its way, the contact's unit normal out of the box, and a point of the box where they touch,
-/// both in its frame.
+/// its way, the contact's unit normal out of the box, or zero, and a point of the box where they
+/// touch, both in its frame.
 #[derive(Clone, Copy)]
 struct First {
     along: f32,
@@ -847,8 +847,7 @@ fn side_near_edges(p: Vec3, e: Vec3, half_b: Vec3) -> (f32, Edge) {
 
 /// When a capsule's segment, rounded by a radius and moving, is in every slab across a box's
 /// faces, each widened by how far the segment reaches across it and by the radius: from when to
-/// when, over all of time. With them, the axis and the side of the box of the slab that has them
-/// the furthest apart now, or the least far in each other. All in the box's frame.
+/// when, over all of time. All in the box's frame.
 ///
 /// The segment is within the radius of the box only while it is in them all, as each holds
 /// every move that puts the segment within the radius of the box across it.
@@ -856,7 +855,6 @@ fn side_near_edges(p: Vec3, e: Vec3, half_b: Vec3) -> (f32, Edge) {
 struct Slabs {
     entry: f32,
     exit: f32,
-    apart: (usize, f32),
 }
 
 impl Slabs {
@@ -868,14 +866,11 @@ impl Slabs {
     /// side of it, 0 × ∞ is NaN, which is skipped, as it touches that side all along.
     #[cfg_attr(not(debug_assertions), inline(always))]
     fn of(core: &Core, radius: f32, half_b: Vec3, vel: Vec3) -> Option<Self> {
-        let reach = half_b + core.half.abs();
-        let apart = (core.middle.abs() - reach).to_array();
-        let side = (reach + radius).copysign(vel);
+        let side = (half_b + core.half.abs() + radius).copysign(vel);
         let inv = vel.recip();
         let near = ((-side - core.middle) * inv).to_array();
         let far = ((side - core.middle) * inv).to_array();
-        let (mut entry, mut exit, mut furthest) =
-            (f32::NEG_INFINITY, f32::INFINITY, (f32::NEG_INFINITY, 0));
+        let (mut entry, mut exit) = (f32::NEG_INFINITY, f32::INFINITY);
         for k in 0..3 {
             if near[k] > entry {
                 entry = near[k];
@@ -883,20 +878,12 @@ impl Slabs {
             if far[k] < exit {
                 exit = far[k];
             }
-            if apart[k] > furthest.0 {
-                furthest = (apart[k], k);
-            }
         }
         // Never in all of them, or not a number, from a velocity that isn't.
         if entry.partial_cmp(&exit).is_none_or(|order| order.is_gt()) {
             return None;
         }
-        let axis = furthest.1;
-        Some(Self {
-            entry,
-            exit,
-            apart: (axis, 1.0f32.copysign(core.middle[axis])),
-        })
+        Some(Self { entry, exit })
     }
 }
 
@@ -922,10 +909,8 @@ struct Sweep {
 
 /// How a capsule first touches a box from now on, as [`Sweep::entry`] finds it.
 enum Touch {
-    /// They overlap now: `cast` parts them by the shortest move. With a unit normal out of the
-    /// box, and a point of the box that the capsule holds, both in its frame, for a pair that
-    /// only rounding has overlap.
-    Now(Vec3, Vec3),
+    /// They overlap now, or only rounding has them overlap: `cast` parts them by the shortest move.
+    Now,
     /// At a time, and how.
     At(f32, First),
 }
@@ -933,7 +918,7 @@ enum Touch {
 impl Touch {
     fn time(&self) -> f32 {
         match self {
-            Touch::Now(..) => 0.0,
+            Touch::Now => 0.0,
             Touch::At(time, _) => *time,
         }
     }
@@ -978,16 +963,30 @@ impl Sweep {
             return Some(Touch::At(entry + first.along / self.speed, first));
         }
         // In the slabs now: across the box, or within the radius of it, or on its way to it.
-        if let Some(point) = self.core.meets(self.half_b, 0.0, None) {
-            let (axis, side) = self.slabs.apart;
-            return Some(Touch::Now(Vec3::AXES[axis] * side, point));
+        if self.core.meets(self.half_b, 0.0, None).is_some() {
+            return Some(Touch::Now);
         }
         let first = self.first_touch(0.0, self.dir)?;
         Some(if first.along > 0.0 {
             Touch::At(first.along / self.speed, first)
         } else {
-            Touch::Now(first.normal, first.point)
+            Touch::Now
         })
+    }
+
+    /// How the segment touches the box at `time`, when it is within the radius of it: by the way
+    /// between their nearest points. By an end's alone, where the other was as near within a rounding,
+    /// and straight over a face, the normal was up to 7.7e-4 rad off the face's.
+    #[cold]
+    #[inline(never)]
+    fn near(&self, time: f32) -> First {
+        let at = self.core.moved(self.dir * (time * self.speed));
+        let (way, point) = at.nearest(self.half_b);
+        First {
+            along: 0.0,
+            normal: unit(way).unwrap_or(-self.dir),
+            point,
+        }
     }
 
     /// The box's point where the segment touches it at `time`, as `first` has it, or the middle
@@ -1048,24 +1047,23 @@ const TOUCHING: f32 = 16.0 * f32::EPSILON;
 enum Overlap {
     /// The segment crosses the box.
     Crosses(Vec3, f32),
-    /// The segment is outside the box, within `radius` of it: with the box's point nearest it,
-    /// where they touch once `a` is out.
+    /// The segment is outside the box: with the box's point nearest it, where they touch once `a`
+    /// is out. They overlap if how far is no less than 0.
     Near(Vec3, f32, Vec3),
 }
 
-/// How segment `a`, rounded by `radius`, overlaps box `b`, if it does (touching counts), all in
-/// the world, for a segment that no face of the box has beyond it by more than the radius: by the
-/// separating axis test, if the segment crosses the box, and otherwise by [`Core::nearest`].
+/// How segment `a`, rounded by `radius`, overlaps box `b`, all in the world: by the separating axis
+/// test, if the segment crosses the box, and otherwise by [`Core::nearest`].
 ///
 /// Where they touch but for a rounding, as a box's own `cast` leaves it on a segment, the way from
 /// one nearest point to the other is that rounding, which points anywhere, so its normal is the
 /// separating axis test's too: by the way's, `move_and_slide` moved a box that touched a segment up
 /// to the skin into it, on 1 in 190, and on through it with no hit on 5 in a million.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn overlap(a: &Segment, b: &Cuboid, radius: f32) -> Option<Overlap> {
+fn overlap(a: &Segment, b: &Cuboid, radius: f32) -> Overlap {
     if segment_overlap(a, b) {
         let (normal, depth) = segment_penetration(a, b);
-        return Some(Overlap::Crosses(normal, depth + radius));
+        return Overlap::Crosses(normal, depth + radius);
     }
     let core = Core::of(a, b);
     let (way, on_b) = core.nearest(b.half);
@@ -1074,8 +1072,7 @@ fn overlap(a: &Segment, b: &Cuboid, radius: f32) -> Option<Overlap> {
         Some((distance, normal)) if distance > rounding => (distance, b.in_world(normal)),
         way => (way.map_or(0.0, |(distance, _)| distance), segment_penetration(a, b).0),
     };
-    (distance <= radius)
-        .then(|| Overlap::Near(normal, radius - distance, b.center + b.in_world(on_b)))
+    Overlap::Near(normal, radius - distance, b.center + b.in_world(on_b))
 }
 
 impl Turned {
@@ -1108,20 +1105,19 @@ impl Turned {
 /// the radius.
 #[inline(never)]
 fn way_out_past_faces(a: &Segment, b: &Cuboid, radius: f32) -> Option<(Vec3, f32)> {
-    overlap(a, b, radius).map(|overlap| match overlap {
-        Overlap::Crosses(normal, depth) | Overlap::Near(normal, depth, _) => (normal, depth),
-    })
+    match overlap(a, b, radius) {
+        Overlap::Crosses(normal, depth) => Some((normal, depth)),
+        Overlap::Near(normal, depth, _) => (depth >= 0.0).then_some((normal, depth)),
+    }
 }
 
-/// How `pair`'s capsule overlaps its box, if it does: the unit normal out of the box, the box's
-/// point where they touch once the capsule is out, and the move that takes it out.
+/// How `pair`'s capsule overlaps its box, or is apart from it by a rounding: the unit normal out of
+/// the box, the box's point where they touch once the capsule is out, and the move that takes it
+/// out, or onto the box.
 #[inline(never)]
-fn way_out_and_point(pair: &Turned) -> Option<(Vec3, Vec3, Vec3)> {
+fn way_out_and_point(pair: &Turned) -> (Vec3, Vec3, Vec3) {
     let b = &pair.cuboid;
-    if beyond_a_face(&pair.segment, b, pair.radius) {
-        return None;
-    }
-    Some(match overlap(&pair.segment, b, pair.radius)? {
+    match overlap(&pair.segment, b, pair.radius) {
         Overlap::Crosses(normal, depth) => {
             let shift = depth * normal;
             let core = shift - pair.radius * normal;
@@ -1129,7 +1125,7 @@ fn way_out_and_point(pair: &Turned) -> Option<(Vec3, Vec3, Vec3)> {
             (normal, point, shift)
         }
         Overlap::Near(normal, depth, point) => (normal, point, depth * normal),
-    })
+    }
 }
 
 /// How to part segment `a` from box `b`, rounded by `radius` together, by the shortest move, if
