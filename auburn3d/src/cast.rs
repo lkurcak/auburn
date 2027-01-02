@@ -122,9 +122,11 @@
 //!
 //! # Contact normals
 //!
-//! Where shapes touch at an edge or a corner, more than one normal fits, and a cast's normal is
-//! one of them. Where every direction fits, as for two points, it is against `vel`, or +x at
-//! rest.
+//! Where two shapes with flat sides touch at an edge or a corner, more than one normal fits, and a
+//! cast's normal is one of them. A ball or a capsule has only one there, on the line from where they
+//! touch through the ball's center, or through the nearest point of the capsule's segment: so it
+//! turns bit by bit as a ball comes over the edge of a step, from the step's top to its side. Where
+//! every direction fits, as for two points, it is against `vel`, or +x at rest.
 
 use crate::Vec3;
 #[cfg(doc)]
