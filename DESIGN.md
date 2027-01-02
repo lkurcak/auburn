@@ -395,6 +395,13 @@ The suites' truth (#117, #126, #183):
   where every other check passed capsules that were wrong in 13 to 16% of its scenes. `cornered` has the
   two touch by a corner of each, where a move took 27 of the suites' pairs through each other at 300 times
   the cases, and `touching` found one of them.
+- A level is built on a grid, and nothing drawn anywhere lies as it does there: a face along a face, an edge
+  over an edge, a path straight on, a pane through a pane. `grid` draws its scenes of halves and quarter
+  turns (`sample::Grid`), with shapes of no width, and turned as a whole so that each rounding differs: on
+  0.7.67, 120 of 2D's pairs and 91 of 3D's were wrong there, and none of the rest of the suites' tests. A
+  new check draws its lengths by `Rng::length` and its ways by `Rng::heading`, so that it can be on one.
+- On a grid, a bound can need more than elsewhere, as where a curve touches a flat face right over its edge.
+  Replay a scene and trace it before loosening one: a pill that looked like such a case was GJK's fault.
 - A cylinder's truth is the distance between the cores, by a formula against all but another cylinder.
   Two of them take the search over the ways out, 20 to 100 times as long as any other pair, so they draw
   a tenth of the cases, by `Config::fewer`.

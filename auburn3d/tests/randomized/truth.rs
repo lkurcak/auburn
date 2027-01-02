@@ -19,9 +19,14 @@
 //! moves that put one onto the other reaches along any way, found by a search, each way's reach
 //! being exact ([`Truth::least_reach`]).
 //!
-//! A polyhedron's faces are found by brute force, once for each in its own frame.
+//! A polyhedron's faces are found by brute force, once for each in its own frame. Where its points are all
+//! in a plane, it is a polygon with a face on either side, and a prism of no height to the separating axes.
+//!
+//! Two shapes with no inside, as two panes or a pane and a point, overlap no deeper than a rounding, and go
+//! through each other at one moment, which is where the path crosses the set of the moves that put one onto
+//! the other ([`flat_sweep`]).
 
-use glam::{DVec2, DVec3};
+use glam::{DQuat, DVec2, DVec3};
 use std::rc::Rc;
 
 /// A shape in world space.
@@ -263,9 +268,26 @@ impl Polyhedron {
     /// a rounding of the corners of a face in a plane exactly in a shape's own frame, once they
     /// are put in the world. Strictly, rounding left out such faces of the benchmarks' ramps, and
     /// had their casts 1.07 off (#120).
+    ///
+    /// Points all in a plane are a polygon, with a face on either side. In a line, they have none.
     pub fn new(points: Vec<DVec3>) -> Self {
         let n = points.len();
         let eps = 1e-9 * reach(&points);
+        if let Some(polygon) = polygon(&points, eps) {
+            let ends = |c: usize| (polygon[c], polygon[(c + 1) % polygon.len()]);
+            let edges = (0..polygon.len()).map(|c| Edge {
+                ends: ends(c),
+                faces: vec![0, 1],
+            });
+            let edges: Vec<Edge> = edges.collect();
+            let (triangle, _) = largest_triangle(&points);
+            let [i, j, k] = triangle;
+            let sides = [[i, j, k], [i, k, j]].map(|triangle| Face {
+                corners: polygon.clone(),
+                triangle,
+            });
+            return Self::with_faces(points, sides.into(), edges.into());
+        }
         // Each face by the points in its plane, with its largest triangle's normal, not yet
         // normalized.
         let mut planes: Vec<(Vec<usize>, [usize; 3], DVec3)> = Vec::new();
@@ -339,15 +361,22 @@ impl Polyhedron {
         Self::with_faces(points, self.faces.clone(), self.edges.clone())
     }
 
+    /// Whether it has no inside: it is a polygon, or if it has no faces, a segment or a point.
+    fn is_flat(&self) -> bool {
+        self.faces.len() < 4
+    }
+
     /// The polyhedron of `points` with `faces` and `edges`: each face's normal is its largest
-    /// triangle's, away from the middle of the points, which is inside.
+    /// triangle's, away from the middle of the points, which is inside, but for a polygon's, whose
+    /// triangles go round its two sides the one way and the other.
     fn with_faces(points: Vec<DVec3>, faces: Rc<[Face]>, edges: Rc<[Edge]>) -> Self {
         let middle = points.iter().sum::<DVec3>() / points.len() as f64;
+        let solid = faces.len() >= 4;
         let planes = (faces.iter())
             .map(|face| {
                 let [a, b, c] = face.triangle.map(|i| points[i]);
                 let normal = (b - a).cross(c - a).normalize();
-                let normal = if normal.dot(a - middle) < 0.0 {
+                let normal = if solid && normal.dot(a - middle) < 0.0 {
                     -normal
                 } else {
                     normal
@@ -398,7 +427,7 @@ impl Polyhedron {
     /// faces whose plane `x` is beyond, within `eps`. The nearest point is on one: `x` less it is
     /// in the cone of the normals of the faces it is on, so it goes along one of them.
     fn nearest(&self, x: DVec3) -> DVec3 {
-        if self.beyond(x) <= 0.0 {
+        if self.beyond(x) <= 0.0 && !self.is_flat() {
             return x;
         }
         (self.faces.iter().zip(&self.planes))
@@ -431,7 +460,7 @@ impl Polyhedron {
     /// How far `x` is inside it: negative outside it.
     fn depth_of(&self, x: DVec3) -> f64 {
         let beyond = self.beyond(x);
-        if beyond <= 0.0 {
+        if beyond <= 0.0 && !self.is_flat() {
             -beyond
         } else {
             -(self.nearest(x) - x).length()
@@ -476,14 +505,47 @@ fn reach(points: &[DVec3]) -> f64 {
     (points.iter()).fold(0.0, |reach, p| reach.max(p.abs().max_element()))
 }
 
-/// The corners of the hull of the points `in_plane` of `points`, which are in a plane across the
-/// unit vector `normal`, counterclockwise seen from where it points: Andrew's monotone chain, in
-/// the plane, which leaves out a point on a side.
+/// The largest triangle of `points`, by their indices, and the cross product of its sides: 0 if the
+/// points are in a line.
+fn largest_triangle(points: &[DVec3]) -> ([usize; 3], DVec3) {
+    let n = points.len();
+    let mut largest = ([0; 3], DVec3::ZERO);
+    for i in 0..n {
+        for j in i + 1..n {
+            for k in j + 1..n {
+                let cross = (points[j] - points[i]).cross(points[k] - points[i]);
+                if cross.length_squared() > largest.1.length_squared() {
+                    largest = ([i, j, k], cross);
+                }
+            }
+        }
+    }
+    largest
+}
+
+/// The corners of the hull of `points` if they are all within `eps` of a plane, and not in a line.
+fn polygon(points: &[DVec3], eps: f64) -> Option<Vec<usize>> {
+    let ([i, ..], cross) = largest_triangle(points);
+    let normal = cross.try_normalize()?;
+    (points.iter())
+        .all(|p| (*p - points[i]).dot(normal).abs() <= eps)
+        .then(|| hull_in_plane(points, &(0..points.len()).collect::<Vec<_>>(), normal))
+}
+
+/// The corners of the hull of the points `in_plane` of `points`, seen along the unit vector `normal`,
+/// counterclockwise from where it points: Andrew's monotone chain, in the plane across it, which leaves
+/// out a point on a side.
 fn hull_in_plane(points: &[DVec3], in_plane: &[usize], normal: DVec3) -> Vec<usize> {
     let u = normal.any_orthonormal_vector();
     let w = normal.cross(u);
+    // With 0.0 added, as the order below has -0.0 before it, and of points in a line would lose an end.
     let mut flat: Vec<(DVec2, usize)> = (in_plane.iter())
-        .map(|&i| (DVec2::new(points[i].dot(u), points[i].dot(w)), i))
+        .map(|&i| {
+            (
+                DVec2::new(points[i].dot(u), points[i].dot(w)) + DVec2::ZERO,
+                i,
+            )
+        })
         .collect();
     flat.sort_by(|(p, _), (q, _)| p.x.total_cmp(&q.x).then(p.y.total_cmp(&q.y)));
     let turns_left = |o: DVec2, a: DVec2, b: DVec2| (a - o).perp_dot(b - o) > 0.0;
@@ -520,11 +582,21 @@ impl Hull {
                 faces: axes.to_vec(),
                 edges: axes.to_vec(),
             }),
-            Geometry::Polyhedron(poly) => Some(Self {
-                points: poly.points.clone(),
-                faces: poly.planes.iter().map(|&(normal, _)| normal).collect(),
-                edges: poly.edge_directions(),
-            }),
+            Geometry::Polyhedron(poly) => {
+                let mut faces: Vec<DVec3> = poly.planes.iter().map(|&(normal, _)| normal).collect();
+                let mut edges = poly.edge_directions();
+                // A polygon is a prism of no height, whose sides' normals are in its plane.
+                if poly.is_flat() {
+                    let normal = faces[0];
+                    faces.extend(edges.iter().map(|edge| normal.cross(*edge)));
+                    edges.push(normal);
+                }
+                Some(Self {
+                    points: poly.points.clone(),
+                    faces,
+                    edges,
+                })
+            }
             // A segment, which has no faces, and a point, which has no edges either.
             Geometry::Capsule { a, b, .. } | Geometry::Stretched { a, b, .. } => Some(Self {
                 points: vec![*a, *b],
@@ -925,13 +997,28 @@ impl Geometry {
         end + out.normalize() * *radius
     }
 
+    /// Whether it has neither an inside nor a radius.
+    fn is_flat(&self) -> bool {
+        match self {
+            Geometry::Sphere { radius, .. } | Geometry::Capsule { radius, .. } => *radius == 0.0,
+            Geometry::Box { half, .. } => half.contains(&0.0),
+            Geometry::Polyhedron(poly) => poly.is_flat(),
+            Geometry::Stretched { .. } | Geometry::Cylinder { .. } => false,
+        }
+    }
+
     /// A box or a polyhedron, as a polyhedron.
     fn as_polyhedron(&self) -> std::borrow::Cow<'_, Polyhedron> {
         use std::borrow::Cow;
         match self {
             Geometry::Polyhedron(poly) => Cow::Borrowed(poly),
             Geometry::Box { center, axes, half } => {
-                Cow::Owned(CUBE.with(|cube| cube.placed(box_corners(*center, axes, half))))
+                let corners = box_corners(*center, axes, half);
+                Cow::Owned(if self.is_flat() {
+                    Polyhedron::new(corners)
+                } else {
+                    CUBE.with(|cube| cube.placed(corners))
+                })
             }
             _ => unreachable!("a shape with no flat faces"),
         }
@@ -1410,7 +1497,7 @@ impl Truth {
         }
         if let Geometry::Box { .. } | Geometry::Polyhedron(_) = other {
             let poly = other.as_polyhedron();
-            if poly.beyond(cylinder.center() - by) <= 0.0 {
+            if poly.beyond(cylinder.center() - by) <= 0.0 && !poly.is_flat() {
                 return None;
             }
             for (face, &(n, d)) in poly.faces.iter().zip(&poly.planes) {
@@ -1516,20 +1603,8 @@ impl Truth {
         if let Some(cylinders) = &self.cylinders {
             return self.cylinders_sweep(vel, cylinders);
         }
-        if let (
-            Geometry::Capsule {
-                a: p,
-                b: q,
-                radius: 0.0,
-            },
-            Geometry::Capsule {
-                a: r,
-                b: s,
-                radius: 0.0,
-            },
-        ) = (&self.a, &self.b)
-        {
-            return flat_sweep([*p - *r, *q - *r, *q - *s, *p - *s], vel);
+        if let Some((corners, normal)) = self.flat_set() {
+            return flat_sweep(&corners, normal, vel);
         }
         if let Some(stretched) = &self.stretched {
             let sweep = self.sweep_by(|offset| self.framed_depth(offset, stretched), vel);
@@ -1541,11 +1616,30 @@ impl Truth {
         self.sweep_by(|offset| self.depth(offset), vel)
     }
 
+    /// The set of the moves that put the first shape onto the second, by points whose hull it is, and the
+    /// unit vector across it, where it is flat: two segments', or a pane's and a point's, or those of two
+    /// panes that are parallel, within a rounding of how they are turned. `None` if it isn't, or is a line.
+    fn flat_set(&self) -> Option<(Vec<DVec3>, DVec3)> {
+        if !self.a.is_flat() || !self.b.is_flat() {
+            return None;
+        }
+        let (a, b) = (self.a.corners(), self.b.corners());
+        let moves = a.iter().flat_map(|p| b.iter().map(move |q| *p - *q));
+        let moves: Vec<DVec3> = moves.collect();
+        let ways = moves.iter().map(|p| *p - moves[0]);
+        let cross = (ways.clone())
+            .flat_map(|e| ways.clone().map(move |f| e.cross(f)))
+            .max_by(|c, d| c.length_squared().total_cmp(&d.length_squared()))?;
+        let normal = cross.try_normalize()?;
+        let thin = 1e-6 * (self.a.reach() + self.b.reach());
+        (ways.clone().all(|p| p.dot(normal).abs() <= thin)).then_some((moves, normal))
+    }
+
     /// [`sweep`](Self::sweep) where either shape is a cylinder, whose depth takes a search: from well
     /// apart on either side, on by how long the shapes take to where a plane between them has them meet,
-    /// until they are 1e-12 of how far they reach apart. By no plane is that later than they do, and it is
-    /// Newton's method, on a convex distance. `max_depth` is how deep they are half-way through, no more
-    /// than they get.
+    /// until it keeps them no more than 1e-12 of how far they reach apart. By no plane is that later than
+    /// they do, and it is Newton's method, on a convex distance. `max_depth` is how deep they are half-way
+    /// through, no more than they get.
     fn cylinders_sweep(&self, vel: DVec3, cylinders: &Cylinders) -> Sweep {
         let extent = (self.a.center() - self.b.center()).length() + self.a.reach() + self.b.reach();
         let horizon = 4.0 * extent / vel.length();
@@ -1558,17 +1652,20 @@ impl Truth {
         let meet = |start: f64, sign: f64| {
             let mut t = start;
             for _ in 0..200 {
-                let Some((distance, n)) = apart(t) else {
+                let Some((_, n)) = apart(t) else {
                     break;
                 };
-                if distance <= 1e-12 * extent {
+                // By the plane's own gap: within 1e-9 of where they touch, the way between the two nearest
+                // points found can be any.
+                let gap = self.gap(n, vel * t);
+                if gap <= 1e-12 * extent {
                     break;
                 }
                 let closing = -sign * n.dot(vel);
                 if closing <= 0.0 {
                     return Err(t);
                 }
-                t += sign * distance / closing;
+                t += sign * gap / closing;
             }
             Ok(t)
         };
@@ -1803,20 +1900,41 @@ fn least_on_circle(reach: impl Fn(f64, f64) -> f64) -> (f64, (f64, f64)) {
     (least.0, (cos, sin))
 }
 
-/// [`Truth::sweep`] for two segments, whose Minkowski difference, the parallelogram through
-/// `corners`, is flat: the first shape, moved by `offset`, overlaps the second where `-offset` is
-/// in it, so moving at `vel`, it touches it only as `-vel * t` crosses it, at one moment, and
-/// its depth is never above zero.
+/// [`Truth::sweep`] where the set of the moves that put the first shape onto the second, the hull of
+/// `moves`, is flat, across `normal`: the first shape, moved by `offset`, overlaps the second where
+/// `-offset` is in it, so moving at `vel`, it touches it only as `-vel * t` crosses it, at one moment,
+/// and its depth is never above zero.
 ///
-/// Instead, `max_depth` is how far the line of `-vel * t` is inside the parallelogram's edges,
-/// looking along it: positive if it crosses the parallelogram within them, and minus how far it
-/// misses them otherwise. Within that, the cast could graze an edge, or pass it by rounding.
-fn flat_sweep(corners: [DVec3; 4], vel: DVec3) -> Sweep {
+/// Instead, `max_depth` is how far the line of `-vel * t` is inside the set's edges, looking along it:
+/// positive if it crosses the set within them, and minus how far it misses them otherwise. Within that,
+/// the cast could graze an edge, or pass it by rounding.
+fn flat_sweep(moves: &[DVec3], normal: DVec3, vel: DVec3) -> Sweep {
     let along = vel.normalize();
+    let all: Vec<usize> = (0..moves.len()).collect();
+    let hull = hull_in_plane(moves, &all, along);
     let (u, w) = along.any_orthonormal_pair();
-    let flat = corners.map(|c| DVec2::new(c.dot(u), c.dot(w)));
-    let edges = [0, 1, 2, 3].map(|i| (flat[i], flat[(i + 1) % 4]));
-    // From the origin to an edge, the line along `vel` looked along.
+    let seen = |c: usize| {
+        let p = moves[hull[c % hull.len()]];
+        DVec2::new(p.dot(u), p.dot(w))
+    };
+    let edges = (0..hull.len()).map(|c| (seen(c), seen(c + 1)));
+    let size = moves
+        .iter()
+        .fold(0.0, |most: f64, p| most.max((*p - moves[0]).length()));
+    // How far inside each edge the line is, where the set is seen as more than a line. Two moves a
+    // rounding apart, as of a segment along a pane's edge, have an edge between them that runs any way.
+    let area: f64 = edges.clone().map(|(p, q)| p.perp_dot(q)).sum();
+    let inside = (edges.clone())
+        .filter(|(p, q)| (*q - *p).length() > 1e-9 * size)
+        .map(|(p, q)| p.perp_dot(q - p) * area.signum() / (q - p).length())
+        .fold(f64::INFINITY, f64::min);
+    if area.abs() > 1e-12 * size * size && inside > 0.0 {
+        let time = -moves[0].dot(normal) / vel.dot(normal);
+        return Sweep {
+            max_depth: inside,
+            overlap: Some((time, time)),
+        };
+    }
     let distance = |(p, q): (DVec2, DVec2)| {
         let e = q - p;
         let squared = e.length_squared();
@@ -1827,35 +1945,9 @@ fn flat_sweep(corners: [DVec3; 4], vel: DVec3) -> Sweep {
         };
         (p + e * t).length()
     };
-    let missing = || Sweep {
-        max_depth: -edges
-            .into_iter()
-            .map(distance)
-            .fold(f64::INFINITY, f64::min),
-        overlap: None,
-    };
-    let (e, f) = (flat[1] - flat[0], flat[3] - flat[0]);
-    let area = e.perp_dot(f);
-    let size = (corners[1] - corners[0]).length() * (corners[3] - corners[0]).length();
-    if area.abs() <= 1e-12 * size {
-        return missing();
-    }
-    // How far inside each edge the origin is, on the parallelogram's side of it.
-    let inside = edges.map(|(p, q)| {
-        let e = q - p;
-        p.perp_dot(e) * area.signum() / e.length()
-    });
-    let margin = inside.into_iter().fold(f64::INFINITY, f64::min);
-    if margin <= 0.0 {
-        return missing();
-    }
-    // `flat[0] + e s + f t = 0`, then where that is along `vel`.
-    let (s, t) = (f.perp_dot(flat[0]) / area, -e.perp_dot(flat[0]) / area);
-    let x = corners[0] + (corners[1] - corners[0]) * s + (corners[3] - corners[0]) * t;
-    let time = -x.dot(vel) / vel.length_squared();
     Sweep {
-        max_depth: margin,
-        overlap: Some((time, time)),
+        max_depth: -edges.map(distance).fold(f64::INFINITY, f64::min),
+        overlap: None,
     }
 }
 
@@ -1900,6 +1992,124 @@ mod tests {
         assert!((t.depth(DVec3::ZERO) + 1.0).abs() < 1e-12);
         let depth = t.depth(DVec3::new(-1.25, 0.0, 0.0));
         assert!((depth - 0.25 / 3f64.sqrt()).abs() < 1e-12, "{depth}");
+    }
+
+    /// The square of half side 1 about `center`, across z, as a polyhedron and as a box.
+    fn squares(center: DVec3) -> [Geometry; 2] {
+        let corners = [
+            (1.0, 1.0),
+            (-1.0, 1.0),
+            (-1.0, -1.0),
+            (1.0, -1.0),
+            (0.0, 1.0),
+        ];
+        let corners = corners.map(|(x, y)| center + DVec3::new(x, y, 0.0));
+        [
+            Geometry::Polyhedron(Polyhedron::new(corners.into())),
+            Geometry::Box {
+                center,
+                axes: DVec3::AXES,
+                half: [1.0, 1.0, 0.0],
+            },
+        ]
+    }
+
+    #[test]
+    fn depth_at_a_flat_shape() {
+        for flat in squares(DVec3::ZERO) {
+            let square = flat.as_polyhedron();
+            assert_eq!((square.faces.len(), square.edges.len()), (2, 4));
+            let ball = |x, y, z| Geometry::Sphere {
+                center: DVec3::new(x, y, z),
+                radius: 0.5,
+            };
+            // Over either side, within it, and beyond an edge and a corner.
+            for (ball, want) in [
+                (ball(0.5, 0.5, 2.0), -1.5),
+                (ball(0.5, 0.5, -0.25), 0.25),
+                (ball(0.5, 0.5, 0.0), 0.5),
+                (ball(4.0, 0.5, 4.0), 0.5 - 5.0),
+                (ball(2.0, -2.0, 0.0), 0.5 - 2f64.sqrt()),
+            ] {
+                let depth = Truth::new(&ball, &flat).depth(DVec3::ZERO);
+                assert!(
+                    (depth - want).abs() < 1e-12,
+                    "{depth}, not {want}, of {ball:?}"
+                );
+            }
+            // A cube's side is half a unit into it, or as far along its plane, whichever is less.
+            let cube = |x| cube(DVec3::new(x, 0.0, 0.5), 1.0);
+            let depth = |x| Truth::new(&cube(x), &flat).depth(DVec3::ZERO);
+            assert!((depth(0.0) - 0.5).abs() < 1e-12);
+            assert!((depth(1.75) - 0.25).abs() < 1e-12);
+            assert!((depth(3.0) + 1.0).abs() < 1e-12);
+        }
+    }
+
+    #[test]
+    fn two_flat_shapes_meet_at_one_moment() {
+        let [square, pane] = squares(DVec3::ZERO);
+        let rod = Geometry::Capsule {
+            a: DVec3::NEG_X,
+            b: DVec3::X,
+            radius: 0.0,
+        };
+        let point = Geometry::Sphere {
+            center: DVec3::ZERO,
+            radius: 0.0,
+        };
+        // Down by 4 in 2, along x, past the middle of the square below by `x`: how far each is from there
+        // within the edges of the moves that put it onto the square, or beyond them, is along x, seen along
+        // the path, or along y.
+        let crosses = |flat: &Geometry, x: f64, [along_x, along_y]: [f64; 2]| {
+            let seen = 4.0 / 4f64.hypot(x);
+            let want = f64::min((along_x - x) * seen, along_y);
+            for below in squares(DVec3::new(0.0, 0.0, -4.0)) {
+                let sweep = Truth::new(flat, &below).sweep(DVec3::new(0.5 * x, 0.0, -2.0));
+                let meets = sweep.overlap.map_or(f64::NAN, |(entry, exit)| {
+                    assert_eq!(entry, exit);
+                    entry
+                });
+                assert_eq!(sweep.overlap.is_some(), want > 0.0, "{x} along, {flat:?}");
+                assert!(
+                    want < 0.0 || (meets - 2.0).abs() < 1e-12,
+                    "{meets}, {flat:?}"
+                );
+                let off = (sweep.max_depth - want).abs();
+                assert!(
+                    off < 1e-12,
+                    "{} deep, not {want}, {flat:?}",
+                    sweep.max_depth
+                );
+            }
+        };
+        for x in [0.5, 3.0] {
+            crosses(&square, x, [2.0, 2.0]);
+            crosses(&pane, x, [2.0, 2.0]);
+            crosses(&rod, x, [2.0, 1.0]);
+            crosses(&point, x, [1.0, 1.0]);
+        }
+        // Along the square's plane, 4 above it.
+        for below in squares(DVec3::new(0.0, 0.0, -4.0)) {
+            let sweep = Truth::new(&pane, &below).sweep(DVec3::X);
+            assert!(sweep.overlap.is_none() && (sweep.max_depth + 4.0).abs() < 1e-12);
+        }
+        // A pane a quarter turn round, whose edges go along a rod but for a rounding: the moves of its corners
+        // onto the rod's ends are in pairs a rounding apart.
+        let turn = DQuat::from_xyzw(0.5f64.sqrt(), 0.0, 0.0, 0.5f64.sqrt()).normalize();
+        let pane = Geometry::Box {
+            center: DVec3::new(3.0, 0.5, -3.0),
+            axes: DVec3::AXES.map(|axis| turn * axis),
+            half: [1.0, 2.0, 0.0],
+        };
+        let rod = Geometry::Capsule {
+            a: DVec3::new(0.0, -2.0, -1.0),
+            b: DVec3::new(0.0, -2.0, 3.0),
+            radius: 0.0,
+        };
+        let sweep = Truth::new(&pane, &rod).sweep(DVec3::new(-6.0, -7.0, 6.0));
+        let (entry, exit) = sweep.overlap.expect("the pane goes onto the rod");
+        assert!(exit == entry && (entry - 2.5 / 7.0).abs() < 1e-6, "{entry}");
     }
 
     #[test]

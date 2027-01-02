@@ -86,6 +86,9 @@
   than itself with its skin, it ends in the first wall. Held against the obstacles before, a way out
   goes a skin over the sine of the angle for a skin's depth, through whatever is there, and in a gap
   nowhere, so it wants the walls themselves before their skins, and a limit.
+- A ball or a capsule of no radius, flown straight into an edge or a corner, hits it or misses by a rounding,
+  where a `Point` and a `Segment` always hit: by their formula at a radius of 0, once a game has one so. The
+  suites' grids leave them out (`Config::least_round`).
 - The randomized suites' pairs as jobs on one queue, where each test has a thread to itself and two of a
   cylinder's run on alone to the end: at 1000 times the cases, 3D's takes about 30 minutes, not 57, and
   2D's 11, not 26, and a pair's failures are printed as it ends. Tried in a scratch copy, which has to
@@ -377,6 +380,10 @@
 
 ## Done
 
+- Both randomized suites draw scenes on a grid too, of halves and quarter turns, as a level has them: a face
+  along a face, an edge over an edge, a path straight on, and shapes of no width. On 0.7.67, 120 of 2D's
+  pairs and 91 of 3D's were wrong there. What those showed is fixed, in 0.7.68 and since, and at 1000 times
+  the cases none is wrong.
 - A move takes a 3D shape out to its skin from where it touches, in three rare scenes that a level built
   on a grid has: a box on a pane's edge went out by up to 50 skins, 3 times in 200,000, as EPA took one
   sliver over and over; a capsule that lies along a face, with an end at its rim, went up to 7.7e-4 rad off

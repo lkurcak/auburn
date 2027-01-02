@@ -615,3 +615,57 @@ mod bounding_box {
         bevy_transform_uneven @ bevy::prelude::Transform, Config::UNEVEN
     );
 }
+
+/// `grid_tests!(T, config)` checks the queries on `config`'s grid, with both shapes placed by a `T`.
+macro_rules! grid_tests {
+    ($T:ty, $cfg:expr) => {
+        collides_pairs!(static_test!(collides: collides @ $T, $cfg,));
+        penetrates_pairs!(static_test!(penetrates: penetrates @ $T, $cfg,));
+        every_pair!(cast_test!(toi: Toi @ $T, $cfg,));
+        every_pair!(cast_test!(toi_and_exit: ToiAndExit @ $T, $cfg,));
+        every_pair!(cast_test!(cast: Cast @ $T, $cfg,));
+        every_pair!(cast_test!(cast_at_rest: Cast at rest @ $T, $cfg,));
+        moving_pairs!(moves_test!(moves: moves @ $T, $cfg,));
+        far_pairs!(moves_test!(touching: touching @ $T, $cfg,));
+        far_pairs!(moves_test!(cornered: cornered @ $T, $cfg,));
+        rounded_pairs!(deep_test!(joined: joined @ $T, $cfg,));
+        bounding_box_test!(bounding_box @ $T, $cfg);
+        mod own {
+            use super::*;
+            own_pairs!(static_test!(collides: collides @ $T, $cfg,));
+            own_pairs!(static_test!(penetrates: penetrates @ $T, $cfg,));
+            own_pairs!(cast_test!(toi: Toi @ $T, $cfg,));
+            own_pairs!(cast_test!(toi_and_exit: ToiAndExit @ $T, $cfg,));
+            own_pairs!(cast_test!(cast: Cast @ $T, $cfg,));
+            own_pairs!(cast_test!(cast_at_rest: Cast at rest @ $T, $cfg,));
+            own_pairs!(moves_test!(touching: touching @ $T, $cfg,));
+            own_pairs!(moves_test!(cornered: cornered @ $T, $cfg,));
+        }
+    };
+}
+
+/// The scenes of a level that is built on a grid ([`sample::Grid`]): two shapes that lie side to side, corner
+/// to corner, or in one line, a path straight on, and shapes of no width, as no scene drawn anywhere has.
+/// Each query has to answer them too, where a rounding says which of two ways is the nearer.
+mod grid {
+    mod vec2 {
+        use super::super::*;
+        grid_tests!(Vec2, Config::GRID);
+    }
+    mod transform2d {
+        use super::super::*;
+        grid_tests!(Transform2d, Config::GRID);
+    }
+    mod flat_vec2 {
+        use super::super::*;
+        grid_tests!(Vec2, Config::GRID_FLAT);
+    }
+    mod flat_transform2d {
+        use super::super::*;
+        grid_tests!(Transform2d, Config::GRID_FLAT);
+    }
+    mod turned {
+        use super::super::*;
+        grid_tests!(Transform2d, Config::GRID_TURNED);
+    }
+}

@@ -5,6 +5,10 @@
 //! sum of the radii. That makes the signed depth exact: the penetration depth when positive,
 //! minus the distance when negative.
 //!
+//! Two shapes with no inside, as two parallel walls of no width or a wall and a point, overlap no deeper
+//! than a rounding, and go through each other at one moment, which is where the path crosses that hull, a
+//! segment ([`flat_sweep`]).
+//!
 //! A ball or a capsule that an uneven scale stretches is inflated by an ellipse instead, which has no
 //! such closed form, but in the frame where the ellipse is a circle, the other shape's vertices are
 //! still vertices, and its radius an ellipse: so whether two overlap is as above, or how far a segment
@@ -507,8 +511,8 @@ impl Truth {
     ///
     /// The depth is concave in time, so a ternary search finds the deepest point and two
     /// bisections find where the depth crosses zero on either side of it. Where the Minkowski
-    /// difference is a segment, as for a point and a segment, the depth is never above zero, so
-    /// [`flat_sweep`] measures something else.
+    /// difference is [flat](Self::flat_set), the depth is never above zero, so [`flat_sweep`] measures
+    /// something else.
     pub fn sweep(&self, vel: DVec2) -> Sweep {
         if let Some(stretched) = &self.stretched {
             let sweep = self.sweep_by(|offset| self.framed_depth(offset, stretched), vel);
@@ -517,10 +521,27 @@ impl Truth {
                 ..sweep
             };
         }
-        if let (&[h0, h1], 0.0) = (self.hull.as_slice(), self.radius) {
+        if let Some([h0, h1]) = self.flat_set() {
             return flat_sweep(h0, h1, vel);
         }
         self.sweep_by(|offset| self.depth(offset), vel)
+    }
+
+    /// The ends of the Minkowski difference where it is a segment, as a point's and a segment's is, or that
+    /// of two segments that are parallel, within a rounding of how they are turned.
+    fn flat_set(&self) -> Option<[DVec2; 2]> {
+        if self.radius > 0.0 || self.stretched.is_some() {
+            return None;
+        }
+        let h = &self.hull;
+        let pairs =
+            (h.iter().enumerate()).flat_map(|(i, p)| h[i + 1..].iter().map(move |q| [*p, *q]));
+        let length = |[p, q]: &[DVec2; 2]| (*q - *p).length();
+        let ends = pairs.max_by(|a, b| length(a).total_cmp(&length(b)))?;
+        let thin = 1e-6 * length(&ends);
+        (h.iter()
+            .all(|&p| segment_distance(p, ends[0], ends[1]) <= thin))
+        .then_some(ends)
     }
 
     /// [`sweep`](Self::sweep), by the depth once the first shape is translated by an offset.
@@ -657,7 +678,7 @@ fn cross(o: DVec2, a: DVec2, b: DVec2) -> f64 {
 }
 
 /// Andrew's monotone chain; counter-clockwise, without collinear points.
-fn convex_hull(mut points: Vec<DVec2>) -> Vec<DVec2> {
+pub fn convex_hull(mut points: Vec<DVec2>) -> Vec<DVec2> {
     points.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
     points.dedup();
     if points.len() <= 2 {
@@ -752,6 +773,29 @@ mod tests {
         let sweep = truth.sweep(DVec2::new(1.0, 2.0));
         assert_eq!(sweep.overlap, None);
         assert!((sweep.max_depth + 1.0 / 5f64.sqrt()).abs() < 1e-12);
+    }
+
+    #[test]
+    fn sweep_of_a_wall_through_a_wall() {
+        let wall = |y: f64, tilt: f64| {
+            let end = DVec2::new(1.0, tilt);
+            Geometry::new(vec![DVec2::Y * y - end, DVec2::Y * y + end], 0.0)
+        };
+        // Down by 4 in 2, past the middle of the one below by `x`, where the two reach 2 between them: as
+        // far from its end, across the path. A wall turned by a rounding goes through the same.
+        for (x, tilt) in [(0.5, 0.0), (3.0, 0.0), (0.5, 1e-8), (3.0, -1e-8)] {
+            let want = (2.0 - x) * 4.0 / 4f64.hypot(x);
+            let truth = Truth::new(&wall(0.0, 0.0), &wall(-4.0, tilt));
+            let sweep = truth.sweep(DVec2::new(0.5 * x, -2.0));
+            let off = (sweep.max_depth - want).abs();
+            assert!(off < 1e-7, "{} deep, not {want}", sweep.max_depth);
+            match sweep.overlap {
+                Some((entry, exit)) => {
+                    assert!(want > 0.0 && entry == exit && (entry - 2.0).abs() < 1e-7);
+                }
+                None => assert!(want < 0.0),
+            }
+        }
     }
 
     #[test]
