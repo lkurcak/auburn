@@ -635,6 +635,7 @@ macro_rules! grid_tests {
         far_pairs!(moves_test!(touching: touching @ $T, $cfg,));
         far_pairs!(moves_test!(cornered: cornered @ $T, $cfg,));
         rounded_pairs!(deep_test!(joined: joined @ $T, $cfg,));
+        far_pairs!(far_test!(far @ $T, $cfg, Slack::FLAT,));
         bounding_box_test!(bounding_box @ $T, $cfg);
         mod own {
             use super::*;
@@ -646,6 +647,18 @@ macro_rules! grid_tests {
             own_pairs!(cast_test!(cast_at_rest: Cast at rest @ $T, $cfg,));
             own_pairs!(moves_test!(touching: touching @ $T, $cfg,));
             own_pairs!(moves_test!(cornered: cornered @ $T, $cfg,));
+            own_pairs!(deep_test!(deep: deep @ $T, $cfg,));
+            own_pairs!(far_test!(far @ $T, $cfg, Slack::EXACT,));
+        }
+        mod held {
+            use super::*;
+            held_static_pairs!(static_test!(collides: collides @ $T, $cfg,));
+            held_static_pairs!(static_test!(penetrates: penetrates @ $T, $cfg,));
+            held_pairs!(cast_test!(toi: Toi @ $T, $cfg,));
+            held_pairs!(cast_test!(toi_and_exit: ToiAndExit @ $T, $cfg,));
+            held_pairs!(cast_test!(cast: Cast @ $T, $cfg,));
+            held_pairs!(cast_test!(cast_at_rest: Cast at rest @ $T, $cfg,));
+            held_pairs!(far_test!(far @ $T, $cfg, Slack::FLAT,));
         }
     };
 }

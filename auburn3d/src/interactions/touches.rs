@@ -515,9 +515,11 @@ fn solids(a: &Faceted<'_>, b: &Faceted<'_>, near: f32, each: &mut dyn FnMut(Touc
         return;
     };
     let mut places = places(a, b, normal, near, tolerance);
-    // Apart along an axis, and further apart than that, or a place would be as near: by how much says
-    // how far the axis is turned from the way between them, but only past the rounding of either, and
-    // where they are far enough apart to say which way that is.
+    // Apart along an axis, and no place is as near as that: they are further apart, and the axis is turned
+    // from the way between them. By how much further doesn't tell, as a rounding hides it where the two
+    // are only just apart, or the axis is a little off, while the places along it are lower by far, on a
+    // steep side, or there are none. So the places say which of the two to take: along the way between
+    // them, one is as near as they are.
     if depth < 0.0
         && places.deepest() < depth - 0.25 * tolerance
         && let Some((way, distance)) = nearest(a, b)
@@ -525,9 +527,9 @@ fn solids(a: &Faceted<'_>, b: &Faceted<'_>, near: f32, each: &mut dyn FnMut(Touc
         if distance > near {
             return;
         }
-        if distance > 4.0 * tolerance && distance + depth > 0.125 * tolerance {
-            (normal, depth) = (way, -distance);
-            places = self::places(a, b, normal, near, tolerance);
+        let along_way = self::places(a, b, way, near, tolerance);
+        if (along_way.deepest() + distance).abs() < depth - places.deepest() {
+            (normal, depth, places) = (way, -distance, along_way);
         }
     }
     // The deepest place is one of those, but where two edges that count as parallel cross, or rounding
@@ -569,6 +571,9 @@ fn places(
     let (a, b) = (&a.turned(seen), &b.turned(seen));
     let (through_a, through_b) = (a.lines(Vec3::Z), b.lines(Vec3::Z));
     let (rounding_a, rounding_b) = (a.own_rounding(), b.own_rounding());
+    // No place is past these. A line just past where two steep sides of a shape meet goes through both
+    // as much further out as the tolerance, and they cross above the shape.
+    let (highest, lowest) = (b.support(Vec3::Z).z, a.support(Vec3::NEG_Z).z);
 
     // A place both cover, at `p`, which is on `a`'s underside, or on `b`'s top, `above` it: a corner of
     // one of them comes with where it is in that one's own frame, `own`.
@@ -587,7 +592,7 @@ fn places(
             Some(above) if ends(&through_b, rounding_b).1 > above + places.same => return,
             Some(above) => above,
             None => match through_b.through(p, tolerance) {
-                Some((_, top)) => top,
+                Some((_, top)) => top.min(highest - p.z),
                 None => return,
             },
         };
@@ -595,7 +600,7 @@ fn places(
             true if ends(&through_a, rounding_a).0 < -places.same => return,
             true => 0.0,
             false => match through_a.through(p, tolerance) {
-                Some((underside, _)) => underside,
+                Some((underside, _)) => underside.max(lowest - p.z),
                 None => return,
             },
         };
@@ -607,8 +612,8 @@ fn places(
 
     // What of `a` is further up than `b`'s top, or of `b` further down than `a`'s underside, is too
     // far from the other.
-    let low = b.support(Vec3::Z).z + near + tolerance;
-    let high = a.support(Vec3::NEG_Z).z - near - tolerance;
+    let low = highest + near + tolerance;
+    let high = lowest - near - tolerance;
     a.each_vertex(|p, own| {
         if p.z <= low {
             place(p, true, None, Some(own));
@@ -993,15 +998,16 @@ fn one<S1, S2, T1, T2>(
         }
         return;
     }
-    // Apart by the cast and not by GJK: they touch, but for a rounding.
-    if let Some((inward, _)) = epa::touching(support_a, support_b, epa::EPA_MAX_ITERATIONS) {
+    // Apart by the cast and not by GJK: they touch, or are no deeper in each other than the cast's
+    // tolerance.
+    if let Some((inward, depth)) = epa::touching(support_a, support_b, epa::EPA_MAX_ITERATIONS) {
         // EPA's vector pushes `b` away from `a`.
-        let normal = -inward;
+        let (normal, depth) = (-inward, depth.max(0.0));
         let tolerance = ROUNDING * (support_a(-normal).length() + support_b(normal).length());
         each(Touch {
-            point: beside(&support_a, &support_b, normal, 2.0 * tolerance),
+            point: beside(&support_a, &support_b, normal, depth + 2.0 * tolerance),
             normal,
-            depth: 0.0,
+            depth,
         });
     }
 }

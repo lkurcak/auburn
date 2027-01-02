@@ -257,6 +257,40 @@ fn a_ridge_in_a_notch_touches_across_the_shortest_way_out_alone() {
     assert_are(&touches, &[&on_fold[..], &beside[..]].concat());
 }
 
+/// Two blades tip to tip touch at both ends of what their tips have in common, as near as those are,
+/// however little the one is beside the other: though a line along an axis that parts them can miss the
+/// other's tip, and one that doesn't goes in along both of its steep sides.
+#[test]
+fn blades_tip_to_tip_touch_as_near_as_their_tips_are() {
+    // Its tip is 1 long, at the origin, and it is 0.1 wide from 2 below on the one side, to `low` on
+    // the other.
+    let blade = |up: f32, low: f32| {
+        let side = |z: f32, low: f32| [0.5, -0.5].map(|x| Vec3::new(x, -low * up, z));
+        Poly3d::new([side(0.0, 0.0), side(0.05, 2.0), side(-0.05, low)].concat())
+    };
+    // With a base that is square to the way between them, and with none.
+    for low in [2.0, 1.0] {
+        let (below, above) = (blade(1.0, low), blade(-1.0, low));
+        for apart in [1e-3, 0.1] {
+            for beside in [0.0, 1e-5, 1e-4, 1e-3, 1e-2] {
+                let at = Vec3::new(0.25, apart, beside);
+                let found = touches(&above.at(&at), &below.at(&Vec3::ZERO), 0.2);
+                let distance = f32::hypot(apart, beside);
+                let is_there = |x: f32| {
+                    found.iter().any(|touch| {
+                        (touch.point - Vec3::X * x).length() < 2e-5
+                            && (touch.depth + distance).abs() < 1e-6
+                    })
+                };
+                assert!(
+                    found.len() == 2 && is_there(-0.25) && is_there(0.5),
+                    "{low} low, {apart} apart and {beside} beside: {found:#?}"
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn polyhedra_with_too_many_edges_for_every_pair_of_them_touch_as_the_others() {
     // Two drums of 40 sides, one on the other, and one on a floor.
@@ -543,6 +577,39 @@ fn a_shape_without_faces_that_auburn_knows_touches_once() {
     let found = touches(&Box3d::cube(0.5).at(&Lifted(0.49)), &floor, 0.0);
     assert_eq!(found.len(), 1, "{found:?}");
     assert!((found[0].normal - Vec3::Y).length() < 1e-4 && (found[0].depth - 0.01).abs() < 1e-5);
+}
+
+/// A game's own capsule, by its support function alone.
+struct Pill(Capsule);
+
+impl Shape for Pill {
+    fn support(&self, dir: Vec3) -> Vec3 {
+        self.0.support(dir)
+    }
+}
+
+/// A game's own capsule whose end is beside an end of a segment touches it there, however little it is
+/// in it. Deeper than a rounding, but by less than its `cast` can tell, it was at the segment's other end.
+#[test]
+fn a_capsule_by_its_support_points_touches_a_segment_at_the_end_it_is_beside() {
+    let end = Vec3::new(0.5, -2.5, -2.5);
+    let segment = Segment::new(end + Vec3::new(0.0, 4.0, 4.0), end);
+    let pill = Pill(Capsule {
+        a: Vec3::new(1.0, -1.5, -2.0),
+        b: Vec3::new(-2.0, 1.5, 1.0),
+        radius: 1.5,
+    });
+    let out = Vec3::new(0.0, -1.0, 1.0).normalize();
+    for depth in (0..200).map(|k| k as f32 * 1e-6) {
+        let at = end + out * (1.5 - depth) - pill.0.b;
+        let found = touches(&pill.at(&at), &segment.at(&Vec3::ZERO), 0.0);
+        for touch in &found {
+            let off = (touch.point - end).length();
+            assert!(off < 1e-2, "{depth} deep: {off} off, {touch:?}");
+            assert!((touch.depth - depth).abs() < 1e-4, "{depth}: {touch:?}");
+        }
+        assert!(found.len() == 1 || depth < 1e-4, "{depth} deep: {found:?}");
+    }
 }
 
 #[test]

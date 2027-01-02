@@ -3,7 +3,7 @@
 //! or an edge in common.
 
 use crate::check::{Case, Outcome, Pair, Scene};
-use crate::sample::{Config, Place, Rng, Sample, Scale, wide};
+use crate::sample::{Config, Grid, Place, Rng, Sample, Scale, wide};
 use crate::truth::{Geometry, Truth, depth_of};
 use auburn3d::prelude::*;
 use glam::DVec3;
@@ -79,7 +79,7 @@ fn a_side(rng: &mut Rng, shape: &Geometry) -> DVec3 {
     if !normals.is_empty() {
         return normals[rng.below(normals.len())];
     }
-    let any = wide(rng.direction()).normalize();
+    let any = wide(rng.heading()).normalize();
     match shape.corners()[..] {
         [a, b] if a != b && rng.chance(0.8) => {
             let along = (b - a).normalize();
@@ -104,10 +104,46 @@ fn somewhere_on(rng: &mut Rng, shape: &Geometry, n: DVec3) -> DVec3 {
     sum / all
 }
 
-/// Lays `a` on `b`, a side of each on the other but for a small turn, if its transformation can turn
-/// it, and as deep in it, or as far from it, as a small part of the smaller one's size.
-fn lay(s: &mut dyn Touches, rng: &mut Rng) {
+/// Lays `a` on a side of `b`: [face to face](face_to_face), or on a grid, [as both
+/// lie](corner_over_corner). It is as deep in `b`, or as far from it, as a small part of the smaller
+/// one's size, but on a grid, half the time, it just touches.
+fn lay(s: &mut dyn Touches, rng: &mut Rng, grid: Grid) {
     let out = a_side(rng, &s.b());
+    let on_grid = grid != Grid::Off;
+    if on_grid {
+        corner_over_corner(s, rng);
+    } else {
+        face_to_face(s, rng, out);
+    }
+    let (a, b) = (s.a(), s.b());
+    let reach = |shape: &Geometry, n: DVec3| {
+        let corners = shape.corners();
+        (corners.iter()).fold(f64::NEG_INFINITY, |most, p| most.max(p.dot(n))) + shape.radius()
+    };
+    let gap = -reach(&a, -out) - reach(&b, out);
+    let deep = if on_grid && rng.chance(0.5) {
+        0.0
+    } else {
+        let part = smaller(&a, &b) * 0.1f64.powi(1 + rng.below(5) as i32);
+        part * f64::from(rng.range(-1.0, 1.0))
+    };
+    s.move_a_by(narrow(-out * (gap + deep)));
+}
+
+/// Moves `a` so that a corner of it is at a corner of `b`, or up to two halves beside it, as it is
+/// turned.
+fn corner_over_corner(s: &mut dyn Touches, rng: &mut Rng) {
+    let [from, to] = [s.a(), s.b()].map(|shape| {
+        let corners = shape.corners();
+        corners[rng.below(corners.len())]
+    });
+    let beside = wide(rng.heading()) * f64::from(rng.length(0.0, 1.0));
+    s.move_a_by(narrow(to - from + beside));
+}
+
+/// Turns `a` so that a side of it is on the side of `b` with normal `out`, but for a small turn, if its
+/// transformation can turn it, and moves it there, somewhere on the one somewhere on the other.
+fn face_to_face(s: &mut dyn Touches, rng: &mut Rng, out: DVec3) {
     let down = a_side(rng, &s.a());
     // Onto `-out`, by the half-way turn, then any way about it, and then a little.
     let (from, to) = (down, -out);
@@ -134,17 +170,8 @@ fn lay(s: &mut dyn Touches, rng: &mut Rng) {
     let tilt = Quat::from_xyzw(tilt.x, tilt.y, tilt.z, 1.0);
     s.turn_a_by((tilt.normalize() * spin.normalize() * onto.normalize()).normalize());
 
-    let (a, b) = (s.a(), s.b());
-    let onto = somewhere_on(rng, &b, out) - somewhere_on(rng, &a, -out);
+    let onto = somewhere_on(rng, &s.b(), out) - somewhere_on(rng, &s.a(), -out);
     s.move_a_by(narrow(onto));
-    let reach = |shape: &Geometry, n: DVec3| {
-        let corners = shape.corners();
-        (corners.iter()).fold(f64::NEG_INFINITY, |most, p| most.max(p.dot(n))) + shape.radius()
-    };
-    let gap = -reach(&s.a(), -out) - reach(&b, out);
-    let size = smaller(&a, &b);
-    let deep = size * 0.1f64.powi(1 + rng.below(5) as i32) * f64::from(rng.range(-1.0, 1.0));
-    s.move_a_by(narrow(-out * (gap + deep)));
 }
 
 /// `each_touch` gives where the two touch, as `cfg` has it, by the exact truth, each way round:
@@ -161,7 +188,7 @@ pub fn touches(pair: &Pair<dyn Touches>, cfg: &Config, n: usize) -> Outcome {
     for _ in 0..n {
         let mut s = pair.draw(&mut rng, cfg);
         if rng.chance(0.9) {
-            lay(&mut *s, &mut rng);
+            lay(&mut *s, &mut rng, cfg.grid);
         }
         let (a, b) = (s.a(), s.b());
         let size = smaller(&a, &b);
@@ -184,14 +211,20 @@ pub fn touches(pair: &Pair<dyn Touches>, cfg: &Config, n: usize) -> Outcome {
         } else {
             4e-5 * (a.reach() + b.reach()) + 16.0 * rounding * far
         };
+        let slack = if cfg.grid != Grid::Off && pair.is_own() {
+            slack + OWN_TURN * (a.radius() + b.radius())
+        } else {
+            slack
+        };
+        let [name_a, name_b] = pair.shapes();
         let scene = Laid {
             near: f64::from(near),
             size,
             slack,
             knows_faces: !matches!(cfg.scale, Scale::Uneven)
                 && !pair.is_own()
-                && !is_flat(&a)
-                && !is_flat(&b),
+                && !is_flat(name_a, &a)
+                && !is_flat(name_b, &b),
         };
         let error = scene
             .error(&a, &b, &on_b)
@@ -207,8 +240,18 @@ pub fn touches(pair: &Pair<dyn Touches>, cfg: &Config, n: usize) -> Outcome {
     out
 }
 
-/// Whether it is a polyhedron with no inside, but for a rounding.
-fn is_flat(shape: &Geometry) -> bool {
+/// How far, in radians, a touch's normal of a game's own round shape can be off on a [`Grid`], where it
+/// just touches a face to the bit, as nowhere else: EPA is done once it is within 1e-5 of the size of
+/// the set of the two, within which a ball turns by more than that. Of 7.3 million, the worst was
+/// 5.6e-3.
+const OWN_TURN: f64 = 6e-3;
+
+/// Whether the shape of that name is a polyhedron with no inside, but for a rounding.
+fn is_flat(name: &str, shape: &Geometry) -> bool {
+    if shape.normals().is_empty() {
+        // All its points are in a line, or in one place, so its geometry is a segment's, or a point's.
+        return name == Poly3d::NAME;
+    }
     let corners = shape.corners();
     let lowest = |n: DVec3| {
         corners

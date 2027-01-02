@@ -738,6 +738,8 @@ macro_rules! grid_tests {
         far_pairs!(moves_test!(touching: touching @ $T, $cfg,));
         far_pairs!(moves_test!(cornered: cornered @ $T, $cfg,));
         rounded_pairs!(deep_test!(joined: joined @ $T, $cfg,));
+        far_pairs!(far_test!(far @ $T, $cfg, Slack::EXACT,));
+        penetrates_pairs!(touches_test!(each_touch @ $T, $cfg,));
         bounding_box_test!(bounding_box @ $T, $cfg);
         mod own {
             use super::*;
@@ -749,7 +751,12 @@ macro_rules! grid_tests {
             own_pairs!(cast_test!(cast_at_rest: Cast at rest @ $T, $cfg,));
             own_pairs!(moves_test!(touching: touching @ $T, $cfg,));
             own_pairs!(moves_test!(cornered: cornered @ $T, $cfg,));
+            own_pairs!(deep_test!(deep: deep @ $T, $cfg,));
+            own_pairs!(far_test!(far @ $T, $cfg, Slack::EXACT,));
+            own_pairs!(touches_test!(each_touch @ $T, $cfg,));
         }
+        // Without `deep` and `far`, where a few of its scenes in 20,000 are wrong: see `Cylinder3d` in
+        // BACKLOG.md.
         mod cylinder {
             use super::*;
             cylinder_pairs!(static_test!(collides: collides @ $T, $cfg,));

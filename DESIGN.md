@@ -377,6 +377,10 @@ How they stay fast (#131, #136):
   nearest place of the last step's. `Touch` is `#[non_exhaustive]`, so that a name can come.
 - The built-in shapes go through functions that aren't generic, so that no pair has a copy, and what
   only a game's own or stretched shape takes is behind `can_be_other`.
+- Just apart, the axis that parts two shapes the most can be turned a little from the way between them, with
+  no place along it, or one lower by far on a steep side. The places say which of the two to take, not how
+  far apart each has them, which a rounding hides. And none is past the highest of `b` or the lowest of `a`,
+  as the planes of two steep sides, each out by the tolerance, cross above the edge they meet at.
 - A way out through a side that is joined to a neighbor's, as from a level tile or a road's slab, is the
   game's to leave out, and the body's corners over it the game's to add back where it leans: auburn sees
   two shapes, not the road.
@@ -411,6 +415,8 @@ The suites' truth (#117, #126, #183):
   turns (`sample::Grid`), with shapes of no width, and turned as a whole so that each rounding differs: on
   0.7.67, 120 of 2D's pairs and 91 of 3D's were wrong there, and none of the rest of the suites' tests. A
   new check draws its lengths by `Rng::length` and its ways by `Rng::heading`, so that it can be on one.
+  As drawn, under a tenth of its scenes touch: `each_touch` puts a corner of one at a corner of the other,
+  and half the time they just touch.
 - On a grid, a bound can need more than elsewhere, as where a curve touches a flat face right over its edge.
   Replay a scene and trace it before loosening one: a pill that looked like such a case was GJK's fault.
 - A cylinder's truth is the distance between the cores, by a formula against all but another cylinder.
