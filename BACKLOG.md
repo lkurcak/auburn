@@ -2,10 +2,10 @@
 
 ## Now
 
-1. The docs of both crates: a ball's or a capsule's normal at an edge or a corner goes to its center or its
-   segment, where "Contact normals" says that more than one fits. And how exact an answer is, which they
-   don't say: a cast with no closed formula within about 1e-5 of the shapes' sizes, EPA's way out within 1%
-   of the depth (nineteenth review).
+1. Scenes on a grid for what #317 left out of both suites: `each_touch`, a cast from far away, shapes deep in
+   each other, and 2D's `Hitbox`. Tried in a scratch copy, all of it passes at 100 times the cases but a
+   cylinder's `deep` and `far`, once the check knows that a `Poly3d` of two points has no faces, and allows
+   two flat boxes 16 roundings of the path, for the slack that #314 gives them.
 
 ## Later
 
@@ -379,6 +379,8 @@
 
 ## Done
 
+- Both crates' docs say how exact an answer is, by a formula and by a search, and that a ball or a capsule at
+  an edge has one normal, on the line to its center
 - A game's own shapes take four fifths of their time in 3D and 0.87 of it in 2D, a 2D capsule's casts 0.9 and
   two rocks' 0.85, as GJK, EPA and the ray cast wait less for memory; and the suites' builds are 8% smaller
 - No branch of either crate goes untested but for a type's sake: 59 did, and two gave a wrong place, a thin

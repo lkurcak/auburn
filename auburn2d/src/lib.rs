@@ -91,6 +91,19 @@
 //! that holds it. auburn has no broad phase, so a game with many shapes keeps their boxes in a
 //! grid of cells, or whatever suits it, and queries only the pairs whose boxes overlap.
 //!
+//! # How exact an answer is
+//!
+//! Most pairs of the built-in shapes have formulas, which are exact to a few roundings of an `f32`,
+//! of the shapes' sizes and of how far from the origin they are: about a millionth of the size near
+//! it, and about a thousandth of a unit 10,000 units away.
+//!
+//! The rest is searched, step by step: a cast of a capsule and a box, a polygon, a segment or another
+//! capsule, or of a ball and a polygon, and every query of a shape of the game's own, or of a ball or a
+//! capsule that bevy's `Transform` stretches by more along one axis than the other.
+//!
+//! - A cast stops with the two within 1/50,000 of their sizes of touching.
+//! - The way out of an overlap is longer than the shortest by less than 1/1000 of it.
+//!
 //! # Moving a character
 //!
 //! [`move_and_slide`](prelude::Collider::move_and_slide) moves a collider at a velocity for a
