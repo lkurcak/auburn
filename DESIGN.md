@@ -163,8 +163,9 @@ Ties, and where the facing features miss (#146, #148, #159, #161, #163, #165):
   nearest point has a part along it by rounding alone, which turns the normal by that over the radius,
   and the plane cuts in by the turn times the larger shape's length: no tie, so no check for ties
   finds it at a price worth paying, and one widened by that noise leaves planes in. So the part is
-  taken out, as the polyhedron's `across` does. The sweeps of a box and of two segments don't yet
-  ([backlog/square-normals.md](backlog/square-normals.md)).
+  taken out, whole where the nearest point is between the ends, and by `polyhedra::across`, up to a
+  rounding, where it may be an end. With it gone, what holds a normal to how far apart it has the two
+  asks at an eighth of the cast's tolerance, which finds every tie.
 - Where two cores touch but for a rounding, the way from one's nearest point to the other's is that
   rounding, and points anywhere: take the normal from the separating axis test, or a move goes in, and
   two segments' square on to both. Without that test, it is EPA's from a start as thick as the set, by

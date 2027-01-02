@@ -1057,11 +1057,7 @@ impl Approach {
         } else {
             (skin / 8.0, skin / 8.0 * v.length() / -n.dot(v))
         };
-        // The normal goes from where the two are nearest, no more than the skin apart, so that a
-        // rounding of their sizes turns it by that over the skin, and its line cuts into them by
-        // that over their sizes.
-        let turned = self.rounding * (a.reach() + b.reach()) / self.size;
-        if gap < 0.5 * skin - slack - turned || gap > skin + beyond + slack {
+        if gap < 0.5 * skin - slack || gap > skin + beyond + slack {
             return Some(format!(
                 "the line of the hit is {:.3} skins off",
                 gap / skin

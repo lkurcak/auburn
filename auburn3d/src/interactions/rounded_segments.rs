@@ -470,13 +470,13 @@ impl Lines {
                 // `a`'s end, against `b`'s side.
                 let p = middle + h * [-1.0, 1.0][lane];
                 let v = (p.dot(g) / g.length_squared()).clamp(-1.0, 1.0);
-                (p - g * v, g * v)
+                (square(p - g * v, g), g * v)
             }
             Feature::EndSide(lane) => {
                 // `b`'s end, against `a`'s side.
                 let q = g * [-1.0, 1.0][lane - 2];
                 let u = ((q - middle).dot(h) / h.length_squared()).clamp(-1.0, 1.0);
-                (middle + h * u - q, q)
+                (square(middle + h * u - q, h), q)
             }
             Feature::Ends(lane) => {
                 let (end_a, end_b) = ([-1.0, -1.0, 1.0, 1.0][lane], [-1.0, 1.0, -1.0, 1.0][lane]);
@@ -552,6 +552,14 @@ enum Feature {
     EndSide(usize),
     /// An end of each, by its lane in [`ends_touch_ends`].
     Ends(usize),
+}
+
+/// `way`, between the side of a segment along `e` and the point nearest it, less the part along the
+/// segment, which is the rounding of where the two are: it turns the normal by that over the radius,
+/// and tips the plane across it by as much times the segment's length, 5.3 of a capsule's skins into
+/// a segment 100 times its size.
+fn square(way: Vec3, e: Vec3) -> Vec3 {
+    way - e * (way.dot(e) / e.length_squared())
 }
 
 /// How far each of four points, at `x`, `y` and `z` from a line through the origin, square on to
