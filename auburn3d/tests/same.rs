@@ -187,13 +187,13 @@ fn turned(q: Quat, v: Vec3) -> Vec3 {
 const WANT: [(&str, u64); 9] = [
     ("bounding_box", 0x5a2c_52fa_510e_5b6a),
     ("collides", 0x1fa0_50d0_ed4c_001a),
-    ("penetrates", 0x2aca_956d_ede6_e332),
+    ("penetrates", 0xb067_7d85_6a10_22cb),
     ("toi", 0xb139_6020_81f8_7c13),
-    ("cast", 0x7de0_4dcb_667e_ce87),
+    ("cast", 0xc79d_04cc_3eb5_331f),
     ("toi_and_exit", 0xfbf5_04f3_4967_c90d),
-    ("each_touch", 0x91bf_c5a0_c9a9_dedf),
-    ("move_and_slide", 0x894b_81f6_8a6d_dfcc),
-    ("move_and_collide", 0x7be2_a857_df47_e74e),
+    ("each_touch", 0xf822_34c3_dce7_f453),
+    ("move_and_slide", 0x4611_a554_0411_4519),
+    ("move_and_collide", 0xd8b7_c982_955a_0402),
 ];
 
 /// Mixes each query's answers about two shapes into its number.

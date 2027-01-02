@@ -30,7 +30,7 @@
 
 use super::gjk::{GJK_MAX_ITERATIONS, gjk};
 use crate::cast::{direction_and_speed, is_at_rest, unit};
-use crate::{DVec3, Vec3};
+use crate::{DVec3, Vec3, Vec3A};
 
 const RAY_CAST_MAX_ITERATIONS: usize = 64;
 /// A ray cast hits once it is no further from the entry than this fraction of the set's size,
@@ -595,8 +595,6 @@ fn first_along(
             x = t * dir;
             normal = -near;
         }
-        let known = simplex.points[..simplex.len].contains(&p.at);
-        simplex.push(p);
         // A new point found from the same `x` is nearer than the simplex along `near`, so
         // without rounding, the part of the new simplex nearest to `x` has it as a corner.
         // Rounding can make the simplex as it was as near, as when it reaches across the set
@@ -606,7 +604,9 @@ fn first_along(
         // So no step is taken twice: each moves `x`, or takes in a point that the simplex didn't
         // have. One it had is further off along `near` than `radius`, by more than a rounding, so
         // it moves `x`.
-        (near, _) = simplex.nearest(x, t == before && !known);
+        let new = t == before && !simplex.points[..simplex.len].contains(&Vec3A::from(p.at));
+        simplex.push(p);
+        (near, _) = simplex.nearest(x, new);
     }
     let excess = near.length() - radius;
     let scale = simplex.size(x).max(extent);
@@ -764,10 +764,14 @@ impl Turn {
 
 /// Up to four points of a convex set, the fewest whose hull holds the point of it nearest to
 /// the ray's current point, and the points of `b` they come from.
+///
+/// They are kept as `Vec3A`s, each written and read in one go, and worked with as `Vec3`s, by
+/// [`at`](Self::at) and [`on_b`](Self::on_b): a `Vec3` is written number by number and read two at a
+/// time, which waits for both to be written, and took a cast 1.05 times as long.
 #[derive(Clone, Copy)]
 struct Simplex {
-    points: [Vec3; 4],
-    on_b: [Vec3; 4],
+    points: [Vec3A; 4],
+    on_b: [Vec3A; 4],
     len: usize,
 }
 
@@ -777,34 +781,27 @@ const FACES: [[usize; 4]; 4] = [[0, 1, 2, 3], [0, 1, 3, 2], [0, 2, 3, 1], [1, 2,
 impl Simplex {
     fn new(p: Point) -> Self {
         Self {
-            points: [p.at; 4],
-            on_b: [p.on_b; 4],
+            points: [p.at.into(); 4],
+            on_b: [p.on_b.into(); 4],
             len: 1,
         }
     }
 
     /// Its point at `i`.
-    fn point(&self, i: usize) -> Point {
-        Point {
-            at: self.points[i],
-            on_b: self.on_b[i],
-        }
+    fn at(&self, i: usize) -> Vec3 {
+        self.points[i].into()
     }
 
-    /// The simplex of `self`'s points at `indices`.
-    fn of(&self, indices: &[usize]) -> Self {
-        let mut part = Self::new(self.point(indices[0]));
-        for &i in &indices[1..] {
-            part.push(self.point(i));
-        }
-        part
+    /// The point of `b` that its point at `i` comes from.
+    fn on_b(&self, i: usize) -> Vec3 {
+        self.on_b[i].into()
     }
 
     fn push(&mut self, p: Point) {
         // `nearest` keeps at most three points unless the hull holds `x`, which ends the cast.
         debug_assert!(self.len < 4);
-        self.points[self.len] = p.at;
-        self.on_b[self.len] = p.on_b;
+        self.points[self.len] = p.at.into();
+        self.on_b[self.len] = p.on_b.into();
         self.len += 1;
     }
 
@@ -822,7 +819,7 @@ impl Simplex {
     /// [`witness`](Self::witness), after the square of how far its point is from `x`.
     fn gap_and_witness(&self, x: Vec3) -> (f32, Vec3) {
         match self.len {
-            1 => ((self.points[0] - x).length_squared(), self.on_b[0]),
+            1 => ((self.at(0) - x).length_squared(), self.on_b(0)),
             2 => self.on_edge(x, 0, 1),
             3 => self.on_triangle(x, [0, 1, 2]),
             _ => {
@@ -906,9 +903,9 @@ impl Simplex {
         let before = self.gap_and_witness(x).0;
         let (mut by_a, mut by_b) = (*self, *self);
         for i in 0..self.len {
-            by_a.points[i] = self.on_b[i] - p.on_b + p.at;
-            by_b.points[i] = self.points[i] + p.on_b - self.on_b[i];
-            by_b.on_b[i] = p.on_b;
+            by_a.points[i] = (self.on_b(i) - p.on_b + p.at).into();
+            by_b.points[i] = (self.at(i) + p.on_b - self.on_b(i)).into();
+            by_b.on_b[i] = p.on_b.into();
         }
         let gap = |one: bool, by: &Simplex| one.then(|| by.gap_and_witness(x).0);
         let (gap_a, gap_b) = (gap(one[0], &by_a), gap(one[1], &by_b));
@@ -934,13 +931,13 @@ impl Simplex {
     /// own support direction, or toward where it lies, alone.
     fn fresh(&self, support: impl Fn(Vec3) -> Point, normal: Vec3, tilt: f32) -> Self {
         let mut fresh = *self;
-        let middle = self.points[..self.len].iter().copied().sum::<Vec3>() / self.len as f32;
+        let middle = self.points[..self.len].iter().map(|&p| Vec3::from(p)).sum::<Vec3>() / self.len as f32;
         for i in 0..self.len {
-            let side = self.points[i] - middle;
+            let side = self.at(i) - middle;
             let side = side - normal * side.dot(normal);
             let p = support(unit(side).map_or(normal, |side| normal + side * tilt));
-            fresh.points[i] = p.at;
-            fresh.on_b[i] = p.on_b;
+            fresh.points[i] = p.at.into();
+            fresh.on_b[i] = p.on_b.into();
         }
         fresh
     }
@@ -987,7 +984,7 @@ impl Simplex {
         tilt: f32,
     ) -> Vec3 {
         // `x` moved along `normal` into the face's plane, so that the nearest point is across it.
-        let level = (self.points[0] - x).dot(normal);
+        let level = (self.at(0) - x).dot(normal);
         let x_on = x + normal * level;
         let rounding = self.rounding(x_on, 0.0);
         let (mut near, _) = self.nearest(x_on, false);
@@ -999,7 +996,7 @@ impl Simplex {
             }
             let way = -across / length;
             let p = support(normal + way * tilt);
-            let known = self.points[..self.len].contains(&p.at);
+            let known = self.points[..self.len].contains(&Vec3A::from(p.at));
             // No further toward `x` than the nearest point, as far as rounding lets it tell.
             if known || (p.at - (x_on + near)).dot(way) <= rounding {
                 break;
@@ -1047,7 +1044,7 @@ impl Simplex {
         if miss.length() <= face.rounding(x - normal * radius, 0.0) {
             return Some((normal, face));
         }
-        let top = face.points[0];
+        let top = face.at(0);
         // How the support point moves as the normal tilts along `e`, for each radian: the miss
         // changes by that, less how far the cores' point is below the face, as in `align`.
         let moved = |e: Vec3| (support(normal + e * PROBE).at - top) / PROBE;
@@ -1072,7 +1069,7 @@ impl Simplex {
                 }
             }
             2 => {
-                let along = face.points[1] - top;
+                let along = face.at(1) - top;
                 let along = unit(along - normal * along.dot(normal))?;
                 let across = normal.cross(along);
                 let rate = moved(across).dot(across) + below;
@@ -1170,7 +1167,7 @@ impl Simplex {
             // edge the point it finds is the radius times the tilt across from the other, so
             // that their line was 1.7e-4 rad off an edge 0.6 radii long, and a search along
             // the crease left it.
-            let along = face.points[1] - face.points[0];
+            let along = face.at(1) - face.at(0);
             let along = unit(along - normal * along.dot(normal))? * TILT;
             let along = unit(support(normal + along).at - support(normal - along).at)?;
             let from = unit(normal - along * normal.dot(along))?;
@@ -1446,7 +1443,7 @@ impl Simplex {
     /// The point nearest to `x` on the edge between the simplex's points `i` and `j`: the
     /// square of how far it is from `x`, and the point of `b` it comes from.
     fn on_edge(&self, x: Vec3, i: usize, j: usize) -> (f32, Vec3) {
-        let [p, q, x] = [self.points[i], self.points[j], x].map(|p| p.as_dvec3());
+        let [p, q, x] = [self.at(i), self.at(j), x].map(|p| p.as_dvec3());
         let (edge, length_squared) = (q - p, (q - p).length_squared());
         let s = if length_squared > 0.0 {
             ((x - p).dot(edge) / length_squared).clamp(0.0, 1.0)
@@ -1454,13 +1451,13 @@ impl Simplex {
             0.0
         };
         let gap = (p + edge * s - x).length_squared();
-        (gap as f32, self.on_b[i] + (self.on_b[j] - self.on_b[i]) * s as f32)
+        (gap as f32, self.on_b(i) + (self.on_b(j) - self.on_b(i)) * s as f32)
     }
 
     /// [`on_edge`](Self::on_edge) for the triangle of the simplex's points at `corners`.
     fn on_triangle(&self, x: Vec3, corners: [usize; 3]) -> (f32, Vec3) {
         let [i, j, k] = corners;
-        let [a, b, c] = corners.map(|i| self.points[i].as_dvec3());
+        let [a, b, c] = corners.map(|i| self.at(i).as_dvec3());
         let normal = face_normal(a, b, c);
         let normal_squared = normal.length_squared();
         let (ab, ac, ax) = (b - a, c - a, x.as_dvec3() - a);
@@ -1486,8 +1483,8 @@ impl Simplex {
             let [v, w] = [v, w].map(|m| m / normal_squared);
             let gap = (ab * v + ac * w - ax).length_squared() as f32;
             let [v, w] = [v, w].map(|m| m as f32);
-            let on_b = self.on_b[i];
-            let on_b = on_b + (self.on_b[j] - on_b) * v + (self.on_b[k] - on_b) * w;
+            let on_b = self.on_b(i);
+            let on_b = on_b + (self.on_b(j) - on_b) * v + (self.on_b(k) - on_b) * w;
             if gap <= edges.0 {
                 return (gap, on_b);
             }
@@ -1513,7 +1510,7 @@ impl Simplex {
                 break;
             }
             let p = support(-near);
-            let known = self.points[..self.len].contains(&p.at);
+            let known = self.points[..self.len].contains(&Vec3A::from(p.at));
             // No point of the set is nearer than its support point along `near` lets it be.
             let far = (p.at.as_dvec3() - x.as_dvec3()).dot(near.as_dvec3());
             if known || far >= near.as_dvec3().length_squared() {
@@ -1532,23 +1529,26 @@ impl Simplex {
     /// How far out along `normal` the simplex's points are from `origin`, at most.
     fn reach(&self, origin: Vec3, normal: Vec3) -> f32 {
         let points = self.points[..self.len].iter();
-        let out = points.map(|&p| (p - origin).dot(normal));
+        let out = points.map(|&p| (Vec3::from(p) - origin).dot(normal));
         out.fold(f32::NEG_INFINITY, f32::max)
     }
 
     /// How far the simplex's points are from `x`, at most.
+    #[inline]
     fn size(&self, x: Vec3) -> f32 {
         let points = &self.points[..self.len];
-        points.iter().map(|&p| p.distance(x)).fold(0.0, f32::max)
+        let squared = points.iter().map(|&p| Vec3::from(p).distance_squared(x));
+        squared.fold(0.0, f32::max).sqrt()
     }
 
     /// How far from `x` rounding alone can put the simplex's nearest point: a few units of f32
     /// precision in its coordinates, in `x`'s and in `radius`.
+    #[inline]
     fn rounding(&self, x: Vec3, radius: f32) -> f32 {
         let points = &self.points[..self.len];
-        let magnitude = points.iter().map(|p| p.length());
-        let magnitude = magnitude.fold(x.length().max(radius), f32::max);
-        ROUNDING_TOLERANCE * magnitude
+        let squared = points.iter().map(|&p| Vec3::from(p).length_squared());
+        let squared = squared.fold(x.length_squared(), f32::max);
+        ROUNDING_TOLERANCE * squared.sqrt().max(radius)
     }
 
     /// Whether `radii` put the cores further apart where they touch, with the ray's point at `x`, than two
@@ -1573,73 +1573,100 @@ impl Simplex {
     /// one 150 times larger by a normal whose plane cut 178 skins into the two. The vector is an `f32`
     /// one even so: three `f64`s go through memory, which took a ball's way out of a polyhedron 1.04
     /// times as long.
+    #[inline]
     fn nearest(&mut self, x: Vec3, new: bool) -> (Vec3, f64) {
-        let q = self.points.map(|p| p.as_dvec3() - x.as_dvec3());
+        self.nearest_to(x.x, x.y, x.z, new)
+    }
+
+    /// [`nearest`](Self::nearest), which LLVM leaves a call: it takes `x` as three numbers, as those go in
+    /// registers, where a `Vec3` went through memory and took a cast 1.07 times as long.
+    fn nearest_to(&mut self, x: f32, y: f32, z: f32, new: bool) -> (Vec3, f64) {
+        let x = Vec3::new(x, y, z);
+        let q = self.points.map(|p| Vec3::from(p).as_dvec3() - x.as_dvec3());
         let (near, part) = match self.len {
             1 => return (q[0].as_vec3(), q[0].length_squared()),
-            2 => self.nearest_on_edge(q, 0, 1),
-            3 => self.nearest_on_triangle(q, [0, 1, 2], new),
+            2 => nearest_on_edge(&q, 0, 1),
+            3 => nearest_on_triangle(&q, [0, 1, 2], new),
             _ => {
                 let tolerance = RELATIVE_TOLERANCE * self.size(x);
-                if contains_origin(q, f64::from(tolerance.max(self.rounding(x, 0.0)))) {
+                if contains_origin(&q, f64::from(tolerance.max(self.rounding(x, 0.0)))) {
                     return (Vec3::ZERO, 0.0);
                 }
                 // The first face is the one across from the last corner.
                 FACES[usize::from(new)..]
                     .iter()
-                    .map(|&[i, j, k, _]| self.nearest_on_triangle(q, [i, j, k], false))
+                    .map(|&[i, j, k, _]| nearest_on_triangle(&q, [i, j, k], false))
                     .min_by(|a, b| a.0.length_squared().total_cmp(&b.0.length_squared()))
                     .expect("a tetrahedron has faces")
             }
         };
-        *self = part;
+        self.keep(part);
         (near.as_vec3(), near.length_squared())
     }
 
-    /// The point nearest to the origin on the triangle of `q`'s points at `corners`, the
-    /// simplex's points seen from `x`, and the fewest of those points that hold it. With
-    /// `skip_first`, it leaves out the edge between the first two corners.
-    fn nearest_on_triangle(
-        &self,
-        q: [DVec3; 4],
-        corners: [usize; 3],
-        skip_first: bool,
-    ) -> (DVec3, Self) {
-        let [i, j, k] = corners;
-        let normal = face_normal(q[i], q[j], q[k]);
-        let normal_squared = normal.length_squared();
-        // Seen along the normal, the origin is inside if its weights of the second corner and of the
-        // third, and what they leave of the whole for the first, are none less than 0.
-        let (ab, ac) = (q[j] - q[i], q[k] - q[i]);
-        let v = ac.cross(q[i]).dot(normal);
-        let w = q[i].cross(ab).dot(normal);
-        let inside = normal_squared > 0.0 && v >= 0.0 && w >= 0.0 && v + w <= normal_squared;
-        if inside {
-            // Across the face, which keeps it accurate when the face is large.
-            let near = normal * (normal.dot(q[i]) / normal_squared);
-            return (near, self.of(&corners));
-        }
-        [(i, j), (j, k), (k, i)][usize::from(skip_first)..]
-            .iter()
-            .map(|&(a, b)| self.nearest_on_edge(q, a, b))
-            .min_by(|a, b| a.0.length_squared().total_cmp(&b.0.length_squared()))
-            .expect("a triangle has edges")
+    /// Keeps the points of `part` alone.
+    fn keep(&mut self, part: Part) {
+        let points = part.corners.map(|i| self.points[i]);
+        let on_b = part.corners.map(|i| self.on_b[i]);
+        self.points[..3].copy_from_slice(&points);
+        self.on_b[..3].copy_from_slice(&on_b);
+        self.len = part.len;
     }
+}
 
-    /// The point nearest to the origin on the edge from `q[i]` to `q[j]`, the simplex's points
-    /// seen from `x`, and that edge's points, or the one corner if the point is there.
-    fn nearest_on_edge(&self, q: [DVec3; 4], i: usize, j: usize) -> (DVec3, Self) {
-        let (a, b) = (q[i], q[j]);
-        let edge = b - a;
-        if edge.dot(-a) <= 0.0 {
-            (a, self.of(&[i]))
-        } else if edge.dot(-b) >= 0.0 {
-            (b, self.of(&[j]))
-        } else {
-            // Across the edge, which keeps it accurate when the edge is long.
-            let near = edge.cross(a.cross(edge)) / edge.length_squared();
-            (near, self.of(&[i, j]))
-        }
+/// A corner, an edge or a face of a simplex: where its points are in the simplex, the last of them as
+/// often as it takes to fill the three places, and how many it has.
+///
+/// The simplex keeps the points of the nearest part once it is known which that is: copied for each part
+/// looked at, they took a cast 1.1 times as long.
+#[derive(Clone, Copy)]
+struct Part {
+    corners: [usize; 3],
+    len: usize,
+}
+
+/// The point nearest to the origin on the triangle of `q`'s points at `corners`, the
+/// simplex's points seen from `x`, and the fewest of those points that hold it. With
+/// `skip_first`, it leaves out the edge between the first two corners.
+fn nearest_on_triangle(q: &[DVec3; 4], corners: [usize; 3], skip_first: bool) -> (DVec3, Part) {
+    let [i, j, k] = corners;
+    let normal = face_normal(q[i], q[j], q[k]);
+    let normal_squared = normal.length_squared();
+    // Seen along the normal, the origin is inside if its weights of the second corner and of the
+    // third, and what they leave of the whole for the first, are none less than 0.
+    let (ab, ac) = (q[j] - q[i], q[k] - q[i]);
+    let v = ac.cross(q[i]).dot(normal);
+    let w = q[i].cross(ab).dot(normal);
+    let inside = normal_squared > 0.0 && v >= 0.0 && w >= 0.0 && v + w <= normal_squared;
+    if inside {
+        // Across the face, which keeps it accurate when the face is large.
+        let near = normal * (normal.dot(q[i]) / normal_squared);
+        return (near, Part { corners, len: 3 });
+    }
+    [(i, j), (j, k), (k, i)][usize::from(skip_first)..]
+        .iter()
+        .map(|&(a, b)| nearest_on_edge(q, a, b))
+        .min_by(|a, b| a.0.length_squared().total_cmp(&b.0.length_squared()))
+        .expect("a triangle has edges")
+}
+
+/// The point nearest to the origin on the edge from `q[i]` to `q[j]`, the simplex's points
+/// seen from `x`, and that edge's points, or the one corner if the point is there.
+fn nearest_on_edge(q: &[DVec3; 4], i: usize, j: usize) -> (DVec3, Part) {
+    let (a, b) = (q[i], q[j]);
+    let edge = b - a;
+    let corner = |i| Part {
+        corners: [i; 3],
+        len: 1,
+    };
+    if edge.dot(-a) <= 0.0 {
+        (a, corner(i))
+    } else if edge.dot(-b) >= 0.0 {
+        (b, corner(j))
+    } else {
+        // Across the edge, which keeps it accurate when the edge is long.
+        let near = edge.cross(a.cross(edge)) / edge.length_squared();
+        (near, Part { corners: [i, j, j], len: 2 })
     }
 }
 
@@ -1649,7 +1676,7 @@ impl Simplex {
 /// Each corner has to stand more than `tolerance` off the face opposite it. A flatter
 /// tetrahedron is one that rounding can turn inside out, and a point inside it is within
 /// `tolerance` of a face anyway, so its faces decide.
-fn contains_origin(q: [DVec3; 4], tolerance: f64) -> bool {
+fn contains_origin(q: &[DVec3; 4], tolerance: f64) -> bool {
     FACES.iter().all(|&[i, j, k, l]| {
         let normal = face_normal(q[i], q[j], q[k]);
         let corner = normal.dot(q[l] - q[i]);
@@ -1998,10 +2025,10 @@ mod tests {
     #[test]
     fn tetrahedron_holds_its_inside() {
         let q = [DVec3::X, DVec3::Y, DVec3::Z, DVec3::ZERO].map(|p| p - DVec3::splat(0.1));
-        assert!(contains_origin(q, 0.0));
+        assert!(contains_origin(&q, 0.0));
         let mirrored = [q[1], q[0], q[2], q[3]];
-        assert!(contains_origin(mirrored, 0.0));
+        assert!(contains_origin(&mirrored, 0.0));
         let outside = q.map(|p| p - DVec3::splat(0.5));
-        assert!(!contains_origin(outside, 0.0));
+        assert!(!contains_origin(&outside, 0.0));
     }
 }

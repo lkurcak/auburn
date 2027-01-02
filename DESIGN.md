@@ -46,6 +46,15 @@ What LLVM does with the queries, beside what `CLAUDE.md`'s Benchmarks says:
   goes through memory unless it is a constant (#141).
 - Take a closure by reference: as an `impl FnMut` handed on, LLVM called it out of line in the
   benchmark's binary, where diff-loops' build had it inlined (#123).
+- What one step of GJK writes and the next reads in another width waits for the store, as a `Vec3` does,
+  written number by number and read two at a time, or a simplex copied for each part that is looked at.
+  So the ray cast's simplex holds `Vec3A`s, takes the ray's point as three `f32`s, and copies the nearest
+  part's points alone, and the steps of the search that says yes or no are forced inline. Where a loop
+  takes longer for having less to do, as without a dead test that read the points back (#318), look for
+  such a wait.
+- EPA makes its lists once, with room for every step, and a new face takes a removed one's place, so that
+  the scan for the closest goes over the polytope's own faces alone. The polytope is a type with no support
+  function in it, as what has one is compiled for each pair: that took 8% off both suites' builds.
 
 The pairs by their types (#82, #83, #84, #206):
 

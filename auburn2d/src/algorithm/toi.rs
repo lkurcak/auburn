@@ -587,8 +587,6 @@ fn first_along(
             x = t * dir;
             normal = -near;
         }
-        let known = simplex.points[..simplex.len].contains(&p.at);
-        simplex.push(p);
         // A new point found from the same `x` is nearer than the simplex along `near`, so
         // without rounding, the part of the new simplex nearest to `x` has it as a corner.
         // Rounding can make the simplex as it was as near, as when it reaches across the set
@@ -598,7 +596,9 @@ fn first_along(
         // So no step is taken twice: each moves `x`, or takes in a point that the simplex didn't
         // have. One it had is further off along `near` than `radius`, by more than a rounding, so
         // it moves `x`.
-        near = simplex.nearest(x, t == before && !known);
+        let new = t == before && !simplex.points[..simplex.len].contains(&p.at);
+        simplex.push(p);
+        near = simplex.nearest(x, new);
     }
     let excess = near.length() - radius;
     let scale = simplex.size(x).max(extent);
@@ -1228,18 +1228,21 @@ impl Simplex {
     }
 
     /// How far the simplex's points are from `x`, at most.
+    #[inline]
     fn size(&self, x: Vec2) -> f32 {
         let points = &self.points[..self.len];
-        points.iter().map(|&p| p.distance(x)).fold(0.0, f32::max)
+        let squared = points.iter().map(|&p| p.distance_squared(x));
+        squared.fold(0.0, f32::max).sqrt()
     }
 
     /// How far from `x` rounding alone can put the simplex's nearest point: a few units of f32
     /// precision in its coordinates, in `x`'s and in `radius`.
+    #[inline]
     fn rounding(&self, x: Vec2, radius: f32) -> f32 {
         let points = &self.points[..self.len];
-        let magnitude = points.iter().map(|p| p.length());
-        let magnitude = magnitude.fold(x.length().max(radius), f32::max);
-        ROUNDING_TOLERANCE * magnitude
+        let squared = points.iter().map(|p| p.length_squared());
+        let squared = squared.fold(x.length_squared(), f32::max);
+        ROUNDING_TOLERANCE * squared.sqrt().max(radius)
     }
 
     /// Whether `radii` put the cores further apart where they touch, with the ray's point at `x`, than two
@@ -1261,9 +1264,9 @@ impl Simplex {
     /// roundings of the set's points by `f32`.
     fn nearest(&mut self, x: Vec2, new: bool) -> Vec2 {
         let q = self.points.map(|p| p.as_dvec2() - x.as_dvec2());
-        let near = match self.len {
-            1 => q[0],
-            2 => self.nearest_on_edge(q, 0, 1),
+        let (near, part) = match self.len {
+            1 => return q[0].as_vec2(),
+            2 => nearest_on_edge(&q, 0, 1),
             _ => {
                 let area = (q[1] - q[0]).perp_dot(q[2] - q[0]);
                 let inside = area != 0.0
@@ -1275,46 +1278,56 @@ impl Simplex {
                     return Vec2::ZERO;
                 }
                 // The first edge is the one across from the last corner.
-                let edges = [(0, 1), (1, 2), (2, 0)][usize::from(new)..].iter().map(|&(i, j)| {
-                    let mut edge = Simplex {
-                        points: self.points,
-                        on_b: self.on_b,
-                        len: 2,
-                    };
-                    let near = edge.nearest_on_edge(q, i, j);
-                    (near, edge)
-                });
-                let (near, edge) = edges
+                [(0, 1), (1, 2), (2, 0)][usize::from(new)..]
+                    .iter()
+                    .map(|&(i, j)| nearest_on_edge(&q, i, j))
                     .min_by(|a, b| a.0.length_squared().total_cmp(&b.0.length_squared()))
-                    .expect("a triangle has edges");
-                *self = edge;
-                near
+                    .expect("a triangle has edges")
             }
         };
+        self.keep(part);
         near.as_vec2()
     }
 
-    /// The point nearest to the origin on the edge from `q[i]` to `q[j]`, the simplex's points
-    /// seen from `x`. Keeps only that edge's points, or the one vertex if the point is there.
-    fn nearest_on_edge(&mut self, q: [DVec2; 3], i: usize, j: usize) -> DVec2 {
-        let (a, b) = (q[i], q[j]);
-        let edge = b - a;
-        let (pa, pb) = (self.points[i], self.points[j]);
-        let (wa, wb) = (self.on_b[i], self.on_b[j]);
-        if edge.dot(-a) <= 0.0 {
-            *self = Simplex::new(Point { at: pa, on_b: wa });
-            a
-        } else if edge.dot(-b) >= 0.0 {
-            *self = Simplex::new(Point { at: pb, on_b: wb });
-            b
-        } else {
-            // Across the edge, which keeps it accurate when the edge is long.
-            self.points[..2].copy_from_slice(&[pa, pb]);
-            self.on_b[..2].copy_from_slice(&[wa, wb]);
-            self.len = 2;
-            let normal = edge.perp();
-            normal * (normal.dot(a) / normal.length_squared())
-        }
+    /// Keeps the points of `part` alone.
+    fn keep(&mut self, part: Part) {
+        let points = part.corners.map(|i| self.points[i]);
+        let on_b = part.corners.map(|i| self.on_b[i]);
+        self.points[..2].copy_from_slice(&points);
+        self.on_b[..2].copy_from_slice(&on_b);
+        self.len = part.len;
+    }
+}
+
+/// A corner or an edge of a simplex: where its points are in the simplex, a corner's twice, and how many
+/// it has.
+///
+/// The simplex keeps the points of the nearest part once it is known which that is, as in 3D: copied for
+/// each part looked at, they took a cast 1.08 times as long.
+#[derive(Clone, Copy)]
+struct Part {
+    corners: [usize; 2],
+    len: usize,
+}
+
+/// The point nearest to the origin on the edge from `q[i]` to `q[j]`, the simplex's points
+/// seen from `x`, and that edge's points, or the one corner if the point is there.
+fn nearest_on_edge(q: &[DVec2; 3], i: usize, j: usize) -> (DVec2, Part) {
+    let (a, b) = (q[i], q[j]);
+    let edge = b - a;
+    let corner = |i| Part {
+        corners: [i; 2],
+        len: 1,
+    };
+    if edge.dot(-a) <= 0.0 {
+        (a, corner(i))
+    } else if edge.dot(-b) >= 0.0 {
+        (b, corner(j))
+    } else {
+        // Across the edge, which keeps it accurate when the edge is long.
+        let normal = edge.perp();
+        let near = normal * (normal.dot(a) / normal.length_squared());
+        (near, Part { corners: [i, j], len: 2 })
     }
 }
 

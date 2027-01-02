@@ -11,23 +11,20 @@ do. `own2d` and `own3d` time a
 game's own ball and box, which take GJK, EPA, the ray cast and the steps at a curve. Time a
 change here to any other pair, as a polygon's, with a benchmark of the pair it speeds up.
 
-- A game's own shapes' `cast` (`own2d`, `own3d`), since `Simplex::quick` took the steps at a
-  curve off most of their contacts: by scene, a hit from outside takes 1.06 to 1.14 times its time
-  on 0.7.29 for a game's own ball in 3D, 5.3 µs to 4.9 against a box at `Vec3`, and 1.18 to 1.36
-  for its box, 1.05 µs to 0.78, where shapes that overlap now take 0.75 to 1.02. By support
-  points, as `own3d` counts them, the ball's hit takes 23.5 to 0.7.29's 16.5, and the box's
-  8.3 to 5.5: `quick` asks for the set's face along the normal, 3 points on a box's face, where
-  the ray cast's simplex may hold the point already. Where two balls overlap, EPA takes about half
-  of their 59 support points, and the cast runs GJK three times, for the entry's ray from inside,
-  `nearest_to_origin` and EPA's start. Counts in pull requests before `own3d`'s, as 47 and 17 for
-  those two hits, are twice these, as they counted what both shapes were asked.
-- A game's own shapes' casts from outside are where auburn is slower than parry, in 3D most: a
-  hit's `toi` takes 1.46 to 2.17 times parry's time in `own3d` and its `cast` 1.58 to 2.55, and a
-  miss 1.0 to 2.2, where in 2D a hit's take 0.93 to 1.38 and 1.10 to 1.60 (the scenes' first run,
-  at a load of 6 to 30). Where the shapes overlap, `cast` takes 0.88 to 1.12 times parry's in 3D,
-  but for two balls under a `Transform3d`, 1.6. Most of a hit is the ray cast, 16 to 20 of a
-  ball's 23 to 27 support points in 3D: how many parry's takes would say whether auburn's needs
-  fewer points or less work for each.
+- A game's own shapes' `cast`, by the support points that `own3d` counts: a hit from outside takes a
+  ball 23.5, where 0.7.29 took 16.5, and a box 8.3, where it took 5.5: `quick` asks for the set's face
+  along the normal, 3 points on a box's face, where the ray cast's simplex may hold the point already.
+  Where two balls overlap, EPA takes about half of their 59 support points, and the cast runs GJK three
+  times, for the entry's ray from inside, `nearest_to_origin` and EPA's start. Counts in pull requests
+  before `own3d`'s, as 47 and 17 for those two hits, are twice these, as they counted what both shapes
+  were asked.
+- A game's own shapes' casts from outside are where auburn is slower than parry, in 3D: a hit's `toi`
+  takes 0.87 to 1.49 times parry's time in `own3d` and its `cast` 1.00 to 1.86, and a miss 0.73 to 1.88,
+  where before the ray cast waited less for memory they took 1.46 to 2.17, 1.58 to 2.55 and 1.0 to 2.2.
+  In 2D a hit's take 0.71 to 0.98 and 0.86 to 1.47, and a miss 0.82 to 1.18. Where the shapes overlap,
+  `cast` takes 0.57 to 0.92 times parry's, but for two balls in 3D, 1.37 under a `Transform3d`. Most of a
+  hit is the ray cast, 16 to 20 of a ball's 23 to 27 support points in 3D: how many parry's takes would
+  say whether auburn's needs fewer points or less work for each.
 - Poly2d casts under a rotation or a scale collect the polygon's turned vertices into a `Vec`
   on every call. Under a translation alone they don't.
 - In a move, a box's casts against a segment turned another way go through the support
@@ -72,10 +69,11 @@ change here to any other pair, as a polygon's, with a benchmark of the pair it s
   the distance and 6.9e-4 rad, and it stops there with its answer: so it would go back to the
   simplex it had where none of the new faces is nearer, which the test that stops it finds out
   anyway.
-- 3D EPA looks for the closest face by scanning every face, removed ones too. A binary heap in
-  its place, the removed faces left in it until they come up, is slower: `own3d`'s `cast` took
-  1.08 to 1.19 times as long with one, and `penetrates` 1.20 to 1.33, as the scan is over a few
-  hundred floats at most (fifteenth review). Balls take 20 to 60 iterations to converge, and
+- 3D EPA looks for the closest face by scanning every face of its polytope, twice as many as it has
+  points. A binary heap was slower even where the scan went over every face that it ever had: `own3d`'s
+  `cast` took 1.08 to 1.19 times as long with one, and `penetrates` 1.20 to 1.33 (fifteenth review). The
+  distances in a list of their own, looked at 8 at a time, took two balls' ways out 0.76 to 0.93 of their
+  time then, and two boxes' 1.06 to 1.12 times, for the list. Balls take 20 to 60 iterations to converge, and
   2.6% of the randomized cases stopped at the cap of 64. Built-in balls no longer go through
   it, only those under an uneven scale or against a shape of the game's own. A cast's way out
   of a curved pair takes up to 128 since the suites' `deep` tests, which two of a game's own

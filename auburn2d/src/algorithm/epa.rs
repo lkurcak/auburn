@@ -146,26 +146,15 @@ where
         let (a, b) = (support_a(dir), support_b(-dir));
         (a - b, a.abs().max(b.abs()).max_element())
     };
-    let mut vertices = corners.to_vec();
-
-    // Wind the triangle counter-clockwise, judging by its corners.
-    let [p0, p1, p2] = corners;
-    let orientation = (p1 - p0).perp_dot(p2 - p0);
-    if orientation == 0.0 || orientation.is_nan() {
+    let Some(mut polygon) = Polygon::new(corners) else {
         // Flat. GJK finds the last corner past the origin, off the others' line, unless the
         // origin is on the Minkowski difference's boundary: the shapes touch.
         return best;
-    }
-    if orientation < 0.0 {
-        vertices.swap(1, 2);
-    }
-    let mut edges: Vec<Edge> = (0..3)
-        .map(|i| Edge::new(vertices[i], vertices[(i + 1) % 3]))
-        .collect();
+    };
 
     // Every vertex is on the Minkowski difference's boundary, so the farthest one bounds the
     // penetration depth from above.
-    let size = vertices.iter().map(|v| v.length()).fold(0.0, f32::max);
+    let size = corners.iter().map(|v| v.length()).fold(0.0, f32::max);
     let relative_tolerance = EPA_RELATIVE_TOLERANCE * size;
 
     // The closest edge's distance is a lower bound on the penetration depth, and the support
@@ -173,10 +162,10 @@ where
     let mut best_depth = best.map_or(f32::INFINITY, |(_, depth)| depth);
 
     for _ in 0..EPA_MAX_ITERATIONS {
-        let Some(closest) = closest_edge(&edges) else {
+        let Some(closest) = polygon.closest() else {
             break;
         };
-        let edge = edges[closest];
+        let edge = polygon.edges[closest];
 
         let (point, size) = support(edge.normal);
         let depth = point.dot(edge.normal);
@@ -188,25 +177,65 @@ where
         if best_depth - edge.distance <= relative_tolerance.max(EPA_ROUNDING_TOLERANCE * size) {
             break;
         }
-
-        // Split the edge at the new point.
-        let next = (closest + 1) % vertices.len();
-        let (from, to) = (vertices[closest], vertices[next]);
-        vertices.insert(closest + 1, point);
-        edges[closest] = Edge::new(from, point);
-        edges.insert(closest + 1, Edge::new(point, to));
+        polygon.split(closest, point);
     }
 
     best
 }
 
-/// The index of the edge closest to the origin, if any edge has a direction.
-fn closest_edge(edges: &[Edge]) -> Option<usize> {
-    let (index, edge) = edges
-        .iter()
-        .enumerate()
-        .min_by(|(_, a), (_, b)| a.distance.total_cmp(&b.distance))?;
-    edge.distance.is_finite().then_some(index)
+/// The polygon that [`expand`] grows inside the Minkowski difference, counter-clockwise.
+///
+/// It doesn't depend on the shapes' support functions, so that a build has one copy of it, where it has
+/// one of [`expand`] for each pair. A release build has it inlined there even so: by calls, the way out of
+/// two of a game's own boxes took 1.07 times as long.
+struct Polygon {
+    vertices: Vec<Vec2>,
+    /// Each from the vertex of the same index to the next one.
+    edges: Vec<Edge>,
+}
+
+impl Polygon {
+    /// The triangle of `corners`, or `None` if they are on a line. It has room for every step's vertex, as
+    /// growing its lists took the way out of two of a game's own boxes 1.3 times as long.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn new(corners: [Vec2; 3]) -> Option<Self> {
+        // Wind the triangle counter-clockwise, judging by its corners.
+        let [p0, p1, p2] = corners;
+        let orientation = (p1 - p0).perp_dot(p2 - p0);
+        if orientation == 0.0 || orientation.is_nan() {
+            return None;
+        }
+        let mut vertices = Vec::with_capacity(corners.len() + EPA_MAX_ITERATIONS);
+        vertices.extend(corners);
+        if orientation < 0.0 {
+            vertices.swap(1, 2);
+        }
+        let mut edges = Vec::with_capacity(vertices.capacity());
+        edges.extend((0..3).map(|i| Edge::new(vertices[i], vertices[(i + 1) % 3])));
+        Some(Self { vertices, edges })
+    }
+
+    /// The index of the edge closest to the origin, if any edge has a direction.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn closest(&self) -> Option<usize> {
+        let mut closest = (f32::INFINITY, None);
+        for (i, edge) in self.edges.iter().enumerate() {
+            if edge.distance < closest.0 {
+                closest = (edge.distance, Some(i));
+            }
+        }
+        closest.1
+    }
+
+    /// Splits the edge at `closest` at the new vertex `point`.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn split(&mut self, closest: usize, point: Vec2) {
+        let next = (closest + 1) % self.vertices.len();
+        let (from, to) = (self.vertices[closest], self.vertices[next]);
+        self.vertices.insert(closest + 1, point);
+        self.edges[closest] = Edge::new(from, point);
+        self.edges.insert(closest + 1, Edge::new(point, to));
+    }
 }
 
 #[cfg(test)]
