@@ -379,6 +379,8 @@
 
 ## Done
 
+- Released 0.7.67 on crates.io, which breaks nothing: no hit long after two shapes have parted, no move
+  through a shape from its corner, and a normal square to a long side (#310, #311, #312)
 - A hit on the side of a `Segment` or a `Capsule` many times the mover's size has a normal square to it, in
   3D, by a cast and by a move: a capsule's on a segment 100 times its size leaned by up to 2.6e-5, so that
   its plane was over a skin in on 1 of 120, up to 5.3, and leans by a rounding now. So was a box's on such a
@@ -419,5 +421,3 @@
   the two, as a box's against a capsule is, and an edge's normal has no part along the edge, which
   rounding alone gave it. The `moves` test of a ball at a polyhedron 100 times its size is back with the
   rest
-- Released 0.7.64 on crates.io, which breaks nothing: a box that comes up to a capsule's side beside its
-  end hits it by the side's normal (#301)
