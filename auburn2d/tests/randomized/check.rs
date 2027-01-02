@@ -7,7 +7,7 @@
 //! each copy of a generic function is compiled whole, and the checks, generic over the pair,
 //! were a third of it (`CLAUDE.md`, Tests).
 
-use crate::sample::{Config, Place, Rng, Sample, velocity, wide};
+use crate::sample::{Config, Grid, Place, Rng, Sample, velocity, wide};
 use crate::truth::{Geometry, Truth, contact, depth_of};
 use auburn2d::prelude::*;
 use auburn2d::shape::Primitive;
@@ -75,8 +75,12 @@ impl Outcome {
         }
     }
 
-    /// Counts the way out along `normal`, a unit vector, of `scene`, whose truth is `truth`.
-    fn way_out(&mut self, normal: Vec2, truth: &Truth, scene: &dyn Casts) {
+    /// Counts the way out along `normal`, a unit vector, of `scene`, whose truth is `truth`. Not on a grid,
+    /// where many ways are as short, and a rounding says which is shorter.
+    fn way_out(&mut self, normal: Vec2, truth: &Truth, scene: &dyn Casts, cfg: &Config) {
+        if cfg.grid != Grid::Off {
+            return;
+        }
         let n = wide(normal).normalize();
         let shortest = truth.shortest_near(n);
         let turn = n.angle_to(shortest).abs();
@@ -164,6 +168,12 @@ impl<S: ?Sized> Pair<S> {
             format!("{ta} and {tb}")
         };
         format!("{check} {a}-{b} @{place} ({})", cfg.name)
+    }
+
+    /// Draws a scene, on `cfg`'s grid.
+    fn draw(&self, rng: &mut Rng, cfg: &Config) -> Box<S> {
+        rng.lay_out(cfg.grid);
+        (self.draw)(rng, cfg)
     }
 }
 
@@ -303,15 +313,19 @@ impl<A: Sample, B: Sample, TA: Place, TB: Place> Casts for Scene<A, B, TA, TB> {
 }
 
 /// An `A` that moves up to a `B`, both placed by a `T`, for [`moves`] and [`touching`]: the `A` is of
-/// [`Config::BASE`], and the `B` of the check's config.
+/// [`Config::BASE`], and the `B` of the check's config, or on a grid, both are.
 pub fn approaches<A: Sample, B: Sample, T: Place>() -> Pair<dyn Moves> {
     Pair {
         names: [A::NAME, B::NAME, T::NAME, T::NAME],
         draw: |rng, cfg| {
+            let of_a = match cfg.grid {
+                Grid::Off => &Config::BASE,
+                _ => cfg,
+            };
             Box::new(Scene::<A, B, T, T> {
-                a: A::sample(rng, &Config::BASE),
+                a: A::sample(rng, of_a),
                 b: B::sample(rng, cfg),
-                ta: T::sample(rng, &Config::BASE),
+                ta: T::sample(rng, of_a),
                 tb: T::sample(rng, cfg),
             })
         },
@@ -351,7 +365,7 @@ pub fn collides(pair: &Pair<dyn Overlaps>, cfg: &Config, n: usize) -> Outcome {
     let mut out = Outcome::new(label, n);
     let tol = cfg.tolerance();
     for _ in 0..n {
-        let s = (pair.draw)(&mut rng, cfg);
+        let s = pair.draw(&mut rng, cfg);
         let depth = Truth::new(&s.a(), &s.b()).depth(DVec2::ZERO);
         let ([ab, ba], [pab, pba]) = (s.collides(), s.penetrates());
         let consistent = pab.is_some() == ab
@@ -387,7 +401,7 @@ pub fn penetrates(pair: &Pair<dyn Overlaps>, cfg: &Config, n: usize) -> Outcome 
         if out.cases == n {
             break;
         }
-        let s = (pair.draw)(&mut rng, cfg);
+        let s = pair.draw(&mut rng, cfg);
         let (a, b) = (s.a(), s.b());
         let truth = Truth::new(&a, &b);
         let depth = truth.depth(DVec2::ZERO);
@@ -559,7 +573,7 @@ pub fn cast(pair: &Pair<dyn Casts>, cfg: &Config, n: usize, kind: Kind) -> Outco
     let mut out = Outcome::new(label, n);
     let tol = cfg.tolerance();
     for _ in 0..n {
-        let s = (pair.draw)(&mut rng, cfg);
+        let s = pair.draw(&mut rng, cfg);
         let [from, to] = s.origins();
         let vel = velocity(&mut rng, cfg, from, to);
         let got = kind.ask(&*s, vel);
@@ -609,7 +623,7 @@ pub fn cast(pair: &Pair<dyn Casts>, cfg: &Config, n: usize, kind: Kind) -> Outco
                     )
                 });
                 if let Some(hit) = hit.filter(|hit| hit.time == 0.0 && error.is_none()) {
-                    out.way_out(hit.normal, &truth, &*s);
+                    out.way_out(hit.normal, &truth, &*s, cfg);
                 }
                 time(toi) && got.time() == Some(toi) && error.is_none()
             }
@@ -633,7 +647,7 @@ pub fn cast_at_rest(pair: &Pair<dyn Casts>, cfg: &Config, n: usize, kind: Kind) 
     let mut out = Outcome::new(label, n);
     let tol = cfg.tolerance();
     for _ in 0..n {
-        let s = (pair.draw)(&mut rng, cfg);
+        let s = pair.draw(&mut rng, cfg);
         let vel = Vec2::new(rng.zero(), rng.zero());
         let got = kind.ask(&*s, vel);
         if let Some(error) = got.entry_error() {
@@ -664,7 +678,7 @@ pub fn cast_at_rest(pair: &Pair<dyn Casts>, cfg: &Config, n: usize, kind: Kind) 
                     )
                 });
                 if let Some(hit) = hit.filter(|hit| hit.time == 0.0 && error.is_none()) {
-                    out.way_out(hit.normal, &truth, &*s);
+                    out.way_out(hit.normal, &truth, &*s, cfg);
                 }
                 toi == want.map(|(entry, _)| entry) && got.time() == Some(toi) && error.is_none()
             }
@@ -755,8 +769,8 @@ pub fn far(pair: &Pair<dyn Casts>, cfg: &Config, n: usize, slack: Slack) -> Outc
     let narrow = |p: DVec2| Vec2::new(p.x as f32, p.y as f32);
     let tolerance = cfg.tolerance();
     for _ in 0..n {
-        let mut s = (pair.draw)(&mut rng, cfg);
-        let vel = rng.direction() * rng.range(0.2, 1.0) * cfg.max_speed;
+        let mut s = pair.draw(&mut rng, cfg);
+        let vel = rng.heading() * rng.range(0.2, 1.0) * cfg.max_speed;
         let v = wide(vel);
         let (ga, gb) = (s.a(), s.b());
         // Where `a`'s origin is as its middle passes `b`'s, and the truth of `a` there, which
@@ -847,7 +861,7 @@ const DEEP: f64 = 0.02;
 /// their turn, as [`TURNED`]'s are: 13% of the `far` config's are past it.
 pub fn deep(pair: &Pair<dyn Casts>, cfg: &Config, n: usize) -> Outcome {
     parted(pair, "deep", cfg, n, |rng, a, b| {
-        let off = wide(rng.direction()) * (DEEP * (a.reach() + b.reach()) * f64::from(rng.unit()));
+        let off = wide(rng.heading()) * (DEEP * (a.reach() + b.reach()) * f64::from(rng.unit()));
         [a.center(), b.center() + off]
     })
 }
@@ -891,14 +905,14 @@ fn parted(
     let tol = cfg.tolerance();
     let narrow = |p: DVec2| Vec2::new(p.x as f32, p.y as f32);
     for _ in 0..n {
-        let mut s = (pair.draw)(&mut rng, cfg);
+        let mut s = pair.draw(&mut rng, cfg);
         let (ga, gb) = (s.a(), s.b());
         let [from, to] = places(&mut rng, &ga, &gb);
         s.move_a_to(narrow(to - (from - s.origin())));
         let vel = if rng.chance(0.5) {
             Vec2::new(rng.zero(), rng.zero())
         } else {
-            rng.direction() * rng.range(0.2, 1.0) * cfg.max_speed
+            rng.heading() * rng.range(0.2, 1.0) * cfg.max_speed
         };
         let a = s.a();
         let truth = Truth::new(&a, &gb);
@@ -958,8 +972,8 @@ struct Approach {
     /// How large `a` is, and the skin it keeps.
     size: f64,
     skin: f64,
-    /// The casts' tolerance: the two shapes' sizes times 1e-5, and as much again for the rounding of
-    /// where they are.
+    /// The casts' tolerance: 1e-5 of how long the two are, twice what they reach, and a few roundings of
+    /// where they are, as a touch can be found right at its end.
     slack: f64,
     /// How far a few roundings put a point of either.
     rounding: f64,
@@ -1077,7 +1091,7 @@ impl Approach {
 fn meet(s: &mut dyn Moves, rng: &mut Rng, vel: Vec2) -> bool {
     let narrow = |p: DVec2| Vec2::new(p.x as f32, p.y as f32);
     let b = s.b();
-    let towards = wide(rng.direction()) * b.reach() * f64::from(rng.unit());
+    let towards = wide(rng.heading()) * rng.part_of(b.reach());
     s.move_b_by(narrow(s.a().center() - b.nearest(b.center() + towards)));
     let overlap = Truth::new(&s.a(), &s.b()).sweep(wide(vel)).overlap;
     if let Some((entry, _)) = overlap {
@@ -1103,7 +1117,7 @@ pub fn moves(pair: &Pair<dyn Moves>, cfg: &Config, n: usize) -> Outcome {
     let mut out = Outcome::new(label, n);
     let narrow = |p: DVec2| Vec2::new(p.x as f32, p.y as f32);
     for _ in 0..n {
-        let mut s = (pair.draw)(&mut rng, cfg);
+        let mut s = pair.draw(&mut rng, cfg);
         let size = size(s.primitives()[0], &s.a());
         if size == 0.0 {
             out.skipped += 1;
@@ -1115,13 +1129,15 @@ pub fn moves(pair: &Pair<dyn Moves>, cfg: &Config, n: usize) -> Outcome {
             continue;
         }
         let (a, b, origin) = (s.a(), s.b(), s.origin());
+        let reach = a.reach() + b.reach();
+        let rounding = 8.0 * f64::from(f32::EPSILON) * reach;
         let approach = Approach {
             truth: Truth::new(&a, &b),
             origin,
             size,
             skin: size / 256.0,
-            slack: 2e-5 * (a.reach() + b.reach()),
-            rounding: 8.0 * f64::from(f32::EPSILON) * (a.reach() + b.reach()),
+            slack: 2e-5 * reach + rounding,
+            rounding,
             shapes: [a, b],
         };
         let back = 3.0 * size as f32 * rng.unit();
@@ -1179,12 +1195,8 @@ pub fn touching(pair: &Pair<dyn Moves>, cfg: &Config, n: usize) -> Outcome {
 /// The ways out from a corner run along what joins it, where a rounding says what a path meets.
 pub fn cornered(pair: &Pair<dyn Moves>, cfg: &Config, n: usize) -> Outcome {
     from_touch(pair, "cornered", cfg, n, |s, rng| {
-        let normal = rng.direction();
+        let normal = rng.normal();
         let (a, b) = (s.a(), s.b());
-        // Two points have no size for the casts' tolerance to be a share of.
-        if a.reach() + b.reach() == 0.0 {
-            return None;
-        }
         let p = a.support(-wide(normal)) - b.support(wide(normal));
         s.move_b_by(Vec2::new(p.x as f32, p.y as f32));
         Some(normal)
@@ -1215,8 +1227,11 @@ fn from_touch(
     let mut rng = Rng::from_label(&label);
     let mut out = Outcome::new(label, n);
     for _ in 0..n {
-        let mut s = (pair.draw)(&mut rng, cfg);
-        let Some(normal) = place(&mut *s, &mut rng) else {
+        let mut s = pair.draw(&mut rng, cfg);
+        let placed = place(&mut *s, &mut rng);
+        // Two points have no size for the casts' tolerance to be a share of.
+        let reach = s.a().reach() + s.b().reach();
+        let Some(normal) = placed.filter(|_| reach > 0.0) else {
             out.skipped += 1;
             continue;
         };
@@ -1225,20 +1240,28 @@ fn from_touch(
         let truth = Truth::new(&a, &b);
         // Thirty times the casts' tolerance: at ten times it, 17 of 3D's contacts of 5.8 million are
         // further off, where a ball or a capsule touches an edge but for a rounding, and at thirty, 2.
-        let reach = a.reach() + b.reach();
         let slack = 3e-4 * reach;
+        let flat = [&a, &b]
+            .iter()
+            .all(|shape| shape.radius + shape.flattest() == 0.0);
         let error = |cast: Option<CastHit>, vel: Vec2, deepest: f64| match cast {
             None => (deepest > slack).then(|| format!("no hit on a path {deepest:.3e} deep")),
             Some(hit) if deepest < slack && wide(hit.normal).dot(wide(vel)) >= 0.0 => None,
-            Some(hit) => contact_error(
-                hit,
-                vel,
-                &truth,
-                (&a, &b),
-                DVec2::ZERO,
-                Within::tolerance(slack),
-            )
-            .map(|error| format!("{hit:?}: {error}")),
+            Some(hit) => {
+                // On a grid, a path can run along a curve: it goes into it by a rounding, whose root turns
+                // the normal.
+                let grazes = cfg.grid != Grid::Off && deepest < slack && !flat;
+                let within = if grazes { 2e-3 * reach } else { slack };
+                contact_error(
+                    hit,
+                    vel,
+                    &truth,
+                    (&a, &b),
+                    DVec2::ZERO,
+                    Within::tolerance(within),
+                )
+                .map(|error| format!("{hit:?}: {error}"))
+            }
         };
         let vel = rng.velocity();
         let vel = if vel.dot(normal) > 0.0 && rng.chance(0.8) {
@@ -1250,9 +1273,6 @@ fn from_touch(
         let at_rest = s.cast(Vec2::ZERO);
         // Along `b`, the path only grazes it. On a curve, a rounding of where they are turns the normal
         // there by its root, so it is held only where neither has one.
-        let flat = [&a, &b]
-            .iter()
-            .all(|shape| shape.radius + shape.flattest() == 0.0);
         let along = vel.reject_from_normalized(normal);
         let (span, graze) = (s.toi_and_exit(along), s.cast(along));
         let size = size(s.primitives()[0], &a);
@@ -1267,7 +1287,9 @@ fn from_touch(
             })
             .or_else(|| {
                 let depth = |t: f32| truth.depth(wide(along) * f64::from(t));
-                let depths = span.map(|(entry, exit)| [depth(entry), depth(exit)]);
+                // Straight into `b`, nothing of the velocity is along it, and they touch forever.
+                let moves = span.filter(|_| along != Vec2::ZERO);
+                let depths = moves.map(|(entry, exit)| [depth(entry), depth(exit)]);
                 let touch = depths.is_none_or(|[entry, exit]| entry.min(exit) > -slack);
                 let same = graze.map(|hit| hit.time) == span.map(|(entry, _)| entry);
                 let error = if touch && same {
@@ -1310,6 +1332,7 @@ pub fn bounding_box<A: Sample, T: Place>(cfg: &Config, n: usize) -> Outcome {
     let far = cfg.offset.length() + 3.0 * cfg.spread + 10.0 * cfg.max_size;
     let tol = 16.0 * f64::from(f32::EPSILON) * f64::from(far);
     for _ in 0..n {
+        rng.lay_out(cfg.grid);
         let (shape, place) = (A::sample(&mut rng, cfg), T::sample(&mut rng, cfg));
         let (min, max) = shape.geometry(&place).bounds();
         let (lo, hi) = shape.at(&place).bounding_box();

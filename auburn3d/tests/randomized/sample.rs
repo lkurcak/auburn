@@ -12,8 +12,27 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt::Debug;
 
+/// What a scene's lengths and turns are multiples of.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Grid {
+    /// Nothing: they are any.
+    Off,
+    /// A half and a quarter turn, along the world's axes, as a level's are that is built on a grid: so a
+    /// face lies along a face, an edge meets an edge, and a path goes straight on, to the bit or within a
+    /// rounding of it, as no two that are drawn anywhere do.
+    On,
+    /// The same, with each scene turned as a whole, by a turn of its own, which every rounding differs
+    /// under. For the shapes that what places them can turn.
+    Turned,
+}
+
 /// xorshift64*.
-pub struct Rng(u64);
+pub struct Rng {
+    state: u64,
+    /// Whether the scene is on a grid, and what turns it there.
+    on_grid: bool,
+    turn: Option<Quat>,
+}
 
 impl Rng {
     /// Seeds from a label, so each check draws the same cases however the tests are grouped.
@@ -21,14 +40,25 @@ impl Rng {
         let fnv1a = label.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
             (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
         });
-        Self(fnv1a | 1)
+        Self {
+            state: fnv1a | 1,
+            on_grid: false,
+            turn: None,
+        }
+    }
+
+    /// Starts a scene on `grid`, turned by a turn of its own if that is [`Grid::Turned`].
+    pub fn lay_out(&mut self, grid: Grid) {
+        self.on_grid = false;
+        self.turn = (grid == Grid::Turned).then(|| self.rotation());
+        self.on_grid = grid != Grid::Off;
     }
 
     fn next(&mut self) -> u64 {
-        self.0 ^= self.0 >> 12;
-        self.0 ^= self.0 << 25;
-        self.0 ^= self.0 >> 27;
-        self.0.wrapping_mul(0x2545_f491_4f6c_dd1d)
+        self.state ^= self.state >> 12;
+        self.state ^= self.state << 25;
+        self.state ^= self.state >> 27;
+        self.state.wrapping_mul(0x2545_f491_4f6c_dd1d)
     }
 
     /// Uniform in `[0, 1)`.
@@ -40,6 +70,17 @@ impl Rng {
         lo + (hi - lo) * self.unit()
     }
 
+    /// A length of the scene, or where along an axis something is: uniform in `[lo, hi)`, and on a grid,
+    /// the nearest multiple of a half.
+    pub fn length(&mut self, lo: f32, hi: f32) -> f32 {
+        let x = self.range(lo, hi);
+        if self.on_grid {
+            (2.0 * x).round() / 2.0
+        } else {
+            x
+        }
+    }
+
     pub fn below(&mut self, n: usize) -> usize {
         (self.next() % n as u64) as usize
     }
@@ -48,12 +89,31 @@ impl Rng {
         self.unit() < p
     }
 
+    /// Three [`length`](Self::length)s.
     pub fn vec3(&mut self, lo: f32, hi: f32) -> Vec3 {
-        Vec3::new(self.range(lo, hi), self.range(lo, hi), self.range(lo, hi))
+        Vec3::new(
+            self.length(lo, hi),
+            self.length(lo, hi),
+            self.length(lo, hi),
+        )
     }
 
-    /// A uniformly distributed rotation, by rejection sampling in the unit 4-ball.
+    /// A quarter turn about an axis, or a half one, or none.
+    fn quarter_turn(&mut self) -> Quat {
+        // (sin, cos) of half of 0°, 90°, 180° and 270°.
+        let h = 0.5f32.sqrt();
+        let (s, c) = [(0.0, 1.0), (h, h), (1.0, 0.0), (h, -h)][self.below(4)];
+        let mut axis = [0.0; 3];
+        axis[self.below(3)] = s;
+        Quat::from_xyzw(axis[0], axis[1], axis[2], c)
+    }
+
+    /// A uniformly distributed rotation, by rejection sampling in the unit 4-ball, or on a grid, a
+    /// [`quarter_turn`](Self::quarter_turn).
     pub fn rotation(&mut self) -> Quat {
+        if self.on_grid {
+            return self.quarter_turn();
+        }
         loop {
             let q = Quat::from_xyzw(
                 self.range(-1.0, 1.0),
@@ -68,8 +128,14 @@ impl Rng {
         }
     }
 
-    /// A uniformly distributed unit vector, by rejection sampling in the unit ball.
+    /// A way in a shape's own frame: a uniformly distributed unit vector, by rejection sampling in the unit
+    /// ball, or on a grid, of any length, one of the 26 to a neighbor.
     pub fn direction(&mut self) -> Vec3 {
+        if self.on_grid {
+            let i = self.below(26);
+            let i = if i < 13 { i } else { i + 1 };
+            return Vec3::from([i % 3, i / 3 % 3, i / 9].map(|k| k as f32 - 1.0));
+        }
         loop {
             let v = self.vec3(-1.0, 1.0);
             let len2 = v.length_squared();
@@ -79,9 +145,35 @@ impl Rng {
         }
     }
 
+    /// `v`, of the scene before it is turned as a whole, in the world.
+    fn turned(&self, v: Vec3) -> Vec3 {
+        self.turn.map_or(v, |turn| turn * v)
+    }
+
+    /// A [`direction`](Self::direction) in the world.
+    pub fn heading(&mut self) -> Vec3 {
+        let way = self.direction();
+        self.turned(way)
+    }
+
+    /// A unit vector in the world.
+    pub fn normal(&mut self) -> Vec3 {
+        let way = self.heading();
+        if self.on_grid { way.normalize() } else { way }
+    }
+
+    /// How far to go of `reach`: any part of it, or on a grid, up to the largest size there.
+    pub fn part_of(&mut self, reach: f64) -> f64 {
+        if self.on_grid {
+            f64::from(self.length(0.0, Config::GRID.max_size))
+        } else {
+            reach * f64::from(self.unit())
+        }
+    }
+
     /// A velocity any way, at a speed that [`Config::BASE`] draws.
     pub fn velocity(&mut self) -> Vec3 {
-        self.direction() * (self.range(0.2, 1.0) * Config::BASE.max_speed)
+        self.heading() * (self.range(0.2, 1.0) * Config::BASE.max_speed)
     }
 
     /// `0.0` or `-0.0`, which take different paths in some casts.
@@ -117,6 +209,7 @@ pub struct Config {
     pub scale: Scale,
     /// What part of the cases a check draws, as one in so many: see [`Self::fewer`].
     pub one_in: usize,
+    pub grid: Grid,
 }
 
 impl Config {
@@ -131,6 +224,27 @@ impl Config {
         rotate: true,
         scale: Scale::Positive,
         one_in: 1,
+        grid: Grid::Off,
+    };
+    /// On a grid.
+    pub const GRID: Self = Self {
+        name: "grid",
+        min_size: 0.5,
+        scale: Scale::Mirrored,
+        grid: Grid::On,
+        ..Self::BASE
+    };
+    /// On a grid, of shapes that can have no size along an axis, or along none: panes, rods and points.
+    pub const GRID_FLAT: Self = Self {
+        name: "flat grid",
+        min_size: 0.0,
+        ..Self::GRID
+    };
+    /// The same, on a turned one.
+    pub const GRID_TURNED: Self = Self {
+        name: "turned grid",
+        grid: Grid::Turned,
+        ..Self::GRID_FLAT
     };
     /// Rotation, no scale.
     pub const RIGID: Self = Self {
@@ -217,15 +331,32 @@ impl Config {
         1e-3 * f64::from(self.max_size) + far * 16.0 * f64::from(f32::EPSILON)
     }
 
+    /// The least size of what is round: [`min_size`](Self::min_size), but where a shape can be flat, the
+    /// grid's. A ball or a capsule of no radius that flies straight into an edge or a corner has no answer
+    /// that its formula's rounding doesn't decide, and for a shape of no size there are a point and a segment.
+    fn least_round(&self) -> f32 {
+        if self.min_size > 0.0 {
+            self.min_size
+        } else {
+            Self::GRID.min_size
+        }
+    }
+
+    /// The radius of what is round.
+    fn radius(&self, rng: &mut Rng) -> f32 {
+        rng.length(self.least_round(), self.max_size)
+    }
+
     fn position(&self, rng: &mut Rng) -> Vec3 {
-        rng.vec3(-self.spread, self.spread) + self.offset
+        let at = rng.vec3(-self.spread, self.spread);
+        rng.turned(at) + self.offset
     }
 
     fn scale(&self, rng: &mut Rng) -> f32 {
         let magnitude = match self.scale {
             Scale::One => return 1.0,
             _ if rng.chance(0.3) => 1.0,
-            _ => rng.range(0.3, 3.0),
+            _ => rng.length(0.3, 3.0),
         };
         match self.scale {
             Scale::Mirrored | Scale::Uneven if rng.chance(0.5) => -magnitude,
@@ -247,16 +378,12 @@ impl Config {
         if !self.rotate {
             return Quat::IDENTITY;
         }
-        if rng.chance(0.2) {
-            // (sin, cos) of half of 0°, 90°, 180° and 270°.
-            let h = 0.5f32.sqrt();
-            let (s, c) = [(0.0, 1.0), (h, h), (1.0, 0.0), (h, -h)][rng.below(4)];
-            let mut axis = [0.0; 3];
-            axis[rng.below(3)] = s;
-            Quat::from_xyzw(axis[0], axis[1], axis[2], c)
+        let turn = if rng.chance(0.2) {
+            rng.quarter_turn()
         } else {
             rng.rotation()
-        }
+        };
+        rng.turn.map_or(turn, |whole| (whole * turn).normalize())
     }
 }
 
@@ -432,7 +559,7 @@ impl Sample for Point {
 impl Sample for Ball {
     const NAME: &'static str = "Ball";
     fn sample(rng: &mut Rng, cfg: &Config) -> Self {
-        Ball::new(rng.range(cfg.min_size, cfg.max_size))
+        Ball::new(cfg.radius(rng))
     }
     fn geometry(&self, place: &impl Place) -> Geometry {
         let (center, scales) = (place.origin(), place.length_scales());
@@ -485,7 +612,7 @@ impl Sample for Segment {
         } else {
             rng.direction()
         };
-        let half = dir * rng.range(cfg.min_size, cfg.max_size);
+        let half = dir * rng.length(cfg.min_size, cfg.max_size);
         let middle = rng.vec3(-0.3 * cfg.max_size, 0.3 * cfg.max_size);
         Segment::new(middle - half, middle + half)
     }
@@ -504,7 +631,7 @@ impl Sample for Capsule {
     /// character's is, rounded by a radius from `min_size` to `max_size`.
     fn sample(rng: &mut Rng, cfg: &Config) -> Self {
         let Segment { a, b } = Segment::sample(rng, cfg);
-        Capsule::new(a, b, rng.range(cfg.min_size, cfg.max_size))
+        Capsule::new(a, b, cfg.radius(rng))
     }
     fn geometry(&self, place: &impl Place) -> Geometry {
         let (a, b) = (place.world(self.a), place.world(self.b));
@@ -522,10 +649,15 @@ impl Sample for Capsule {
 impl Sample for Cylinder3d {
     const NAME: &'static str = "Cylinder3d";
     /// From one end of a segment as [`Segment`] samples it to the other, along an axis a quarter of the
-    /// time, as a wheel's axle is, of a radius from `min_size` to `max_size`.
+    /// time, as a wheel's axle is, of a radius from `min_size` to `max_size`. Its ends are apart, and it is
+    /// no line, where the others can be flat too.
     fn sample(rng: &mut Rng, cfg: &Config) -> Self {
+        let cfg = &Config {
+            min_size: cfg.least_round(),
+            ..*cfg
+        };
         let Segment { a, b } = Segment::sample(rng, cfg);
-        Cylinder3d::new(a, b, rng.range(cfg.min_size, cfg.max_size))
+        Cylinder3d::new(a, b, rng.length(cfg.min_size, cfg.max_size))
     }
     fn geometry(&self, place: &impl Place) -> Geometry {
         let scales = place.length_scales();
@@ -668,13 +800,15 @@ impl Sample for Poly3d {
     /// from `min_size` to `max_size`, so that it is about as large as a box of those half sizes,
     /// each vertex a twentieth of the least of them from the plane of each face it isn't a corner
     /// of, so that each face is a triangle. The others have faces of more corners, by
-    /// [`faceted`].
+    /// [`faceted`]. On a grid, the three in four have any faces that their points make, and on a flat
+    /// grid, many are a polygon, a segment or a point.
     fn sample(rng: &mut Rng, cfg: &Config) -> Self {
         let count = cases(POLYHEDRA);
         let i = rng.below(count);
         POLYHEDRA_OF.with_borrow_mut(|of| {
             let polyhedra = of.entry(cfg.name).or_insert_with(|| {
                 let mut rng = Rng::from_label(&format!("polyhedra ({})", cfg.name));
+                rng.lay_out(cfg.grid);
                 (0..count).map(|_| polyhedron(&mut rng, cfg)).collect()
             });
             polyhedra[i].clone()
@@ -683,6 +817,11 @@ impl Sample for Poly3d {
     /// Its hull, found in its own frame the first time, and placed.
     fn geometry(&self, place: &impl Place) -> Geometry {
         let vertices = self.vertices();
+        // In a line, it is a segment, or a point.
+        if let [a] | [a, _] = *vertices {
+            let b = vertices[vertices.len() - 1];
+            return Segment { a, b }.geometry(place);
+        }
         let points = vertices.iter().map(|&p| place.world(p)).collect();
         let key = vertices
             .iter()
@@ -698,20 +837,45 @@ impl Sample for Poly3d {
 
 /// A polyhedron for [`Poly3d::sample`].
 fn polyhedron(rng: &mut Rng, cfg: &Config) -> Poly3d {
+    if cfg.grid != Grid::Off {
+        return hull_on_grid(rng, cfg);
+    }
     if rng.chance(0.25) {
         return faceted(rng, cfg);
     }
     loop {
-        let n = 4 + rng.below(5);
-        let axes = 2.0 * rng.vec3(cfg.min_size, cfg.max_size);
-        let tilt = rng.rotation();
-        let center = rng.vec3(-0.3 * cfg.max_size, 0.3 * cfg.max_size);
-        let points: Vec<Vec3> = (0..n)
-            .map(|_| tilt * (rng.direction() * axes) + center)
-            .collect();
+        let (points, least) = scattered(rng, cfg);
         let hull = Polyhedron::new(points.iter().map(|&p| wide(p)).collect());
-        if hull.is_in_general_position(n, 0.05 * f64::from(axes.min_element())) {
+        if hull.is_in_general_position(points.len(), 0.05 * f64::from(least)) {
             return Poly3d::new(points);
+        }
+    }
+}
+
+/// From 4 to 8 points on an ellipsoid whose half axes are twice from `min_size` to `max_size`, and the
+/// least of those.
+fn scattered(rng: &mut Rng, cfg: &Config) -> (Vec<Vec3>, f32) {
+    let n = 4 + rng.below(5);
+    let axes = 2.0 * rng.vec3(cfg.min_size, cfg.max_size);
+    let tilt = rng.rotation();
+    let center = rng.vec3(-0.3 * cfg.max_size, 0.3 * cfg.max_size);
+    let points = (0..n)
+        .map(|_| tilt * (rng.direction() * axes) + center)
+        .collect();
+    (points, axes.min_element())
+}
+
+/// A polyhedron for [`Poly3d::sample`] on a grid, where any four of its corners can be in a plane, and
+/// all of them, where the scene's other shapes can be flat.
+fn hull_on_grid(rng: &mut Rng, cfg: &Config) -> Poly3d {
+    loop {
+        let hull = if rng.chance(0.25) {
+            faceted(rng, cfg)
+        } else {
+            Poly3d::new(scattered(rng, cfg).0)
+        };
+        if cfg.min_size == 0.0 || hull.volume() > 0.0 {
+            return hull;
         }
     }
 }
@@ -733,8 +897,11 @@ fn faceted(rng: &mut Rng, cfg: &Config) -> Poly3d {
     let ends: Vec<(f32, f32)> = if rng.chance(0.5) {
         (0..3 + rng.below(4))
             .map(|_| {
-                let (x, y) = (rng.range(-1.0, 1.0), rng.range(-1.0, 1.0));
-                let length = (x * x + y * y).sqrt().max(1e-3);
+                let (x, y) = (rng.length(-1.0, 1.0), rng.length(-1.0, 1.0));
+                let length = match cfg.grid {
+                    Grid::Off => (x * x + y * y).sqrt().max(1e-3),
+                    _ => 1.0,
+                };
                 (x / length, y / length)
             })
             .collect()
@@ -761,7 +928,9 @@ fn faceted(rng: &mut Rng, cfg: &Config) -> Poly3d {
 /// A nonzero velocity for a shape at `from`, often roughly toward a shape at `to`, sometimes
 /// along an axis.
 pub fn velocity(rng: &mut Rng, cfg: &Config, from: Vec3, to: Vec3) -> Vec3 {
-    let d = to - from;
+    let d = rng
+        .turn
+        .map_or(to - from, |turn| turn.inverse() * (to - from));
     let speed = rng.range(0.2, 1.0) * cfg.max_speed;
     let mut toward = |x: f32| {
         if rng.chance(0.85) {
@@ -772,16 +941,17 @@ pub fn velocity(rng: &mut Rng, cfg: &Config, from: Vec3, to: Vec3) -> Vec3 {
     };
     let t = Vec3::new(toward(d.x), toward(d.y), toward(d.z));
     let v = match rng.below(8) {
-        0..=2 => d * rng.range(0.2, 3.0) + rng.vec3(-0.5, 0.5) * cfg.max_size,
+        0..=2 => d * rng.length(0.2, 3.0) + rng.vec3(-0.5, 0.5) * cfg.max_size,
         3 => rng.vec3(-cfg.max_speed, cfg.max_speed),
         4 => Vec3::new(t.x * speed, rng.zero(), rng.zero()),
         5 => Vec3::new(rng.zero(), t.y * speed, rng.zero()),
         6 => Vec3::new(rng.zero(), rng.zero(), t.z * speed),
         _ => t * speed,
     };
-    if v.length() < 1e-3 * cfg.max_speed {
+    let v = if v.length() < 1e-3 * cfg.max_speed {
         Vec3::new(speed, rng.zero(), rng.zero())
     } else {
         v
-    }
+    };
+    rng.turned(v)
 }
