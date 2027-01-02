@@ -117,7 +117,9 @@ Casts from far away (#162, #168, #174, #227):
   `hit_from_far`, yet how it is called moves the casts' times.
 
 GJK finds the point of its simplex nearest to the ray's, and whether a new one is nearer, in `f64`, in
-both crates: a move's skin, 1/256 of the mover's size, is a few roundings of a set 150 times larger.
+both crates: a move's skin, 1/256 of the mover's size, is a few roundings of a set 150 times larger. In 3D
+what is nearer is told by `f64`'s distances too, as a step towards a point far along an edge gains less
+than an `f32` shows, and the next one the rest. In 2D none of 10 million scenes needed that.
 
 Contacts at a curve through the support functions (#185 to #222), whose steps, and the case each is
 there for, are in the docs of `toi.rs`, 3D's in full:
@@ -176,6 +178,12 @@ Ties, and where the facing features miss (#146, #148, #159, #161, #163, #165):
   two segments' square on to both. Without that test, it is EPA's from a start as thick as the set, by
   `epa::touching`: a line through the shapes' middles can run along the face they touch at. Cores further
   apart than their radii don't touch, whatever that way is.
+- Where EPA's next point is a corner of the face it is for, that face is a sliver, three points nearly on
+  a line, whose normal is only rounding: stop there, and start again by `touching`. Put aside, with the
+  rest gone on with, it left the polytope with no face to take in two of the scenes that have one.
+- A capsule's segment whose ends are both within the radius of a box has the way between nearest points,
+  not the first end's, which the other can be as near as but for a rounding. `hit` alone asks for it: in
+  the sweep that a time shares, it took `toi` 12% longer.
 - A core touches a segment or a polyhedron so within `TOLERANCE` of their size. A rounding turns the way
   between them by its share of how near they are, and the other normal's is longer by how near they are at
   most: by 16 roundings, which do for a box and a segment, two ends were left in each other by 0.3% of
