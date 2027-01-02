@@ -268,6 +268,22 @@ fn a_point_slides_with_no_skin() {
 }
 
 #[test]
+fn a_point_stops_at_a_point() {
+    for obstacle in [Vec2::new(3.0, 0.0), Vec2::new(3.0, 1.0)] {
+        let slide = Point
+            .at(&Vec2::ZERO)
+            .move_and_slide([Point.at(&obstacle)], Vec2::X * 5.0, 1.0);
+        let stops = obstacle.y == 0.0;
+        assert_eq!(
+            slide.moved,
+            Vec2::X * if stops { 3.0 } else { 5.0 },
+            "{slide:?}"
+        );
+        assert_eq!(slide.hits().len(), usize::from(stops), "{slide:?}");
+    }
+}
+
+#[test]
 fn slides_down_a_slope() {
     // A slope at 30°, through the origin, and a ball and a box resting on it, sliding down.
     let angle = 30f32.to_radians();
@@ -627,22 +643,21 @@ mod stopping_at_the_first_hit {
     #[test]
     fn stops_at_the_first_of_the_obstacles_in_its_way() {
         let wall = Box2d::new(Vec2::new(1.0, 10.0));
-        let walls = [
-            Vec2::new(-10.0, 0.0),
-            Vec2::new(10.0, 0.0),
-            Vec2::new(4.0, 0.0),
-        ];
-        let moved = PLAYER.at(&Vec2::ZERO).move_and_collide(
-            walls.iter().map(|at| wall.at(at)),
-            Vec2::new(5.0, 0.0),
-            1.0,
-        );
-        assert_near(moved.moved, Vec2::new(2.5 - rest(0.5), 0.0));
-        assert_eq!(moved.vel, Vec2::ZERO);
-        let [hit] = moved.hits() else {
-            panic!("one hit: {moved:?}");
-        };
-        assert_eq!((hit.obstacle, hit.normal), (2, Vec2::NEG_X));
+        // It would reach the wall at 5 too, whether that comes before the one at 4 or after it.
+        for (walls, first) in [([-10.0, 5.0, 10.0, 4.0], 3), ([-10.0, 4.0, 10.0, 5.0], 1)] {
+            let walls = walls.map(|x| Vec2::new(x, 0.0));
+            let moved = PLAYER.at(&Vec2::ZERO).move_and_collide(
+                walls.iter().map(|at| wall.at(at)),
+                Vec2::new(5.0, 0.0),
+                1.0,
+            );
+            assert_near(moved.moved, Vec2::new(2.5 - rest(0.5), 0.0));
+            assert_eq!(moved.vel, Vec2::ZERO);
+            let [hit] = moved.hits() else {
+                panic!("one hit: {moved:?}");
+            };
+            assert_eq!((hit.obstacle, hit.normal), (first, Vec2::NEG_X));
+        }
     }
 
     #[test]

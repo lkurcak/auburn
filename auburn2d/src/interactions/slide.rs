@@ -313,8 +313,6 @@ fn grown(a: &Form<'_>, b: &Form<'_>, skin: f32) -> Option<(Form<'static>, Form<'
         Form::Polygon(_) | Form::Other => return None,
     };
     Some(match (a, b) {
-        (Point(p), Rounded(..) | Segment(_)) => (Ball(*p, skin), copied),
-        (Ball(p, r), Rounded(..) | Segment(_)) => (Ball(*p, r + skin), copied),
         (Rounded(c, r), _) => (Rounded(*c, r + skin), copied),
         (Rect(c), Rounded(..) | Segment(_)) => (Rounded(*c, skin), copied),
         _ => return basic_grown(a, b, skin),

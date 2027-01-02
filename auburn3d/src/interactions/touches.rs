@@ -923,11 +923,13 @@ fn line_on(
         each(touch);
     });
     if !any {
-        // Touching by a rounding, which the balls miss by.
-        let end = if e.dot(normal) > 0.0 { from } else { to };
+        // Between those places, where each ball is a little further off than `near`: over an edge that
+        // it lies nearly along, and crosses, as the crossing isn't one of them.
         let depth = depth - near;
+        let segment = |dir: Vec3| if dir.dot(e) > 0.0 { to } else { from };
+        let apart = (2.0 * tolerance - (radius - depth)).max(0.0);
         each(Touch {
-            point: end - normal * (radius - depth),
+            point: beside(&segment, &|dir| b.support(dir), normal, apart),
             normal,
             depth,
         });

@@ -136,7 +136,6 @@ where
     let again = touching(support_a, support_b, steps);
     match (out, again) {
         (Some((_, depth)), Some((_, less))) if less < depth => again,
-        (None, _) => again,
         _ => out,
     }
 }

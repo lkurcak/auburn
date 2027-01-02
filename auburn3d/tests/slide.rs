@@ -1139,22 +1139,21 @@ mod stopping_at_the_first_hit {
 
     #[test]
     fn stops_at_the_first_of_the_obstacles_in_its_way() {
-        let walls = [
-            Vec3::new(-10.0, 0.0, 0.0),
-            Vec3::new(10.0, 0.0, 0.0),
-            Vec3::new(4.0, 0.0, 0.0),
-        ];
-        let moved = PLAYER.at(&Vec3::ZERO).move_and_collide(
-            walls.iter().map(|at| WALL.at(at)),
-            Vec3::new(5.0, 0.0, 0.0),
-            1.0,
-        );
-        assert_near(moved.moved, Vec3::new(2.5 - rest(0.5), 0.0, 0.0));
-        assert_eq!(moved.vel, Vec3::ZERO);
-        let [hit] = moved.hits() else {
-            panic!("one hit: {moved:?}");
-        };
-        assert_eq!((hit.obstacle, hit.normal), (2, Vec3::NEG_X));
+        // It would reach the wall at 5 too, whether that comes before the one at 4 or after it.
+        for (walls, first) in [([-10.0, 5.0, 10.0, 4.0], 3), ([-10.0, 4.0, 10.0, 5.0], 1)] {
+            let walls = walls.map(|x| Vec3::new(x, 0.0, 0.0));
+            let moved = PLAYER.at(&Vec3::ZERO).move_and_collide(
+                walls.iter().map(|at| WALL.at(at)),
+                Vec3::new(5.0, 0.0, 0.0),
+                1.0,
+            );
+            assert_near(moved.moved, Vec3::new(2.5 - rest(0.5), 0.0, 0.0));
+            assert_eq!(moved.vel, Vec3::ZERO);
+            let [hit] = moved.hits() else {
+                panic!("one hit: {moved:?}");
+            };
+            assert_eq!((hit.obstacle, hit.normal), (first, Vec3::NEG_X));
+        }
     }
 
     #[test]

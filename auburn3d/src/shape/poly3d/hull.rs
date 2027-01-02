@@ -275,7 +275,7 @@ impl Grid {
             if (fan.neighbors.iter()).all(|&u| normal.dot(p[u] - p[v]) < -self.eps) {
                 continue;
             }
-            if self.near_the_rest(v, &fans, &corners, &is_corner) {
+            if self.near_the_rest(v, &fans, &is_corner) {
                 is_corner.remove(&v);
             }
         }
@@ -347,15 +347,13 @@ impl Grid {
         (sums.into_iter().map(DVec3::normalize).collect(), edges)
     }
 
-    /// Whether corner `v` is within `eps` of the hull of the other corners, of `corners` those
-    /// that are left, by the hull of those within three edges of it, or of all of them, if those
-    /// are flat. The hull of some of them is in the hull of all, so `v` is as near to that, or
-    /// nearer.
+    /// Whether corner `v` is within `eps` of the hull of the other corners that are left, by the
+    /// hull of those within three edges of it. That is in the hull of all, so `v` is as near to
+    /// that, or nearer.
     fn near_the_rest(
         &self,
         v: usize,
         fans: &HashMap<usize, Fan>,
-        corners: &[usize],
         is_corner: &HashSet<usize>,
     ) -> bool {
         let mut around = vec![v];
@@ -371,27 +369,21 @@ impl Grid {
             }
             ring = ring.end..around.len();
         }
-        let near = |rest: &[usize]| {
-            let Ok(tetrahedron) = self.tetrahedron(rest) else {
-                return None;
-            };
-            let x = self.x[v];
-            // The point nearest to `v` is in a face it is beyond.
-            let distance = (self.surface(rest, tetrahedron).faces())
-                .filter(|face| face.beyond(x) > 0.0)
-                .map(|face| (nearest_on_triangle(x, face.v.map(|i| self.x[i])) - x).length())
-                .fold(f64::INFINITY, f64::min);
-            Some(distance <= self.eps)
-        };
         let rest: Vec<usize> = (around.into_iter())
             .filter(|&u| u != v && is_corner.contains(&u))
             .collect();
-        near(&rest).unwrap_or_else(|| {
-            let rest: Vec<usize> = (corners.iter().copied())
-                .filter(|&u| u != v && is_corner.contains(&u))
-                .collect();
-            near(&rest).unwrap_or(false)
-        })
+        let Ok(tetrahedron) = self.tetrahedron(&rest) else {
+            // None are flat that far around: each stood out from the hull by more than `eps` as it
+            // went in. If they were, one corner too many would do no harm.
+            return false;
+        };
+        let x = self.x[v];
+        // The point nearest to `v` is in a face it is beyond.
+        let distance = (self.surface(&rest, tetrahedron).faces())
+            .filter(|face| face.beyond(x) > 0.0)
+            .map(|face| (nearest_on_triangle(x, face.v.map(|i| self.x[i])) - x).length())
+            .fold(f64::INFINITY, f64::min);
+        distance <= self.eps
     }
 }
 

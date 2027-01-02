@@ -617,6 +617,35 @@ fn a_ball_and_a_capsule_hit_a_face_from_far_away() {
     }
 }
 
+/// From so far that a rounding of where they are is longer than the two, a ball and a capsule are in the cube
+/// wherever their way brings them near it: they hit it then, not now.
+#[test]
+fn a_ball_and_a_capsule_from_past_a_rounding_hit_a_cube_when_they_get_there() {
+    let (cube, turned) = (
+        cube(),
+        Transform3d::from_rotation(Quat::from_rotation_z(0.3)),
+    );
+    for far in [1e8f32, 1e9] {
+        let from = Vec3::X * far;
+        let b = cube.at(&turned);
+        let [ball, capsule] = [
+            BALL.at(&from).cast(&b, -Vec3::X),
+            ALONG_Z.at(&from).cast(&b, -Vec3::X),
+        ];
+        for hit in [ball, capsule] {
+            let hit = hit.expect("it goes straight at the cube");
+            assert!(
+                (hit.time - far).abs() <= 2.0 * f32::EPSILON * far,
+                "{far}: {hit:?}"
+            );
+            assert!(
+                hit.normal.is_normalized() && hit.point.length() < 2.0,
+                "{far}: {hit:?}"
+            );
+        }
+    }
+}
+
 /// Where `a`, at `at`, moving at `vel`, first touches `b`, as `cast` has it, and when: as from
 /// nearby, `ahead` later, on the same line, worked out in `f64`, within 8 roundings of how far it
 /// came, and along the same normal.

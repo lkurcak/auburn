@@ -325,6 +325,34 @@ fn a_capsule_along_an_edge_touches_at_both_ends_by_its_own_way_out() {
 }
 
 #[test]
+fn a_wire_nearly_along_an_edge_touches_where_it_crosses_it() {
+    // A wire 2 mm thick and 8 m long crosses the edge of a 2 m crate at 0.0009 rad, 1 mm off it. Beside
+    // the crate's corners, it is over 0.1 mm further off than that, and the crossing of two edges so
+    // nearly parallel is none of the places looked at.
+    let half = Vec3::ONE;
+    let (crate_box, rock) = (Box3d::new(half), box_poly(half));
+    let out = Vec3::new(0.0, 1.0, 1.0).normalize();
+    let along = Quat::from_axis_angle(out, 9e-4) * Vec3::X;
+    let crossing = Vec3::new(0.2, 1.0, 1.0);
+    for (from, to) in [(-5.0, 3.0), (-3.0, 5.0)] {
+        let wire = Capsule::new(from * along, to * along, 0.001);
+        let at = crossing + out * 0.002;
+        for touches in [
+            touches(&wire.at(&at), &crate_box.at(&Vec3::ZERO), 0.00102),
+            touches(&wire.at(&at), &rock.at(&Vec3::ZERO), 0.00102),
+        ] {
+            let [touch] = touches[..] else {
+                panic!("{touches:#?}");
+            };
+            // Where along the edge is good to a rounding over the angle.
+            assert!((touch.point - crossing).length() < 0.02, "{touch:?}");
+            assert!((touch.normal - out).length() < 1e-2, "{touch:?}");
+            assert!((touch.depth + 0.001).abs() < 1e-5, "{touch:?}");
+        }
+    }
+}
+
+#[test]
 fn capsules_side_by_side_touch_where_the_shorter_one_ends_and_crossed_ones_once() {
     let short = Capsule::new(Vec3::new(-0.5, 0.0, 0.0), Vec3::new(0.5, 0.0, 0.0), 0.25);
     let at = Vec3::new(0.0, 0.49, 0.0);

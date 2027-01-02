@@ -316,8 +316,7 @@ impl BesideEdges {
 /// The first hit of `obstacles` for `a`, at its form `x` moved by `shift`, moving at `vel` within
 /// `left` or touching it already, from `first`, the first that [`grown_hit`] found with
 /// [`Edges::Later`]: it finds the hits of the obstacles among `beside` whose edges or corners the
-/// path comes beside sooner than that, and of two hits at once, keeps the one before in
-/// `obstacles`, as a single pass would.
+/// path comes beside sooner than that.
 ///
 /// Out of line, as it is rare: a ball on a floor of tiles comes beside the edges of each tile ahead
 /// of it, as a cast looks ahead as far as it takes, but it hits the tile under it first, no later
@@ -356,9 +355,7 @@ where
             continue;
         };
         let reaches = hit.time <= left || gap(hit.time, hit.normal, vel) <= touching;
-        let sooner = first.is_none_or(|(before, first, _)| {
-            hit.time < first.time || (hit.time == first.time && obstacle < before)
-        });
+        let sooner = first.is_none_or(|(_, first, _)| hit.time < first.time);
         if reaches && sooner && goes_into(vel, hit.normal) {
             first = Some((obstacle, hit, b));
         }
@@ -443,31 +440,8 @@ fn shifted(x: &Form, shift: Vec3) -> Option<Form> {
     })
 }
 
-/// The pair `a` and `b`, with `a` grown by `skin`, as two forms with exact casts, or `None` if
-/// it has none. A box grown by the skin is a box rounded by it, as a capsule is its box rounded
-/// by its radius: against a capsule or a segment, it has exact casts where a capsule would.
-#[cfg_attr(not(debug_assertions), inline(always))]
-fn grown(a: &Form, b: &Form, skin: f32) -> Option<(Form, Form)> {
-    use Form::{Ball, Cuboid, Point, Rounded, Segment};
-    let copied = match b {
-        Point(q) => Point(*q),
-        Ball(q, s) => Ball(*q, *s),
-        Cuboid(s) => Cuboid(*s),
-        Rounded(s, r) => Rounded(*s, *r),
-        Segment(s) => Segment(*s),
-        Form::Other => return None,
-    };
-    Some(match (a, b) {
-        (Point(p), Rounded(..) | Segment(_)) => (Ball(*p, skin), copied),
-        (Ball(p, r), Rounded(..) | Segment(_)) => (Ball(*p, r + skin), copied),
-        (Rounded(c, r), _) => (Rounded(*c, r + skin), copied),
-        (Cuboid(c), Rounded(..) | Segment(_)) => (Rounded(*c, skin), copied),
-        _ => return basic_grown(a, b, skin),
-    })
-}
-
-/// [`grown`] for points, balls and boxes: `None` for two boxes turned different ways, and for
-/// any other pair.
+/// The pair `a` and `b`, points, balls or boxes, with `a` grown by `skin`, as two forms with exact
+/// casts: `None` for two boxes turned different ways, and for any other pair.
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn basic_grown(a: &Form, b: &Form, skin: f32) -> Option<(Form, Form)> {
     use Form::{Ball, Cuboid, Point};
@@ -487,18 +461,17 @@ fn basic_grown(a: &Form, b: &Form, skin: f32) -> Option<(Form, Form)> {
     })
 }
 
-/// How to part `a` from `b`, a pair that [`grown`] gives, by the shortest move, if it overlaps
-/// it (touching counts): the unit normal out of `b`, and how far. `None` if the pair has no
-/// formula for it.
+/// How to part `a`, grown by `skin`, from `b` by the shortest move, if it overlaps it (touching
+/// counts): the unit normal out of `b`, and how far, for a pair that neither
+/// [`RoundedPair::grown`] nor [`Turned::grown_or_segment`] takes. `None` if it has no formula.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn grown_overlap(a: &Form, b: &Form) -> Option<Option<(Vec3, f32)>> {
-    if capsules::is_pair(a, b) {
-        return match RoundedPair::of(a, b) {
-            Some(pair) => Some(pair.overlaps().then(|| pair.penetration())),
-            None => capsules::way_out(a, b, Vec3::ZERO),
-        };
+fn grown_overlap(a: &Form, b: &Form, skin: f32) -> Option<Option<(Vec3, f32)>> {
+    // A capsule against a capsule or a segment turned another way.
+    if let Form::Rounded(cuboid, r) = a {
+        return capsules::way_out(&Form::Rounded(*cuboid, r + skin), b, Vec3::ZERO);
     }
-    super::generic::way_out(a, b)
+    let (a, b) = basic_grown(a, b, skin)?;
+    super::generic::way_out(&a, &b)
 }
 
 /// A point where `a`, moved by `shift`, touches `b`, with `normal` the contact's normal, for a
@@ -637,9 +610,9 @@ where
                 hit(0.0, normal, depth * normal)
             });
         }
-        // The other pairs that `grown` gives have no formula for a cast here, as a capsule
-        // against a box turned another way, whose sweep is out of line, but points, balls and
-        // boxes, as a game's enum of shapes hands them out.
+        // A capsule against what is turned another way has no formula for a cast here, as its
+        // sweeps are out of line. Points, balls and boxes do, as a game's enum of shapes hands
+        // them out.
         if let Some((grown_a, grown_b)) = basic_grown(&x, &y, skin)
             && let Some(found) = grown_touch(&grown_a, &grown_b, vel, edges)
         {
@@ -863,9 +836,7 @@ where
         {
             return pair.way_out();
         }
-        if let Some((grown_a, grown_b)) = grown(&x, &y, skin)
-            && let Some(way_out) = grown_overlap(&grown_a, &grown_b)
-        {
+        if let Some(way_out) = grown_overlap(&x, &y, skin) {
             return way_out;
         }
     }

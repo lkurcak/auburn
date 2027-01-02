@@ -203,11 +203,13 @@ pub struct Config {
     pub min_size: f32,
     pub max_size: f32,
     pub max_speed: f32,
+    /// How many times as fast as that the casts go.
+    pub faster: f32,
     /// Whether `Transform3d` and bevy `Transform` rotate.
     pub rotate: bool,
     /// How `Transform3d`, `ScaleTranslate3d` and bevy `Transform` scale.
     pub scale: Scale,
-    /// What part of the cases a check draws, as one in so many: see [`Self::fewer`].
+    /// What part of the cases a check draws, as one in so many: see [`Self::fewer`] and [`Self::SLOW`].
     pub one_in: usize,
     pub grid: Grid,
 }
@@ -221,6 +223,7 @@ impl Config {
         min_size: 0.1,
         max_size: 2.0,
         max_speed: 10.0,
+        faster: 1.0,
         rotate: true,
         scale: Scale::Positive,
         one_in: 1,
@@ -279,6 +282,19 @@ impl Config {
     pub const TINY: Self = Self::BASE.scaled("tiny", 1e-4);
     /// Everything 10⁴ times larger.
     pub const HUGE: Self = Self::BASE.scaled("huge", 1e4);
+    /// So slow, and so fast, that the square of the speed isn't a normal number: what takes that square
+    /// goes in other units then. A few cases say whether it does.
+    pub const SLOW: Self = Self {
+        name: "slow",
+        faster: 1e-30,
+        one_in: 10,
+        ..Self::BASE
+    };
+    pub const FAST: Self = Self {
+        name: "fast",
+        faster: 1e30,
+        ..Self::SLOW
+    };
     /// Sizes around 1, about 10⁴ away from the origin.
     pub const FAR: Self = Self {
         name: "far",
@@ -953,5 +969,5 @@ pub fn velocity(rng: &mut Rng, cfg: &Config, from: Vec3, to: Vec3) -> Vec3 {
     } else {
         v
     };
-    rng.turned(v)
+    rng.turned(v) * cfg.faster
 }

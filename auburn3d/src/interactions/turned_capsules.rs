@@ -384,18 +384,9 @@ impl Core {
             let plane = side * half_b[axis];
             let (gap_p, gap_q) = (side * (p[axis] - plane), side * (q[axis] - plane));
             let slope = gap_q - gap_p;
+            // Level, it is within it all along, from -∞ to ∞, or nowhere, both of one sign.
             let (u, w) = ((-tolerance - gap_p) / slope, (tolerance - gap_p) / slope);
             let (u, w) = if u < w { (u, w) } else { (w, u) };
-            let (u, w) = if slope == 0.0 {
-                let all = if gap_p.abs() <= tolerance {
-                    f32::INFINITY
-                } else {
-                    f32::NEG_INFINITY
-                };
-                (-all, all)
-            } else {
-                (u, w)
-            };
             (from, to) = (from.max(u), to.min(w));
             (p[axis], q[axis]) = (plane, plane);
         }

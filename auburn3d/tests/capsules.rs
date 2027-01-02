@@ -62,6 +62,20 @@ fn a_ray_hits_a_capsule_on_its_side_and_on_its_end() {
 }
 
 #[test]
+fn a_ray_hits_a_wire_of_no_radius_against_its_path() {
+    let wire = Capsule::new(Vec3::NEG_Y, Vec3::Y, 0.0);
+    let from = Vec3::new(-2.0, 0.25, 0.0);
+    let (ray, wire) = (Point.at(&from), wire.at(&Vec3::ZERO));
+    let hit = ray.cast(&wire, Vec3::X * 2.0).unwrap();
+    assert_eq!(
+        (hit.time, hit.normal, hit.point),
+        (1.0, Vec3::NEG_X, Vec3::new(0.0, 0.25, 0.0))
+    );
+    let hit = wire.cast(&ray, Vec3::NEG_X * 2.0).unwrap();
+    assert_eq!((hit.time, hit.normal, hit.point), (1.0, Vec3::X, from));
+}
+
+#[test]
 fn a_point_moves_along_a_capsule() {
     let capsule = LYING.at(&Vec3::ZERO);
     // Along its axis, from past its end: in at the tip of one end, out at the other's.
@@ -528,6 +542,18 @@ fn a_capsule_in_a_turned_crate_parts_from_it_as_it_moves() {
     let apart = UPRIGHT.at(&apart_at);
     assert_eq!(apart.toi(&crate_box, Vec3::Y), None);
     assert_close(apart.toi(&crate_box, Vec3::NEG_Y).unwrap(), 0.1);
+}
+
+#[test]
+fn a_capsule_too_slow_for_a_number_to_say_when_never_leaves_a_turned_crate() {
+    let crate_box = Box3d::new(Vec3::splat(50.0));
+    let (at, crate_at) = (Vec3::new(3.0, 50.0, 0.0), turned_crate());
+    let (pill, crate_box) = (UPRIGHT.at(&at), crate_box.at(&crate_at));
+    // Out of it in 10³⁹ s or so, which an `f32` has no number for.
+    for vel in [Vec3::Y * 1e-38, Vec3::NEG_Y * 1e-38] {
+        let (entry, exit) = pill.toi_and_exit(&crate_box, vel).unwrap();
+        assert_eq!((entry, exit), (0.0, f32::INFINITY));
+    }
 }
 
 #[test]

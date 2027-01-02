@@ -1070,14 +1070,9 @@ impl<'a> CoreIn<'a> for SegmentIn {
             let plane = b.reach(normal, face);
             let [gap_p, gap_q] = [p, q].map(|p| normal.dot(p) - plane);
             let slope = gap_q - gap_p;
+            // Level, it is within it all along, from -∞ to ∞, or nowhere, both of one sign.
             let (u, w) = ((-tolerance - gap_p) / slope, (tolerance - gap_p) / slope);
             let (u, w) = if u < w { (u, w) } else { (w, u) };
-            let (u, w) = if slope == 0.0 {
-                let all = if gap_p.abs() <= tolerance { f32::INFINITY } else { f32::NEG_INFINITY };
-                (-all, all)
-            } else {
-                (u, w)
-            };
             (from, to) = (from.max(u), to.min(w));
             (p, q) = (p - normal * gap_p, q - normal * gap_q);
         }
@@ -1130,14 +1125,11 @@ impl<'a> CoreIn<'a> for SegmentIn {
         let (on_b, way) = if along == by_side {
             let (start, edge) = b.side(side);
             let (on_b, on_core) = nearest_between(start, edge, from, e);
-            // Between the ends of both, across both: across the edge, and then across what of
-            // the segment is across the edge, which leaves it so. From the edge's end, across
-            // the segment alone.
-            let way = on_core - on_b;
-            let part = part_along(way, edge, rounding);
-            let back = if part.is_some() { e.dot(edge) / edge.length_squared() } else { 0.0 };
-            let way = way - edge * part.unwrap_or(0.0);
-            (on_b, across(way, e - edge * back, rounding))
+            // Between the ends of both, or a rounding past one, it is across both: across the edge,
+            // and then across what of the segment is across the edge, which leaves it so.
+            let way = across(on_core - on_b, edge, rounding);
+            let e_across = e - edge * (e.dot(edge) / edge.length_squared());
+            (on_b, across(way, e_across, rounding))
         } else if along == by_corner {
             let corner = b.corner(corner);
             let u = ((corner - from).dot(e) / e.length_squared()).clamp(0.0, 1.0);
@@ -1260,16 +1252,10 @@ impl Polyhedron<'_> {
 /// part is the way from the segment's end, and stays.
 #[cfg_attr(not(debug_assertions), inline(always))]
 fn across(way: Vec3, e: Vec3, rounding: f32) -> Vec3 {
-    way - e * part_along(way, e, rounding).unwrap_or(0.0)
-}
-
-/// How many times `e`, a segment's vector, `way` has along it, if that part is shorter than
-/// `rounding`, which [`across`] takes out: `None` if it is longer, or the segment has no length.
-#[cfg_attr(not(debug_assertions), inline(always))]
-fn part_along(way: Vec3, e: Vec3, rounding: f32) -> Option<f32> {
     // The part's length, times the segment's.
     let (along, length_squared) = (way.dot(e), e.length_squared());
-    (along * along < rounding * rounding * length_squared).then_some(along / length_squared)
+    let is_rounding = along * along < rounding * rounding * length_squared;
+    way - e * if is_rounding { along / length_squared } else { 0.0 }
 }
 
 /// The points nearest each other of the segment from `p` along `e` and the one from `q` along `f`,
@@ -1282,9 +1268,7 @@ fn nearest_between(p: Vec3, e: Vec3, q: Vec3, f: Vec3) -> (Vec3, Vec3) {
     let inverse = 1.0 / e.length_squared();
     let (at, rate) = (e.dot(w) * inverse, e.dot(f) * inverse);
     let (w_across, f_across) = (w - e * at, f - e * rate);
-    let v = -w_across.dot(f_across) / f_across.length_squared();
-    // Parallel, by rounding here alone, every point between the ends is as near.
-    let v = if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 };
+    let v = (-w_across.dot(f_across) / f_across.length_squared()).clamp(0.0, 1.0);
     // The first's nearest to the second's, and the second's nearest to that.
     let u = (at + v * rate).clamp(0.0, 1.0);
     let v = ((e * u - w).dot(f) / f.length_squared()).clamp(0.0, 1.0);
@@ -2208,7 +2192,7 @@ impl Points {
 /// A point where `a`, moved by `shift`, touches polyhedron `b`, with `normal` the contact's unit
 /// normal, out of `b`, in the world: where the face, edge or corner of each that faces the other
 /// overlap, as [`touching`] finds it, on `b`'s, or where they are nearest, by [`nearest`], if
-/// those miss each other, and failing that, the middle of `b`'s. A point touches where it is.
+/// those miss each other. A point touches where it is.
 fn contact_point<'a, A: InFrame<'a>>(a: &A, b: &Polyhedron<'a>, shift: Vec3, normal: Vec3) -> Vec3 {
     let n = b.turned_in(normal);
     let shift = b.turned_in(shift);
@@ -2223,18 +2207,13 @@ fn contact_point<'a, A: InFrame<'a>>(a: &A, b: &Polyhedron<'a>, shift: Vec3, nor
     b.facing(n, &mut on_b);
     let tolerance = a.tolerance().max(b.tolerance());
     let p = touching(on_a.as_slice(), on_b.as_slice(), n, tolerance)
-        .or_else(|| nearest(a, b, shift, n, tolerance))
-        .unwrap_or_else(|| {
-            let on_b = on_b.as_slice();
-            on_b.iter().sum::<Vec3>() / on_b.len() as f32
-        });
+        .unwrap_or_else(|| nearest(a, b, shift, n, tolerance));
     b.origin + b.in_world(p)
 }
 
 /// Where `a`, moved by `shift`, touches polyhedron `b`, across the unit vector `n`, where the
 /// face, edge or corner of each that faces the other miss each other: `b`'s point nearest to `a`,
-/// moved along `n` until it is `tolerance` apart from it, by GJK, in `b`'s frame. `None` if they
-/// overlap even so.
+/// moved along `n` until it is `tolerance` apart from it, by GJK, in `b`'s frame.
 ///
 /// Rounding can make the slab that `a` enters last one whose axis is only nearly that of where
 /// they touch. Where an edge beside one's face, edge or corner lies nearly in the plane across
@@ -2252,14 +2231,16 @@ fn nearest<'a, A: InFrame<'a>>(
     shift: Vec3,
     n: Vec3,
     tolerance: f32,
-) -> Option<Vec3> {
+) -> Vec3 {
     // From where they are, and not `tolerance` further on: the way out of a capsule's segment beside
     // a face it lies along to 1e-4 rad is by GJK's distance, whose normal is off by as much, so that
     // the segment was still deeper in than that, and the point was 3 off the capsule.
-    let gap = (a.support(-n) + shift).dot(n) - b.support(n).dot(n);
+    let furthest = b.support(n);
+    let gap = (a.support(-n) + shift).dot(n) - furthest.dot(n);
     let apart = shift + (tolerance - gap) * n;
     let support_a = |dir: Vec3| a.support(dir) + apart;
-    nearest_to_origin(support_a, |dir| b.support(dir)).map(|(_, on_b)| on_b)
+    // A plane is between them, so they are apart.
+    nearest_to_origin(support_a, |dir| b.support(dir)).map_or(furthest, |(_, on_b)| on_b)
 }
 
 /// Where the face, edge or corner of `a` through `on_a` overlaps `b`'s, through `on_b`, which

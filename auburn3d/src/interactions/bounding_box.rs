@@ -31,7 +31,7 @@ pub(crate) fn of<S: Shape, T: Transformation3d>(c: &Collider<'_, S, T>) -> (Vec3
     };
     let place = |p| place::<T>(at, rot, scale, p);
     match shape {
-        Primitive::Ball(ball) => around(at, ball_reach::<T>(ball.radius, rot, scale)),
+        Primitive::Ball(ball) => around(at, ball_reach(ball.radius, rot, scale)),
         Primitive::Box3d(b) => around(at, box_reach::<T>(b.half_size, rot, scale)),
         Primitive::Segment(segment) => between(place(segment.a), place(segment.b)),
         Primitive::Poly3d(poly) => {
@@ -46,7 +46,7 @@ pub(crate) fn of<S: Shape, T: Transformation3d>(c: &Collider<'_, S, T>) -> (Vec3
         // point of it widened to a ball.
         Primitive::Capsule(capsule) => {
             let (min, max) = between(place(capsule.a), place(capsule.b));
-            let reach = ball_reach::<T>(capsule.radius, rot, scale);
+            let reach = ball_reach(capsule.radius, rot, scale);
             (min - reach, max + reach)
         }
         // The box around its two flat sides' middles, widened by how far each side reaches. A disk
@@ -99,13 +99,10 @@ fn around(center: Vec3, reach: Vec3) -> (Vec3, Vec3) {
 /// queries' forms compare it, so that a scale that is one number is known to be uniform without
 /// a test.
 #[cfg_attr(not(debug_assertions), inline(always))]
-fn ball_reach<T: Transformation3d>(radius: f32, rot: Quat, scale: Vec3) -> Vec3 {
+fn ball_reach(radius: f32, rot: Quat, scale: Vec3) -> Vec3 {
     let s = scale.abs();
     if is_even(scale) {
         return Vec3::splat(radius * s.x);
-    }
-    if !const { T::TURNS.0 } {
-        return radius * s;
     }
     // Where the linear part takes x, y and z: its columns.
     let turn = Mat3::from_quat(rot);
