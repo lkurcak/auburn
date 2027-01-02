@@ -32,8 +32,7 @@ use crate::Vec2;
 use crate::cast::{CastHit, direction_and_speed, is_at_rest};
 use crate::collider::Collider;
 use crate::interactions::cast::{
-    FACING_TOLERANCE, Form, ROUNDINGS, Rect, Span, Touch, flat_boxes_crossing, is_far, later,
-    slab_times, unbounded,
+    FACING_TOLERANCE, Form, ROUNDINGS, Rect, Touch, is_far, later, slab_times, unbounded,
 };
 use crate::interactions::generic::nearest_side;
 use crate::shape::Shape;
@@ -99,21 +98,14 @@ pub(super) fn penetration(a: &Rect, b: &Rect) -> (Vec2, f32) {
 /// How box `a`, moving at `vel`, first touches box `b`, turned a different way, from now on:
 /// when, and the normal of the side of the slab that it enters last, out of `b`, or that it
 /// overlaps `b` already. `None` if never.
-///
-/// Two boxes of no width touch for no time as they pass through each other, which the slabs along
-/// two parallel sides have a rounding apart: where they leave none, [`flat_boxes_crossing`] has it.
 #[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn touch(a: &Rect, b: &Rect, vel: Vec2) -> Option<Touch> {
     let pair = Pair::new(a, b);
     let (vel_b, vel_a) = pair.velocities(b, vel);
-    let slabs = Slabs::of(&pair, vel_b, vel_a);
+    let slabs = Slabs::of(&pair, slack(a, b), vel_b, vel_a);
     let (entry, exit) = slabs.entry_and_exit();
     if entry > exit {
-        return if pair.is_flat(a, b) {
-            Touch::from_span(flat_boxes_crossing(*a, *b, vel), vel)
-        } else {
-            None
-        };
+        return None;
     }
     // The time is never NaN or -0, as `entry_and_exit` has it for the boxes turned the same way.
     if entry <= 0.0 {
@@ -237,22 +229,50 @@ where
     }
 }
 
+/// When box `a`, moving at `vel`, first touches box `b`, turned a different way, from now on, as
+/// [`touch`] finds it, without the contact's normal. `None` if never.
+///
+/// Whether they do is about even, for boxes at random, and so it is picked by a select, here and
+/// in [`entry_and_exit`]: by [`touch`], with a branch, `toi` took 1.46 times as long.
+#[cfg_attr(not(debug_assertions), inline(always))]
+pub(super) fn entry(a: &Rect, b: &Rect, vel: Vec2) -> Option<f32> {
+    let (entry, exit) = times(a, b, vel);
+    select_unpredictable(entry <= exit, Some(entry), None)
+}
+
 /// When box `a`, moving at `vel`, first touches box `b`, turned a different way, from now on,
 /// as [`touch`] finds it, and when it last does: ∞ if it never leaves, as at rest. `None` if
 /// never.
 #[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn entry_and_exit(a: &Rect, b: &Rect, vel: Vec2) -> Option<(f32, f32)> {
+    let (entry, exit) = times(a, b, vel);
+    select_unpredictable(entry <= exit, Some((entry, unbounded(exit))), None)
+}
+
+/// The entry and the exit of [`Slabs::entry_and_exit`], for box `a`, moving at `vel`, and box `b`.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn times(a: &Rect, b: &Rect, vel: Vec2) -> (f32, f32) {
     let pair = Pair::new(a, b);
     let (vel_b, vel_a) = pair.velocities(b, vel);
-    let (entry, exit) = Slabs::of(&pair, vel_b, vel_a).entry_and_exit();
-    if entry > exit {
-        return if pair.is_flat(a, b) {
-            Span::forward(flat_boxes_crossing(*a, *b, vel))
-        } else {
-            None
-        };
-    }
-    Some((entry, unbounded(exit)))
+    Slabs::of(&pair, slack(a, b), vel_b, vel_a).entry_and_exit()
+}
+
+/// How much further than they reach two boxes, `a` and `b`, turned different ways, touch each
+/// other in a cast: 0, but for two of no width, which are taken to be a few roundings of how far
+/// they are from each other and reach thick, together.
+///
+/// Two such boxes touch for no time as they pass through each other, and the slabs along two
+/// parallel sides, each in a frame of its own, have that moment a rounding apart: they left no time
+/// to touch on 60% of the boxes that flew straight at a wall of no width.
+///
+/// The slabs take it with no branch, and it comes from the boxes in the world, no later than what
+/// they are made of: a branch where two boxes miss, to cast such boxes again, took `toi` from
+/// 19 ns to 26 and `toi_and_exit` from 13 to 22, though none of the benchmark's boxes took it.
+#[cfg_attr(not(debug_assertions), inline(always))]
+fn slack(a: &Rect, b: &Rect) -> f32 {
+    let far = ((a.center - b.center).abs() + a.half + b.half).element_sum();
+    let width = a.half.min_element() + b.half.min_element();
+    greater(ROUNDINGS * far - width, 0.0)
 }
 
 /// A point where box `a`, moved by `shift`, touches box `b`, turned a different way, with
@@ -364,14 +384,6 @@ impl Pair {
         }
     }
 
-    /// Whether the boxes, `a` and `b`, have no width but for a few roundings of how far they are from
-    /// each other and reach.
-    #[cfg_attr(not(debug_assertions), inline(always))]
-    fn is_flat(&self, a: &Rect, b: &Rect) -> bool {
-        let far = self.offset_b.abs().max_element() + self.reach_b.max_element();
-        a.half.min_element() + b.half.min_element() <= ROUNDINGS * far
-    }
-
     /// `vel`, in `b`'s frame and in `a`'s.
     #[cfg_attr(not(debug_assertions), inline(always))]
     fn velocities(&self, b: &Rect, vel: Vec2) -> (Vec2, Vec2) {
@@ -410,11 +422,12 @@ struct Slabs {
 }
 
 impl Slabs {
-    /// With `vel_b` and `vel_a` the velocity in `b`'s frame and in `a`'s.
+    /// With `vel_b` and `vel_a` the velocity in `b`'s frame and in `a`'s, and the boxes reaching
+    /// further by their [`slack`].
     #[cfg_attr(not(debug_assertions), inline(always))]
-    fn of(pair: &Pair, vel_b: Vec2, vel_a: Vec2) -> Self {
-        let (near_b, far_b) = slab_times(pair.offset_b, pair.reach_b, vel_b);
-        let (near_a, far_a) = slab_times(pair.offset_a, pair.reach_a, vel_a);
+    fn of(pair: &Pair, slack: f32, vel_b: Vec2, vel_a: Vec2) -> Self {
+        let (near_b, far_b) = slab_times(pair.offset_b, pair.reach_b + slack, vel_b);
+        let (near_a, far_a) = slab_times(pair.offset_a, pair.reach_a + slack, vel_a);
         Self {
             near_b,
             far_b,

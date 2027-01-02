@@ -393,6 +393,7 @@ where
 
 /// The pair of the shape of form `form` and `poly`, if the test takes it: a capsule of no radius as its
 /// segment, as [`rounded_with`] leaves it out.
+#[cfg_attr(not(debug_assertions), inline(always))]
 fn with(form: Form, poly: Polyhedron<'_>) -> Option<Pair<'_>> {
     Some(match form {
         Form::Point(p) => Pair::Point(p, poly),

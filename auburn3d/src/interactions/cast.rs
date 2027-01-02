@@ -1825,8 +1825,14 @@ pub(super) fn ball_cuboid_touch(
 /// else they hit comes sooner. A ball on a floor of tiles comes beside the edges of each tile its
 /// path down onto the floor meets ahead, as a cast looks ahead as far as it takes, but it hits the
 /// tile under it first.
+///
+/// The normal is the face's, as `ball_cuboid_touch` has it. `OF_CAPSULE`, for the ball that a
+/// capsule's pair is, it is the shortest way out to the ball's center, which is the same, but where
+/// the radius is 0: by the face's, LLVM made ten of the branches of the move's loop selects, and a
+/// capsule's move on 16 tiles took 1.4 times as long. By the face's, a box's takes 0.83 of the time
+/// it did, and a ball's 0.93.
 #[cfg_attr(not(debug_assertions), inline(always))]
-pub(super) fn ball_cuboid_touch_by_faces(
+pub(super) fn ball_cuboid_touch_by_faces<const OF_CAPSULE: bool>(
     center: Vec3,
     radius: f32,
     cuboid: &Cuboid,
@@ -1841,12 +1847,18 @@ pub(super) fn ball_cuboid_touch_by_faces(
     if beside_edge(p + vel * time, half) {
         return Some(Found::BesideEdge(time));
     }
-    let normal = if time > 0.0 {
-        face
-    } else if is_at_rest(vel) {
+    if time == 0.0 && is_at_rest(vel) {
         return None;
+    }
+    let by_way_out = if const { OF_CAPSULE } {
+        radius > 0.0
     } else {
-        unit(outside_aabb(p, half)).unwrap_or(face)
+        time == 0.0
+    };
+    let normal = if by_way_out {
+        unit(outside_aabb(p + vel * time, half)).unwrap_or(face)
+    } else {
+        face
     };
     Some(Found::Touch(cuboid.touch_in_world(Touch { time, normal })))
 }
@@ -1879,9 +1891,11 @@ impl Found {
 pub(super) fn touch_by_faces(a: &Form, b: &Form, vel: Vec3) -> Option<Option<Found>> {
     use Form::{Ball, Cuboid};
     match (a, b) {
-        (Ball(p, r), Cuboid(cuboid)) => Some(ball_cuboid_touch_by_faces(*p, *r, cuboid, vel)),
+        (Ball(p, r), Cuboid(cuboid)) => {
+            Some(ball_cuboid_touch_by_faces::<false>(*p, *r, cuboid, vel))
+        }
         (Cuboid(cuboid), Ball(p, r)) => {
-            Some(ball_cuboid_touch_by_faces(*p, *r, cuboid, -vel).map(Found::swapped))
+            Some(ball_cuboid_touch_by_faces::<false>(*p, *r, cuboid, -vel).map(Found::swapped))
         }
         _ => touch(a, b, vel).map(|touch| touch.map(Found::Touch)),
     }

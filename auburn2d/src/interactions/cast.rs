@@ -274,7 +274,7 @@ where
     if const { turned_boxes::can_be::<S1, S2, T1, T2>() }
         && let Some((r, s)) = turned_boxes::of(&x, &y)
     {
-        return turned_boxes::touch(r, s, vel).map(Touch::time);
+        return turned_boxes::entry(r, s, vel);
     }
     let entry = if const { S1::BASIC.0 && S2::BASIC.0 } {
         basic_entry(&x, &y, vel)
@@ -1251,7 +1251,7 @@ impl Touch {
     }
 
     /// The first touch from now on, from the span of a cast at `vel` over all of time.
-    pub(super) fn from_span(span: Option<Span>, vel: Vec2) -> Option<Self> {
+    fn from_span(span: Option<Span>, vel: Vec2) -> Option<Self> {
         Self::inlined_from_span(span, vel)
     }
 
@@ -1277,7 +1277,7 @@ impl Touch {
 
 /// When `a`, moving at `vel`, overlaps `b`, over all of time, and how they touch as it starts.
 #[derive(Clone, Copy)]
-pub(super) struct Span {
+struct Span {
     entry: f32,
     exit: f32,
     /// Along the contact's normal at `entry`, out of `b`, not necessarily of length 1.
@@ -1295,7 +1295,7 @@ impl Span {
     /// When a cast from now on first touches and when it last does, from its span over all
     /// of time.
     #[cfg_attr(not(debug_assertions), inline(always))]
-    pub(super) fn forward(span: Option<Self>) -> Option<(f32, f32)> {
+    fn forward(span: Option<Self>) -> Option<(f32, f32)> {
         from_span::toi_and_exit(span.map(|span| (span.entry, span.exit)))
     }
 }
@@ -2690,16 +2690,6 @@ fn flat_crossing(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Span> {
     let offset = (a.anchor() - b.anchor()).abs().max_element();
     let rounding = ROUNDINGS * (offset + a.size() + b.size());
     segment_segment(&a.as_segment(rounding)?, &b.as_segment(rounding)?, vel)?
-}
-
-/// [`flat_crossing`] for two boxes turned different ways, as
-/// [`turned_boxes`] has them.
-///
-/// By value, so that the boxes aren't in memory on every pass of a loop that never comes here.
-#[cold]
-#[inline(never)]
-pub(super) fn flat_boxes_crossing(a: Rect, b: Rect, vel: Vec2) -> Option<Span> {
-    flat_crossing(&Form::Rect(a), &Form::Rect(b), vel)
 }
 
 /// The axes that could separate `a` from `b`, each a point, box, polygon or segment, or a ball

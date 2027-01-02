@@ -611,7 +611,7 @@ impl RoundedPair {
         if self.capsule {
             ball_capsule_touch(self.point, self.radius, &self.cuboid, vel).map(Found::Touch)
         } else {
-            ball_cuboid_touch_by_faces(self.point, self.radius, &self.cuboid, vel)
+            ball_cuboid_touch_by_faces::<true>(self.point, self.radius, &self.cuboid, vel)
         }
     }
 
