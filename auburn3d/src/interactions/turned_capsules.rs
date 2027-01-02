@@ -453,18 +453,24 @@ impl Core {
         };
         let outside = out.cmpne(Vec3::ZERO).bitmask();
         let on_face = outside.is_power_of_two() && towards.dot(out) >= 0.0;
-        // Within the radius now, or first of all on a face: nothing touches sooner.
-        if by_end == 0.0 || (by_end.is_finite() && on_face) {
+        // First of all on a face: nothing touches sooner.
+        if by_end.is_finite() && on_face {
             let at = end + dir * by_end;
-            let normal = if on_face {
-                Vec3::AXES[outside.trailing_zeros() as usize].copysign(out)
-            } else {
-                unit(out).unwrap_or(-dir)
-            };
             return Some(First {
                 along: by_end,
-                normal,
+                normal: Vec3::AXES[outside.trailing_zeros() as usize].copysign(out),
                 point: at - out,
+            });
+        }
+        // Within the radius now, and nothing touches sooner: by the way between their nearest points, as
+        // the other end can be as near within a rounding, and straight over a face.
+        if by_end == 0.0 {
+            let (normal, point) =
+                (self.further_apart(half_b, f32::NEG_INFINITY)).unwrap_or((-dir, end - out));
+            return Some(First {
+                along: 0.0,
+                normal,
+                point,
             });
         }
         let (by_corner, corner) = corners_touch_side(p, e, -dir, radius, half_b);
@@ -577,8 +583,6 @@ const SIDES: [Vec4; 2] = [
     Vec4::new(-1.0, -1.0, 1.0, 1.0),
 ];
 
-/// The corner `corner` of the box of half size `half_b`: the four on its lower side along z, by
-/// [`SIDES`], then the four on the other.
 /// What [`Core::nearest`] finds of the segment from `p` to `q`, along `e`, and the box of half size
 /// `half_b`: how far each end is outside the box, and the corner and the edge whose sides may be
 /// nearest.
@@ -631,6 +635,8 @@ impl NearestFeatures {
     }
 }
 
+/// The corner `corner` of the box of half size `half_b`: the four on its lower side along z, by
+/// [`SIDES`], then the four on the other.
 fn corner_of(half_b: Vec3, corner: usize) -> Vec3 {
     let side = if corner < 4 { -1.0 } else { 1.0 };
     half_b * Vec3::new(SIDES[0].to_array()[corner % 4], SIDES[1].to_array()[corner % 4], side)

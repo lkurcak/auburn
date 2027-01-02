@@ -108,9 +108,10 @@ where
 /// GJK's simplex doesn't have a direction: fewer than four points, or four on a plane, which
 /// happens only for shapes that touch.
 ///
-/// Nearly on a plane, as where a point touches a cylinder's side, along which GJK's points nearly
-/// lie, rounding turns the simplex's faces any way, and the polytope breaks on its first step: the way
-/// out was then along the cylinder, half its length. So where it breaks, it starts again as
+/// Where shapes touch, GJK's points can be nearly on a plane, or three of them on a line, and rounding
+/// turns the simplex's faces any way: the polytope breaks on its first step, or takes the same one over
+/// and over. The way out was then half a cylinder's length along it, for a point that touches its side,
+/// and for a pane that stands on a box's edge, 50 of a move's skins. So there, it starts again as
 /// [`touching`] does, and the shorter of the two ways is it.
 pub(crate) fn penetration<F1, F2>(
     initial_simplex: Simplex,
@@ -265,6 +266,12 @@ where
         let rounding = EPA_ROUNDING_TOLERANCE * size;
         if best_depth - face.distance <= relative_tolerance.max(rounding) {
             break;
+        }
+
+        // One of the face's own corners, and yet further out than the face: its normal is only rounding,
+        // as a sliver's can be, and the corner would take its own place, step after step.
+        if face.vertices.iter().any(|&i| points[i] == point) {
+            return (best, true);
         }
 
         // Remove the faces the new point sees, then close the hole with faces from its rim
