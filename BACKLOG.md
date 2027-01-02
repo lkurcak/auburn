@@ -379,6 +379,14 @@
 
 ## Done
 
+- Shapes of no width no longer pass through each other, in both crates: a flat box, a `Segment`, a polygon
+  or a polyhedron of points on a line or a plane, a ball or a capsule of no radius, and a game's own. Two of
+  them touch for one moment, which two axes, or the ray cast from either side, had a rounding apart, so that
+  they missed: 60% of a flat 2D box's casts at a segment along it did, 59% of a 3D pane's at another, and a
+  quarter of a point's flown straight at a flat polyhedron. A move took a point through a pane on 14%, by
+  the normal from where a rounding left it, and the side of a capsule of no radius through a solid box's
+  edge on 27%, and at a polyhedron's its normal was off on 41%. Where a block's edge touches a pane, the
+  point is on both, which an eighth weren't
 - Released 0.7.67 on crates.io, which breaks nothing: no hit long after two shapes have parted, no move
   through a shape from its corner, and a normal square to a long side (#310, #311, #312)
 - A hit on the side of a `Segment` or a `Capsule` many times the mover's size has a normal square to it, in

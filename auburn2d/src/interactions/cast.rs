@@ -1251,7 +1251,7 @@ impl Touch {
     }
 
     /// The first touch from now on, from the span of a cast at `vel` over all of time.
-    fn from_span(span: Option<Span>, vel: Vec2) -> Option<Self> {
+    pub(super) fn from_span(span: Option<Span>, vel: Vec2) -> Option<Self> {
         Self::inlined_from_span(span, vel)
     }
 
@@ -1277,7 +1277,7 @@ impl Touch {
 
 /// When `a`, moving at `vel`, overlaps `b`, over all of time, and how they touch as it starts.
 #[derive(Clone, Copy)]
-struct Span {
+pub(super) struct Span {
     entry: f32,
     exit: f32,
     /// Along the contact's normal at `entry`, out of `b`, not necessarily of length 1.
@@ -1295,7 +1295,7 @@ impl Span {
     /// When a cast from now on first touches and when it last does, from its span over all
     /// of time.
     #[cfg_attr(not(debug_assertions), inline(always))]
-    fn forward(span: Option<Self>) -> Option<(f32, f32)> {
+    pub(super) fn forward(span: Option<Self>) -> Option<(f32, f32)> {
         from_span::toi_and_exit(span.map(|span| (span.entry, span.exit)))
     }
 }
@@ -1910,15 +1910,55 @@ impl<'a> Form<'a> {
         }
     }
 
-    /// How far a box, a polygon or a segment reaches from its anchor along x or along y, at
+    /// How far a point, box, polygon or segment reaches from its anchor along x or along y, at
     /// most: for a box, no less than that.
     fn size(&self) -> f32 {
         match self {
+            Form::Point(_) => 0.0,
             Form::Rect(rect) => rect.half.x + rect.half.y,
             Form::Polygon(Polygon { vertices, .. }) => size(vertices),
             Form::Segment(Segment { ends, .. }) => size(ends),
-            _ => unreachable!("not a box, a polygon or a segment"),
+            _ => unreachable!("not a point, box, polygon or segment"),
         }
+    }
+
+    /// The segment that a point, box, polygon or segment is, if it is no thicker than `rounding`,
+    /// and `None` if it is thicker: a box of no width, or a polygon of points on a line.
+    fn as_segment(&self, rounding: f32) -> Option<Segment> {
+        let (origin, ends) = match self {
+            Form::Point(p) => (*p, [Vec2::ZERO; 2]),
+            Form::Segment(segment) => return Some(*segment),
+            Form::Rect(Rect {
+                center, axes, half, ..
+            }) => {
+                if half.min_element() > rounding {
+                    return None;
+                }
+                let [x, y] = [axes[0] * half.x, axes[1] * half.y];
+                let end = if half.x > half.y { x } else { y };
+                (*center, [-end, end])
+            }
+            Form::Polygon(Polygon { origin, vertices }) => {
+                let on_a_line = |v: &[Vec2]| {
+                    let (e, f) = (v[1] - v[0], v[2] - v[0]);
+                    e.perp_dot(f).abs() <= rounding * (e.abs() + f.abs()).max_element()
+                };
+                if !vertices.windows(3).all(on_a_line) {
+                    return None;
+                }
+                // The point of it furthest from one of them is an end.
+                let furthest_from = |p: Vec2| {
+                    let furthest = vertices
+                        .iter()
+                        .max_by(|q, r| q.distance_squared(p).total_cmp(&r.distance_squared(p)));
+                    *furthest.expect("a polygon has vertices")
+                };
+                let end = furthest_from(vertices[0]);
+                (*origin, [end, furthest_from(end)])
+            }
+            _ => unreachable!("not a point, box, polygon or segment"),
+        };
+        Some(Segment { origin, ends })
     }
 
     /// The side or corner of a point, box, polygon or segment that faces the unit vector `m`,
@@ -2610,6 +2650,10 @@ fn ball_rect_entry_and_exit(
 /// point it looks like, not a line or the whole plane. An axis that isn't needed never changes
 /// the answer, and nothing here depends on which way round a polygon goes or on how long the
 /// axes are.
+///
+/// Two flat shapes touch for no time as they pass through each other, and the slabs of two axes
+/// square on to both have that moment a rounding apart: where they leave none, [`flat_crossing`]
+/// has it.
 fn separating_axes(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Span> {
     // At rest is at rest along every axis, however long.
     let vel = if is_at_rest(vel) { Vec2::ZERO } else { vel };
@@ -2617,7 +2661,7 @@ fn separating_axes(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Span> {
     // the origin.
     let offset = a.anchor() - b.anchor();
     let mut span = Span::ALWAYS;
-    each_axis(a, b, |axis| {
+    let meet = each_axis(a, b, |axis| {
         let (lo, hi) = overlap(a, b, offset, axis);
         let speed = vel.dot(axis);
         let (axis_entry, axis_exit) = slab(lo, hi, speed)?;
@@ -2628,8 +2672,34 @@ fn separating_axes(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Span> {
         }
         span.exit = span.exit.min(axis_exit);
         (span.entry <= span.exit).then_some(())
-    })?;
+    });
+    if meet.is_none() {
+        return flat_crossing(a, b, vel);
+    }
     Some(span)
+}
+
+/// A few roundings of a number, as a fraction of it.
+pub(super) const ROUNDINGS: f32 = 8.0 * f32::EPSILON;
+
+/// When `a` and `b`, each a point, box, polygon or segment, pass through each other, over all of
+/// time, with `a` moving at `vel`, if both are flat but for a few roundings of how far they are from
+/// each other and reach: as the segments that they are, by [`segment_segment`]. `None` if either has
+/// a thickness, as if they miss each other.
+fn flat_crossing(a: &Form<'_>, b: &Form<'_>, vel: Vec2) -> Option<Span> {
+    let offset = (a.anchor() - b.anchor()).abs().max_element();
+    let rounding = ROUNDINGS * (offset + a.size() + b.size());
+    segment_segment(&a.as_segment(rounding)?, &b.as_segment(rounding)?, vel)?
+}
+
+/// [`flat_crossing`] for two boxes turned different ways, as
+/// [`turned_boxes`] has them.
+///
+/// By value, so that the boxes aren't in memory on every pass of a loop that never comes here.
+#[cold]
+#[inline(never)]
+pub(super) fn flat_boxes_crossing(a: Rect, b: Rect, vel: Vec2) -> Option<Span> {
+    flat_crossing(&Form::Rect(a), &Form::Rect(b), vel)
 }
 
 /// The axes that could separate `a` from `b`, each a point, box, polygon or segment, or a ball

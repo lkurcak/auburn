@@ -32,7 +32,8 @@ use crate::Vec2;
 use crate::cast::{CastHit, direction_and_speed, is_at_rest};
 use crate::collider::Collider;
 use crate::interactions::cast::{
-    FACING_TOLERANCE, Form, Rect, Touch, is_far, later, slab_times, unbounded,
+    FACING_TOLERANCE, Form, ROUNDINGS, Rect, Span, Touch, flat_boxes_crossing, is_far, later,
+    slab_times, unbounded,
 };
 use crate::interactions::generic::nearest_side;
 use crate::shape::Shape;
@@ -98,6 +99,9 @@ pub(super) fn penetration(a: &Rect, b: &Rect) -> (Vec2, f32) {
 /// How box `a`, moving at `vel`, first touches box `b`, turned a different way, from now on:
 /// when, and the normal of the side of the slab that it enters last, out of `b`, or that it
 /// overlaps `b` already. `None` if never.
+///
+/// Two boxes of no width touch for no time as they pass through each other, which the slabs along
+/// two parallel sides have a rounding apart: where they leave none, [`flat_boxes_crossing`] has it.
 #[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn touch(a: &Rect, b: &Rect, vel: Vec2) -> Option<Touch> {
     let pair = Pair::new(a, b);
@@ -105,7 +109,11 @@ pub(super) fn touch(a: &Rect, b: &Rect, vel: Vec2) -> Option<Touch> {
     let slabs = Slabs::of(&pair, vel_b, vel_a);
     let (entry, exit) = slabs.entry_and_exit();
     if entry > exit {
-        return None;
+        return if pair.is_flat(a, b) {
+            Touch::from_span(flat_boxes_crossing(*a, *b, vel), vel)
+        } else {
+            None
+        };
     }
     // The time is never NaN or -0, as `entry_and_exit` has it for the boxes turned the same way.
     if entry <= 0.0 {
@@ -237,7 +245,14 @@ pub(super) fn entry_and_exit(a: &Rect, b: &Rect, vel: Vec2) -> Option<(f32, f32)
     let pair = Pair::new(a, b);
     let (vel_b, vel_a) = pair.velocities(b, vel);
     let (entry, exit) = Slabs::of(&pair, vel_b, vel_a).entry_and_exit();
-    (entry <= exit).then(|| (entry, unbounded(exit)))
+    if entry > exit {
+        return if pair.is_flat(a, b) {
+            Span::forward(flat_boxes_crossing(*a, *b, vel))
+        } else {
+            None
+        };
+    }
+    Some((entry, unbounded(exit)))
 }
 
 /// A point where box `a`, moved by `shift`, touches box `b`, turned a different way, with
@@ -347,6 +362,14 @@ impl Pair {
             reach_b: b.half + reach(a.half),
             reach_a: a.half + reach(b.half),
         }
+    }
+
+    /// Whether the boxes, `a` and `b`, have no width but for a few roundings of how far they are from
+    /// each other and reach.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn is_flat(&self, a: &Rect, b: &Rect) -> bool {
+        let far = self.offset_b.abs().max_element() + self.reach_b.max_element();
+        a.half.min_element() + b.half.min_element() <= ROUNDINGS * far
     }
 
     /// `vel`, in `b`'s frame and in `a`'s.

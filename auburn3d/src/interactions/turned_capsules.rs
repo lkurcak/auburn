@@ -131,6 +131,14 @@ impl Turned {
         }
     }
 
+    /// Whether the capsule has a radius: a cast sweeps them only then, and otherwise, for a capsule of
+    /// no radius, takes the support functions. The sweep's normal is the way from the box to the
+    /// segment where they touch, as long as the radius, and with none, rounding alone.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn is_rounded(&self) -> bool {
+        self.radius > 0.0
+    }
+
     #[cfg_attr(not(debug_assertions), inline(always))]
     fn new(capsule: &Cuboid, radius: f32, cuboid: &Cuboid, swapped: bool, out: f32) -> Self {
         // Its segment, from its center to either end, as its box has it.

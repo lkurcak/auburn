@@ -6,7 +6,8 @@ use super::Shape;
 #[derive(Debug, Clone, Copy, Default)]
 #[cfg_attr(feature = "bevy", derive(bevy::prelude::Component))]
 /// A box, from `-half_size` to `half_size` along its frame's axes, around its origin: a crate, a
-/// tile, a platform or a wall.
+/// tile, a platform or a wall. With a half size of 0 along one axis, it is a wall of no width, as a
+/// [`Segment`](crate::prelude::Segment) is, which stops what comes from either side.
 ///
 /// # Examples
 ///

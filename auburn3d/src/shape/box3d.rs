@@ -6,7 +6,8 @@ use super::Shape;
 #[derive(Debug, Clone, Copy, Default)]
 #[cfg_attr(feature = "bevy", derive(bevy::prelude::Component))]
 /// A box, from `-half_size` to `half_size` along its frame's axes, around its origin: a crate, a
-/// wall, a step or a floor.
+/// wall, a step or a floor. With a half size of 0 along one axis, it is a pane, as of glass, which
+/// stops what comes from either side.
 pub struct Box3d {
     /// How far it reaches from its center along x, y and z: half its width, height and depth.
     pub half_size: Vec3,

@@ -98,6 +98,14 @@ impl Segments {
         }
     }
 
+    /// Whether the two are rounded at all: a cast sweeps them only then, and otherwise, for a capsule of
+    /// no radius, takes the support functions. The sweep's normal is the way between their segments
+    /// where they touch, as long as the radius, and with none, rounding alone.
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn is_rounded(&self) -> bool {
+        self.radius > 0.0
+    }
+
     #[cfg_attr(not(debug_assertions), inline(always))]
     fn new(a: Segment, b: Segment, radius: f32, out: f32) -> Self {
         Self { a, b, radius, out }
@@ -448,7 +456,9 @@ impl Lines {
         // fraction of its half, times the cross product's length squared.
         let w = middle + dir * along;
         let (u, v) = (-w.dot(g.cross(n)), -w.dot(h.cross(n)));
-        let between = (u.abs() <= nn) & (v.abs() <= nn) & (nn >= f32::MIN_POSITIVE);
+        // Parallel but for a rounding, they have one between them only by rounding.
+        let parallel = nn <= (TOLERANCE * TOLERANCE) * (h.length_squared() * g.length_squared());
+        let between = (u.abs() <= nn) & (v.abs() <= nn) & !parallel;
         if between { along } else { f32::INFINITY }
     }
 

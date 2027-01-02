@@ -272,12 +272,14 @@ where
     if const { can_be_pair::<S1, S2>() }
         && !is_at_rest(vel)
         && let Some(pair) = Turned::of(&Form::of(&a), &Form::of(&b))
+        && pair.is_rounded()
     {
         return pair.toi(vel);
     }
     if const { rounded_segments::can_be_pair::<S1, S2>() }
         && !is_at_rest(vel)
         && let Some(pair) = Segments::of(&Form::of(&a), &Form::of(&b))
+        && pair.is_rounded()
     {
         return pair.toi(vel);
     }
@@ -303,12 +305,14 @@ where
     if const { can_be_pair::<S1, S2>() }
         && !is_at_rest(vel)
         && let Some(pair) = Turned::of(&Form::of(&a), &Form::of(&b))
+        && pair.is_rounded()
     {
         return pair.toi_and_exit(vel);
     }
     if const { rounded_segments::can_be_pair::<S1, S2>() }
         && !is_at_rest(vel)
         && let Some(pair) = Segments::of(&Form::of(&a), &Form::of(&b))
+        && pair.is_rounded()
     {
         return pair.toi_and_exit(vel);
     }
@@ -403,12 +407,14 @@ where
     if const { can_be_pair::<S1, S2>() }
         && !is_at_rest(vel)
         && let Some(pair) = Turned::of(&x, &y)
+        && pair.is_rounded()
     {
         return pair.hit(vel);
     }
     if const { rounded_segments::can_be_pair::<S1, S2>() }
         && !is_at_rest(vel)
         && let Some(pair) = Segments::of(&x, &y)
+        && pair.is_rounded()
     {
         return pair.hit(vel);
     }

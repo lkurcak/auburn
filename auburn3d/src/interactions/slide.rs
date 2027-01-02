@@ -716,6 +716,7 @@ where
         && !is_at_rest(vel)
         && let Some(x) = shifted(x, shift)
         && let Some(pair) = Turned::grown(&x, &y, skin)
+        && pair.is_rounded()
     {
         let hit = pair.hit(vel)?;
         return Some(GrownHit {
@@ -729,6 +730,7 @@ where
         && !is_at_rest(vel)
         && let Some(x) = shifted(x, shift)
         && let Some(pair) = Segments::grown(&x, &y, skin)
+        && pair.is_rounded()
     {
         let hit = pair.hit(vel)?;
         return Some(GrownHit {

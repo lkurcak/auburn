@@ -373,6 +373,7 @@ where
         let start = middle * dir;
         let (back, front) = (back.from(start), front.from(start));
         let radius = radii.sum();
+        let (lo, hi) = (back.at.dot(dir) - radius, front.at.dot(dir) + radius);
         Self {
             support_a,
             support_b,
@@ -382,8 +383,10 @@ where
             middle,
             back,
             front,
-            lo: back.at.dot(dir) - radius,
-            hi: front.at.dot(dir) + radius,
+            // A flat set square on to `dir` has the two a rounding apart, either way round, and with
+            // the first past the second, the shape went through it.
+            lo: lo.min(hi),
+            hi: hi.max(lo),
         }
     }
 
@@ -421,7 +424,7 @@ where
     fn out<C: Cores>(&self) -> RayHit {
         let (x, extent) = (self.hi * self.dir, self.hi - self.lo);
         let mut simplex = Simplex::new(self.front);
-        if !(C::CAN_CURVE && self.radii.curved) && self.radii.sum() == 0.0 {
+        if !(C::CAN_CURVE && self.radii.curved) && !simplex.is_rounded(x, self.radii) {
             // [`Reached::hit`] takes a polytope's simplex as a ray cast leaves it, on the side it met.
             let size = simplex.size(x).max(extent);
             simplex.settle(self.supports(), x + self.dir * (STEP_OUT * size));
@@ -662,10 +665,10 @@ impl Reached {
     ///
     /// With rounding, the normal is out from the set's nearest point: the ray stops as soon as it
     /// is close enough to the set, which it can be with that point far along a side from where it
-    /// should be, so the simplex settles on it first. A set with no radius is no distance from the
-    /// ray's point, so a polygon keeps the last separating line's normal, its side's, while a
-    /// curved set has no side for the line to lie on, and settles from [`STEP_OUT`] of its size out
-    /// along it: from there, the nearest point is near where the ray reached the set, and the
+    /// should be, so the simplex settles on it first. A set with no radius but for a rounding is no
+    /// distance from the ray's point, so a polygon keeps the last separating line's normal, its side's,
+    /// while a curved set has no side for the line to lie on, and settles from [`STEP_OUT`] of its size
+    /// out along it: from there, the nearest point is near where the ray reached the set, and the
     /// normal square on to any side it reached. The normal of a curved set is then brought to where
     /// it holds the ray's point, by [`Simplex::align`], as one found by distances is good only to
     /// the square root of their rounding over the radius of curvature, while the support points
@@ -683,7 +686,7 @@ impl Reached {
         dir: Vec2,
     ) -> RayHit {
         debug_assert!(C::CAN_CURVE || !radii.curved, "a core that can't be curved is");
-        let normal = if radii.sum() > 0.0 {
+        let normal = if self.simplex.is_rounded(self.x, radii) {
             -self.simplex.settle(&support, self.x)
         } else if C::CAN_CURVE && radii.curved {
             let normal = unit(self.normal).unwrap_or(-dir);
@@ -1245,6 +1248,15 @@ impl Simplex {
         let magnitude = points.iter().map(|p| p.length());
         let magnitude = magnitude.fold(x.length().max(radius), f32::max);
         ROUNDING_TOLERANCE * magnitude
+    }
+
+    /// Whether `radii` put the cores further apart where they touch, with the ray's point at `x`, than two
+    /// units of f32 precision in the coordinates of the simplex's points, so that the way between the two
+    /// says which way it goes. By one unit, no shape too thin to have a skin went through another either, and
+    /// by a half, 1 in 200 did. By [`rounding`](Self::rounding), 16 of them, a mover's skin at a shape 100
+    /// times its size was no radius, and its contact 50 times further off.
+    fn is_rounded(&self, x: Vec2, radii: Radii) -> bool {
+        radii.sum() > 0.125 * self.rounding(x, 0.0)
     }
 
     /// The vector from `x` to the point of the simplex's hull nearest to it. Drops the points

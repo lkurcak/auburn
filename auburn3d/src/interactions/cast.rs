@@ -1780,8 +1780,11 @@ fn aligned_entry_and_exit(p: Vec3, half: Vec3, cuboid: &Cuboid, vel: Vec3) -> Op
 /// there. Otherwise it is outside the box along two axes or all three, by an edge or a corner,
 /// and [`rounded_edges_touch`] has it.
 ///
-/// The normal is out from the box's nearest point to where the center is then: on the face,
-/// edge or corner that it touches.
+/// In front of a face, the normal is that of the face it enters by, and else out from the box's
+/// nearest point to where the center is then, on the edge or corner that it touches. A point, as a
+/// ball of no radius, is on the face then, and a rounding of where that is puts it in front of the
+/// face or behind it: out from there, the normal was the wrong way round for a seventh of the points
+/// that moved onto a pane, which went through it.
 #[cfg_attr(not(debug_assertions), inline(always))]
 pub(super) fn ball_cuboid_touch(
     center: Vec3,
@@ -1799,12 +1802,14 @@ pub(super) fn ball_cuboid_touch(
     let q = p + vel * time;
     let time = if beside_edge(q, half) {
         rounded_edges_touch(p, half, radius, vel, q)?
-    } else {
+    } else if time > 0.0 {
+        return Some(cuboid.touch_in_world(Touch { time, normal: face }));
+    } else if is_at_rest(vel) {
         // In front of a face, it is in the widened box at time 0 only by rounding: at rest,
         // apart, as `collides` finds it.
-        if time == 0.0 && is_at_rest(vel) {
-            return None;
-        }
+        return None;
+    } else {
+        // Moving, it has entered along every axis at 0, which says nothing of the face.
         time
     };
     let normal = unit(outside_aabb(p + vel * time, half)).unwrap_or(face);
@@ -1836,10 +1841,13 @@ pub(super) fn ball_cuboid_touch_by_faces(
     if beside_edge(p + vel * time, half) {
         return Some(Found::BesideEdge(time));
     }
-    if time == 0.0 && is_at_rest(vel) {
+    let normal = if time > 0.0 {
+        face
+    } else if is_at_rest(vel) {
         return None;
-    }
-    let normal = unit(outside_aabb(p + vel * time, half)).unwrap_or(face);
+    } else {
+        unit(outside_aabb(p, half)).unwrap_or(face)
+    };
     Some(Found::Touch(cuboid.touch_in_world(Touch { time, normal })))
 }
 

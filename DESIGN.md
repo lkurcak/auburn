@@ -201,6 +201,13 @@ Ties, and where the facing features miss (#146, #148, #159, #161, #163, #165):
   share a corner. The polygons' test took that moment across two flat slabs, and a ray missed a wall
   (#74). Its rare path along the segment's line answers no `None` that would tell the query the pair has
   no formula: then LLVM kept the support functions' cast in the loop (#86).
+- Two shapes of no width touch for one moment as they pass through each other, and what finds it twice, by
+  two parallel axes or from the set's two sides, has it a rounding apart, either way round. So where both
+  are flat, a miss by the separating axes is asked again, out of line: in 2D as the segments that they are,
+  and in 3D by the slabs widened by that rounding. The ray cast takes the set's two sides in order. And a
+  normal comes from no length that can be a rounding: a ball's in front of a box's face is the face's, and a
+  3D capsule of no radius takes no sweep, whose normal is as long as the radius, but the support functions,
+  or, against a polyhedron, the separating axes, as a segment.
 - A box that doesn't turn and a segment along an axis are two boxes turned the same way, by the basic
   pairs' formulas, and any other box and segment go to a copy out of line (#87).
 - A capsule is a box of no width along its segment, rounded by its radius, so its pairs with a
