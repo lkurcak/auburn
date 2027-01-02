@@ -148,11 +148,12 @@ Ties, and where the facing features miss (#146, #148, #159, #161, #163, #165):
   is the distance times the shapes' size.
 - Two touches tie by where the shapes are, not by when they come: along a path that grazes, they are
   a rounding over its slant apart in time, past any tolerance. So a box's sweep of a capsule's
-  segment asks the first touch itself: short of the radius by more than the tolerance along its
-  normal, it takes the way between their nearest points there, which weighs ties by distance. A
-  ball's or a capsule's `cast` against a polyhedron asks its edge's or corner's touch the same, and a
-  time doesn't, which needs no normal. Two segments' ask by time, and need no more: once their normals
-  are square, as below, no tie shows with one 100 times the other's size (nineteenth review).
+  segment asks the first touch itself: short of the radius by more than an eighth of the tolerance
+  along its normal, it takes the way between their nearest points there, which weighs ties by
+  distance. A ball's or a capsule's `cast` against a polyhedron asks its edge's or corner's touch the
+  same, and a time doesn't, which needs no normal. Two segments' ask by time, and need no more: once
+  their normals are square, as below, no tie shows with one 100 times the other's size (nineteenth
+  review).
 - When two shapes touch, along a path that grazes, is one rounding over another, so it can be any time,
   and what else is over the same number can be anything: how far along a segment they touch, or which way
   the little that a velocity has across one points. So a quadratic's sooner root is no later than the
@@ -164,8 +165,8 @@ Ties, and where the facing features miss (#146, #148, #159, #161, #163, #165):
   and the plane cuts in by the turn times the larger shape's length: no tie, so no check for ties
   finds it at a price worth paying, and one widened by that noise leaves planes in. So the part is
   taken out, whole where the nearest point is between the ends, and by `polyhedra::across`, up to a
-  rounding, where it may be an end. With it gone, what holds a normal to how far apart it has the two
-  asks at an eighth of the cast's tolerance, which finds every tie.
+  rounding, where it may be an end. With it gone, no rounding trips the check above at an eighth of
+  the tolerance, and what ties slip through cut in by less.
 - Where two cores touch but for a rounding, the way from one's nearest point to the other's is that
   rounding, and points anywhere: take the normal from the separating axis test, or a move goes in, and
   two segments' square on to both. Without that test, it is EPA's from a start as thick as the set, by
