@@ -2,10 +2,7 @@
 
 ## Now
 
-1. Scenes on a grid for what #317 left out of both suites: `each_touch`, a cast from far away, shapes deep in
-   each other, and 2D's `Hitbox`. Tried in a scratch copy, all of it passes at 100 times the cases but a
-   cylinder's `deep` and `far`, once the check knows that a `Poly3d` of two points has no faces, and allows
-   two flat boxes 16 roundings of the path, for the slack that #314 gives them.
+1. Light: Release 0.7.69, which breaks nothing: what #316 to #320 and the grids changed.
 
 ## Later
 
@@ -100,9 +97,6 @@
   at rest can be had so (seventeenth review). The cylinder took 675,000 more, to 6.47 million, and
   0.13 GB: its 65 pairs' copies of GJK, EPA and the casts, and `epa::touching` for every pair that has
   EPA, 754 where 571 had it, as EPA starts again by it (eighteenth review).
-- In 2D, 2 of 22.7 million scenes of the `moves` tests at 1000 times the cases are wrong, and neither ends
-  inside: a `Poly2d` against a `Ball` and a `Round` against one by a normal that leaves out up to 2.6
-  skins (nineteenth review).
 - `slide2d` and `slide3d` time a move by the pair's own types alone, so what a change costs a game's own
   enum of shapes doesn't show: at 0.7.63 the city's cost test has a capsule's step onto a box and along
   it at 120 ns, from 103, and along a prism at 429, from 455, where the move is the same hit for hit
@@ -134,7 +128,11 @@
   the end nearer, and the way out is 7e-4 to 8e-4 of it too long: 2 of 1.2 million scenes of the `joined`
   tests at 1000 times the cases. Perhaps the same: one deep in a ball goes out by a way 1.2% longer than
   the shortest, past the 1% that EPA is held to, in 1 of a million, and the plane of its `cast`'s normal
-  from there cuts 3e-4 to 5e-4 of the depth into the two, in 2 of 200,000 (nineteenth review).
+  from there cuts 3e-4 to 5e-4 of the depth into the two, in 2 of 200,000 (nineteenth review). On the
+  suites' grids, 1 way out in 20,000 is 5e-4 too long.
+- A cylinder's contact from far away, as exact as from near: on the suites' turned grid, 3 of 20,000 on a rim
+  are 2.4e-3 to 3.6e-3 off, where a search ends within 1e-5 of the size. So the grids leave its `far` and
+  its `deep` out.
 - At 1000 times the mover's size, a tie is left whose plane cuts into the two: in 6 of 18 million hits of a
   capsule at a segment or a capsule, by 4 to 47 skins, as two segments' sweep holds no normal to how far
   apart it has them. A ball, a capsule or a box at any other of the four stays within 0.7 of a skin, and at
@@ -379,6 +377,8 @@
 
 ## Done
 
+- Both suites' grids draw `each_touch`, a cast from far away, shapes deep in each other and 2D's `Hitbox` too:
+  two thin shapes just apart touch as near as they are, and a game's own capsule at the end it is at
 - Both crates' docs say how exact an answer is, by a formula and by a search, and that a ball or a capsule at
   an edge has one normal, on the line to its center
 - A game's own shapes take four fifths of their time in 3D and 0.87 of it in 2D, a 2D capsule's casts 0.9 and
@@ -395,5 +395,3 @@
   through a shape from its corner, and a normal square to a long side (#310, #311, #312)
 - Released 0.7.66 on crates.io, which breaks nothing: two links that hang from one point go out of each
   other (#308)
-- `benches/turns.py` times a change against `main` in turns, on a machine that won't go quiet (#307)
-- The nineteenth review, of the casts' held normals and what the pull requests since #295 chose (#306)

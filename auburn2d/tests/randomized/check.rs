@@ -711,6 +711,13 @@ impl Slack {
         roundings: 8.0,
         of_size: 2e-5,
     };
+    /// Where two boxes can have no width: turned different ways, they are taken to be as thick as 8
+    /// roundings of how far apart they are, along both axes together, so that they don't pass through
+    /// each other (#314). By a corner, on a diagonal, that is twice as much.
+    pub const FLAT: Self = Self {
+        roundings: 20.0,
+        ..Self::EXACT
+    };
 }
 
 /// Whether the library takes a pair, of geometries `a` and `b`, as a point against a rounded box,

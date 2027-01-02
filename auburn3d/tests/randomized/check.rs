@@ -169,9 +169,14 @@ impl<S: ?Sized> Pair<S> {
         (self.draw)(rng, cfg)
     }
 
+    /// The names of the two shapes.
+    pub fn shapes(&self) -> [&'static str; 2] {
+        [self.names[0], self.names[1]]
+    }
+
     /// Whether either is a game's own shape.
     pub fn is_own(&self) -> bool {
-        self.names[..2]
+        self.shapes()
             .iter()
             .any(|name| ["Round", "Pill", "Hull"].contains(name))
     }
