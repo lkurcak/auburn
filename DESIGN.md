@@ -118,8 +118,9 @@ Casts from far away (#162, #168, #174, #227):
 
 GJK finds the point of its simplex nearest to the ray's, and whether a new one is nearer, in `f64`, in
 both crates: a move's skin, 1/256 of the mover's size, is a few roundings of a set 150 times larger. In 3D
-what is nearer is told by `f64`'s distances too, as a step towards a point far along an edge gains less
-than an `f32` shows, and the next one the rest. In 2D none of 10 million scenes needed that.
+which is nearer is told by the squares in `f64` too, as a step towards a point far along an edge gains less
+than an `f32` shows, and the next one the rest. In 2D none of 10 million scenes needed that. The way itself
+goes on as an `f32` one: three `f64`s go through memory, and a move over prisms took 1.07 times as long.
 
 Contacts at a curve through the support functions (#185 to #222), whose steps, and the case each is
 there for, are in the docs of `toi.rs`, 3D's in full:
